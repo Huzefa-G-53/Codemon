@@ -1,12 +1,31 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
+from app.core.config import settings
+from app.core.database import async_session_factory
+from app.services.mentor_service import MentorLLMClient
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Manage shared session factory and OmniRoute LLM client lifecycle."""
+    app.state.session_factory = async_session_factory
+    mentor_client = MentorLLMClient(settings)
+    app.state.mentor_client = mentor_client
+    try:
+        yield
+    finally:
+        await mentor_client.close()
+
 
 app = FastAPI(
     title="Codemon API",
     version="0.1.0",
     description="Cognitive-Adaptive Programming Platform Backend",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
