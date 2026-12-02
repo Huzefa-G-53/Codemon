@@ -1,26 +1,87 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-paper: #F8F7F4;
+  --bg-card: #FFFFFF;
+  --bg-well: #F1EFEA;
+  --bg-well-hover: #EAE6DD;
+  --bg-code: #16181D;
+  --border-line: #E4E1D8;
+  --border-lip: #D5D0C3;
+  --ink-primary: #141518;
+  --ink-secondary: #52555E;
+  --ink-muted: #8A8D96;
+  --accent-vermilion: #E04F33;
+  --accent-cobalt: #1D4ED8;
+  --accent-forest: #15803D;
+  --accent-ochre: #B45309;
+  --accent-crimson: #BE123C;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-background: var(--bg-paper);
+  --color-foreground: var(--ink-primary);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg-paper);
+  color: var(--ink-primary);
+}
+
+.atelier-card {
+  background-color: #FFFFFF;
+  border: 1.5px solid #E4E1D8;
+  border-radius: 0.75rem;
+}
+
+.atelier-btn-primary {
+  background-color: #E04F33;
+  color: #FFFFFF;
+  font-weight: 600;
+  border-bottom: 2px solid #A8321B;
+  transition: all 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.atelier-btn-primary:hover:not(:disabled) {
+  background-color: #C94126;
+}
+.atelier-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+  border-bottom-width: 1px;
+}
+
+.atelier-btn-forest {
+  background-color: #15803D;
+  color: #FFFFFF;
+  font-weight: 600;
+  border-bottom: 2px solid #0F5C2C;
+  transition: all 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.atelier-btn-forest:hover:not(:disabled) {
+  background-color: #116932;
+}
+.atelier-btn-forest:active:not(:disabled) {
+  transform: translateY(1px);
+  border-bottom-width: 1px;
+}
+
+.atelier-btn-secondary {
+  background-color: #FFFFFF;
+  color: #141518;
+  font-weight: 500;
+  border: 1.5px solid #E4E1D8;
+  border-bottom: 2px solid #D5D0C3;
+  transition: all 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.atelier-btn-secondary:hover:not(:disabled) {
+  background-color: #F1EFEA;
+}
+.atelier-btn-secondary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.tabular-metrics {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
 }

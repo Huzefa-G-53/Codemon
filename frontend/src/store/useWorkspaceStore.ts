@@ -115,6 +115,7 @@ interface WorkspaceState {
   videoTimestampSec: number;
   isLoadingConcept: boolean;
   isUpdatingVideo: boolean;
+  isScratchpadOpen: boolean;
   isRunning: boolean;
   isSubmitting: boolean;
   lastExecution: PublicExecutionResponse | null;
@@ -133,6 +134,8 @@ interface WorkspaceState {
   resetStarterCode: () => void;
   loadExampleIntoEditor: (code: string, detectedLang?: Language) => void;
   setCustomStdin: (stdin: string) => void;
+  setScratchpadOpen: (open: boolean) => void;
+  toggleScratchpad: () => void;
   setVideoTimestampSec: (seconds: number) => void;
   attachYoutubeVideo: (youtubeUrl: string, title?: string) => Promise<boolean>;
   uploadVideoFile: (file: File, title?: string) => Promise<boolean>;
@@ -155,6 +158,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   videoTimestampSec: 0,
   isLoadingConcept: false,
   isUpdatingVideo: false,
+  isScratchpadOpen: false,
   isRunning: false,
   isSubmitting: false,
   lastExecution: null,
@@ -444,6 +448,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         [conceptSlug]: "learn",
       },
       language: targetLang,
+      isScratchpadOpen: true,
       lastExecution: null,
       codeByKey: {
         ...codeByKey,
@@ -453,6 +458,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   setCustomStdin: (stdin: string) => set({ customStdin: stdin }),
+
+  setScratchpadOpen: (open: boolean) => set({ isScratchpadOpen: open }),
+
+  toggleScratchpad: () =>
+    set((state) => ({ isScratchpadOpen: !state.isScratchpadOpen })),
 
   setVideoTimestampSec: (seconds: number) =>
     set({ videoTimestampSec: Math.max(0, Math.floor(seconds)) }),

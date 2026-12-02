@@ -33,19 +33,19 @@ export default function SkillTreePage() {
 
   if (error) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center bg-slate-950 px-6 text-slate-100">
-        <div className="w-full max-w-md rounded-2xl border border-rose-500/30 bg-slate-900/80 p-6 text-center">
-          <AlertTriangle className="mx-auto h-7 w-7 text-rose-400" />
-          <h1 className="mt-3 text-base font-semibold text-white">
+      <main className="flex min-h-screen flex-col items-center justify-center bg-[#F8F7F4] px-6 text-[#141518]">
+        <div className="atelier-card w-full max-w-md border-[#FECDD3] p-6 text-center">
+          <AlertTriangle className="mx-auto h-7 w-7 text-[#BE123C]" />
+          <h1 className="mt-3 text-base font-bold text-[#141518]">
             Could not load Skill Tree
           </h1>
-          <p className="mt-1 text-xs text-rose-300">{error}</p>
+          <p className="mt-1 text-xs text-[#BE123C]">{error}</p>
           <Link
             href="/"
-            className="mt-5 inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700"
+            className="atelier-btn-secondary mt-5 inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Home
+            Back to Studio
           </Link>
         </div>
       </main>
@@ -54,9 +54,9 @@ export default function SkillTreePage() {
 
   if (!tree) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">
-        <div className="flex items-center gap-2.5 text-sm">
-          <Loader2 className="h-5 w-5 animate-spin text-indigo-400" />
+      <main className="flex min-h-screen items-center justify-center bg-[#F8F7F4] text-[#52555E]">
+        <div className="flex items-center gap-2.5 text-sm font-medium">
+          <Loader2 className="h-5 w-5 animate-spin text-[#E04F33]" />
           Loading Concept Dependency Skill Tree...
         </div>
       </main>

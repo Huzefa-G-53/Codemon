@@ -10,20 +10,32 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import settings
 from app.core.database import get_db
-from app.models.cognitive import LearnerBktState, MentorInteractionLog
-from app.models.concept import ConceptNode, Question
+from app.models.cognitive import LearnerBktState, LearnerDoubt, MentorInteractionLog
+from app.models.concept import ConceptNode, PrerequisiteEdge, Question
 from app.models.user import User
 from app.schemas.cognitive import (
+    CognitiveOverviewResponse,
     CognitiveStateResponse,
+    ErrorPatternItem,
     EvaluateAttemptRequest,
     EvaluateAttemptResponse,
     MentorChatRequest,
     MentorChatResponse,
+    OpenDoubtItem,
 )
 from app.services.attempt_evaluator import record_evaluated_attempt
 from app.services.bkt_engine import default_error_counts
-from app.services.domain_types import ErrorTag, MentorMode, PedagogyStrategy
+from app.services.domain_types import (
+    ConceptType,
+    ErrorTag,
+    MentorMode,
+    PedagogyStrategy,
+    SkillEdgeInput,
+    SkillNodeInput,
+)
+from app.services.skill_tree_engine import compute_skill_tree
 from app.services.doubt_extractor import extract_and_store_doubt
 from app.services.error_classifier import classify_error
 from app.services.learner_profile import fetch_cross_concept_profile
@@ -429,4 +441,143 @@ async def get_cognitive_state(
             PedagogyStrategy | None, state.last_strategy_used
         ),
         last_strategy_helped=state.last_strategy_helped,
+    )
+
+
+@mentor_router.get(
+    "/cognitive/overview/{user_id}",
+    response_model=CognitiveOverviewResponse,
+    tags=["cognitive"],
+)
+async def get_cognitive_overview(
+    user_id: UUID,
+    db: AsyncSession = Depends(get_db),
+) -> CognitiveOverviewResponse:
+    """Read-only overview of learner mastery, error patterns, open doubts, and next focus."""
+    user = (
+        await db.execute(select(User).where(User.id == user_id))
+    ).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+        )
+
+    concepts = (
+        await db.execute(
+            select(ConceptNode).order_by(
+                ConceptNode.difficulty_tier.asc(), ConceptNode.slug.asc()
+            )
+        )
+    ).scalars().all()
+    edges = (await db.execute(select(PrerequisiteEdge))).scalars().all()
+    bkt_states = (
+        await db.execute(
+            select(LearnerBktState).where(LearnerBktState.user_id == user_id)
+        )
+    ).scalars().all()
+    bkt_by_concept = {s.concept_node_id: s for s in bkt_states}
+    concept_by_id = {c.id: c for c in concepts}
+
+    node_inputs: list[SkillNodeInput] = []
+    mastery_sum = 0.0
+    error_totals: dict[str, int] = {}
+
+    for concept in concepts:
+        state = bkt_by_concept.get(concept.id)
+        p_mastery = (
+            float(state.p_mastery) if state is not None else float(concept.bkt_p_l0)
+        )
+        mastery_sum += p_mastery
+        if state is not None and state.error_taxonomy_counts:
+            for tag, count in state.error_taxonomy_counts.items():
+                if count > 0:
+                    error_totals[tag] = error_totals.get(tag, 0) + int(count)
+
+        node_inputs.append(
+            SkillNodeInput(
+                id=str(concept.id),
+                slug=concept.slug,
+                title=concept.title,
+                description=concept.description,
+                concept_type=cast(ConceptType, concept.concept_type),
+                difficulty_tier=concept.difficulty_tier,
+                mastery_threshold=float(concept.mastery_threshold),
+                p_mastery=p_mastery,
+                valid_attempts_count=(
+                    int(state.valid_attempts_count) if state is not None else 0
+                ),
+                preferred_pedagogy=cast(
+                    PedagogyStrategy,
+                    state.preferred_pedagogy if state is not None else "analogy_first",
+                ),
+            )
+        )
+
+    edge_inputs = [
+        SkillEdgeInput(
+            parent_node_id=str(e.parent_node_id),
+            child_node_id=str(e.child_node_id),
+        )
+        for e in edges
+    ]
+    tree = compute_skill_tree(
+        node_inputs,
+        edge_inputs,
+        unlock_all=settings.SKILL_TREE_UNLOCK_ALL,
+    )
+
+    total_concepts = len(concepts)
+    average_mastery = (mastery_sum / total_concepts) if total_concepts > 0 else 0.0
+    mastered_count = tree.mastered_count
+
+    top_errors = [
+        ErrorPatternItem(tag=tag, count=count)
+        for tag, count in sorted(
+            error_totals.items(), key=lambda kv: (-kv[1], kv[0])
+        )[:4]
+    ]
+
+    open_doubts = (
+        await db.execute(
+            select(LearnerDoubt)
+            .where(
+                LearnerDoubt.user_id == user_id,
+                LearnerDoubt.status == "open",
+            )
+            .order_by(LearnerDoubt.created_at.desc())
+        )
+    ).scalars().all()
+
+    recent_doubts: list[OpenDoubtItem] = []
+    for doubt in open_doubts[:3]:
+        c = concept_by_id.get(doubt.concept_node_id)
+        if c is None:
+            continue
+        recent_doubts.append(
+            OpenDoubtItem(
+                concept_slug=c.slug,
+                concept_title=c.title,
+                doubt_tag=doubt.doubt_tag,
+                summary=doubt.summary,
+            )
+        )
+
+    recommended = next(
+        (n for n in tree.nodes if n.status == "UNLOCKED"),
+        tree.nodes[0] if tree.nodes else None,
+    )
+
+    return CognitiveOverviewResponse(
+        user_id=user.id,
+        username=user.username,
+        elo_rating=user.elo_rating,
+        streak_days=user.streak_days,
+        average_mastery=round(average_mastery, 4),
+        mastered_count=mastered_count,
+        total_concepts=total_concepts,
+        top_error_patterns=top_errors,
+        open_doubts_count=len(open_doubts),
+        recent_doubts=recent_doubts,
+        recommended_concept_slug=recommended.slug if recommended else "",
+        recommended_concept_title=recommended.title if recommended else "",
     )

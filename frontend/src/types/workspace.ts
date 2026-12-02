@@ -132,3 +132,30 @@ export interface ChatMessage {
   isNotice?: boolean;
   timestamp: string;
 }
+
+export interface ErrorPatternItem {
+  tag: string;
+  count: number;
+}
+
+export interface OpenDoubtItem {
+  concept_slug: string;
+  concept_title: string;
+  doubt_tag: string;
+  summary: string;
+}
+
+export interface CognitiveOverviewResponse {
+  user_id: string;
+  username: string;
+  elo_rating: number;
+  streak_days: number;
+  average_mastery: number;
+  mastered_count: number;
+  total_concepts: number;
+  top_error_patterns: ErrorPatternItem[];
+  open_doubts_count: number;
+  recent_doubts: OpenDoubtItem[];
+  recommended_concept_slug: string;
+  recommended_concept_title: string;
+}

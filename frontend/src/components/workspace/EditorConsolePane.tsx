@@ -42,9 +42,9 @@ export function EditorConsolePane() {
   const currentCode = codeByKey[codeKey] ?? "";
 
   return (
-    <section className="flex h-full flex-col overflow-hidden bg-slate-950">
-      {/* Top 66%: Monaco Code Editor */}
-      <div className="relative h-[66%] min-h-[220px] w-full border-b border-slate-800">
+    <section className="flex h-full flex-col overflow-hidden bg-[#16181D]">
+      {/* Top 65%: Carbon Syntax Island Monaco Editor */}
+      <div className="relative h-[65%] min-h-[220px] w-full border-b border-[#2A2D36]">
         <Editor
           height="100%"
           theme="vs-dark"
@@ -63,86 +63,76 @@ export function EditorConsolePane() {
         />
       </div>
 
-      {/* Bottom 34%: Tabbed Execution Console */}
-      <div className="flex h-[34%] min-h-[160px] flex-col overflow-hidden bg-slate-900/60">
-        <div className="flex items-center justify-between border-b border-slate-800 px-3 py-1.5">
+      {/* Bottom 35%: Tabbed Execution Console */}
+      <div className="flex h-[35%] min-h-[160px] flex-col overflow-hidden bg-[#16181D]">
+        <div className="flex items-center justify-between border-b border-[#2A2D36] px-3 py-1.5">
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setActiveTab("results")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 activeTab === "results"
-                  ? "bg-slate-800 text-white"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-[#2A2D36] text-white"
+                  : "text-[#8A8D96] hover:text-white"
               }`}
             >
               <Terminal className="h-3.5 w-3.5" />
-              Results &amp; Output
+              Test Results
             </button>
             <button
               type="button"
               onClick={() => setActiveTab("stdin")}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 activeTab === "stdin"
-                  ? "bg-slate-800 text-white"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-[#2A2D36] text-white"
+                  : "text-[#8A8D96] hover:text-white"
               }`}
             >
-              Custom Input (stdin)
+              Custom Stdin
             </button>
           </div>
 
           {lastExecution && (
-            <div className="flex items-center gap-2 text-[11px] text-slate-400">
-              <span className="inline-flex items-center gap-1 font-mono">
+            <div className="tabular-metrics flex items-center gap-2.5 text-[11px] text-[#8A8D96]">
+              <span className="inline-flex items-center gap-1">
                 <Clock className="h-3 w-3" />
                 {lastExecution.runtime_ms}ms
               </span>
-              <span className="font-mono">exit {lastExecution.exit_code}</span>
+              <span>exit {lastExecution.exit_code}</span>
             </div>
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3">
+        <div className="flex-1 overflow-y-auto p-3.5">
           {activeTab === "stdin" ? (
             <div className="flex h-full flex-col gap-1.5">
               <label
                 htmlFor="custom-stdin-input"
-                className="text-[11px] text-slate-400"
+                className="text-[11px] text-[#8A8D96]"
               >
-                Provided to <code className="font-mono text-slate-200">stdin</code>{" "}
-                when clicking <strong>Run</strong> (scratchpad dry-run).
+                Provided to <code className="font-mono text-white">stdin</code>{" "}
+                when clicking <strong>Run</strong>.
               </label>
               <textarea
                 id="custom-stdin-input"
                 value={customStdin}
                 onChange={(e) => setCustomStdin(e.target.value)}
                 placeholder="Enter custom test input here..."
-                className="flex-1 resize-none rounded-lg border border-slate-800 bg-slate-950 p-2.5 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none"
+                className="flex-1 resize-none rounded-lg border border-[#2A2D36] bg-[#111317] p-2.5 font-mono text-xs text-white placeholder:text-[#52555E] focus:border-[#E04F33] focus:outline-none"
               />
             </div>
           ) : isRunning || isSubmitting ? (
-            <div className="flex h-full items-center justify-center text-xs text-slate-400">
+            <div className="flex h-full items-center justify-center font-mono text-xs text-[#8A8D96]">
               {isSubmitting
                 ? "Running server-side grading suite in isolated sandbox..."
-                : "Running scratchpad in isolated sandbox..."}
+                : "Running code in isolated sandbox..."}
             </div>
           ) : !lastExecution ? (
-            <div className="flex h-full items-center justify-center text-xs text-slate-500">
-              {stage === "learn" ? (
-                <>
-                  Scratchpad buffer active — click{" "}
-                  <strong className="mx-1 text-slate-300">Run</strong> to
-                  execute examples in the isolated sandbox.
-                </>
-              ) : (
-                <>
-                  Click <strong className="mx-1 text-slate-300">Run</strong> for
-                  a custom stdin test or{" "}
-                  <strong className="mx-1 text-emerald-400">Submit</strong> to
-                  grade and update mastery.
-                </>
-              )}
+            <div className="flex h-full items-center justify-center text-xs text-[#8A8D96]">
+              Click <strong className="mx-1 text-white">Run</strong> for a
+              custom stdin check or{" "}
+              <strong className="mx-1 text-[#BBF7D0]">Submit Solution</strong>{" "}
+              to grade and update mastery.
             </div>
           ) : (
             <div className="space-y-3">
@@ -150,15 +140,15 @@ export function EditorConsolePane() {
               <div
                 className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
                   lastExecution.passed
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                    : "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                    ? "border-[#15803D]/60 bg-[#15803D]/15 text-[#BBF7D0]"
+                    : "border-[#BE123C]/60 bg-[#BE123C]/15 text-[#FECDD3]"
                 }`}
               >
-                <div className="flex items-center gap-2 font-medium">
+                <div className="flex items-center gap-2 font-semibold">
                   {lastExecution.passed ? (
-                    <CheckCircle2 className="h-4 w-4" />
+                    <CheckCircle2 className="h-4 w-4 text-[#BBF7D0]" />
                   ) : (
-                    <XCircle className="h-4 w-4" />
+                    <XCircle className="h-4 w-4 text-[#FECDD3]" />
                   )}
                   <span>
                     {lastExecution.phase === "compile"
@@ -166,14 +156,14 @@ export function EditorConsolePane() {
                       : lastExecution.timed_out
                         ? "Time Limit Exceeded"
                         : lastExecution.passed
-                          ? "Passed"
+                          ? "All Test Cases Passed"
                           : "Test Cases Failed"}
                   </span>
                 </div>
 
                 {!lastExecution.passed &&
                   lastEvaluation?.classified_error_tag && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[11px] text-amber-200">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A]/40 bg-[#B45309]/25 px-2.5 py-0.5 font-mono text-[11px] text-[#FDE68A]">
                       <AlertCircle className="h-3 w-3" />
                       {lastEvaluation.classified_error_tag}
                     </span>
@@ -186,13 +176,13 @@ export function EditorConsolePane() {
                   {lastExecution.test_results.map((tc) => (
                     <div
                       key={tc.index}
-                      className="rounded-lg border border-slate-800 bg-slate-950/90 p-2.5 text-xs"
+                      className="rounded-lg border border-[#2A2D36] bg-[#111317] p-2.5 text-xs"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-medium text-slate-200">
+                        <span className="font-medium text-white">
                           {tc.is_hidden ? (
-                            <span className="inline-flex items-center gap-1 text-slate-300">
-                              <Lock className="h-3 w-3 text-slate-400" />
+                            <span className="inline-flex items-center gap-1 text-[#8A8D96]">
+                              <Lock className="h-3 w-3" />
                               Hidden Test Case #{tc.index + 1}
                             </span>
                           ) : (
@@ -200,8 +190,8 @@ export function EditorConsolePane() {
                           )}
                         </span>
                         <span
-                          className={`font-mono text-[11px] font-semibold ${
-                            tc.passed ? "text-emerald-400" : "text-rose-400"
+                          className={`tabular-metrics text-[11px] font-semibold ${
+                            tc.passed ? "text-[#BBF7D0]" : "text-[#FECDD3]"
                           }`}
                         >
                           {tc.passed ? "PASS" : "FAIL"} · {tc.runtime_ms}ms
@@ -211,23 +201,23 @@ export function EditorConsolePane() {
                       {!tc.is_hidden && !tc.passed && (
                         <div className="mt-2 space-y-1 font-mono text-[11px]">
                           {tc.expected_stdout !== null && (
-                            <div className="text-slate-400">
+                            <div className="text-[#8A8D96]">
                               Expected:{" "}
-                              <span className="text-emerald-300">
+                              <span className="text-[#BBF7D0]">
                                 {JSON.stringify(tc.expected_stdout)}
                               </span>
                             </div>
                           )}
                           {tc.actual_stdout !== null && (
-                            <div className="text-slate-400">
+                            <div className="text-[#8A8D96]">
                               Actual:{" "}
-                              <span className="text-rose-300">
+                              <span className="text-[#FECDD3]">
                                 {JSON.stringify(tc.actual_stdout)}
                               </span>
                             </div>
                           )}
                           {tc.stderr && (
-                            <pre className="mt-1 overflow-x-auto rounded bg-slate-900 p-1.5 text-rose-300">
+                            <pre className="mt-1 overflow-x-auto rounded bg-[#16181D] p-1.5 text-[#FECDD3]">
                               {tc.stderr}
                             </pre>
                           )}
@@ -241,10 +231,10 @@ export function EditorConsolePane() {
               {/* Stdout & Stderr */}
               {lastExecution.stdout && (
                 <div>
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <div className="mb-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8A8D96]">
                     stdout
                   </div>
-                  <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-2.5 font-mono text-xs text-slate-200">
+                  <pre className="overflow-x-auto rounded-lg border border-[#2A2D36] bg-[#111317] p-2.5 font-mono text-xs text-white">
                     {lastExecution.stdout}
                   </pre>
                 </div>
@@ -252,10 +242,10 @@ export function EditorConsolePane() {
 
               {lastExecution.stderr && (
                 <div>
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-rose-400">
+                  <div className="mb-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FECDD3]">
                     stderr
                   </div>
-                  <pre className="overflow-x-auto rounded-lg border border-rose-500/30 bg-rose-950/20 p-2.5 font-mono text-xs text-rose-200">
+                  <pre className="overflow-x-auto rounded-lg border border-[#BE123C]/40 bg-[#BE123C]/10 p-2.5 font-mono text-xs text-[#FECDD3]">
                     {lastExecution.stderr}
                   </pre>
                 </div>

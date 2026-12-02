@@ -1,5 +1,6 @@
 import type { SkillTreeResponse } from "@/types/skillTree";
 import type {
+  CognitiveOverviewResponse,
   CognitiveStateResponse,
   ConceptVideoResponse,
   ConceptWorkspaceData,
@@ -158,6 +159,22 @@ export async function fetchCognitiveState(
     throw new Error(await parseErrorDetail(response));
   }
   return (await response.json()) as CognitiveStateResponse;
+}
+
+export async function fetchCognitiveOverview(
+  userId: string,
+): Promise<CognitiveOverviewResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/cognitive/overview/${encodeURIComponent(userId)}`,
+    {
+      method: "GET",
+      cache: "no-store",
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as CognitiveOverviewResponse;
 }
 
 export async function fetchSkillTree(

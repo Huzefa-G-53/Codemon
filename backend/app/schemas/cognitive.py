@@ -86,3 +86,30 @@ class CognitiveStateResponse(BaseModel):
     last_error_tag: ErrorTag | None
     last_strategy_used: PedagogyStrategy | None
     last_strategy_helped: bool | None
+
+
+class ErrorPatternItem(BaseModel):
+    tag: str
+    count: int
+
+
+class OpenDoubtItem(BaseModel):
+    concept_slug: str
+    concept_title: str
+    doubt_tag: str
+    summary: str
+
+
+class CognitiveOverviewResponse(BaseModel):
+    user_id: UUID
+    username: str
+    elo_rating: int
+    streak_days: int
+    average_mastery: float
+    mastered_count: int
+    total_concepts: int
+    top_error_patterns: list[ErrorPatternItem]
+    open_doubts_count: int
+    recent_doubts: list[OpenDoubtItem]
+    recommended_concept_slug: str
+    recommended_concept_title: str

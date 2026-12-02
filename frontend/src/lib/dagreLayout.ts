@@ -2,8 +2,8 @@ import dagre from "@dagrejs/dagre";
 import { type Edge, type Node, Position } from "@xyflow/react";
 import type { SkillTreeEdge, SkillTreeNode } from "@/types/skillTree";
 
-export const SKILL_NODE_WIDTH = 260;
-export const SKILL_NODE_HEIGHT = 128;
+export const SKILL_NODE_WIDTH = 268;
+export const SKILL_NODE_HEIGHT = 132;
 
 export interface ConceptSkillNodeData extends Record<string, unknown> {
   node: SkillTreeNode;
@@ -56,10 +56,11 @@ export function layoutSkillTree(
     id: edge.id,
     source: edge.source,
     target: edge.target,
+    type: "smoothstep",
     animated: edge.is_satisfied,
     style: edge.is_satisfied
-      ? { stroke: "#10b981", strokeWidth: 2 }
-      : { stroke: "#475569", strokeWidth: 1.5, strokeDasharray: "5 5" },
+      ? { stroke: "#15803D", strokeWidth: 2 }
+      : { stroke: "#D5D0C3", strokeWidth: 1.5, strokeDasharray: "6 5" },
   }));
 
   return { nodes: flowNodes, edges: flowEdges };
