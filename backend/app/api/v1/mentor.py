@@ -259,7 +259,7 @@ async def mentor_chat(
     session_factory: async_sessionmaker[AsyncSession] = (
         request.app.state.session_factory
     )
-    max_tokens = 1400 if payload.mode == "teach" else None
+    max_tokens = None
 
     if not payload.stream:
         try:

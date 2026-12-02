@@ -6,6 +6,7 @@ alembic
 pydantic-settings
 redis
 openai
+python-multipart
 pytest
 pytest-asyncio
 httpx

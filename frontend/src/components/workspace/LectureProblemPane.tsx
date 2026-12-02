@@ -1,15 +1,21 @@
 "use client";
 
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
   Clock,
   FileCode2,
   GraduationCap,
+  Link2,
+  Loader2,
   PlaySquare,
   Sparkles,
+  Trash2,
+  Upload,
+  X,
 } from "lucide-react";
+import { resolveAssetUrl } from "@/lib/api";
 import { formatMMSS, useWorkspaceStore } from "@/store/useWorkspaceStore";
 import type { ConceptType, WorkspaceStage } from "@/types/workspace";
 
@@ -63,20 +69,32 @@ function renderPromptMarkdown(markdown: string) {
 }
 
 export function LectureProblemPane() {
+  const [showVideoPicker, setShowVideoPicker] = useState(false);
+  const [pickerTab, setPickerTab] = useState<"youtube" | "upload">("youtube");
+  const [ytUrl, setYtUrl] = useState("");
+  const [videoTitleInput, setVideoTitleInput] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+
   const conceptSlug = useWorkspaceStore((s) => s.conceptSlug);
   const conceptData = useWorkspaceStore((s) => s.conceptData);
   const stageByConcept = useWorkspaceStore((s) => s.stageByConcept);
   const activeQuestionId = useWorkspaceStore((s) => s.activeQuestionId);
   const cognitiveState = useWorkspaceStore((s) => s.cognitiveState);
   const isStreamingChat = useWorkspaceStore((s) => s.isStreamingChat);
+  const isUpdatingVideo = useWorkspaceStore((s) => s.isUpdatingVideo);
   const videoTimestampSec = useWorkspaceStore((s) => s.videoTimestampSec);
 
   const setStage = useWorkspaceStore((s) => s.setStage);
   const setVideoTimestampSec = useWorkspaceStore((s) => s.setVideoTimestampSec);
   const sendMentorMessage = useWorkspaceStore((s) => s.sendMentorMessage);
+  const attachYoutubeVideo = useWorkspaceStore((s) => s.attachYoutubeVideo);
+  const uploadVideoFile = useWorkspaceStore((s) => s.uploadVideoFile);
+  const clearConceptVideo = useWorkspaceStore((s) => s.clearConceptVideo);
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const videoId = conceptData?.youtube_video_id ?? null;
+  const localVideoUrl = conceptData?.local_video_url ?? null;
+  const hasAnyVideo = Boolean(videoId || localVideoUrl);
   const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
 
   useEffect(() => {
@@ -137,6 +155,26 @@ export function LectureProblemPane() {
     };
   }, [videoId, setVideoTimestampSec]);
 
+  const handleSaveYoutube = async () => {
+    if (!ytUrl.trim() || isUpdatingVideo) return;
+    const ok = await attachYoutubeVideo(ytUrl, videoTitleInput);
+    if (ok) {
+      setShowVideoPicker(false);
+      setYtUrl("");
+      setVideoTitleInput("");
+    }
+  };
+
+  const handleUploadFile = async () => {
+    if (!selectedFile || isUpdatingVideo) return;
+    const ok = await uploadVideoFile(selectedFile, videoTitleInput);
+    if (ok) {
+      setShowVideoPicker(false);
+      setSelectedFile(null);
+      setVideoTitleInput("");
+    }
+  };
+
   const activeQuestion = conceptData?.questions.find(
     (q) => q.id === activeQuestionId,
   );
@@ -194,22 +232,151 @@ export function LectureProblemPane() {
             </h2>
           </div>
 
-          {/* Video Lecture Embed or Placeholder */}
+          {/* Video Lecture Embed / Upload / Placeholder */}
           <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
-                <PlaySquare className="h-3.5 w-3.5 text-rose-400" />
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-slate-300">
+                <PlaySquare className="h-3.5 w-3.5 shrink-0 text-rose-400" />
                 <span className="truncate">
                   {conceptData?.video_title ?? "Concept Lecture"}
                 </span>
               </div>
-              <span className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-300">
-                <Clock className="h-3 w-3 text-indigo-400" />
-                Watching @ {formatMMSS(videoTimestampSec)}
-              </span>
+
+              <div className="flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+                  <Clock className="h-3 w-3 text-indigo-400" />
+                  {formatMMSS(videoTimestampSec)}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => setShowVideoPicker((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-200 transition hover:bg-slate-700"
+                >
+                  {showVideoPicker ? (
+                    <>
+                      <X className="h-3 w-3" />
+                      Close
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="h-3 w-3" />
+                      {hasAnyVideo ? "Change Video" : "Attach Video"}
+                    </>
+                  )}
+                </button>
+
+                {hasAnyVideo && (
+                  <button
+                    type="button"
+                    disabled={isUpdatingVideo}
+                    onClick={() => void clearConceptVideo()}
+                    title="Remove attached video"
+                    className="rounded-md border border-slate-800 bg-slate-950 p-1 text-slate-400 transition hover:border-rose-500/40 hover:text-rose-300"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
             </div>
 
-            {videoId ? (
+            {/* Inline YouTube Link / File Upload Drawer */}
+            {showVideoPicker && (
+              <div className="mb-3 space-y-2.5 rounded-lg border border-indigo-500/30 bg-slate-950 p-3">
+                <div className="grid grid-cols-2 gap-1 rounded-lg border border-slate-800 bg-slate-900 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setPickerTab("youtube")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-md py-1 text-[11px] font-medium transition ${
+                      pickerTab === "youtube"
+                        ? "bg-indigo-600 text-white"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    <Link2 className="h-3 w-3" />
+                    YouTube Link
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPickerTab("upload")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-md py-1 text-[11px] font-medium transition ${
+                      pickerTab === "upload"
+                        ? "bg-indigo-600 text-white"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    <Upload className="h-3 w-3" />
+                    Upload Video File
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  value={videoTitleInput}
+                  onChange={(e) => setVideoTitleInput(e.target.value)}
+                  placeholder="Optional lecture title..."
+                  className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
+                />
+
+                {pickerTab === "youtube" ? (
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={ytUrl}
+                      onChange={(e) => setYtUrl(e.target.value)}
+                      placeholder="Paste YouTube URL or 11-char ID..."
+                      className="flex-1 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={!ytUrl.trim() || isUpdatingVideo}
+                      onClick={() => void handleSaveYoutube()}
+                      className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                    >
+                      {isUpdatingVideo && (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      )}
+                      Save
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v,.ogg"
+                      onChange={(e) =>
+                        setSelectedFile(e.target.files?.[0] ?? null)
+                      }
+                      className="flex-1 text-xs text-slate-300 file:mr-2 file:rounded-md file:border-0 file:bg-slate-800 file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-slate-200 hover:file:bg-slate-700"
+                    />
+                    <button
+                      type="button"
+                      disabled={!selectedFile || isUpdatingVideo}
+                      onClick={() => void handleUploadFile()}
+                      className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                    >
+                      {isUpdatingVideo && (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      )}
+                      Upload
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {localVideoUrl ? (
+              <div className="aspect-video w-full overflow-hidden rounded-lg border border-slate-800 bg-black">
+                <video
+                  src={resolveAssetUrl(localVideoUrl)}
+                  controls
+                  onTimeUpdate={(e) =>
+                    setVideoTimestampSec(e.currentTarget.currentTime)
+                  }
+                  className="h-full w-full"
+                />
+              </div>
+            ) : videoId ? (
               <div className="aspect-video w-full overflow-hidden rounded-lg border border-slate-800 bg-black">
                 <iframe
                   ref={iframeRef}
@@ -227,8 +394,8 @@ export function LectureProblemPane() {
                   {conceptData?.title ?? "Concept"} — Lecture Video Slot
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-500">
-                  No verified YouTube video ID attached yet. Use the overview
-                  and Teach-First mentor below.
+                  Click &ldquo;Attach Video&rdquo; above to paste a YouTube link
+                  or upload an MP4/WebM file.
                 </p>
               </div>
             )}
@@ -276,31 +443,46 @@ export function LectureProblemPane() {
       ) : (
         /* Practice Problems Stage */
         <div className="flex flex-1 flex-col overflow-hidden">
-          {videoId && (
+          {localVideoUrl ? (
             <div className="shrink-0 border-b border-slate-800 bg-slate-900/50 p-3">
-              <div className="mb-2 flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
-                  <PlaySquare className="h-3.5 w-3.5 text-rose-400" />
-                  <span className="truncate">
-                    {conceptData?.video_title ?? "Concept Lecture"}
-                  </span>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-300">
-                  <Clock className="h-3 w-3 text-indigo-400" />
-                  Watching @ {formatMMSS(videoTimestampSec)}
-                </span>
-              </div>
               <div className="aspect-video w-full overflow-hidden rounded-lg border border-slate-800 bg-black">
-                <iframe
-                  ref={iframeRef}
-                  src={`https://www.youtube.com/embed/${videoId}?enablejsapi=1`}
-                  title={conceptData?.video_title ?? "Codemon Lecture"}
+                <video
+                  src={resolveAssetUrl(localVideoUrl)}
+                  controls
+                  onTimeUpdate={(e) =>
+                    setVideoTimestampSec(e.currentTarget.currentTime)
+                  }
                   className="h-full w-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
                 />
               </div>
             </div>
+          ) : (
+            videoId && (
+              <div className="shrink-0 border-b border-slate-800 bg-slate-900/50 p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
+                    <PlaySquare className="h-3.5 w-3.5 text-rose-400" />
+                    <span className="truncate">
+                      {conceptData?.video_title ?? "Concept Lecture"}
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+                    <Clock className="h-3 w-3 text-indigo-400" />
+                    Watching @ {formatMMSS(videoTimestampSec)}
+                  </span>
+                </div>
+                <div className="aspect-video w-full overflow-hidden rounded-lg border border-slate-800 bg-black">
+                  <iframe
+                    ref={iframeRef}
+                    src={`https://www.youtube.com/embed/${videoId}?enablejsapi=1`}
+                    title={conceptData?.video_title ?? "Codemon Lecture"}
+                    className="h-full w-full"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                </div>
+              </div>
+            )
           )}
 
           <div className="flex-1 overflow-y-auto p-4">

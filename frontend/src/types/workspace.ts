@@ -52,7 +52,15 @@ export interface ConceptWorkspaceData {
   youtube_playlist_id: string | null;
   youtube_video_id: string | null;
   video_title: string | null;
+  local_video_url: string | null;
   questions: QuestionSummary[];
+}
+
+export interface ConceptVideoResponse {
+  slug: string;
+  youtube_video_id: string | null;
+  local_video_url: string | null;
+  video_title: string | null;
 }
 
 export interface PublicTestCaseResult {

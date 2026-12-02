@@ -1,6 +1,7 @@
 import type { SkillTreeResponse } from "@/types/skillTree";
 import type {
   CognitiveStateResponse,
+  ConceptVideoResponse,
   ConceptWorkspaceData,
   DemoUser,
   Language,
@@ -18,6 +19,13 @@ export interface HealthResponse {
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+export function resolveAssetUrl(pathOrUrl: string): string {
+  if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
+    return pathOrUrl;
+  }
+  return `${API_BASE_URL}${pathOrUrl.startsWith("/") ? "" : "/"}${pathOrUrl}`;
+}
 
 async function parseErrorDetail(response: Response): Promise<string> {
   try {
@@ -88,6 +96,51 @@ export async function fetchConceptWorkspace(
     throw new Error(await parseErrorDetail(response));
   }
   return (await response.json()) as ConceptWorkspaceData;
+}
+
+export async function updateConceptYoutubeVideo(
+  slug: string,
+  youtubeUrl: string,
+  videoTitle?: string,
+): Promise<ConceptVideoResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/workspace/concepts/${encodeURIComponent(slug)}/video`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        youtube_url: youtubeUrl,
+        video_title: videoTitle?.trim() || null,
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as ConceptVideoResponse;
+}
+
+export async function uploadConceptVideoFile(
+  slug: string,
+  file: File,
+  videoTitle?: string,
+): Promise<ConceptVideoResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (videoTitle?.trim()) {
+    formData.append("video_title", videoTitle.trim());
+  }
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/workspace/concepts/${encodeURIComponent(slug)}/video-upload`,
+    {
+      method: "POST",
+      body: formData,
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as ConceptVideoResponse;
 }
 
 export async function fetchCognitiveState(

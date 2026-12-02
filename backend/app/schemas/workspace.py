@@ -72,6 +72,7 @@ class ConceptWorkspaceResponse(BaseModel):
     youtube_playlist_id: str | None
     youtube_video_id: str | None
     video_title: str | None
+    local_video_url: str | None = None
     questions: list[QuestionSummaryDTO]
 
 
@@ -168,3 +169,15 @@ class WorkspaceSubmitRequest(BaseModel):
 class WorkspaceSubmitResponse(BaseModel):
     execution: PublicExecutionResponse
     cognitive: EvaluateAttemptResponse
+
+
+class UpdateConceptVideoRequest(BaseModel):
+    youtube_url: str = Field(default="", max_length=500)
+    video_title: str | None = Field(default=None, max_length=200)
+
+
+class ConceptVideoResponse(BaseModel):
+    slug: str
+    youtube_video_id: str | None
+    local_video_url: str | None
+    video_title: str | None

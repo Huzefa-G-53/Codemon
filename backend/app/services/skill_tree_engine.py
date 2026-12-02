@@ -51,7 +51,9 @@ def validate_dag_acyclic(
 
 
 def compute_skill_tree(
-    nodes: list[SkillNodeInput], edges: list[SkillEdgeInput]
+    nodes: list[SkillNodeInput],
+    edges: list[SkillEdgeInput],
+    unlock_all: bool = False,
 ) -> list[ComputedSkillNode]:
     """Compute LOCKED / UNLOCKED / MASTERED status and unlock progress for all nodes."""
     validate_dag_acyclic([n.id for n in nodes], edges)
@@ -81,7 +83,7 @@ def compute_skill_tree(
 
         if is_mastered_by_id[n.id]:
             node_status: NodeStatus = "MASTERED"
-        elif total_prereqs == 0 or mastered_prereqs == total_prereqs:
+        elif unlock_all or total_prereqs == 0 or mastered_prereqs == total_prereqs:
             node_status = "UNLOCKED"
         else:
             node_status = "LOCKED"

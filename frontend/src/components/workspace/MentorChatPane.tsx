@@ -1,6 +1,8 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {
   Bot,
   Code2,
@@ -92,23 +94,6 @@ function parseMessageSegments(text: string): MessageSegment[] {
   return segments;
 }
 
-function renderInlineCode(text: string) {
-  const parts = text.split(/(`[^`]+`)/g);
-  return parts.map((part, idx) => {
-    if (part.startsWith("`") && part.endsWith("`") && part.length >= 2) {
-      return (
-        <code
-          key={idx}
-          className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[12px] text-amber-300"
-        >
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return <Fragment key={idx}>{part}</Fragment>;
-  });
-}
-
 function renderRichMessage(
   text: string,
   onOpenInEditor: (code: string, lang?: Language) => void,
@@ -117,8 +102,87 @@ function renderRichMessage(
   return segments.map((seg, idx) => {
     if (seg.kind === "text") {
       return (
-        <div key={idx} className="whitespace-pre-wrap">
-          {renderInlineCode(seg.content)}
+        <div key={idx} className="space-y-1.5 break-words">
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            components={{
+              h1: ({ children }) => (
+                <h1 className="mt-2 mb-1 text-sm font-semibold text-white">
+                  {children}
+                </h1>
+              ),
+              h2: ({ children }) => (
+                <h2 className="mt-2 mb-1 text-xs font-semibold uppercase tracking-wide text-indigo-300">
+                  {children}
+                </h2>
+              ),
+              h3: ({ children }) => (
+                <h3 className="mt-2 mb-1 text-xs font-semibold text-indigo-200">
+                  {children}
+                </h3>
+              ),
+              h4: ({ children }) => (
+                <h4 className="mt-1.5 mb-0.5 text-xs font-semibold text-slate-200">
+                  {children}
+                </h4>
+              ),
+              p: ({ children }) => (
+                <p className="leading-relaxed text-slate-200">{children}</p>
+              ),
+              strong: ({ children }) => (
+                <strong className="font-semibold text-white">{children}</strong>
+              ),
+              em: ({ children }) => (
+                <em className="italic text-slate-300">{children}</em>
+              ),
+              ul: ({ children }) => (
+                <ul className="my-1 ml-4 list-disc space-y-1 text-slate-200">
+                  {children}
+                </ul>
+              ),
+              ol: ({ children }) => (
+                <ol className="my-1 ml-4 list-decimal space-y-1 text-slate-200">
+                  {children}
+                </ol>
+              ),
+              li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+              code: ({ children }) => (
+                <code className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-amber-300">
+                  {children}
+                </code>
+              ),
+              hr: () => <hr className="my-2 border-slate-700/80" />,
+              blockquote: ({ children }) => (
+                <blockquote className="my-1.5 border-l-2 border-indigo-400/60 pl-2.5 text-slate-300">
+                  {children}
+                </blockquote>
+              ),
+              table: ({ children }) => (
+                <div className="my-2 overflow-x-auto rounded-lg border border-slate-700/80">
+                  <table className="w-full border-collapse text-left text-[11px]">
+                    {children}
+                  </table>
+                </div>
+              ),
+              thead: ({ children }) => (
+                <thead className="bg-slate-900/90 text-slate-300">
+                  {children}
+                </thead>
+              ),
+              th: ({ children }) => (
+                <th className="border-b border-slate-700/80 px-2.5 py-1.5 font-semibold">
+                  {children}
+                </th>
+              ),
+              td: ({ children }) => (
+                <td className="border-t border-slate-800 px-2.5 py-1.5 text-slate-200">
+                  {children}
+                </td>
+              ),
+            }}
+          >
+            {seg.content}
+          </ReactMarkdown>
         </div>
       );
     }

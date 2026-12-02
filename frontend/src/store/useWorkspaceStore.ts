@@ -8,6 +8,8 @@ import {
   runWorkspaceScratchpad,
   streamMentorChat,
   submitWorkspaceSolution,
+  updateConceptYoutubeVideo,
+  uploadConceptVideoFile,
 } from "@/lib/api";
 import type {
   ChatMessage,
@@ -112,6 +114,7 @@ interface WorkspaceState {
   customStdin: string;
   videoTimestampSec: number;
   isLoadingConcept: boolean;
+  isUpdatingVideo: boolean;
   isRunning: boolean;
   isSubmitting: boolean;
   lastExecution: PublicExecutionResponse | null;
@@ -131,6 +134,9 @@ interface WorkspaceState {
   loadExampleIntoEditor: (code: string, detectedLang?: Language) => void;
   setCustomStdin: (stdin: string) => void;
   setVideoTimestampSec: (seconds: number) => void;
+  attachYoutubeVideo: (youtubeUrl: string, title?: string) => Promise<boolean>;
+  uploadVideoFile: (file: File, title?: string) => Promise<boolean>;
+  clearConceptVideo: () => Promise<void>;
   clearErrorBanner: () => void;
   runScratchpad: () => Promise<void>;
   submitSolution: () => Promise<void>;
@@ -148,6 +154,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   customStdin: "",
   videoTimestampSec: 0,
   isLoadingConcept: false,
+  isUpdatingVideo: false,
   isRunning: false,
   isSubmitting: false,
   lastExecution: null,
@@ -449,6 +456,64 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   setVideoTimestampSec: (seconds: number) =>
     set({ videoTimestampSec: Math.max(0, Math.floor(seconds)) }),
+
+  attachYoutubeVideo: async (youtubeUrl: string, title?: string) => {
+    const { conceptSlug, conceptData } = get();
+    if (!conceptSlug || !conceptData) return false;
+    set({ isUpdatingVideo: true, errorBanner: null });
+    try {
+      const updated = await updateConceptYoutubeVideo(
+        conceptSlug,
+        youtubeUrl,
+        title,
+      );
+      set({
+        conceptData: {
+          ...conceptData,
+          youtube_video_id: updated.youtube_video_id,
+          local_video_url: updated.local_video_url,
+          video_title: updated.video_title,
+        },
+        videoTimestampSec: 0,
+        isUpdatingVideo: false,
+      });
+      return true;
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to attach YouTube video";
+      set({ isUpdatingVideo: false, errorBanner: message });
+      return false;
+    }
+  },
+
+  uploadVideoFile: async (file: File, title?: string) => {
+    const { conceptSlug, conceptData } = get();
+    if (!conceptSlug || !conceptData) return false;
+    set({ isUpdatingVideo: true, errorBanner: null });
+    try {
+      const updated = await uploadConceptVideoFile(conceptSlug, file, title);
+      set({
+        conceptData: {
+          ...conceptData,
+          youtube_video_id: updated.youtube_video_id,
+          local_video_url: updated.local_video_url,
+          video_title: updated.video_title,
+        },
+        videoTimestampSec: 0,
+        isUpdatingVideo: false,
+      });
+      return true;
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to upload video file";
+      set({ isUpdatingVideo: false, errorBanner: message });
+      return false;
+    }
+  },
+
+  clearConceptVideo: async () => {
+    await get().attachYoutubeVideo("");
+  },
 
   clearErrorBanner: () => set({ errorBanner: null }),
 

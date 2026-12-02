@@ -15,6 +15,7 @@ env/
 .pytest_cache/
 .coverage
 htmlcov/
+backend/uploads/
 
 # Node / Next.js
 frontend/node_modules/

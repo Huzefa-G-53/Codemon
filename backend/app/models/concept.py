@@ -58,6 +58,7 @@ class ConceptNode(Base):
     youtube_playlist_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     youtube_video_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     video_title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    local_video_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     concept_type: Mapped[str] = mapped_column(
         String(40),
         nullable=False,

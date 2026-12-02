@@ -1,9 +1,21 @@
 import asyncio
 from collections import defaultdict, deque
+from pathlib import Path
+import re
 import time
+from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+    status,
+)
 import redis.asyncio as aioredis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,10 +25,12 @@ from app.core.redis import get_redis
 from app.models.concept import ConceptNode, Question
 from app.models.user import User
 from app.schemas.workspace import (
+    ConceptVideoResponse,
     ConceptWorkspaceResponse,
     DemoUserResponse,
     PublicExecutionResponse,
     QuestionSummaryDTO,
+    UpdateConceptVideoRequest,
     WorkspaceRunRequest,
     WorkspaceSubmitRequest,
     WorkspaceSubmitResponse,
@@ -132,7 +146,136 @@ async def get_concept_workspace(
         youtube_playlist_id=concept.youtube_playlist_id,
         youtube_video_id=concept.youtube_video_id,
         video_title=concept.video_title,
+        local_video_url=concept.local_video_url,
         questions=[QuestionSummaryDTO.from_orm_question(q) for q in questions],
+    )
+
+
+_YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+_ALLOWED_VIDEO_EXTS = {".mp4", ".webm", ".mov", ".m4v", ".ogg"}
+_MAX_VIDEO_BYTES = 200 * 1024 * 1024
+_VIDEO_UPLOAD_DIR = Path(__file__).resolve().parents[3] / "uploads" / "videos"
+
+
+def _extract_youtube_id(raw: str) -> str | None:
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    if _YT_ID_RE.match(cleaned):
+        return cleaned
+
+    parsed = urlparse(cleaned)
+    host = (parsed.hostname or "").lower()
+    if host in {"youtu.be", "www.youtu.be"}:
+        candidate = parsed.path.strip("/").split("/")[0]
+        if _YT_ID_RE.match(candidate):
+            return candidate
+    if "youtube.com" in host or "youtube-nocookie.com" in host:
+        qs_v = parse_qs(parsed.query).get("v", [])
+        if qs_v and _YT_ID_RE.match(qs_v[0]):
+            return qs_v[0]
+        parts = [p for p in parsed.path.split("/") if p]
+        for idx, part in enumerate(parts):
+            if part in {"embed", "shorts", "live"} and idx + 1 < len(parts):
+                candidate = parts[idx + 1]
+                if _YT_ID_RE.match(candidate):
+                    return candidate
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail="Invalid YouTube URL or 11-character video ID",
+    )
+
+
+@workspace_router.patch(
+    "/concepts/{slug}/video",
+    response_model=ConceptVideoResponse,
+)
+async def update_concept_youtube_video(
+    slug: str,
+    payload: UpdateConceptVideoRequest,
+    db: AsyncSession = Depends(get_db),
+) -> ConceptVideoResponse:
+    """Attach or clear a YouTube video link on a ConceptNode."""
+    concept = (
+        await db.execute(select(ConceptNode).where(ConceptNode.slug == slug))
+    ).scalar_one_or_none()
+    if concept is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Concept not found"
+        )
+
+    video_id = _extract_youtube_id(payload.youtube_url)
+    concept.youtube_video_id = video_id
+    concept.local_video_url = None
+    if video_id is None:
+        concept.video_title = None
+    elif payload.video_title is not None and payload.video_title.strip():
+        concept.video_title = payload.video_title.strip()
+    elif not concept.video_title:
+        concept.video_title = f"{concept.title} — Lecture"
+
+    await db.commit()
+    return ConceptVideoResponse(
+        slug=concept.slug,
+        youtube_video_id=concept.youtube_video_id,
+        local_video_url=concept.local_video_url,
+        video_title=concept.video_title,
+    )
+
+
+@workspace_router.post(
+    "/concepts/{slug}/video-upload",
+    response_model=ConceptVideoResponse,
+)
+async def upload_concept_video_file(
+    slug: str,
+    file: UploadFile = File(...),
+    video_title: str | None = Form(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> ConceptVideoResponse:
+    """Upload a local video file (.mp4/.webm/.mov) and attach it to a ConceptNode."""
+    concept = (
+        await db.execute(select(ConceptNode).where(ConceptNode.slug == slug))
+    ).scalar_one_or_none()
+    if concept is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Concept not found"
+        )
+
+    orig_name = file.filename or "lecture.mp4"
+    ext = Path(orig_name).suffix.lower()
+    if ext not in _ALLOWED_VIDEO_EXTS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Unsupported video format '{ext}'. Allowed: {', '.join(sorted(_ALLOWED_VIDEO_EXTS))}",
+        )
+
+    content = await file.read(_MAX_VIDEO_BYTES + 1)
+    if len(content) > _MAX_VIDEO_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Video file exceeds 200 MB limit",
+        )
+
+    _VIDEO_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    safe_filename = f"{slug}_{uuid4().hex[:8]}{ext}"
+    dest = _VIDEO_UPLOAD_DIR / safe_filename
+    dest.write_bytes(content)
+
+    concept.local_video_url = f"/uploads/videos/{safe_filename}"
+    concept.youtube_video_id = None
+    concept.video_title = (
+        video_title.strip()
+        if video_title and video_title.strip()
+        else orig_name
+    )
+
+    await db.commit()
+    return ConceptVideoResponse(
+        slug=concept.slug,
+        youtube_video_id=concept.youtube_video_id,
+        local_video_url=concept.local_video_url,
+        video_title=concept.video_title,
     )
 
 

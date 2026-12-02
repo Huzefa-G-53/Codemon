@@ -600,3 +600,72 @@ async def test_alembic_upgrade_preserves_preexisting_rows() -> None:
         ).scalar_one()
         assert doubts_exists is True
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_mentor_service_teach_token_ceiling_and_truncation_notice() -> None:
+    """Teach mode uses OMNIROUTE_TEACH_MAX_TOKENS and appends continuation note on length finish."""
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from app.core.config import Settings
+    from app.services.mentor_service import MentorLLMClient
+
+    settings = Settings(
+        MENTOR_MODE="live",
+        OMNIROUTE_API_KEY="test-key",
+        OMNIROUTE_MAX_TOKENS=1200,
+        OMNIROUTE_TEACH_MAX_TOKENS=3200,
+    )
+    client = MentorLLMClient(settings)
+
+    async def _fake_stream():
+        yield SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    delta=SimpleNamespace(content="### 1. Core Mental Model\nHello"),
+                    finish_reason=None,
+                )
+            ]
+        )
+        yield SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    delta=SimpleNamespace(content=" world"),
+                    finish_reason="length",
+                )
+            ]
+        )
+
+    create_mock = AsyncMock(return_value=_fake_stream())
+    client._client = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=create_mock))
+    )
+
+    chunks: list[str] = []
+    async for chunk in client.stream_chat(
+        system_prompt="sys",
+        user_message="teach me",
+        strategy="analogy_first",
+        concept_title="Variables",
+        mode="teach",
+    ):
+        chunks.append(chunk)
+
+    assert create_mock.call_args.kwargs["max_tokens"] == 3200
+    full_text = "".join(chunks)
+    assert "### 1. Core Mental Model" in full_text
+    assert "Response reached the token limit" in full_text
+
+    # Coach mode uses OMNIROUTE_MAX_TOKENS
+    create_mock.reset_mock()
+    create_mock.return_value = _fake_stream()
+    async for _ in client.stream_chat(
+        system_prompt="sys",
+        user_message="hint",
+        strategy="socratic_hint",
+        concept_title="Variables",
+        mode="coach",
+    ):
+        pass
+    assert create_mock.call_args.kwargs["max_tokens"] == 1200

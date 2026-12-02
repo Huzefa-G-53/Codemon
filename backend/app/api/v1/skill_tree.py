@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.cognitive import LearnerBktState
 from app.models.concept import ConceptNode, PrerequisiteEdge
@@ -93,7 +94,9 @@ async def get_skill_tree(
         for e in edges
     ]
 
-    computed_nodes = compute_skill_tree(node_inputs, edge_inputs)
+    computed_nodes = compute_skill_tree(
+        node_inputs, edge_inputs, unlock_all=settings.SKILL_TREE_UNLOCK_ALL
+    )
     status_by_id = {n.id: n.status for n in computed_nodes}
 
     node_dtos = [

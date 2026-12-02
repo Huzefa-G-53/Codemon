@@ -12,11 +12,13 @@ class Settings(BaseSettings):
     OMNIROUTE_API_KEY: str = ""
     MENTOR_MODE: Literal["live", "mock"] = "live"
     OMNIROUTE_MODEL: str = "qwen/qwen-2.5-coder-32b-instruct"
-    OMNIROUTE_MAX_TOKENS: int = 800
+    OMNIROUTE_MAX_TOKENS: int = 1200
+    OMNIROUTE_TEACH_MAX_TOKENS: int = 3200
     SANDBOX_MODE: Literal["docker", "mock"] = "docker"
     SANDBOX_DOCKER_IMAGE: str = "codemon-sandbox:latest"
     SANDBOX_MAX_OUTPUT_CHARS: int = 16384
     SANDBOX_MAX_CONCURRENT: int = 4
+    SKILL_TREE_UNLOCK_ALL: bool = False
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),
