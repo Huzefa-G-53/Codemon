@@ -2,546 +2,533 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
-  Check,
+  BookOpen,
+  CheckCircle2,
+  Code2,
   Flame,
   GitBranch,
   Lock,
   MessageSquareText,
+  RefreshCw,
+  Swords,
   Trophy,
 } from "lucide-react";
+import { InViewReveal } from "@/components/primitives/InViewReveal";
+import { NumberTicker } from "@/components/primitives/NumberTicker";
+import { AppNavbar } from "@/components/ui/AppNavbar";
+import { ConceptArtwork } from "@/components/ui/ConceptArtwork";
 import {
   checkHealth,
   fetchCognitiveOverview,
   fetchDemoUser,
   fetchSkillTree,
-  type HealthResponse,
 } from "@/lib/api";
 import type { SkillTreeNode } from "@/types/skillTree";
-import type { CognitiveOverviewResponse, ConceptType } from "@/types/workspace";
+import type { CognitiveOverviewResponse } from "@/types/workspace";
 
-const CONCEPT_TYPE_LABELS: Record<ConceptType, string> = {
-  foundational_logic: "Foundational Logic",
-  memory_and_pointers: "Memory & Pointers",
-  recursive_abstraction: "Recursive Abstraction",
-  pointer_data_structures: "Pointer Data Structures",
-};
-
-function MasteryGauge({
-  percentage,
-  masteredCount,
-  totalConcepts,
-}: {
-  percentage: number;
-  masteredCount: number;
-  totalConcepts: number;
-}) {
-  const size = 88;
-  const strokeWidth = 7;
-  const radius = (size - strokeWidth) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const clamped = Math.max(0, Math.min(100, percentage));
-  const offset = circumference - (clamped / 100) * circumference;
-
-  return (
-    <div className="flex flex-col items-center md:items-end">
-      <div className="relative h-[88px] w-[88px]">
-        <svg className="h-full w-full -rotate-90" viewBox={`0 0 ${size} ${size}`}>
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            fill="none"
-            stroke="#E4E1D8"
-            strokeWidth={strokeWidth}
-          />
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            fill="none"
-            stroke="#15803D"
-            strokeWidth={strokeWidth}
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={offset}
-            className="transition-all duration-500"
-          />
-        </svg>
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className="tabular-metrics text-lg font-bold text-[#141518]">
-            {clamped}%
-          </span>
-        </div>
-      </div>
-      <div className="mt-2 text-center md:text-right">
-        <div className="text-xs font-semibold text-[#141518]">Overall Mastery</div>
-        <div className="tabular-metrics text-[11px] text-[#52555E]">
-          {masteredCount} of {totalConcepts} Mastered
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export default function HomeStudioPage() {
+export default function CognitiveStudioPage() {
   const router = useRouter();
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [overview, setOverview] = useState<CognitiveOverviewResponse | null>(null);
+  const [sandboxReady, setSandboxReady] = useState<boolean | null>(null);
+  const [overview, setOverview] = useState<CognitiveOverviewResponse | null>(
+    null,
+  );
   const [nodes, setNodes] = useState<SkillTreeNode[]>([]);
-  const [lockedNotice, setLockedNotice] = useState<{
-    title: string;
-    missing: string[];
-  } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const [healthRes, user] = await Promise.all([
-          checkHealth().catch(() => ({
-            status: "error" as const,
-            postgres: "error" as const,
-            redis: "error" as const,
-          })),
-          fetchDemoUser(),
-        ]);
-        if (!active) return;
-        setHealth(healthRes);
-
-        const [ov, tree] = await Promise.all([
-          fetchCognitiveOverview(user.id),
-          fetchSkillTree(user.id),
-        ]);
-        if (!active) return;
-        setOverview(ov);
-        setNodes(tree.nodes);
-      } catch {
-        // Keep graceful fallback UI if backend is offline
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => {
-      active = false;
+  const fetchLaunchpad = useCallback(async () => {
+    const [healthRes, demoUser] = await Promise.all([
+      checkHealth().catch(() => null),
+      fetchDemoUser(),
+    ]);
+    const [overviewRes, treeRes] = await Promise.all([
+      fetchCognitiveOverview(demoUser.id),
+      fetchSkillTree(demoUser.id),
+    ]);
+    return {
+      sandbox: healthRes
+        ? healthRes.status === "ok" &&
+            healthRes.postgres === "connected" &&
+            healthRes.redis === "connected"
+        : false,
+      overview: overviewRes,
+      nodes: treeRes.nodes,
     };
   }, []);
 
-  const sandboxReady =
-    health?.status === "ok" &&
-    health.postgres === "connected" &&
-    health.redis === "connected";
+  const handleRetry = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const data = await fetchLaunchpad();
+      setSandboxReady(data.sandbox);
+      setOverview(data.overview);
+      setNodes(data.nodes);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : "Unable to connect to Codemon backend on localhost:8000.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchLaunchpad]);
 
-  const avgPct = overview ? Math.round(overview.average_mastery * 100) : 25;
+  useEffect(() => {
+    let active = true;
+    fetchLaunchpad()
+      .then((data) => {
+        if (!active) return;
+        setSandboxReady(data.sandbox);
+        setOverview(data.overview);
+        setNodes(data.nodes);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : "Unable to connect to Codemon backend on localhost:8000.",
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchLaunchpad]);
+
+  const sortedNodes = useMemo(
+    () =>
+      [...nodes].sort(
+        (a, b) =>
+          a.difficulty_tier - b.difficulty_tier ||
+          a.title.localeCompare(b.title),
+      ),
+    [nodes],
+  );
+
   const recommendedSlug =
     overview?.recommended_concept_slug ||
-    nodes.find((n) => n.status === "UNLOCKED")?.slug ||
+    sortedNodes.find((n) => n.status === "UNLOCKED")?.slug ||
+    sortedNodes[0]?.slug ||
     "variables-control-flow";
   const recommendedTitle =
     overview?.recommended_concept_title ||
-    nodes.find((n) => n.slug === recommendedSlug)?.title ||
+    sortedNodes.find((n) => n.slug === recommendedSlug)?.title ||
     "Variables, Types & Control Flow";
+  const recommendedDesc =
+    sortedNodes.find((n) => n.slug === recommendedSlug)?.description ||
+    "Build intuition in Learn Mode with live memory traces, then solve Q1–Q4 in Practice Mode to earn verified BKT mastery.";
+  const avgMasteryPct = overview
+    ? Math.round(overview.average_mastery * 100)
+    : 0;
 
   return (
-    <div className="min-h-screen bg-[#F8F7F4] text-[#141518]">
-      {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 h-14 border-b-[1.5px] border-[#E4E1D8] bg-[#F8F7F4]/90 backdrop-blur-sm">
-        <div className="mx-auto flex h-full max-w-[1140px] items-center justify-between px-6">
-          {/* Brand Mark */}
-          <Link href="/" className="flex items-center gap-2.5">
-            <svg
-              width="28"
-              height="28"
-              viewBox="0 0 28 28"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden="true"
-            >
-              <rect
-                x="1.5"
-                y="1.5"
-                width="25"
-                height="25"
-                rx="6"
-                fill="#141518"
-                stroke="#141518"
-                strokeWidth="1.5"
-              />
-              <path
-                d="M10 9.5L6.5 14L10 18.5"
-                stroke="#F8F7F4"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M18 9.5L21.5 14L18 18.5"
-                stroke="#E04F33"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <circle cx="14" cy="14" r="1.8" fill="#E04F33" />
-            </svg>
-            <span className="text-lg font-extrabold tracking-tight text-[#141518]">
-              Codemon
-            </span>
-          </Link>
+    <div className="min-h-screen bg-[#F7F6F2] text-[#141518]">
+      <AppNavbar
+        sandboxReady={sandboxReady}
+        username={overview?.username ?? null}
+        eloRating={overview?.elo_rating ?? null}
+        concepts={nodes.length > 0 ? nodes : null}
+      />
 
-          {/* Center Tabs */}
-          <nav className="flex h-full items-center gap-6">
-            <Link
-              href="/"
-              className="flex h-full items-center border-b-2 border-[#E04F33] px-1 text-sm font-semibold text-[#141518]"
-            >
-              Studio
-            </Link>
-            <Link
-              href="/skill-tree"
-              className="flex h-full items-center border-b-2 border-transparent px-1 text-sm font-medium text-[#52555E] transition-colors hover:text-[#141518]"
-            >
-              Skill Tree
-            </Link>
-          </nav>
-
-          {/* Right Status & User Badge */}
-          <div className="flex items-center gap-3">
-            <div className="hidden items-center gap-2 rounded-full border-[1.5px] border-[#E4E1D8] bg-[#FFFFFF] px-3 py-1 font-mono text-xs sm:inline-flex">
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  health === null
-                    ? "bg-[#8A8D96]"
-                    : sandboxReady
-                      ? "bg-[#15803D]"
-                      : "bg-[#B45309]"
-                }`}
-              />
-              <span className="text-[#52555E]">
-                {health === null
-                  ? "Checking..."
-                  : sandboxReady
-                    ? "Sandbox Ready"
-                    : "Sandbox Degraded"}
-              </span>
+      <main className="mx-auto max-w-[1220px] px-4 py-10 sm:px-6">
+        {loadError && (
+          <div
+            role="alert"
+            className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-xs text-[#BE123C]"
+          >
+            <div className="flex items-center gap-2 font-medium">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{loadError}</span>
             </div>
-
-            <div className="tabular-metrics rounded-full border-[1.5px] border-[#E4E1D8] bg-[#FFFFFF] px-3 py-1 text-xs font-medium text-[#141518]">
-              @{overview?.username ?? "huzefa"} · Elo{" "}
-              {overview?.elo_rating ?? 1200}
-            </div>
+            <button
+              type="button"
+              onClick={() => void handleRetry()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#FECDD3] bg-white px-3 py-1.5 font-semibold text-[#BE123C] transition-colors hover:bg-[#FECDD3]/30"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Retry
+            </button>
           </div>
-        </div>
-      </header>
+        )}
 
-      <main className="mx-auto max-w-[1140px] px-6 pb-16">
-        {/* Hero Current Chapter Banner */}
-        <section className="atelier-card mt-8 p-7">
-          <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-12">
-            <div className="md:col-span-8">
-              <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E04F33]">
-                Chapter Focus · Recommended Next
-              </div>
-              <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#141518] sm:text-3xl">
-                {recommendedTitle}
-              </h1>
-              <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-[#52555E]">
-                Begin in Learn Mode with an adaptive lesson tailored to your
-                mastery profile, then verify your mental model in the C17 / Python
-                sandbox.
-              </p>
-
-              <div className="mt-5 flex flex-wrap items-center gap-3">
-                <Link
-                  href={`/workspace/${recommendedSlug}`}
-                  className="atelier-btn-primary inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm"
-                >
-                  Continue Learning
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-                <Link
-                  href="/skill-tree"
-                  className="atelier-btn-secondary inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm"
-                >
-                  <GitBranch className="h-4 w-4 text-[#52555E]" />
-                  Explore Skill Tree
-                </Link>
-              </div>
-            </div>
-
-            <div className="flex justify-center md:col-span-4 md:justify-end">
-              <MasteryGauge
-                percentage={avgPct}
-                masteredCount={overview?.mastered_count ?? 0}
-                totalConcepts={overview?.total_concepts ?? (nodes.length || 6)}
-              />
-            </div>
-          </div>
-        </section>
-
-        {/* Asymmetric 2-Column Main Stage */}
-        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
-          {/* Left Column: Connected Curriculum Spine */}
-          <section className="lg:col-span-8">
-            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-base font-bold tracking-tight text-[#141518]">
-                Curriculum Spine
-              </h2>
-              <span className="text-xs text-[#52555E]">
-                Click any unlocked chapter to enter Learn Mode
-              </span>
-            </div>
-
-            {lockedNotice && (
-              <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border-[1.5px] border-[#E04F33]/40 bg-[#FDF1EE] px-4 py-3 text-xs text-[#141518]">
-                <div className="flex items-center gap-2">
-                  <Lock className="h-4 w-4 shrink-0 text-[#E04F33]" />
-                  <span>
-                    <strong>{lockedNotice.title}</strong> requires mastery of:{" "}
-                    <span className="font-semibold">
-                      {lockedNotice.missing.join(", ") || "prerequisite chapters"}
-                    </span>
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setLockedNotice(null)}
-                  className="font-mono text-[11px] font-semibold text-[#E04F33] hover:underline"
-                >
-                  Dismiss
-                </button>
-              </div>
-            )}
-
-            {loading ? (
-              <div className="atelier-card p-8 text-center text-sm text-[#52555E]">
-                Loading curriculum spine...
-              </div>
-            ) : (
-              <div className="relative space-y-3">
-                {nodes.map((node, index) => {
-                  const pct = Math.round(node.p_mastery * 100);
-                  const isLast = index === nodes.length - 1;
-                  const isMastered = node.status === "MASTERED";
-                  const isUnlocked = node.status === "UNLOCKED";
-                  const isLocked = node.status === "LOCKED";
-
-                  return (
-                    <div key={node.id} className="relative flex items-stretch gap-4">
-                      {/* Left Spine Track + Index Node */}
-                      <div className="relative flex w-9 shrink-0 flex-col items-center">
-                        <div
-                          className={`z-10 mt-4 flex h-8 w-8 items-center justify-center rounded-full font-mono text-xs font-bold transition-colors ${
-                            isMastered
-                              ? "bg-[#15803D] text-white"
-                              : isUnlocked
-                                ? "bg-[#E04F33] text-white ring-4 ring-[#FDF1EE]"
-                                : "border-[1.5px] border-[#E4E1D8] bg-[#F1EFEA] text-[#8A8D96]"
-                          }`}
-                        >
-                          {isMastered ? (
-                            <Check className="h-4 w-4" />
-                          ) : (
-                            String(index + 1).padStart(2, "0")
-                          )}
-                        </div>
-                        {!isLast && (
-                          <div
-                            className={`w-[2px] flex-1 ${
-                              isMastered ? "bg-[#15803D]" : "bg-[#E4E1D8]"
-                            }`}
-                          />
-                        )}
-                      </div>
-
-                      {/* Chapter Row Card */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (isLocked) {
-                            setLockedNotice({
-                              title: node.title,
-                              missing: node.missing_prerequisite_titles,
-                            });
-                            return;
-                          }
-                          router.push(`/workspace/${node.slug}`);
-                        }}
-                        className={`atelier-card group flex flex-1 flex-col gap-2.5 px-5 py-4 text-left transition-colors ${
-                          isLocked
-                            ? "cursor-not-allowed bg-[#F1EFEA]/70 opacity-85"
-                            : "cursor-pointer hover:border-[#D5D0C3]"
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#52555E]">
-                              {CONCEPT_TYPE_LABELS[node.concept_type] ??
-                                node.concept_type}
-                            </span>
-                            <span className="font-mono text-[11px] text-[#8A8D96]">
-                              · Tier {node.difficulty_tier}
-                            </span>
-                          </div>
-
-                          {isMastered ? (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
-                              Mastered
-                            </span>
-                          ) : isUnlocked ? (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[#E04F33]/30 bg-[#FDF1EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#E04F33]">
-                              Ready
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[#E4E1D8] bg-[#F1EFEA] px-2.5 py-0.5 text-[11px] font-medium text-[#8A8D96]">
-                              <Lock className="h-3 w-3" />
-                              Locked
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex items-center justify-between gap-4">
-                          <h3 className="text-[15px] font-bold text-[#141518] group-hover:text-[#E04F33] transition-colors">
-                            {node.title}
-                          </h3>
-                          {!isLocked && (
-                            <ArrowRight className="h-4 w-4 shrink-0 text-[#8A8D96] transition-transform group-hover:translate-x-0.5 group-hover:text-[#E04F33]" />
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-3">
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#F1EFEA]">
-                            <div
-                              className={`h-full rounded-full transition-all ${
-                                isMastered
-                                  ? "bg-[#15803D]"
-                                  : isUnlocked
-                                    ? "bg-[#E04F33]"
-                                    : "bg-[#D5D0C3]"
-                              }`}
-                              style={{ width: `${Math.max(4, pct)}%` }}
-                            />
-                          </div>
-                          <span className="tabular-metrics w-9 text-right text-xs font-medium text-[#52555E]">
-                            {pct}%
-                          </span>
-                        </div>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* Right Column: Cognitive Margin Ledger */}
-          <aside className="space-y-6 lg:col-span-4">
-            {/* Card 1: Diagnostic Telemetry */}
-            <div className="atelier-card p-5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-[#141518]">
-                  Diagnostic Telemetry
-                </h2>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-[#8A8D96]">
-                  BKT Live
-                </span>
-              </div>
-
-              <div className="mt-4 grid grid-cols-2 gap-3">
-                <div className="rounded-lg border border-[#E4E1D8] bg-[#F1EFEA] px-3.5 py-2.5">
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#52555E]">
-                    <Flame className="h-3.5 w-3.5 text-[#E04F33]" />
-                    Streak
-                  </div>
-                  <div className="tabular-metrics mt-1 text-lg font-bold text-[#141518]">
-                    {overview?.streak_days ?? 0}d
-                  </div>
+        {/* ================================================================
+            1. COGNITIVE STUDIO LAUNCHPAD HERO + LIVE TELEMETRY
+            ================================================================ */}
+        <section className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
+          {/* Next Recommended Chapter Hero */}
+          <InViewReveal className="lg:col-span-8">
+            <div className="flex h-full flex-col justify-between rounded-3xl border border-[#E2DFD7] border-b-[3px] border-b-[#D4CFC4] bg-white p-7 sm:p-9">
+              <div>
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-[#E04F33]">
+                  <span className="h-2 w-2 rounded-full bg-[#E04F33]" />
+                  Next Recommended Chapter
                 </div>
 
-                <div className="rounded-lg border border-[#E4E1D8] bg-[#F1EFEA] px-3.5 py-2.5">
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#52555E]">
-                    <Trophy className="h-3.5 w-3.5 text-[#B45309]" />
-                    Elo Rating
-                  </div>
-                  <div className="tabular-metrics mt-1 text-lg font-bold text-[#141518]">
-                    {overview?.elo_rating ?? 1200}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-5 border-t border-[#E4E1D8] pt-4">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#141518]">
-                  <AlertCircle className="h-3.5 w-3.5 text-[#BE123C]" />
-                  Recurring Friction
-                </div>
-
-                {overview && overview.top_error_patterns.length > 0 ? (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {overview.top_error_patterns.map((err) => (
-                      <span
-                        key={err.tag}
-                        className="tabular-metrics inline-flex items-center gap-1.5 rounded-full border border-[#FECDD3] bg-[#FFF1F2] px-2.5 py-1 text-xs font-medium text-[#BE123C]"
-                      >
-                        {err.tag} · {err.count}x
-                      </span>
-                    ))}
+                {loading ? (
+                  <div className="mt-4 space-y-3">
+                    <div className="h-11 w-3/4 animate-pulse rounded-xl bg-[#E2DFD7]" />
+                    <div className="h-5 w-2/3 animate-pulse rounded-lg bg-[#F1EFEA]" />
                   </div>
                 ) : (
-                  <p className="mt-2 text-xs leading-relaxed text-[#8A8D96]">
-                    No recurring compiler faults recorded yet.
-                  </p>
+                  <>
+                    <h1 className="mt-4 text-3xl font-extrabold tracking-tight leading-[1.08] text-[#141518] sm:text-4xl lg:text-5xl">
+                      {recommendedTitle}
+                    </h1>
+                    <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#52555E] sm:text-base">
+                      {recommendedDesc}
+                    </p>
+                  </>
                 )}
               </div>
-            </div>
 
-            {/* Card 2: Open Conceptual Doubts */}
-            <div className="atelier-card p-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <MessageSquareText className="h-4 w-4 text-[#1D4ED8]" />
-                  <h2 className="text-sm font-bold text-[#141518]">
-                    Open Conceptual Doubts
-                  </h2>
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <Link
+                  href={`/workspace/${recommendedSlug}?stage=learn`}
+                  className="inline-flex items-center gap-2 rounded-xl border-b-2 border-[#A8321B] bg-[#E04F33] px-5 py-3 text-sm font-bold text-white transition-all hover:bg-[#C94126] active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E04F33]"
+                >
+                  <BookOpen className="h-4 w-4" />
+                  Resume Learn Mode
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+
+                <Link
+                  href={`/workspace/${recommendedSlug}?stage=practice`}
+                  className="inline-flex items-center gap-2 rounded-xl border-b-2 border-[#0E5A2B] bg-[#15803D] px-5 py-3 text-sm font-bold text-white transition-all hover:bg-[#116932] active:translate-y-[1px]"
+                >
+                  <Code2 className="h-4 w-4" />
+                  Practice Q1–Q4
+                </Link>
+
+                <Link
+                  href="/skill-tree"
+                  className="inline-flex items-center gap-2 rounded-xl border border-[#E2DFD7] border-b-2 border-b-[#D4CFC4] bg-[#F7F6F2] px-4 py-3 text-sm font-semibold text-[#141518] transition-all hover:bg-[#F1EFEA]"
+                >
+                  <GitBranch className="h-4 w-4 text-[#1D4ED8]" />
+                  Skill Tree
+                </Link>
+
+                <Link
+                  href="/arena"
+                  className="inline-flex items-center gap-2 rounded-xl border border-[#272E42] bg-[#141822] px-4 py-3 text-sm font-semibold text-white transition-all hover:bg-[#1B2130]"
+                >
+                  <Swords className="h-4 w-4 text-[#F59E0B]" />
+                  Boss Arena
+                </Link>
+              </div>
+            </div>
+          </InViewReveal>
+
+          {/* Live BKT Telemetry Bento */}
+          <InViewReveal delay={0.06} className="lg:col-span-4">
+            <div className="flex h-full flex-col justify-between rounded-3xl border border-[#E2DFD7] border-b-[3px] border-b-[#D4CFC4] bg-white p-6">
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-extrabold text-[#141518]">
+                    Cognitive Telemetry
+                  </span>
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#5F626B]">
+                    BKT Live
+                  </span>
                 </div>
-                <span className="tabular-metrics rounded-full bg-[#EEF3FE] px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
-                  {overview?.open_doubts_count ?? 0}
-                </span>
+
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] p-3.5">
+                    <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#5F626B]">
+                      Avg Mastery
+                    </div>
+                    <div className="mt-1">
+                      {overview ? (
+                        <NumberTicker
+                          value={avgMasteryPct}
+                          suffix="%"
+                          className="text-2xl font-extrabold text-[#15803D]"
+                        />
+                      ) : (
+                        <div className="h-7 w-12 animate-pulse rounded bg-[#E2DFD7]" />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] p-3.5">
+                    <div className="flex items-center gap-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#5F626B]">
+                      <Flame className="h-3 w-3 text-[#E04F33]" />
+                      Streak
+                    </div>
+                    <div className="mt-1">
+                      {overview ? (
+                        <NumberTicker
+                          value={overview.streak_days}
+                          suffix="d"
+                          className="text-2xl font-extrabold text-[#141518]"
+                        />
+                      ) : (
+                        <div className="h-7 w-10 animate-pulse rounded bg-[#E2DFD7]" />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] p-3.5">
+                    <div className="flex items-center gap-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#5F626B]">
+                      <Trophy className="h-3 w-3 text-[#B45309]" />
+                      Elo Rating
+                    </div>
+                    <div className="mt-1">
+                      {overview ? (
+                        <NumberTicker
+                          value={overview.elo_rating}
+                          className="text-2xl font-extrabold text-[#141518]"
+                        />
+                      ) : (
+                        <div className="h-7 w-14 animate-pulse rounded bg-[#E2DFD7]" />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] p-3.5">
+                    <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#5F626B]">
+                      Mastered
+                    </div>
+                    <div className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-[#141518]">
+                      {overview ? (
+                        `${overview.mastered_count}/${overview.total_concepts}`
+                      ) : (
+                        <div className="h-7 w-12 animate-pulse rounded bg-[#E2DFD7]" />
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
 
+              <p className="mt-4 border-t border-[#E2DFD7] pt-3 font-mono text-[11px] text-[#5F626B]">
+                Mastery gate: ≥80% BKT + 4 distinct solved problems per chapter.
+              </p>
+            </div>
+          </InViewReveal>
+        </section>
+
+        {/* ================================================================
+            2. OPEN CONCEPTUAL DOUBTS & COMPILER FRICTION LEDGER
+            ================================================================ */}
+        <section className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <InViewReveal delay={0.08}>
+            <div className="h-full rounded-2xl border border-[#E2DFD7] border-b-2 border-b-[#D4CFC4] bg-white p-6">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#141518]">
+                  <MessageSquareText className="h-4 w-4 text-[#1D4ED8]" />
+                  Open Conceptual Doubts
+                </div>
+                <span className="rounded-full bg-[#EEF3FE] px-2.5 py-0.5 font-mono text-xs font-bold text-[#1D4ED8]">
+                  {overview ? overview.open_doubts_count : "—"}
+                </span>
+              </div>
               {overview && overview.recent_doubts.length > 0 ? (
-                <div className="mt-3.5 space-y-2.5">
-                  {overview.recent_doubts.map((doubt, idx) => (
+                <div className="mt-4 space-y-2.5">
+                  {overview.recent_doubts.slice(0, 3).map((doubt, idx) => (
                     <Link
-                      key={`${doubt.concept_slug}-${idx}`}
-                      href={`/workspace/${doubt.concept_slug}`}
-                      className="block rounded-lg border border-[#E4E1D8] bg-[#F8F7F4] p-3 transition-colors hover:border-[#C7D7FE] hover:bg-[#EEF3FE]/40"
+                      key={doubt.doubt_id || `${doubt.concept_slug}-${idx}`}
+                      href={`/workspace/${doubt.concept_slug}?doubtId=${encodeURIComponent(doubt.doubt_id)}&doubt=${encodeURIComponent(doubt.doubt_summary || doubt.summary)}`}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-3.5 py-2.5 text-xs transition-colors hover:border-[#C7D7FE] hover:bg-[#EEF3FE]/50"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-full border border-[#C7D7FE] bg-[#EEF3FE] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#1D4ED8]">
-                          {doubt.doubt_tag}
-                        </span>
-                        <span className="truncate text-[11px] font-medium text-[#52555E]">
+                      <div className="min-w-0">
+                        <div className="font-bold text-[#141518]">
                           {doubt.concept_title}
-                        </span>
+                        </div>
+                        <div className="truncate text-[#52555E]">
+                          {doubt.doubt_summary || doubt.summary}
+                        </div>
                       </div>
-                      <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#141518]">
-                        {doubt.summary}
-                      </p>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#1D4ED8]" />
                     </Link>
                   ))}
                 </div>
               ) : (
-                <p className="mt-3 text-xs leading-relaxed text-[#8A8D96]">
-                  Ask your AI Mentor any question in Learn Mode — unresolved
-                  conceptual doubts are tracked here automatically.
+                <p className="mt-3 text-sm text-[#52555E]">
+                  No open conceptual doubts logged yet. Ask a conceptual
+                  question in the Workspace Mentor to track and resolve it here.
                 </p>
               )}
             </div>
-          </aside>
-        </div>
+          </InViewReveal>
+
+          <InViewReveal delay={0.12}>
+            <div className="h-full rounded-2xl border border-[#E2DFD7] border-b-2 border-b-[#D4CFC4] bg-white p-6">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#141518]">
+                <AlertCircle className="h-4 w-4 text-[#BE123C]" />
+                Recurring Compiler Friction
+              </div>
+              {overview && overview.top_error_patterns.length > 0 ? (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {overview.top_error_patterns.map((err) => (
+                    <span
+                      key={err.tag}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#FECDD3] bg-[#FFF1F2] px-3 py-1 font-mono text-xs font-semibold tabular-nums text-[#BE123C]"
+                    >
+                      {err.tag} · {err.count}x
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-3 text-sm text-[#52555E]">
+                  No recurring compiler faults recorded yet. Submit C17 or
+                  Python solutions in Practice Mode to surface patterns.
+                </p>
+              )}
+            </div>
+          </InViewReveal>
+        </section>
+
+        {/* ================================================================
+            3. CONCEPT CURRICULUM GRID (6 CHAPTERS)
+            ================================================================ */}
+        <section className="mt-12 border-t border-[#E2DFD7] pt-10 pb-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <div className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#1D4ED8]">
+                Prerequisite Curriculum
+              </div>
+              <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#141518]">
+                C17 &amp; Python Mastery Chapters
+              </h2>
+            </div>
+            <Link
+              href="/skill-tree"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1D4ED8] hover:underline"
+            >
+              Inspect Dependency Graph
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          {loading ? (
+            <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="h-[268px] animate-pulse rounded-2xl border border-[#E2DFD7] bg-white"
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {sortedNodes.map((node, idx) => {
+                const isMastered = node.status === "MASTERED";
+                const isUnlocked = node.status === "UNLOCKED";
+                const isLocked = node.status === "LOCKED";
+                const pct = Math.round(node.p_mastery * 100);
+
+                return (
+                  <InViewReveal key={node.id} delay={idx * 0.04}>
+                    <div
+                      className={`flex h-full flex-col justify-between rounded-2xl border border-[#E2DFD7] border-b-2 border-b-[#D4CFC4] bg-white p-5 transition-all ${
+                        isLocked ? "opacity-85" : "hover:border-[#CFCBC0]"
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-bold text-[#5F626B]">
+                            {String(idx + 1).padStart(2, "0")} {"//"} TIER{" "}
+                            {node.difficulty_tier}
+                          </span>
+                          {isMastered ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#15803D]">
+                              <CheckCircle2 className="h-3 w-3" />
+                              MASTERED
+                            </span>
+                          ) : isUnlocked ? (
+                            <span className="rounded-full bg-[#FDF1EE] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#E04F33]">
+                              READY
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#F1EFEA] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#52555E]">
+                              <Lock className="h-3 w-3" />
+                              LOCKED
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="my-3 flex items-center justify-center rounded-xl border border-[#ECE9E1] bg-[#F7F6F2] p-3">
+                          <ConceptArtwork
+                            conceptType={node.concept_type}
+                            accent={
+                              isMastered
+                                ? "forest"
+                                : isUnlocked
+                                  ? "vermilion"
+                                  : "muted"
+                            }
+                            className="h-[54px] w-[120px]"
+                          />
+                        </div>
+
+                        <h3 className="text-base font-extrabold text-[#141518]">
+                          {node.title}
+                        </h3>
+                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#52555E]">
+                          {node.description}
+                        </p>
+                      </div>
+
+                      <div className="mt-4 space-y-3 border-t border-[#ECE9E1] pt-3.5">
+                        <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-[#52555E]">
+                          <span>Mastery {pct}%</span>
+                          <span>Passes {node.valid_attempts_count}/4</span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1EFEA]">
+                          <div
+                            className={`h-full rounded-full ${
+                              isMastered
+                                ? "bg-[#15803D]"
+                                : isUnlocked
+                                  ? "bg-[#E04F33]"
+                                  : "bg-[#94A3B8]"
+                            }`}
+                            style={{ width: `${Math.max(4, pct)}%` }}
+                          />
+                        </div>
+
+                        {isLocked ? (
+                          <button
+                            type="button"
+                            onClick={() => router.push("/skill-tree")}
+                            className="w-full cursor-pointer rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2 text-center text-xs font-semibold text-[#52555E] transition-colors hover:bg-[#F1EFEA]"
+                          >
+                            Requires{" "}
+                            {node.missing_prerequisite_titles[0] ??
+                              "prerequisite"}
+                          </button>
+                        ) : (
+                          <div className="grid grid-cols-2 gap-2">
+                            <Link
+                              href={`/workspace/${node.slug}?stage=learn`}
+                              className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2 text-xs font-bold text-[#141518] transition-colors hover:bg-[#F1EFEA]"
+                            >
+                              Learn
+                            </Link>
+                            <Link
+                              href={`/workspace/${node.slug}?stage=practice`}
+                              className="inline-flex items-center justify-center gap-1 rounded-xl border-b-2 border-[#0E5A2B] bg-[#15803D] px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-[#116932]"
+                            >
+                              Practice
+                            </Link>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </InViewReveal>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </main>
     </div>
   );

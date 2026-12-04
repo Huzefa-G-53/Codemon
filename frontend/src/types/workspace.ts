@@ -122,6 +122,11 @@ export interface CognitiveStateResponse {
   last_strategy_helped: boolean | null;
 }
 
+export interface ChatHistoryTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -139,10 +144,24 @@ export interface ErrorPatternItem {
 }
 
 export interface OpenDoubtItem {
+  doubt_id: string;
   concept_slug: string;
   concept_title: string;
   doubt_tag: string;
   summary: string;
+  doubt_summary: string;
+  status: string;
+}
+
+export interface DoubtResolveResponse {
+  doubt_id: string;
+  concept_slug: string;
+  concept_title: string;
+  doubt_tag: string;
+  summary: string;
+  doubt_summary: string;
+  status: string;
+  resolved_at: string | null;
 }
 
 export interface CognitiveOverviewResponse {
@@ -158,4 +177,42 @@ export interface CognitiveOverviewResponse {
   recent_doubts: OpenDoubtItem[];
   recommended_concept_slug: string;
   recommended_concept_title: string;
+}
+
+export interface TraceVariable {
+  name: string;
+  type_name: string;
+  value: string;
+  address: string | null;
+  points_to: string | null;
+  changed: boolean;
+}
+
+export interface TraceStackFrame {
+  function: string;
+  variables: TraceVariable[];
+}
+
+export interface TraceStep {
+  step_index: number;
+  line: number;
+  function: string;
+  frames: TraceStackFrame[];
+  stdout: string;
+}
+
+export interface WorkspaceTraceRequest {
+  concept_slug: string;
+  language: Language;
+  code: string;
+  stdin?: string;
+  max_steps?: number;
+}
+
+export interface WorkspaceTraceResponse {
+  status: "ok" | "compile_error" | "runtime_error" | "timeout";
+  error_message: string | null;
+  classified_error_tag: ErrorTag | null;
+  truncated: boolean;
+  steps: TraceStep[];
 }

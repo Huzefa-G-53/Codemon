@@ -1,15 +1,27 @@
+import type {
+  ActiveChallenge,
+  BattleLobbyResponse,
+  BattleState,
+  BattleTurnResponse,
+  LeaderboardEntry,
+  PvpRoomResponse,
+} from "@/types/battle";
 import type { SkillTreeResponse } from "@/types/skillTree";
 import type {
+  ChatHistoryTurn,
   CognitiveOverviewResponse,
   CognitiveStateResponse,
   ConceptVideoResponse,
   ConceptWorkspaceData,
   DemoUser,
+  DoubtResolveResponse,
   Language,
   MentorMode,
   Phase,
   PublicExecutionResponse,
   WorkspaceSubmitResponse,
+  WorkspaceTraceRequest,
+  WorkspaceTraceResponse,
 } from "@/types/workspace";
 
 export interface HealthResponse {
@@ -209,6 +221,26 @@ export async function runWorkspaceScratchpad(payload: {
   return (await response.json()) as PublicExecutionResponse;
 }
 
+export async function traceWorkspaceCode(
+  payload: WorkspaceTraceRequest,
+): Promise<WorkspaceTraceResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/workspace/trace`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      concept_slug: payload.concept_slug,
+      language: payload.language,
+      code: payload.code,
+      stdin: payload.stdin ?? "",
+      max_steps: payload.max_steps ?? 35,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as WorkspaceTraceResponse;
+}
+
 export async function submitWorkspaceSolution(payload: {
   user_id: string;
   concept_slug: string;
@@ -234,6 +266,7 @@ export interface StreamMentorChatPayload {
   phase: Phase;
   exit_code: number | null;
   message: string;
+  history?: ChatHistoryTurn[];
   code_snapshot: string | null;
   stderr_snapshot: string | null;
   video_context: string | null;
@@ -255,7 +288,12 @@ export async function streamMentorChat(
   const response = await fetch(`${API_BASE_URL}/api/v1/mentor/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...payload, mode: payload.mode, stream: true }),
+    body: JSON.stringify({
+      ...payload,
+      history: payload.history ?? [],
+      mode: payload.mode,
+      stream: true,
+    }),
     signal,
   });
 
@@ -351,4 +389,206 @@ export async function streamMentorChat(
     const message = err instanceof Error ? err.message : "Stream read failed";
     callbacks.onError(message);
   }
+}
+
+export async function fetchBattleLobby(
+  userId: string,
+): Promise<BattleLobbyResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/battle/lobby/${encodeURIComponent(userId)}`,
+    {
+      method: "GET",
+      cache: "no-store",
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as BattleLobbyResponse;
+}
+
+export async function startBattle(
+  userId: string,
+  bossSlug: string,
+): Promise<BattleState> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/battle/start`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      user_id: userId,
+      boss_slug: bossSlug,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as BattleState;
+}
+
+export async function drawBattleCard(
+  battleId: string,
+  conceptSlug: string,
+  untimed = false,
+): Promise<ActiveChallenge> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/battle/${encodeURIComponent(battleId)}/draw`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        concept_slug: conceptSlug,
+        untimed,
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as ActiveChallenge;
+}
+
+export async function resolveBattleTurn(
+  battleId: string,
+  challengeId: string,
+  submittedCode: string,
+): Promise<BattleTurnResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/battle/${encodeURIComponent(battleId)}/resolve`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        challenge_id: challengeId,
+        submitted_code: submittedCode,
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as BattleTurnResponse;
+}
+
+export async function createPvpRoom(userId: string): Promise<PvpRoomResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/battle/pvp/create`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user_id: userId }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as PvpRoomResponse;
+}
+
+export async function joinPvpRoom(
+  roomCode: string,
+  guestName: string,
+  guestUserId?: string,
+): Promise<PvpRoomResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/battle/pvp/join`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      room_code: roomCode,
+      guest_name: guestName,
+      guest_user_id: guestUserId ?? null,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as PvpRoomResponse;
+}
+
+export async function fetchPvpRoom(roomCode: string): Promise<PvpRoomResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/battle/pvp/${encodeURIComponent(roomCode)}`,
+    {
+      method: "GET",
+      cache: "no-store",
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as PvpRoomResponse;
+}
+
+export async function playPvpCard(
+  roomCode: string,
+  seat: "host" | "guest",
+  seatToken: string,
+  conceptSlug: string,
+): Promise<PvpRoomResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/battle/pvp/${encodeURIComponent(roomCode)}/play`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        seat,
+        seat_token: seatToken,
+        concept_slug: conceptSlug,
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as PvpRoomResponse;
+}
+
+export async function answerPvpChallenge(
+  roomCode: string,
+  seat: "host" | "guest",
+  seatToken: string,
+  challengeId: string,
+  submittedCode: string,
+): Promise<PvpRoomResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/battle/pvp/${encodeURIComponent(roomCode)}/answer`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        seat,
+        seat_token: seatToken,
+        challenge_id: challengeId,
+        submitted_code: submittedCode,
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as PvpRoomResponse;
+}
+
+export const submitPvpAnswer = answerPvpChallenge;
+
+export async function resolveConceptDoubt(
+  doubtId: string,
+): Promise<DoubtResolveResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/cognitive/doubts/${encodeURIComponent(doubtId)}/resolve`,
+    {
+      method: "PATCH",
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as DoubtResolveResponse;
+}
+
+export async function fetchBattleLeaderboard(): Promise<LeaderboardEntry[]> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/battle/leaderboard`, {
+    method: "GET",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as LeaderboardEntry[];
 }

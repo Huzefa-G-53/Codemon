@@ -6,7 +6,10 @@ from app.seed import SEED_CONCEPTS, SEED_QUESTIONS, verify_seed_content
 def test_seed_structure_completeness() -> None:
     """Every seeded question has valid supported_languages, starter/solution keys, and 3 test cases."""
     assert len(SEED_CONCEPTS) == 6
-    assert len(SEED_QUESTIONS) == 12
+    assert len(SEED_QUESTIONS) == 24
+    for concept in SEED_CONCEPTS:
+        c_slug = concept["slug"]
+        assert sum(1 for q in SEED_QUESTIONS if q["concept_slug"] == c_slug) == 4
 
     pointer_slugs = {"pointers-references", "singly-linked-lists"}
     for q in SEED_QUESTIONS:

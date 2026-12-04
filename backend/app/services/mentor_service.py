@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from typing import Literal
 from urllib.parse import urlparse
 
 import httpx2
@@ -35,6 +36,7 @@ class MentorLLMClient:
         concept_title: str,
         *,
         mode: MentorMode = "coach",
+        history: list[tuple[Literal["user", "assistant"], str]] | None = None,
         max_tokens: int | None = None,
     ) -> AsyncGenerator[str, None]:
         """Yield incremental response chunks from OmniRoute or mock stream."""
@@ -71,6 +73,10 @@ class MentorLLMClient:
             if mode == "teach"
             else self._settings.OMNIROUTE_MAX_TOKENS
         )
+        prior_messages = [
+            {"role": role, "content": content}
+            for role, content in (history or [])[-8:]
+        ]
         stream = await self._client.chat.completions.create(
             model=self._settings.OMNIROUTE_MODEL,
             max_tokens=resolved_max_tokens,
@@ -78,8 +84,9 @@ class MentorLLMClient:
             stream=True,
             messages=[
                 {"role": "system", "content": system_prompt},
+                *prior_messages,
                 {"role": "user", "content": user_message},
-            ],
+            ],  # type: ignore[arg-type]
         )
         finish_reason: str | None = None
         async for event in stream:
@@ -102,6 +109,7 @@ class MentorLLMClient:
         concept_title: str,
         *,
         mode: MentorMode = "coach",
+        history: list[tuple[Literal["user", "assistant"], str]] | None = None,
         max_tokens: int | None = None,
     ) -> str:
         """Return a single non-streaming completion from OmniRoute or mock mode."""
@@ -114,6 +122,7 @@ class MentorLLMClient:
                     strategy=strategy,
                     concept_title=concept_title,
                     mode=mode,
+                    history=history,
                     max_tokens=max_tokens,
                 )
             ]
@@ -122,6 +131,10 @@ class MentorLLMClient:
         if self._client is None:
             raise RuntimeError("MentorLLMClient live client is not initialized")
 
+        prior_messages = [
+            {"role": role, "content": content}
+            for role, content in (history or [])[-8:]
+        ]
         response = await self._client.chat.completions.create(
             model=self._settings.OMNIROUTE_MODEL,
             max_tokens=max_tokens or self._settings.OMNIROUTE_MAX_TOKENS,
@@ -129,8 +142,9 @@ class MentorLLMClient:
             stream=False,
             messages=[
                 {"role": "system", "content": system_prompt},
+                *prior_messages,
                 {"role": "user", "content": user_message},
-            ],
+            ],  # type: ignore[arg-type]
         )
         return response.choices[0].message.content or ""
 

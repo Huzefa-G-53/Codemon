@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal, cast
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.cognitive import AttemptLog, LearnerBktState, LearnerDoubt, MentorInteractionLog
@@ -44,6 +44,11 @@ class DoubtRow:
     concept_node_id: UUID
     doubt_tag: str
     summary: str
+
+
+def normalize_doubt_status(raw_status: str) -> Literal["open", "resolved"]:
+    """Normalize legacy or mixed-case LearnerDoubt status strings to canonical lowercase."""
+    return "resolved" if raw_status.strip().lower() == "resolved" else "open"
 
 
 def aggregate_profile(
@@ -251,12 +256,18 @@ async def fetch_cross_concept_profile(
                 )
             )
 
+    await db.execute(
+        update(LearnerDoubt)
+        .where(LearnerDoubt.status == "RESOLVED")
+        .values(status="resolved")
+    )
+
     open_doubt_models = (
         await db.execute(
             select(LearnerDoubt)
             .where(
                 LearnerDoubt.user_id == user_id,
-                LearnerDoubt.status == "open",
+                func.lower(LearnerDoubt.status) == "open",
             )
             .order_by(LearnerDoubt.created_at.desc())
         )

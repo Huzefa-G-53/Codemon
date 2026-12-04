@@ -2,8 +2,8 @@ import dagre from "@dagrejs/dagre";
 import { type Edge, type Node, Position } from "@xyflow/react";
 import type { SkillTreeEdge, SkillTreeNode } from "@/types/skillTree";
 
-export const SKILL_NODE_WIDTH = 268;
-export const SKILL_NODE_HEIGHT = 132;
+export const SKILL_NODE_WIDTH = 276;
+export const SKILL_NODE_HEIGHT = 176;
 
 export interface ConceptSkillNodeData extends Record<string, unknown> {
   node: SkillTreeNode;

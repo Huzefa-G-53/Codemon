@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.cognitive import AttemptLog, LearnerDoubt, MentorInteractionLog
@@ -63,6 +63,7 @@ async def record_evaluated_attempt(
     hint_stmt = select(MentorInteractionLog.id).where(
         MentorInteractionLog.user_id == user_id,
         MentorInteractionLog.concept_node_id == concept.id,
+        MentorInteractionLog.mode == "coach",
     )
     if latest_attempt_at is not None:
         hint_stmt = hint_stmt.where(
@@ -148,7 +149,7 @@ async def record_evaluated_attempt(
             .where(
                 LearnerDoubt.user_id == user_id,
                 LearnerDoubt.concept_node_id == concept.id,
-                LearnerDoubt.status == "open",
+                func.lower(LearnerDoubt.status) == "open",
             )
             .values(status="resolved", resolved_at=now)
         )

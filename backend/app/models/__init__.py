@@ -1,5 +1,6 @@
 from app.models.cognitive import (
     AttemptLog,
+    BattleMatch,
     LearnerBktState,
     LearnerDoubt,
     MentorInteractionLog,
@@ -16,4 +17,5 @@ __all__ = [
     "AttemptLog",
     "MentorInteractionLog",
     "LearnerDoubt",
+    "BattleMatch",
 ]

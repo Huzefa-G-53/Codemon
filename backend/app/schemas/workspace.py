@@ -1,4 +1,4 @@
-from typing import cast
+from typing import Literal, cast
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -181,3 +181,41 @@ class ConceptVideoResponse(BaseModel):
     youtube_video_id: str | None
     local_video_url: str | None
     video_title: str | None
+
+
+class WorkspaceTraceRequest(BaseModel):
+    concept_slug: str = Field(..., min_length=1, max_length=100)
+    language: Literal["python", "c"]
+    code: str = Field(..., min_length=1, max_length=16000)
+    stdin: str = Field(default="", max_length=4000)
+    max_steps: int = Field(default=30, ge=1, le=50)
+
+
+class TraceVariable(BaseModel):
+    name: str
+    type_name: str
+    value: str
+    address: str | None = None
+    points_to: str | None = None
+    changed: bool = False
+
+
+class TraceStackFrame(BaseModel):
+    function: str
+    variables: list[TraceVariable]
+
+
+class TraceStep(BaseModel):
+    step_index: int
+    line: int
+    function: str
+    frames: list[TraceStackFrame]
+    stdout: str
+
+
+class WorkspaceTraceResponse(BaseModel):
+    status: Literal["ok", "compile_error", "runtime_error", "timeout"]
+    error_message: str | None = None
+    classified_error_tag: str | None = None
+    truncated: bool = False
+    steps: list[TraceStep] = Field(default_factory=list)

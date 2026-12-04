@@ -1,19 +1,35 @@
 "use client";
 
-import { useState } from "react";
-import Editor from "@monaco-editor/react";
+import { useEffect, useRef, useState } from "react";
+import Editor, { type OnMount } from "@monaco-editor/react";
 import {
+  Activity,
   AlertCircle,
   CheckCircle2,
   Clock,
+  Cpu,
+  Loader2,
   Lock,
+  MessageSquare,
+  Play,
   Terminal,
+  X,
   XCircle,
 } from "lucide-react";
+import { ConceptVisualizer } from "@/components/ui/ConceptVisualizer";
 import { getActiveCodeKey, useWorkspaceStore } from "@/store/useWorkspaceStore";
-import type { WorkspaceStage } from "@/types/workspace";
+import type { ErrorTag, WorkspaceStage } from "@/types/workspace";
 
 type ConsoleTab = "results" | "stdin";
+
+const ERROR_TAG_LABELS: Record<ErrorTag, string> = {
+  syntax_error: "Syntax / Parse Error",
+  null_deref: "Null / Invalid Pointer",
+  out_of_bounds: "Array / Memory Bounds",
+  recursion_or_loop: "Infinite Loop / Stack Overflow",
+  type_or_symbol: "Type / Undeclared Symbol",
+  logic_mismatch: "Output Logic Mismatch",
+};
 
 export function EditorConsolePane() {
   const [activeTab, setActiveTab] = useState<ConsoleTab>("results");
@@ -28,11 +44,24 @@ export function EditorConsolePane() {
   const lastEvaluation = useWorkspaceStore((s) => s.lastEvaluation);
   const isRunning = useWorkspaceStore((s) => s.isRunning);
   const isSubmitting = useWorkspaceStore((s) => s.isSubmitting);
+  const isTraceOpen = useWorkspaceStore((s) => s.isTraceOpen);
+  const traceResult = useWorkspaceStore((s) => s.traceResult);
+  const traceLoading = useWorkspaceStore((s) => s.traceLoading);
+  const activeTraceStepIndex = useWorkspaceStore((s) => s.activeTraceStepIndex);
 
   const updateCode = useWorkspaceStore((s) => s.updateCode);
   const setCustomStdin = useWorkspaceStore((s) => s.setCustomStdin);
+  const runScratchpad = useWorkspaceStore((s) => s.runScratchpad);
+  const runCodeTrace = useWorkspaceStore((s) => s.runCodeTrace);
+  const setTraceOpen = useWorkspaceStore((s) => s.setTraceOpen);
+  const sendMentorMessage = useWorkspaceStore((s) => s.sendMentorMessage);
+
+  const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
+  const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
+  const decorationsRef = useRef<string[]>([]);
 
   const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
+  const showPracticeTrace = stage === "practice" && isTraceOpen;
   const codeKey = getActiveCodeKey(
     stage,
     conceptSlug,
@@ -41,16 +70,102 @@ export function EditorConsolePane() {
   );
   const currentCode = codeByKey[codeKey] ?? "";
 
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    if (!editor || !monaco) return;
+
+    const steps = traceResult?.steps ?? [];
+    const safeIdx =
+      steps.length > 0 ? Math.min(activeTraceStepIndex, steps.length - 1) : -1;
+    const activeStep = isTraceOpen && safeIdx >= 0 ? steps[safeIdx] : null;
+    const model = editor.getModel();
+    const maxLine = model ? model.getLineCount() : 0;
+
+    if (!activeStep || activeStep.line < 1 || activeStep.line > maxLine) {
+      decorationsRef.current = editor.deltaDecorations(
+        decorationsRef.current,
+        [],
+      );
+      return;
+    }
+
+    const isCrashStep =
+      (traceResult?.status === "runtime_error" ||
+        traceResult?.status === "timeout") &&
+      safeIdx === steps.length - 1;
+
+    decorationsRef.current = editor.deltaDecorations(
+      decorationsRef.current,
+      [
+        {
+          range: new monaco.Range(activeStep.line, 1, activeStep.line, 1),
+          options: {
+            isWholeLine: true,
+            className: isCrashStep
+              ? "codemon-trace-crash-line"
+              : "codemon-trace-active-line",
+          },
+        },
+      ],
+    );
+    editor.revealLineInCenterIfOutsideViewport(activeStep.line);
+  }, [isTraceOpen, traceResult, activeTraceStepIndex, currentCode]);
+
+  const handleEditorMount: OnMount = (editor, monaco) => {
+    editorRef.current = editor;
+    monacoRef.current = monaco;
+
+    editor.addAction({
+      id: "codemon-run-code",
+      label: "Run Code",
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
+      run: () => {
+        void useWorkspaceStore.getState().runScratchpad();
+      },
+    });
+    editor.addAction({
+      id: "codemon-trace-code",
+      label: "Trace Execution",
+      keybindings: [
+        monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.Enter,
+      ],
+      run: () => {
+        void useWorkspaceStore.getState().runCodeTrace();
+      },
+    });
+    editor.addAction({
+      id: "codemon-submit-solution",
+      label: "Submit Solution",
+      keybindings: [
+        monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter,
+      ],
+      run: () => {
+        const st = useWorkspaceStore.getState();
+        if (st.stageByConcept[st.conceptSlug] === "practice") {
+          void st.submitSolution();
+        }
+      },
+    });
+  };
+
+  const errorTag = lastEvaluation?.classified_error_tag ?? null;
+
   return (
     <section className="flex h-full flex-col overflow-hidden bg-[#16181D]">
-      {/* Top 65%: Carbon Syntax Island Monaco Editor */}
-      <div className="relative h-[65%] min-h-[220px] w-full border-b border-[#2A2D36]">
+      {/* Top Carbon Syntax Island Monaco Editor */}
+      <div
+        className={`relative min-h-[200px] w-full border-b border-[#2A2D36] transition-all ${
+          showPracticeTrace ? "h-[52%]" : "h-[68%]"
+        }`}
+      >
         <Editor
           height="100%"
           theme="vs-dark"
           language={language}
           value={currentCode}
           onChange={(val) => updateCode(val ?? "")}
+          onMount={handleEditorMount}
           options={{
             lineNumbers: "on",
             minimap: { enabled: false },
@@ -63,52 +178,122 @@ export function EditorConsolePane() {
         />
       </div>
 
-      {/* Bottom 35%: Tabbed Execution Console */}
-      <div className="flex h-[35%] min-h-[160px] flex-col overflow-hidden bg-[#16181D]">
-        <div className="flex items-center justify-between border-b border-[#2A2D36] px-3 py-1.5">
+      {/* Bottom Tabbed Execution & Trace Console */}
+      <div
+        aria-live="polite"
+        className={`flex min-h-[160px] flex-col overflow-hidden bg-[#16181D] transition-all ${
+          showPracticeTrace ? "h-[48%]" : "h-[32%]"
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2D36] px-3 py-1.5">
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => setActiveTab("results")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                activeTab === "results"
-                  ? "bg-[#2A2D36] text-white"
-                  : "text-[#8A8D96] hover:text-white"
+              onClick={() => {
+                if (stage === "practice") setTraceOpen(false);
+                setActiveTab("results");
+              }}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                !showPracticeTrace && activeTab === "results"
+                  ? "bg-[#272A34] text-white"
+                  : "text-[#A1A5B0] hover:text-white"
               }`}
             >
               <Terminal className="h-3.5 w-3.5" />
-              Test Results
+              Results &amp; Output
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab("stdin")}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                activeTab === "stdin"
-                  ? "bg-[#2A2D36] text-white"
-                  : "text-[#8A8D96] hover:text-white"
+              onClick={() => {
+                if (stage === "practice") setTraceOpen(false);
+                setActiveTab("stdin");
+              }}
+              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                !showPracticeTrace && activeTab === "stdin"
+                  ? "bg-[#272A34] text-white"
+                  : "text-[#A1A5B0] hover:text-white"
               }`}
             >
               Custom Stdin
             </button>
+            {stage === "practice" && (
+              <button
+                type="button"
+                onClick={() => setTraceOpen(!isTraceOpen)}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  showPracticeTrace
+                    ? "bg-[#1D4ED8] text-white"
+                    : "text-[#A1A5B0] hover:text-white"
+                }`}
+              >
+                <Cpu className="h-3.5 w-3.5" />
+                Memory Trace
+              </button>
+            )}
           </div>
 
-          {lastExecution && (
-            <div className="tabular-metrics flex items-center gap-2.5 text-[11px] text-[#8A8D96]">
-              <span className="inline-flex items-center gap-1">
-                <Clock className="h-3 w-3" />
-                {lastExecution.runtime_ms}ms
-              </span>
-              <span>exit {lastExecution.exit_code}</span>
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            {lastExecution && !showPracticeTrace && (
+              <div className="hidden items-center gap-2 font-mono text-[11px] tabular-nums text-[#A1A5B0] sm:flex">
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="h-3 w-3" />
+                  {lastExecution.runtime_ms}ms
+                </span>
+                <span>exit {lastExecution.exit_code}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={isRunning || isSubmitting || traceLoading}
+              onClick={() => void runScratchpad()}
+              title="Run code (Ctrl/Cmd + Enter)"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#343846] bg-[#272A34] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#343846] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isRunning ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Play className="h-3 w-3 text-[#22C55E]" />
+              )}
+              Run
+            </button>
+
+            <button
+              type="button"
+              disabled={traceLoading || isRunning || isSubmitting}
+              onClick={() => void runCodeTrace(conceptSlug)}
+              title="Step through execution memory trace (Ctrl/Cmd + Alt + Enter)"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#1D4ED8] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {traceLoading ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Activity className="h-3 w-3" />
+              )}
+              Trace
+            </button>
+
+            {showPracticeTrace && (
+              <button
+                type="button"
+                onClick={() => setTraceOpen(false)}
+                aria-label="Close memory trace"
+                className="inline-flex cursor-pointer items-center rounded-md p-1 text-[#A1A5B0] transition-colors hover:bg-[#272A34] hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-3.5">
-          {activeTab === "stdin" ? (
+          {showPracticeTrace ? (
+            <ConceptVisualizer slug={conceptSlug} variant="dark" />
+          ) : activeTab === "stdin" ? (
             <div className="flex h-full flex-col gap-1.5">
               <label
                 htmlFor="custom-stdin-input"
-                className="text-[11px] text-[#8A8D96]"
+                className="text-[11px] text-[#A1A5B0]"
               >
                 Provided to <code className="font-mono text-white">stdin</code>{" "}
                 when clicking <strong>Run</strong>.
@@ -118,21 +303,36 @@ export function EditorConsolePane() {
                 value={customStdin}
                 onChange={(e) => setCustomStdin(e.target.value)}
                 placeholder="Enter custom test input here..."
-                className="flex-1 resize-none rounded-lg border border-[#2A2D36] bg-[#111317] p-2.5 font-mono text-xs text-white placeholder:text-[#52555E] focus:border-[#E04F33] focus:outline-none"
+                className="flex-1 resize-none rounded-lg border border-[#2A2D36] bg-[#111317] p-2.5 font-mono text-xs text-white placeholder:text-[#646770] focus:border-[#E04F33] focus:outline-none"
               />
             </div>
           ) : isRunning || isSubmitting ? (
-            <div className="flex h-full items-center justify-center font-mono text-xs text-[#8A8D96]">
+            <div className="flex h-full items-center justify-center font-mono text-xs text-[#A1A5B0]">
               {isSubmitting
                 ? "Running server-side grading suite in isolated sandbox..."
                 : "Running code in isolated sandbox..."}
             </div>
           ) : !lastExecution ? (
-            <div className="flex h-full items-center justify-center text-xs text-[#8A8D96]">
-              Click <strong className="mx-1 text-white">Run</strong> for a
-              custom stdin check or{" "}
-              <strong className="mx-1 text-[#BBF7D0]">Submit Solution</strong>{" "}
-              to grade and update mastery.
+            <div className="flex h-full items-center justify-center text-xs text-[#A1A5B0]">
+              {stage === "learn" ? (
+                <>
+                  Scratchpad IDE ready — press{" "}
+                  <kbd className="mx-1 rounded bg-[#272A34] px-1.5 py-0.5 font-mono text-[11px] text-white">
+                    Ctrl+Enter
+                  </kbd>{" "}
+                  or click <strong className="mx-1 text-white">Run</strong>.
+                </>
+              ) : (
+                <>
+                  Press{" "}
+                  <kbd className="mx-1 rounded bg-[#272A34] px-1.5 py-0.5 font-mono text-[11px] text-white">
+                    Ctrl+Enter
+                  </kbd>{" "}
+                  to Run or{" "}
+                  <strong className="mx-1 text-[#BBF7D0]">Submit</strong> to
+                  grade.
+                </>
+              )}
             </div>
           ) : (
             <div className="space-y-3">
@@ -161,13 +361,26 @@ export function EditorConsolePane() {
                   </span>
                 </div>
 
-                {!lastExecution.passed &&
-                  lastEvaluation?.classified_error_tag && (
+                {!lastExecution.passed && errorTag && (
+                  <div className="flex items-center gap-2">
                     <span className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A]/40 bg-[#B45309]/25 px-2.5 py-0.5 font-mono text-[11px] text-[#FDE68A]">
                       <AlertCircle className="h-3 w-3" />
-                      {lastEvaluation.classified_error_tag}
+                      {ERROR_TAG_LABELS[errorTag] ?? errorTag}
                     </span>
-                  )}
+                    {stage === "practice" && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void sendMentorMessage("Explain my error")
+                        }
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[#272A34] px-2 py-0.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#343846]"
+                      >
+                        <MessageSquare className="h-3 w-3" />
+                        Ask Coach →
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Per-Test-Case Results */}
@@ -181,7 +394,7 @@ export function EditorConsolePane() {
                       <div className="flex items-center justify-between">
                         <span className="font-medium text-white">
                           {tc.is_hidden ? (
-                            <span className="inline-flex items-center gap-1 text-[#8A8D96]">
+                            <span className="inline-flex items-center gap-1 text-[#A1A5B0]">
                               <Lock className="h-3 w-3" />
                               Hidden Test Case #{tc.index + 1}
                             </span>
@@ -190,7 +403,7 @@ export function EditorConsolePane() {
                           )}
                         </span>
                         <span
-                          className={`tabular-metrics text-[11px] font-semibold ${
+                          className={`font-mono text-[11px] font-semibold tabular-nums ${
                             tc.passed ? "text-[#BBF7D0]" : "text-[#FECDD3]"
                           }`}
                         >
@@ -201,7 +414,7 @@ export function EditorConsolePane() {
                       {!tc.is_hidden && !tc.passed && (
                         <div className="mt-2 space-y-1 font-mono text-[11px]">
                           {tc.expected_stdout !== null && (
-                            <div className="text-[#8A8D96]">
+                            <div className="text-[#A1A5B0]">
                               Expected:{" "}
                               <span className="text-[#BBF7D0]">
                                 {JSON.stringify(tc.expected_stdout)}
@@ -209,7 +422,7 @@ export function EditorConsolePane() {
                             </div>
                           )}
                           {tc.actual_stdout !== null && (
-                            <div className="text-[#8A8D96]">
+                            <div className="text-[#A1A5B0]">
                               Actual:{" "}
                               <span className="text-[#FECDD3]">
                                 {JSON.stringify(tc.actual_stdout)}
@@ -231,7 +444,7 @@ export function EditorConsolePane() {
               {/* Stdout & Stderr */}
               {lastExecution.stdout && (
                 <div>
-                  <div className="mb-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8A8D96]">
+                  <div className="mb-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#A1A5B0]">
                     stdout
                   </div>
                   <pre className="overflow-x-auto rounded-lg border border-[#2A2D36] bg-[#111317] p-2.5 font-mono text-xs text-white">

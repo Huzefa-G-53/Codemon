@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     SANDBOX_DOCKER_IMAGE: str = "codemon-sandbox:latest"
     SANDBOX_MAX_OUTPUT_CHARS: int = 16384
     SANDBOX_MAX_CONCURRENT: int = 4
+    CODEMON_UNLOCK_ALL_NODES: bool = False
     SKILL_TREE_UNLOCK_ALL: bool = False
 
     model_config = SettingsConfigDict(

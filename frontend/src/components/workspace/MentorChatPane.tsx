@@ -1,24 +1,39 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { AnimatePresence, motion } from "motion/react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
-  ArrowRight,
   Bot,
+  Check,
   ChevronsLeft,
   ChevronsRight,
   Code2,
+  Cpu,
   Loader2,
+  MessageSquareText,
   Send,
   Sparkles,
+  X,
 } from "lucide-react";
-import {
-  formatMMSS,
-  getActiveCodeKey,
-  useWorkspaceStore,
-} from "@/store/useWorkspaceStore";
-import type { Language, MentorMode, WorkspaceStage } from "@/types/workspace";
+import { ConceptVisualizer } from "@/components/ui/ConceptVisualizer";
+import { resolveConceptDoubt } from "@/lib/api";
+import { useWorkspaceStore } from "@/store/useWorkspaceStore";
+import type {
+  ConceptType,
+  Language,
+  MentorMode,
+  WorkspaceStage,
+} from "@/types/workspace";
+
+const CONCEPT_TYPE_LABELS: Record<ConceptType, string> = {
+  foundational_logic: "Foundational Logic",
+  memory_and_pointers: "Memory & Pointers",
+  recursive_abstraction: "Recursive Abstraction",
+  pointer_data_structures: "Pointer Data Structures",
+};
 
 const TEACH_QUICK_PROMPTS = [
   "Teach me from scratch",
@@ -28,8 +43,8 @@ const TEACH_QUICK_PROMPTS = [
 
 const COACH_QUICK_PROMPTS = [
   "Explain my error",
-  "Give a Socratic hint",
-  "Trace with example",
+  "Socratic hint",
+  "Trace example",
 ];
 
 interface MessageSegment {
@@ -112,7 +127,10 @@ function renderRichMessage(
   return segments.map((seg, idx) => {
     if (seg.kind === "text") {
       return (
-        <div key={idx} className="space-y-2 break-words text-[14.5px] leading-[1.65] text-[#141518]">
+        <div
+          key={idx}
+          className="space-y-2 break-words text-[14.5px] leading-[1.65] text-[#141518]"
+        >
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
@@ -155,37 +173,39 @@ function renderRichMessage(
                   {children}
                 </ol>
               ),
-              li: ({ children }) => <li className="leading-[1.6]">{children}</li>,
+              li: ({ children }) => (
+                <li className="leading-[1.6]">{children}</li>
+              ),
               code: ({ children }) => (
                 <code className="rounded bg-[#F1EFEA] px-1.5 py-0.5 font-mono text-[13px] text-[#E04F33]">
                   {children}
                 </code>
               ),
-              hr: () => <hr className="my-3 border-[#E4E1D8]" />,
+              hr: () => <hr className="my-3 border-[#E2DFD7]" />,
               blockquote: ({ children }) => (
                 <blockquote className="my-2 border-l-2 border-[#1D4ED8] bg-[#EEF3FE]/50 py-1 pl-3 text-[#52555E]">
                   {children}
                 </blockquote>
               ),
               table: ({ children }) => (
-                <div className="my-3 overflow-x-auto rounded-lg border border-[#E4E1D8]">
+                <div className="my-3 overflow-x-auto rounded-lg border border-[#E2DFD7]">
                   <table className="w-full border-collapse text-left text-xs">
                     {children}
                   </table>
                 </div>
               ),
               thead: ({ children }) => (
-                <thead className="bg-[#F1EFEA] font-semibold text-[#141518]">
+                <thead className="bg-[#F7F6F2] font-semibold text-[#141518]">
                   {children}
                 </thead>
               ),
               th: ({ children }) => (
-                <th className="border-b border-[#E4E1D8] px-3 py-2 font-semibold">
+                <th className="border-b border-[#E2DFD7] px-3 py-2 font-semibold">
                   {children}
                 </th>
               ),
               td: ({ children }) => (
-                <td className="border-t border-[#E4E1D8] px-3 py-2 text-[#141518]">
+                <td className="border-t border-[#E2DFD7] px-3 py-2 text-[#141518]">
                   {children}
                 </td>
               ),
@@ -203,14 +223,14 @@ function renderRichMessage(
         className="my-4 overflow-hidden rounded-lg border border-[#2A2D36] bg-[#16181D]"
       >
         <div className="flex items-center justify-between border-b border-[#2A2D36] bg-[#111317] px-3 py-1.5 text-[11px]">
-          <span className="font-mono uppercase tracking-wider text-[#8A8D96]">
+          <span className="font-mono uppercase tracking-wider text-[#A1A5B0]">
             {seg.langLabel}
           </span>
           {seg.closed && (
             <button
               type="button"
               onClick={() => onOpenInEditor(seg.code ?? "", seg.normalizedLang)}
-              className="inline-flex items-center gap-1 rounded border border-[#E04F33]/40 bg-[#E04F33]/15 px-2.5 py-0.5 font-medium text-[#FDF1EE] transition-colors hover:bg-[#E04F33]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded bg-[#272A34] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-[#343846]"
             >
               <Code2 className="h-3 w-3" />
               Open in editor ↗
@@ -235,41 +255,55 @@ export function MentorChatPane({
   onToggleCollapse,
 }: MentorChatPaneProps) {
   const [input, setInput] = useState("");
+  const [resolvedDoubtId, setResolvedDoubtId] = useState<string | null>(null);
+  const [isResolvingDoubt, setIsResolvingDoubt] = useState(false);
+  const [doubtError, setDoubtError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const searchParams = useSearchParams();
+
+  const doubtId = searchParams.get("doubtId")?.trim() || null;
+  const doubtSummary = searchParams.get("doubt")?.trim() || null;
+  const showActiveDoubtBanner =
+    Boolean(doubtId && doubtSummary) && resolvedDoubtId !== doubtId;
 
   const conceptSlug = useWorkspaceStore((s) => s.conceptSlug);
+  const conceptData = useWorkspaceStore((s) => s.conceptData);
+  const cognitiveState = useWorkspaceStore((s) => s.cognitiveState);
   const stageByConcept = useWorkspaceStore((s) => s.stageByConcept);
-  const activeQuestionId = useWorkspaceStore((s) => s.activeQuestionId);
-  const language = useWorkspaceStore((s) => s.language);
-  const codeByKey = useWorkspaceStore((s) => s.codeByKey);
-  const videoTimestampSec = useWorkspaceStore((s) => s.videoTimestampSec);
+  const isTraceOpen = useWorkspaceStore((s) => s.isTraceOpen);
   const messages = useWorkspaceStore((s) => s.messages);
   const isStreamingChat = useWorkspaceStore((s) => s.isStreamingChat);
   const streamingBuffer = useWorkspaceStore((s) => s.streamingBuffer);
+
+  const toggleTrace = useWorkspaceStore((s) => s.toggleTrace);
+  const setTraceOpen = useWorkspaceStore((s) => s.setTraceOpen);
   const sendMentorMessage = useWorkspaceStore((s) => s.sendMentorMessage);
   const loadExampleIntoEditor = useWorkspaceStore(
     (s) => s.loadExampleIntoEditor,
   );
-  const setStage = useWorkspaceStore((s) => s.setStage);
 
   const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
   const activeMode: MentorMode = stage === "learn" ? "teach" : "coach";
+  const isColdStart = (cognitiveState?.valid_attempts_count ?? 0) === 0;
 
-  const codeKey = getActiveCodeKey(
-    stage,
-    conceptSlug,
-    activeQuestionId,
-    language,
-  );
-  const currentCode = codeByKey[codeKey] ?? "";
-  const lineCount = currentCode ? currentCode.split("\n").length : 0;
-
+  // Smart auto-scroll: only follow bottom if learner hasn't scrolled up to read
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) {
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (distanceFromBottom < 80) {
       el.scrollTop = el.scrollHeight;
     }
   }, [messages, streamingBuffer]);
+
+  useEffect(() => {
+    if (!isTraceOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setTraceOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isTraceOpen, setTraceOpen]);
 
   const handleSend = async (promptText?: string) => {
     const msg = (promptText ?? input).trim();
@@ -280,19 +314,82 @@ export function MentorChatPane({
     await sendMentorMessage(msg);
   };
 
+  const handleResolveDoubt = async () => {
+    if (!doubtId || isResolvingDoubt) return;
+    setIsResolvingDoubt(true);
+    setDoubtError(null);
+    try {
+      await resolveConceptDoubt(doubtId);
+      setResolvedDoubtId(doubtId);
+    } catch (err) {
+      setDoubtError(
+        err instanceof Error ? err.message : "Failed to mark doubt resolved",
+      );
+    } finally {
+      setIsResolvingDoubt(false);
+    }
+  };
+
+  const activeDoubtBanner = showActiveDoubtBanner ? (
+    <div className="rounded-2xl border border-[#C7D7FE] border-b-2 border-b-[#93C5FD] bg-[#EEF3FE] p-4 text-xs text-[#141518]">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-wider text-[#1D4ED8]">
+          <MessageSquareText className="h-3.5 w-3.5" />
+          Active Doubt Focus
+        </div>
+      </div>
+      <p className="mt-1.5 text-sm font-semibold leading-snug text-[#141518]">
+        {doubtSummary}
+      </p>
+      {doubtError && (
+        <p className="mt-1.5 text-xs font-medium text-[#BE123C]">
+          {doubtError}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={isStreamingChat}
+          onClick={() =>
+            void handleSend(
+              `Please explain and help me resolve this conceptual doubt step by step: "${doubtSummary}"`,
+            )
+          }
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border-b-2 border-[#1E40AF] bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white transition-all hover:bg-[#1E40AF] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          Explain &amp; Clear Doubt
+        </button>
+        <button
+          type="button"
+          disabled={isResolvingDoubt}
+          onClick={() => void handleResolveDoubt()}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border-b-2 border-[#0E5A2B] bg-[#15803D] px-3 py-1.5 text-xs font-semibold text-white transition-all hover:bg-[#116932] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isResolvingDoubt ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Check className="h-3.5 w-3.5" />
+          )}
+          Mark Resolved ✓
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   // Collapsed Coach Rail in Practice Mode
   if (stage === "practice" && isCollapsed) {
     return (
-      <section className="flex h-full w-full flex-col items-center border-l-[1.5px] border-[#E4E1D8] bg-[#FFFFFF] py-3">
+      <section className="flex h-full w-full flex-col items-center border-l border-[#E2DFD7] bg-white py-3">
         <button
           type="button"
           onClick={onToggleCollapse}
           title="Expand Socratic AI Coach"
-          className="flex flex-col items-center gap-3 rounded-lg p-1.5 text-[#52555E] transition-colors hover:bg-[#F1EFEA] hover:text-[#141518]"
+          className="flex cursor-pointer flex-col items-center gap-3 rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] p-1.5 text-[#15803D] transition-colors hover:bg-[#ECFDF3]"
         >
-          <ChevronsLeft className="h-4 w-4 text-[#15803D]" />
+          <ChevronsLeft className="h-4 w-4" />
           <span
-            className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[#15803D]"
+            className="font-mono text-[11px] font-bold uppercase tracking-widest"
             style={{ writingMode: "vertical-rl" }}
           >
             Coach Mode
@@ -306,72 +403,132 @@ export function MentorChatPane({
     (m) => m.mode === "teach" && !m.isNotice,
   );
 
-  // STAGE 1: LEARN MODE — Spacious Editorial AI Lesson Stream
+  // STAGE 1: LEARN MODE — Adaptive AI Mentor + Inline Collapsible Memory Trace
   if (stage === "learn") {
     return (
-      <section className="flex h-full flex-col overflow-hidden bg-[#F8F7F4]">
-        {/* Slim Context Header */}
-        <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#E4E1D8] bg-[#FFFFFF] px-6">
+      <section className="flex h-full flex-col overflow-hidden bg-[#F7F6F2]">
+        {/* Panel Header Bar (Single canonical Memory Trace toggle) */}
+        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#E2DFD7] bg-white px-5">
           <div className="flex items-center gap-2.5">
             <Bot className="h-4 w-4 text-[#1D4ED8]" />
             <span className="text-xs font-bold text-[#141518]">
               Adaptive AI Mentor
             </span>
-            <span className="rounded-full border border-[#C7D7FE] bg-[#EEF3FE] px-2.5 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
+            <span className="rounded-full border border-[#C7D7FE] bg-[#EEF3FE] px-2.5 py-0.5 text-xs font-semibold text-[#1D4ED8]">
               Teach Mode
             </span>
           </div>
 
-          <span className="tabular-metrics hidden font-mono text-[11px] text-[#8A8D96] sm:inline">
-            Sees: Video {formatMMSS(videoTimestampSec)} · Scratchpad {lineCount}L
-          </span>
+          <button
+            type="button"
+            aria-expanded={isTraceOpen}
+            onClick={toggleTrace}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
+              isTraceOpen
+                ? "border-[#1D4ED8] bg-[#1D4ED8] text-white"
+                : "border-[#C7D7FE] bg-[#EEF3FE] text-[#1D4ED8] hover:bg-[#E0EAFF]"
+            }`}
+          >
+            <Cpu className="h-3.5 w-3.5" />
+            {isTraceOpen ? "Hide Memory Trace" : "Interactive Memory Trace"}
+          </button>
         </div>
 
-        {/* Scrollable Editorial Reading Container */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-6">
-          <div className="mx-auto max-w-[66ch] space-y-5">
-            {!hasTeachMessages && !isStreamingChat && (
-              <div className="atelier-card p-6">
-                <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Personalized Chapter Lesson
-                </div>
-                <h3 className="mt-2 text-lg font-extrabold tracking-tight text-[#141518]">
-                  Ready for a guided walkthrough?
-                </h3>
-                <p className="mt-1.5 text-[14.5px] leading-relaxed text-[#52555E]">
-                  Your mentor adapts this 5-section lesson to your cross-concept
-                  mastery, recurring compiler faults, and open conceptual doubts.
-                </p>
-
-                <div className="mt-5">
+        {/* Inline Collapsible Memory Trace Panel (Never covers lesson prose) */}
+        <AnimatePresence initial={false}>
+          {isTraceOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="shrink-0 overflow-hidden border-b border-[#C7D7FE] bg-[#EEF3FE]/50"
+            >
+              <div className="px-5 py-4">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#1D4ED8]">
+                    Live Execution Memory Trace
+                  </span>
                   <button
                     type="button"
-                    disabled={isStreamingChat}
-                    onClick={() =>
-                      void handleSend(
-                        "Teach me this topic clearly with a mental model, worked example, and common pitfalls.",
-                      )
-                    }
-                    className="atelier-btn-primary inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm"
+                    onClick={() => setTraceOpen(false)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1 text-xs font-semibold text-[#141518] transition-colors hover:bg-[#F1EFEA]"
                   >
-                    <Sparkles className="h-4 w-4" />
-                    Teach Me This Topic (Personalized)
+                    Close
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
+                <ConceptVisualizer
+                  conceptType={conceptData?.concept_type ?? "foundational_logic"}
+                  slug={conceptData?.slug}
+                />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-[#E4E1D8] pt-4">
-                  {TEACH_QUICK_PROMPTS.map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => void handleSend(q)}
-                      className="rounded-full border border-[#E4E1D8] bg-[#F1EFEA] px-3 py-1 text-xs font-medium text-[#141518] transition-colors hover:border-[#C7D7FE] hover:bg-[#EEF3FE] hover:text-[#1D4ED8]"
-                    >
-                      {q}
-                    </button>
-                  ))}
+        {/* Scrollable Adaptive AI Mentor Feed */}
+        <div
+          ref={scrollRef}
+          aria-live="polite"
+          className="flex-1 overflow-y-auto px-6 py-6"
+        >
+          <div className="mx-auto max-w-[64ch] space-y-5">
+            {activeDoubtBanner}
+            {conceptData && (
+              <div className="rounded-2xl border border-[#E2DFD7] border-b-2 border-b-[#D4CFC4] bg-white p-6">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center rounded-full border border-[#E2DFD7] bg-[#F1EFEA] px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#52555E]">
+                    {CONCEPT_TYPE_LABELS[conceptData.concept_type] ??
+                      conceptData.concept_type}
+                  </span>
+                  <span className="inline-flex items-center rounded-full border border-[#E2DFD7] bg-[#F7F6F2] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#52555E]">
+                    Tier {conceptData.difficulty_tier}
+                  </span>
+                  {isColdStart && (
+                    <span className="inline-flex items-center rounded-full border border-[#C7D7FE] bg-[#EEF3FE] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#1D4ED8]">
+                      Fresh Chapter · Cold Start
+                    </span>
+                  )}
                 </div>
+
+                <h2 className="mt-3 text-lg font-extrabold tracking-tight text-[#141518]">
+                  Chapter Brief
+                </h2>
+                <p className="mt-2 text-[14.5px] leading-[1.65] text-[#27272A]">
+                  {conceptData.overview_md || conceptData.description}
+                </p>
+
+                {!hasTeachMessages && !isStreamingChat && (
+                  <div className="mt-5 border-t border-[#E2DFD7] pt-5">
+                    <button
+                      type="button"
+                      disabled={isStreamingChat}
+                      onClick={() =>
+                        void handleSend(
+                          "Teach me this topic clearly with a mental model, worked example, and common pitfalls.",
+                        )
+                      }
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-lg border-b-2 border-[#A8321B] bg-[#E04F33] px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#C94126]"
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      Teach Me This Topic (Personalized)
+                    </button>
+
+                    <div className="mt-3.5 flex flex-wrap gap-2">
+                      {TEACH_QUICK_PROMPTS.map((q) => (
+                        <button
+                          key={q}
+                          type="button"
+                          onClick={() => void handleSend(q)}
+                          className="cursor-pointer rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-1.5 text-xs font-semibold text-[#141518] transition-colors hover:border-[#C7D7FE] hover:bg-[#EEF3FE] hover:text-[#1D4ED8]"
+                        >
+                          {q}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -380,7 +537,7 @@ export function MentorChatPane({
                 return (
                   <div
                     key={msg.id}
-                    className="rounded-lg border border-[#E4E1D8] bg-[#F1EFEA] px-3.5 py-2 text-center text-xs text-[#52555E]"
+                    className="rounded-lg border border-[#E2DFD7] bg-[#F1EFEA] px-3.5 py-2 text-center text-xs text-[#52555E]"
                   >
                     {msg.content}
                   </div>
@@ -398,18 +555,21 @@ export function MentorChatPane({
               }
 
               return (
-                <article key={msg.id} className="atelier-card p-6">
+                <article
+                  key={msg.id}
+                  className="rounded-2xl border border-[#E2DFD7] bg-white p-6 shadow-[0_1px_2px_rgba(20,21,24,0.03)]"
+                >
                   {renderRichMessage(msg.content, loadExampleIntoEditor)}
                 </article>
               );
             })}
 
             {isStreamingChat && (
-              <article className="atelier-card p-6">
+              <article className="rounded-2xl border border-[#E2DFD7] bg-white p-6 shadow-[0_1px_2px_rgba(20,21,24,0.03)]">
                 {streamingBuffer ? (
                   renderRichMessage(streamingBuffer, loadExampleIntoEditor)
                 ) : (
-                  <div className="flex items-center gap-2 text-xs text-[#52555E]">
+                  <div className="flex items-center gap-2 text-xs font-medium text-[#52555E]">
                     <Loader2 className="h-4 w-4 animate-spin text-[#1D4ED8]" />
                     Preparing personalized lesson...
                   </div>
@@ -420,26 +580,26 @@ export function MentorChatPane({
         </div>
 
         {/* Sticky Bottom Composer */}
-        <div className="shrink-0 border-t border-[#E4E1D8] bg-[#FFFFFF] px-6 py-3.5">
-          <div className="mx-auto max-w-[66ch]">
+        <div className="shrink-0 border-t border-[#E2DFD7] bg-white px-6 py-3.5">
+          <div className="mx-auto flex max-w-[64ch] flex-wrap items-center gap-2">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 void handleSend();
               }}
-              className="flex items-center gap-2 rounded-xl border-[1.5px] border-[#E4E1D8] bg-[#F8F7F4] px-3 py-2 focus-within:border-[#1D4ED8]"
+              className="flex flex-1 items-center gap-2"
             >
               <input
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Ask a conceptual question or answer the check-in..."
-                className="flex-1 bg-transparent text-sm text-[#141518] placeholder:text-[#8A8D96] focus:outline-none"
+                className="flex-1 rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-4 py-2.5 text-sm text-[#141518] placeholder:text-[#5C5F69] focus:border-[#1D4ED8] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={isStreamingChat || !input.trim()}
-                className="atelier-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-b-2 border-[#1E40AF] bg-[#1D4ED8] px-4 py-2.5 text-xs font-semibold text-white transition-all hover:bg-[#1E40AF] active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isStreamingChat ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -449,40 +609,21 @@ export function MentorChatPane({
                 Send
               </button>
             </form>
-
-            <div className="mt-2 flex items-center justify-between text-xs text-[#8A8D96]">
-              <span>
-                Mode:{" "}
-                <strong className="font-semibold text-[#1D4ED8]">
-                  Teach Mode
-                </strong>{" "}
-                · Direct explanations &amp; examples
-              </span>
-              <button
-                type="button"
-                onClick={() => setStage("practice")}
-                className="inline-flex items-center gap-1 font-semibold text-[#15803D] hover:underline"
-              >
-                Start Practice Problems
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
           </div>
         </div>
       </section>
     );
   }
 
-  // STAGE 2: PRACTICE MODE — Compact Socratic AI Coach Column
+  // STAGE 2: PRACTICE MODE — Socratic AI Coach
   return (
-    <section className="flex h-full flex-col overflow-hidden border-l-[1.5px] border-[#E4E1D8] bg-[#FFFFFF]">
-      {/* Header */}
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#E4E1D8] px-3.5">
+    <section className="flex h-full flex-col overflow-hidden border-l border-[#E2DFD7] bg-white">
+      <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#E2DFD7] px-3.5">
         <div className="flex items-center gap-2">
           <span className="rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
             Coach Mode
           </span>
-          <span className="font-mono text-[10px] text-[#8A8D96]">
+          <span className="font-mono text-[10px] text-[#5C5F69]">
             {activeMode === "coach" ? "Socratic" : "Teach"}
           </span>
         </div>
@@ -492,32 +633,35 @@ export function MentorChatPane({
             type="button"
             onClick={onToggleCollapse}
             title="Collapse Coach panel"
-            className="rounded p-1 text-[#52555E] transition-colors hover:bg-[#F1EFEA] hover:text-[#141518]"
+            className="cursor-pointer rounded-md border border-[#E2DFD7] bg-[#F7F6F2] p-1 text-[#52555E] transition-colors hover:bg-[#F1EFEA] hover:text-[#141518]"
           >
             <ChevronsRight className="h-4 w-4" />
           </button>
         )}
       </div>
 
-      {/* Quick Action Chips */}
-      <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-[#E4E1D8] bg-[#F8F7F4] px-3 py-2">
+      <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2">
         {COACH_QUICK_PROMPTS.map((q) => (
           <button
             key={q}
             type="button"
             disabled={isStreamingChat}
             onClick={() => void handleSend(q)}
-            className="rounded-full border border-[#E4E1D8] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium text-[#141518] transition-colors hover:border-[#BBF7D0] hover:bg-[#ECFDF3] hover:text-[#15803D] disabled:opacity-50"
+            className="cursor-pointer rounded-lg border border-[#E2DFD7] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#141518] transition-colors hover:border-[#BBF7D0] hover:bg-[#ECFDF3] hover:text-[#15803D] disabled:opacity-50"
           >
             {q}
           </button>
         ))}
       </div>
 
-      {/* Message Feed */}
-      <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-3.5">
+      <div
+        ref={scrollRef}
+        aria-live="polite"
+        className="flex-1 space-y-3 overflow-y-auto p-3.5"
+      >
+        {activeDoubtBanner}
         {messages.length === 0 && !isStreamingChat && (
-          <div className="rounded-xl border border-[#E4E1D8] bg-[#F8F7F4] p-3.5 text-xs leading-relaxed text-[#52555E]">
+          <div className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] p-3.5 text-xs leading-relaxed text-[#52555E]">
             Coach Mode is active. Run your code or ask for a Socratic hint — I
             will guide your debugging without spoiling the solution.
           </div>
@@ -528,7 +672,7 @@ export function MentorChatPane({
             return (
               <div
                 key={msg.id}
-                className="rounded-lg border border-[#E4E1D8] bg-[#F1EFEA] px-3 py-1.5 text-center text-[11px] text-[#52555E]"
+                className="rounded-lg border border-[#E2DFD7] bg-[#F1EFEA] px-3 py-1.5 text-center text-[11px] text-[#52555E]"
               >
                 {msg.content}
               </div>
@@ -548,7 +692,7 @@ export function MentorChatPane({
           return (
             <div
               key={msg.id}
-              className="rounded-xl border border-[#E4E1D8] bg-[#F8F7F4] p-3.5 text-xs"
+              className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] p-3.5 text-xs"
             >
               {renderRichMessage(msg.content, loadExampleIntoEditor)}
             </div>
@@ -556,7 +700,7 @@ export function MentorChatPane({
         })}
 
         {isStreamingChat && (
-          <div className="rounded-xl border border-[#E4E1D8] bg-[#F8F7F4] p-3.5 text-xs">
+          <div className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] p-3.5 text-xs">
             {streamingBuffer ? (
               renderRichMessage(streamingBuffer, loadExampleIntoEditor)
             ) : (
@@ -569,26 +713,25 @@ export function MentorChatPane({
         )}
       </div>
 
-      {/* Bottom Input */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void handleSend();
         }}
-        className="shrink-0 border-t border-[#E4E1D8] bg-[#FFFFFF] p-3"
+        className="shrink-0 border-t border-[#E2DFD7] bg-white p-3"
       >
-        <div className="flex items-center gap-1.5 rounded-xl border-[1.5px] border-[#E4E1D8] bg-[#F8F7F4] px-2.5 py-1.5 focus-within:border-[#15803D]">
+        <div className="flex items-center gap-1.5">
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask for a hint..."
-            className="flex-1 bg-transparent text-xs text-[#141518] placeholder:text-[#8A8D96] focus:outline-none"
+            className="flex-1 rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2 text-xs text-[#141518] placeholder:text-[#5C5F69] focus:border-[#15803D] focus:outline-none"
           />
           <button
             type="submit"
             disabled={isStreamingChat || !input.trim()}
-            className="atelier-btn-forest inline-flex items-center justify-center rounded-lg p-1.5 disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center justify-center rounded-xl border-b-2 border-[#0E5A2B] bg-[#15803D] px-3 py-2 text-xs font-semibold text-white transition-all hover:bg-[#116932] active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="Send message"
           >
             {isStreamingChat ? (

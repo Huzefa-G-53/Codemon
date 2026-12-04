@@ -22,6 +22,24 @@ _DEBUG_EXCLUSION_PATTERNS = (
     "what's wrong with my code",
 )
 
+_META_PROMPT_PATTERNS = (
+    "give me a hint",
+    "socratic hint",
+    "can you help",
+    "help me",
+    "show solution",
+    "show me the solution",
+    "give me the solution",
+    "give me the answer",
+    "what next",
+    "what's next",
+    "what should i do next",
+    "what do i do next",
+    "solve this",
+    "write the code",
+)
+_HINT_WORD_RE = re.compile(r"\bhints?\b")
+
 _DOUBT_RULES: list[tuple[DoubtTag, tuple[str, ...]]] = [
     (
         "why_needed",
@@ -98,6 +116,12 @@ def classify_doubt(message: str) -> tuple[DoubtTag, str] | None:
 
     lowered = normalized.lower()
     if any(pattern in lowered for pattern in _DEBUG_EXCLUSION_PATTERNS):
+        return None
+    if any(pattern in lowered for pattern in _META_PROMPT_PATTERNS):
+        return None
+    if _HINT_WORD_RE.search(lowered):
+        return None
+    if lowered in {"continue", "continue?", "next", "next?", "help", "help?"}:
         return None
 
     for tag, keywords in _DOUBT_RULES:

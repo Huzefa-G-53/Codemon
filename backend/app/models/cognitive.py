@@ -196,3 +196,33 @@ class LearnerDoubt(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+class BattleMatch(Base):
+    """Immutable audit log of completed 1v1 TCG Boss Battle matches."""
+
+    __tablename__ = "battle_matches"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    boss_slug: Mapped[str] = mapped_column(String(64), nullable=False)
+    boss_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    boss_elo: Mapped[int] = mapped_column(Integer, nullable=False)
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False)
+    turns_taken: Mapped[int] = mapped_column(Integer, nullable=False)
+    elo_before: Mapped[int] = mapped_column(Integer, nullable=False)
+    elo_after: Mapped[int] = mapped_column(Integer, nullable=False)
+    elo_delta: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+        nullable=False,
+    )

@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Background,
   Controls,
@@ -12,18 +13,23 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {
-  ArrowLeft,
   ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Code2,
   Columns3,
   Lock,
   Rows3,
+  Swords,
   X,
 } from "lucide-react";
+import { FifaConceptCard } from "@/components/arena/FifaConceptCard";
 import { ConceptSkillNode } from "@/components/skill-tree/ConceptSkillNode";
 import {
   type ConceptSkillNodeData,
   layoutSkillTree,
 } from "@/lib/dagreLayout";
+import type { BattleCard } from "@/types/battle";
 import type { SkillTreeNode, SkillTreeResponse } from "@/types/skillTree";
 
 const nodeTypes = {
@@ -32,13 +38,43 @@ const nodeTypes = {
 
 interface SkillTreeCanvasProps {
   tree: SkillTreeResponse;
+  deck?: BattleCard[];
 }
 
-export function SkillTreeCanvas({ tree }: SkillTreeCanvasProps) {
+function buildFallbackCard(node: SkillTreeNode): BattleCard {
+  const ovr = Math.min(
+    99,
+    Math.max(40, Math.round(42 + 51 * node.p_mastery + Math.min(6, node.valid_attempts_count))),
+  );
+  const rarity =
+    ovr >= 90 ? "FOIL" : ovr >= 80 ? "GOLD" : ovr >= 65 ? "SILVER" : "BRONZE";
+  return {
+    concept_id: node.id,
+    slug: node.slug,
+    title: node.title,
+    concept_type: node.concept_type,
+    p_mastery: node.p_mastery,
+    attack_power: Math.round(14 + 22 * node.p_mastery),
+    is_sealed: node.status === "MASTERED",
+    ovr,
+    rarity,
+    stats: {
+      ovr,
+      rarity,
+      logic: ovr,
+      memory: ovr,
+      syntax: ovr,
+      debug: ovr,
+      tracing: ovr,
+      power: ovr,
+    },
+  };
+}
+
+export function SkillTreeCanvas({ tree, deck = [] }: SkillTreeCanvasProps) {
   const router = useRouter();
   const [direction, setDirection] = useState<"TB" | "LR">("TB");
-  const [lockedNoticeNode, setLockedNoticeNode] =
-    useState<SkillTreeNode | null>(null);
+  const [selectedNode, setSelectedNode] = useState<SkillTreeNode | null>(null);
 
   const { nodes, edges } = useMemo(
     () => layoutSkillTree(tree.nodes, tree.edges, direction),
@@ -50,62 +86,78 @@ export function SkillTreeCanvas({ tree }: SkillTreeCanvasProps) {
     [tree.nodes],
   );
 
+  const cardBySlug = useMemo(
+    () => new Map(deck.map((c) => [c.slug, c])),
+    [deck],
+  );
+
   const handleNodeClick = (
     _: React.MouseEvent,
     flowNode: Node<ConceptSkillNodeData>,
   ) => {
-    const clicked = flowNode.data.node;
-    if (clicked.status === "LOCKED") {
-      setLockedNoticeNode(clicked);
-      return;
-    }
-    router.push(`/workspace/${clicked.slug}`);
+    setSelectedNode(flowNode.data.node);
   };
 
-  const missingPrereqNodes = useMemo(() => {
-    if (!lockedNoticeNode) return [];
-    return lockedNoticeNode.prerequisite_ids
+  const prereqNodes = useMemo(() => {
+    if (!selectedNode) return [];
+    return selectedNode.prerequisite_ids
       .map((pid) => nodeById.get(pid))
-      .filter(
-        (p): p is SkillTreeNode => p !== undefined && p.status !== "MASTERED",
-      );
-  }, [lockedNoticeNode, nodeById]);
+      .filter((p): p is SkillTreeNode => p !== undefined);
+  }, [selectedNode, nodeById]);
+
+  useEffect(() => {
+    if (!selectedNode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedNode(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedNode]);
+
+  const selectedCard = selectedNode
+    ? (cardBySlug.get(selectedNode.slug) ?? buildFallbackCard(selectedNode))
+    : null;
 
   return (
-    <div className="relative h-screen w-full overflow-hidden bg-[#F8F7F4] text-[#141518]">
-      {/* Floating Top-Left Atelier Control Bar */}
-      <div className="atelier-card absolute left-5 top-5 z-20 flex flex-wrap items-center gap-4 px-4 py-2.5">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#52555E] transition-colors hover:text-[#141518]"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Studio
-        </Link>
+    <div
+      className="relative h-[calc(100vh-56px)] w-full overflow-hidden bg-[#F7F6F2] text-[#141518]"
+      style={{
+        backgroundColor: "#F7F6F2",
+        ["--xy-background-color" as string]: "#F7F6F2",
+        ["--xy-minimap-background-color" as string]: "#FFFFFF",
+        ["--xy-controls-button-background-color" as string]: "#FFFFFF",
+        ["--xy-controls-button-border-color" as string]: "#E2DFD7",
+      }}
+    >
+      {/* Floating Architectural HUD */}
+      <div className="absolute left-5 top-5 z-20 flex flex-wrap items-center gap-4 rounded-xl border border-[#E2DFD7] border-b-2 border-b-[#D4CFC4] bg-white/95 px-4 py-2.5 text-xs shadow-xs backdrop-blur-sm">
+        <span className="font-bold text-[#141518]">
+          Constellation Skill Tree
+        </span>
 
-        <span className="h-4 w-[1px] bg-[#E4E1D8]" />
+        <span className="h-4 w-[1px] bg-[#E2DFD7]" />
 
-        <div className="tabular-metrics flex items-center gap-3 text-xs font-semibold">
-          <span className="text-[#15803D]">
-            Mastered {tree.summary.mastered_count} / {tree.summary.total_nodes}
+        <div className="flex items-center gap-3 font-mono tabular-nums">
+          <span className="font-bold text-[#15803D]">
+            Mastered {tree.summary.mastered_count}/{tree.summary.total_nodes}
           </span>
-          <span className="text-[#E04F33]">
+          <span className="font-bold text-[#E04F33]">
             Unlocked {tree.summary.unlocked_count}
           </span>
-          <span className="text-[#8A8D96]">
+          <span className="font-medium text-[#52555E]">
             Locked {tree.summary.locked_count}
           </span>
         </div>
 
-        <span className="h-4 w-[1px] bg-[#E4E1D8]" />
+        <span className="h-4 w-[1px] bg-[#E2DFD7]" />
 
-        <div className="flex items-center rounded-lg border border-[#E4E1D8] bg-[#F1EFEA] p-0.5">
+        <div className="flex items-center gap-1 rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] p-0.5">
           <button
             type="button"
             onClick={() => setDirection("TB")}
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-all ${
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
               direction === "TB"
-                ? "bg-[#FFFFFF] font-semibold text-[#141518] shadow-2xs"
+                ? "bg-[#141518] font-semibold text-white"
                 : "text-[#52555E] hover:text-[#141518]"
             }`}
           >
@@ -115,9 +167,9 @@ export function SkillTreeCanvas({ tree }: SkillTreeCanvasProps) {
           <button
             type="button"
             onClick={() => setDirection("LR")}
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-all ${
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
               direction === "LR"
-                ? "bg-[#FFFFFF] font-semibold text-[#141518] shadow-2xs"
+                ? "bg-[#141518] font-semibold text-white"
                 : "text-[#52555E] hover:text-[#141518]"
             }`}
           >
@@ -129,6 +181,13 @@ export function SkillTreeCanvas({ tree }: SkillTreeCanvasProps) {
 
       {/* React Flow Canvas */}
       <ReactFlow
+        style={{
+          backgroundColor: "#F7F6F2",
+          ["--xy-background-color" as string]: "#F7F6F2",
+          ["--xy-minimap-background-color" as string]: "#FFFFFF",
+          ["--xy-controls-button-background-color" as string]: "#FFFFFF",
+          ["--xy-controls-button-border-color" as string]: "#E2DFD7",
+        }}
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
@@ -137,62 +196,156 @@ export function SkillTreeCanvas({ tree }: SkillTreeCanvasProps) {
         fitViewOptions={{ padding: 0.22 }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background color="#D5D0C3" gap={24} size={1.5} />
-        <Controls className="!border-[1.5px] !border-[#E4E1D8] !bg-[#FFFFFF] !text-[#141518]" />
+        <Background color="#D4CFC4" gap={24} size={1.5} />
+        <Controls className="!rounded-lg !border !border-[#E2DFD7] !bg-white !shadow-xs" />
         <MiniMap
-          className="!border-[1.5px] !border-[#E4E1D8] !bg-[#FFFFFF]"
+          className="!rounded-xl !border !border-[#E2DFD7] !bg-white !shadow-xs"
           nodeColor={(n) => {
             const data = n.data as ConceptSkillNodeData | undefined;
-            if (data?.node.status === "MASTERED") return "#15803D";
-            if (data?.node.status === "UNLOCKED") return "#E04F33";
-            return "#D5D0C3";
+            const status = data?.node?.status;
+            return status === "MASTERED"
+              ? "#15803D"
+              : status === "UNLOCKED"
+                ? "#E04F33"
+                : "#D4CFC4";
           }}
-          maskColor="rgba(248, 247, 244, 0.72)"
+          maskColor="rgba(247, 246, 242, 0.78)"
         />
       </ReactFlow>
 
-      {/* Locked Prerequisite Drawer */}
-      {lockedNoticeNode && (
-        <div className="atelier-card absolute bottom-5 left-1/2 z-30 flex w-[92%] max-w-xl -translate-x-1/2 items-center justify-between gap-4 border-[#E04F33] px-5 py-3.5">
-          <div className="flex items-start gap-3">
-            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#E04F33]" />
-            <div className="text-xs">
-              <div className="font-bold text-[#141518]">
-                {lockedNoticeNode.title} is locked
+      {/* Spring-Animated Slide-Over Concept Dossier Drawer */}
+      <AnimatePresence>
+        {selectedNode && selectedCard && (
+          <motion.aside
+            role="dialog"
+            aria-modal="false"
+            aria-label={`Concept Dossier: ${selectedNode.title}`}
+            initial={{ x: "100%", opacity: 0.4 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: "100%", opacity: 0 }}
+            transition={{ type: "spring", stiffness: 360, damping: 34 }}
+            className="absolute right-0 top-0 z-30 flex h-full w-full max-w-[400px] flex-col border-l border-[#E2DFD7] bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#E2DFD7] px-5 py-4">
+              <div>
+                <div className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#E04F33]">
+                  Concept Dossier · Tier {selectedNode.difficulty_tier}
+                </div>
+                <h2 className="mt-0.5 text-base font-extrabold text-[#141518]">
+                  {selectedNode.title}
+                </h2>
               </div>
-              <p className="mt-0.5 text-[#52555E]">
-                Missing prerequisites:{" "}
-                <span className="font-semibold text-[#141518]">
-                  {lockedNoticeNode.missing_prerequisite_titles.join(", ")}
-                </span>
-              </p>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {missingPrereqNodes[0] && (
               <button
                 type="button"
-                onClick={() =>
-                  router.push(`/workspace/${missingPrereqNodes[0].slug}`)
-                }
-                className="atelier-btn-primary inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs"
+                onClick={() => setSelectedNode(null)}
+                aria-label="Close Concept Dossier"
+                className="cursor-pointer rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] p-1.5 text-[#52555E] transition-colors hover:bg-[#F1EFEA] hover:text-[#141518]"
               >
-                Jump to Prerequisite
-                <ArrowRight className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setLockedNoticeNode(null)}
-              className="rounded-lg p-1 text-[#8A8D96] transition-colors hover:bg-[#F1EFEA] hover:text-[#141518]"
-              aria-label="Close locked notice"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      )}
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto p-5">
+              {/* Live FIFA Concept Card */}
+              <FifaConceptCard card={selectedCard} compact />
+
+              <div>
+                <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#5F626B]">
+                  Chapter Brief
+                </div>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#52555E]">
+                  {selectedNode.description}
+                </p>
+              </div>
+
+              {/* Prerequisites */}
+              <div className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] p-4">
+                <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#5F626B]">
+                  Prerequisites
+                </div>
+                {prereqNodes.length === 0 ? (
+                  <p className="mt-2 text-xs text-[#52555E]">
+                    Foundational chapter — no prerequisites required.
+                  </p>
+                ) : (
+                  <div className="mt-2.5 space-y-2">
+                    {prereqNodes.map((prereq) => {
+                      const done = prereq.status === "MASTERED";
+                      return (
+                        <button
+                          key={prereq.id}
+                          type="button"
+                          onClick={() => setSelectedNode(prereq)}
+                          className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-[#E2DFD7] bg-white px-3 py-2 text-left text-xs transition-colors hover:bg-[#F1EFEA]"
+                        >
+                          <span className="flex items-center gap-2 font-semibold text-[#141518]">
+                            {done ? (
+                              <CheckCircle2 className="h-3.5 w-3.5 text-[#15803D]" />
+                            ) : (
+                              <Lock className="h-3.5 w-3.5 text-[#E04F33]" />
+                            )}
+                            {prereq.title}
+                          </span>
+                          <span className="font-mono text-[10px] font-semibold text-[#52555E]">
+                            {Math.round(prereq.p_mastery * 100)}%
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Direct Launch Actions */}
+            <div className="space-y-2 border-t border-[#E2DFD7] bg-[#F7F6F2] p-4">
+              {selectedNode.status === "LOCKED" ? (
+                <div className="rounded-xl border border-[#F8C9BE] bg-[#FDF1EE] px-3.5 py-2.5 text-xs text-[#A8321B]">
+                  Master{" "}
+                  <strong>
+                    {selectedNode.missing_prerequisite_titles.join(", ")}
+                  </strong>{" "}
+                  to unlock this chapter.
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.push(`/workspace/${selectedNode.slug}?stage=learn`)
+                    }
+                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border-b-2 border-[#1E40AF] bg-[#1D4ED8] px-3 py-2.5 text-xs font-bold text-white transition-all hover:bg-[#1E40AF]"
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    Learn
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.push(
+                        `/workspace/${selectedNode.slug}?stage=practice`,
+                      )
+                    }
+                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border-b-2 border-[#0E5A2B] bg-[#15803D] px-3 py-2.5 text-xs font-bold text-white transition-all hover:bg-[#116932]"
+                  >
+                    <Code2 className="h-3.5 w-3.5" />
+                    Practice
+                  </button>
+                </div>
+              )}
+
+              <Link
+                href="/arena"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#272E42] bg-[#141822] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#1B2130]"
+              >
+                <Swords className="h-3.5 w-3.5 text-[#F59E0B]" />
+                Challenge in Boss Arena
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </motion.aside>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

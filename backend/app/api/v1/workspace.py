@@ -34,10 +34,12 @@ from app.schemas.workspace import (
     WorkspaceRunRequest,
     WorkspaceSubmitRequest,
     WorkspaceSubmitResponse,
+    WorkspaceTraceRequest,
+    WorkspaceTraceResponse,
 )
 from app.services.attempt_evaluator import record_evaluated_attempt
 from app.services.domain_types import SandboxInfraError, TestCaseSpec
-from app.services.sandbox_runner import execute_code
+from app.services.sandbox_runner import execute_code, trace_code
 
 workspace_router = APIRouter(prefix="/workspace", tags=["workspace"])
 
@@ -307,6 +309,29 @@ async def run_workspace_scratchpad(
         ) from exc
 
     return PublicExecutionResponse.from_execution_result(execution)
+
+
+@workspace_router.post(
+    "/trace",
+    response_model=WorkspaceTraceResponse,
+    dependencies=[Depends(rate_limit_execution)],
+)
+async def trace_workspace_code(
+    payload: WorkspaceTraceRequest,
+) -> WorkspaceTraceResponse:
+    """Step through learner Python or C17 code deterministically without mutating BKT."""
+    try:
+        return await trace_code(
+            language=payload.language,
+            code=payload.code,
+            stdin=payload.stdin,
+            max_steps=payload.max_steps,
+        )
+    except SandboxInfraError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Code execution sandbox unavailable",
+        ) from exc
 
 
 @workspace_router.post(

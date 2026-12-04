@@ -166,7 +166,7 @@ def test_compute_skill_tree_enforces_4_attempt_gate() -> None:
 async def test_get_skill_tree_fresh_user_no_writes_and_404(
     skill_tree_env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(settings, "SKILL_TREE_UNLOCK_ALL", False)
+    monkeypatch.setattr(settings, "CODEMON_UNLOCK_ALL_NODES", False)
     client, session_factory, user, _ = skill_tree_env
 
     missing_resp = await client.get(f"/api/v1/skill-tree/{uuid.uuid4()}")

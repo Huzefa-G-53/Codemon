@@ -8,10 +8,12 @@ import {
   runWorkspaceScratchpad,
   streamMentorChat,
   submitWorkspaceSolution,
+  traceWorkspaceCode,
   updateConceptYoutubeVideo,
   uploadConceptVideoFile,
 } from "@/lib/api";
 import type {
+  ChatHistoryTurn,
   ChatMessage,
   CognitiveStateResponse,
   ConceptWorkspaceData,
@@ -22,9 +24,31 @@ import type {
   PublicExecutionResponse,
   QuestionSummary,
   WorkspaceStage,
+  WorkspaceTraceResponse,
 } from "@/types/workspace";
 
 const STORAGE_PREFIX = "codemon:code:";
+const SOLVED_STORAGE_KEY = "codemon:solved_questions";
+
+function readSolvedQuestions(): Record<string, boolean> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(SOLVED_STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
+function writeSolvedQuestions(map: Record<string, boolean>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(SOLVED_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const LEARN_TEMPLATES: Record<Language, string> = {
   c: '#include <stdio.h>\n\nint main(void) {\n    // Scratchpad: run examples or experiment here\n    return 0;\n}\n',
@@ -111,11 +135,28 @@ interface WorkspaceState {
   activeQuestionId: string;
   language: Language;
   codeByKey: Record<string, string>;
+  solvedQuestionIds: Record<string, boolean>;
   customStdin: string;
   videoTimestampSec: number;
   isLoadingConcept: boolean;
   isUpdatingVideo: boolean;
   isScratchpadOpen: boolean;
+  isMemoryTraceOpen: boolean;
+  isTraceOpen: boolean;
+  traceByConcept: Record<
+    string,
+    {
+      result: WorkspaceTraceResponse;
+      codeSnapshot: string;
+      activeStepIndex: number;
+    }
+  >;
+  traceResult: WorkspaceTraceResponse | null;
+  tracedCodeSnapshot: string | null;
+  traceLoading: boolean;
+  activeTraceStepIndex: number;
+  isVideoPipOpen: boolean;
+  isProblemSidebarCollapsed: boolean;
   isRunning: boolean;
   isSubmitting: boolean;
   lastExecution: PublicExecutionResponse | null;
@@ -126,7 +167,10 @@ interface WorkspaceState {
   streamingBuffer: string;
   errorBanner: string | null;
 
-  initWorkspace: (slug: string) => Promise<void>;
+  initWorkspace: (
+    slug: string,
+    options?: { stage?: WorkspaceStage; questionId?: string },
+  ) => Promise<void>;
   setStage: (stage: WorkspaceStage) => void;
   selectQuestion: (questionId: string) => void;
   setLanguage: (lang: Language) => void;
@@ -136,6 +180,15 @@ interface WorkspaceState {
   setCustomStdin: (stdin: string) => void;
   setScratchpadOpen: (open: boolean) => void;
   toggleScratchpad: () => void;
+  setMemoryTraceOpen: (open: boolean) => void;
+  toggleMemoryTrace: () => void;
+  setTraceOpen: (open: boolean) => void;
+  toggleTrace: () => void;
+  setActiveTraceStepIndex: (index: number) => void;
+  runCodeTrace: (conceptSlug?: string) => Promise<void>;
+  setVideoPipOpen: (open: boolean) => void;
+  toggleVideoPip: () => void;
+  toggleProblemSidebar: () => void;
   setVideoTimestampSec: (seconds: number) => void;
   attachYoutubeVideo: (youtubeUrl: string, title?: string) => Promise<boolean>;
   uploadVideoFile: (file: File, title?: string) => Promise<boolean>;
@@ -154,11 +207,21 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   activeQuestionId: "",
   language: "python",
   codeByKey: {},
+  solvedQuestionIds: {},
   customStdin: "",
   videoTimestampSec: 0,
   isLoadingConcept: false,
   isUpdatingVideo: false,
   isScratchpadOpen: false,
+  isMemoryTraceOpen: false,
+  isTraceOpen: false,
+  traceByConcept: {},
+  traceResult: null,
+  tracedCodeSnapshot: null,
+  traceLoading: false,
+  activeTraceStepIndex: 0,
+  isVideoPipOpen: false,
+  isProblemSidebarCollapsed: false,
   isRunning: false,
   isSubmitting: false,
   lastExecution: null,
@@ -169,26 +232,60 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   streamingBuffer: "",
   errorBanner: null,
 
-  initWorkspace: async (slug: string) => {
+  initWorkspace: async (
+    slug: string,
+    options?: { stage?: WorkspaceStage; questionId?: string },
+  ) => {
     if (activeChatAbort) {
       activeChatAbort.abort();
       activeChatAbort = null;
     }
 
-    set((state) => ({
-      isLoadingConcept: true,
-      conceptSlug: slug,
-      stageByConcept: {
-        ...state.stageByConcept,
-        [slug]: "learn",
-      },
-      errorBanner: null,
-      lastExecution: null,
-      lastEvaluation: null,
-      messages: [],
-      streamingBuffer: "",
-      isStreamingChat: false,
-    }));
+    const initialStage: WorkspaceStage =
+      options?.stage === "practice" || options?.stage === "learn"
+        ? options.stage
+        : "learn";
+
+    set((state) => {
+      const cachedTrace = state.traceByConcept[slug];
+      return {
+        isLoadingConcept: true,
+        conceptSlug: slug,
+        stageByConcept: {
+          ...state.stageByConcept,
+          [slug]: initialStage,
+        },
+        solvedQuestionIds: readSolvedQuestions(),
+        errorBanner: null,
+        isScratchpadOpen: false,
+        isMemoryTraceOpen: false,
+        isTraceOpen: false,
+        traceResult: cachedTrace?.result ?? null,
+        tracedCodeSnapshot: cachedTrace?.codeSnapshot ?? null,
+        traceLoading: false,
+        activeTraceStepIndex: cachedTrace?.activeStepIndex ?? 0,
+        isVideoPipOpen: false,
+        isProblemSidebarCollapsed: false,
+        lastExecution: null,
+        lastEvaluation: null,
+        messages:
+          initialStage === "practice"
+            ? [
+                {
+                  id: `notice-${Date.now()}`,
+                  role: "assistant",
+                  mode: "coach",
+                  isNotice: true,
+                  content:
+                    "Switched to Practice Mode — Mentor is now in Socratic Coach mode and won't give away Q1–Q4 solutions.",
+                  timestamp: new Date().toISOString(),
+                },
+              ]
+            : [],
+        streamingBuffer: "",
+        isStreamingChat: false,
+      };
+    });
 
     try {
       const [user, conceptData] = await Promise.all([
@@ -197,20 +294,23 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       ]);
       const cognitiveState = await fetchCognitiveState(user.id, slug);
 
-      const firstQuestion = conceptData.questions[0];
-      const activeQuestionId = firstQuestion ? firstQuestion.id : "";
+      const requestedQuestion = options?.questionId
+        ? conceptData.questions.find((q) => q.id === options.questionId)
+        : undefined;
+      const targetQuestion = requestedQuestion ?? conceptData.questions[0];
+      const activeQuestionId = targetQuestion ? targetQuestion.id : "";
       const language: Language =
-        firstQuestion && firstQuestion.supported_languages.length > 0
-          ? firstQuestion.supported_languages[0]
+        targetQuestion && targetQuestion.supported_languages.length > 0
+          ? targetQuestion.supported_languages[0]
           : "python";
 
       const nextCodeByKey: Record<string, string> = { ...get().codeByKey };
       const learnResolved = resolveLearnCode(slug, language, nextCodeByKey);
       nextCodeByKey[learnResolved.key] = learnResolved.code;
 
-      if (firstQuestion) {
+      if (targetQuestion) {
         const qResolved = resolveQuestionCode(
-          firstQuestion,
+          targetQuestion,
           language,
           nextCodeByKey,
         );
@@ -276,14 +376,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         nextCodeByKey[resolved.key] = resolved.code;
       }
 
-      if (prevStage === "learn") {
+      const practiceNotice =
+        "Switched to Practice Mode — Mentor is now in Socratic Coach mode and won't give away Q1–Q4 solutions.";
+      const lastMessage = nextMessages[nextMessages.length - 1];
+      if (prevStage === "learn" && lastMessage?.content !== practiceNotice) {
         nextMessages.push({
           id: `notice-${Date.now()}`,
           role: "assistant",
           mode: "coach",
           isNotice: true,
-          content:
-            "Switched to Practice Mode — Mentor is now in Socratic Coach mode and won't give away Q1/Q2 solutions.",
+          content: practiceNotice,
           timestamp: new Date().toISOString(),
         });
       }
@@ -464,6 +566,131 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   toggleScratchpad: () =>
     set((state) => ({ isScratchpadOpen: !state.isScratchpadOpen })),
 
+  setMemoryTraceOpen: (open: boolean) =>
+    set({ isMemoryTraceOpen: open, isTraceOpen: open }),
+
+  toggleMemoryTrace: () =>
+    set((state) => {
+      const next = !state.isTraceOpen;
+      return { isMemoryTraceOpen: next, isTraceOpen: next };
+    }),
+
+  setTraceOpen: (open: boolean) =>
+    set({ isTraceOpen: open, isMemoryTraceOpen: open }),
+
+  toggleTrace: () =>
+    set((state) => {
+      const next = !state.isTraceOpen;
+      return { isTraceOpen: next, isMemoryTraceOpen: next };
+    }),
+
+  setActiveTraceStepIndex: (index: number) =>
+    set((state) => {
+      const maxIdx = Math.max(0, (state.traceResult?.steps.length ?? 1) - 1);
+      const clamped = Math.max(0, Math.min(index, maxIdx));
+      const slug = state.conceptSlug;
+      const existing = slug ? state.traceByConcept[slug] : undefined;
+      return {
+        activeTraceStepIndex: clamped,
+        traceByConcept:
+          slug && existing
+            ? {
+                ...state.traceByConcept,
+                [slug]: { ...existing, activeStepIndex: clamped },
+              }
+            : state.traceByConcept,
+      };
+    }),
+
+  runCodeTrace: async (slugOverride?: string) => {
+    const {
+      conceptSlug,
+      conceptData,
+      stageByConcept,
+      activeQuestionId,
+      language,
+      codeByKey,
+      customStdin,
+      traceLoading,
+      isRunning,
+      isSubmitting,
+    } = get();
+
+    const targetSlug = slugOverride || conceptSlug;
+    if (!targetSlug || traceLoading || isRunning || isSubmitting) return;
+
+    const stage: WorkspaceStage = stageByConcept[targetSlug] ?? "learn";
+    const key = getActiveCodeKey(stage, targetSlug, activeQuestionId, language);
+    const sourceCode = codeByKey[key] ?? "";
+    if (!sourceCode.trim()) {
+      set({ errorBanner: "Editor is empty. Write some code before tracing." });
+      return;
+    }
+
+    const activeQuestion = conceptData?.questions.find(
+      (q) => q.id === activeQuestionId,
+    );
+    const effectiveStdin =
+      customStdin !== ""
+        ? customStdin
+        : stage === "practice"
+          ? (activeQuestion?.sample_test_cases[0]?.stdin ?? "")
+          : "";
+
+    set({
+      traceLoading: true,
+      isTraceOpen: true,
+      isMemoryTraceOpen: true,
+      errorBanner: null,
+    });
+
+    try {
+      const res = await traceWorkspaceCode({
+        concept_slug: targetSlug,
+        language,
+        code: sourceCode,
+        stdin: effectiveStdin,
+        max_steps: 35,
+      });
+
+      const nextStepIdx =
+        res.status === "runtime_error" && res.steps.length > 0
+          ? res.steps.length - 1
+          : 0;
+
+      set((state) => ({
+        traceResult: res,
+        tracedCodeSnapshot: sourceCode,
+        activeTraceStepIndex: nextStepIdx,
+        traceLoading: false,
+        isTraceOpen: true,
+        isMemoryTraceOpen: true,
+        traceByConcept: {
+          ...state.traceByConcept,
+          [targetSlug]: {
+            result: res,
+            codeSnapshot: sourceCode,
+            activeStepIndex: nextStepIdx,
+          },
+        },
+      }));
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Execution trace failed";
+      set({ traceLoading: false, errorBanner: message });
+    }
+  },
+
+  setVideoPipOpen: (open: boolean) => set({ isVideoPipOpen: open }),
+
+  toggleVideoPip: () =>
+    set((state) => ({ isVideoPipOpen: !state.isVideoPipOpen })),
+
+  toggleProblemSidebar: () =>
+    set((state) => ({
+      isProblemSidebarCollapsed: !state.isProblemSidebarCollapsed,
+    })),
+
   setVideoTimestampSec: (seconds: number) =>
     set({ videoTimestampSec: Math.max(0, Math.floor(seconds)) }),
 
@@ -624,10 +851,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           }
         : null;
 
+      const nextSolved = { ...get().solvedQuestionIds };
+      if (res.execution.passed) {
+        nextSolved[activeQuestionId] = true;
+        writeSolvedQuestions(nextSolved);
+      }
+
       set({
         lastExecution: res.execution,
         lastEvaluation: res.cognitive,
         cognitiveState: nextCognitive,
+        solvedQuestionIds: nextSolved,
         isSubmitting: false,
       });
     } catch (err) {
@@ -659,9 +893,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
     const activeMode: MentorMode = stage === "learn" ? "teach" : "coach";
 
-    // Filter any prior conversation context to messages matching activeMode
-    const modeScopedHistory = messages.filter((m) => m.mode === activeMode);
-    void modeScopedHistory;
+    // Keep the last 8 mode-scoped non-notice turns for multi-turn Mentor memory
+    const history: ChatHistoryTurn[] = messages
+      .filter((m) => m.mode === activeMode && !m.isNotice && m.content.trim().length > 0)
+      .slice(-8)
+      .map((m) => ({
+        role: m.role,
+        content: m.content,
+      }));
 
     if (activeChatAbort) {
       activeChatAbort.abort();
@@ -683,8 +922,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       language,
     );
     const codeSnapshot = codeByKey[activeKey] ?? null;
+    const { traceResult } = get();
     const stderrSnapshot =
-      lastExecution && lastExecution.stderr ? lastExecution.stderr : null;
+      (lastExecution && lastExecution.stderr ? lastExecution.stderr : null) ??
+      traceResult?.error_message ??
+      null;
     const videoContext = conceptData?.video_title
       ? `Watching "${conceptData.video_title}" at ${formatMMSS(videoTimestampSec)}`
       : conceptData?.youtube_video_id
@@ -709,6 +951,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         phase: lastExecution?.phase ?? "run",
         exit_code: lastExecution?.exit_code ?? null,
         message: trimmed,
+        history,
         code_snapshot: codeSnapshot,
         stderr_snapshot: stderrSnapshot,
         video_context: videoContext,

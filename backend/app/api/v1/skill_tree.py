@@ -95,7 +95,7 @@ async def get_skill_tree(
     ]
 
     computed_nodes = compute_skill_tree(
-        node_inputs, edge_inputs, unlock_all=settings.SKILL_TREE_UNLOCK_ALL
+        node_inputs, edge_inputs, unlock_all=settings.CODEMON_UNLOCK_ALL_NODES
     )
     status_by_id = {n.id: n.status for n in computed_nodes}
 

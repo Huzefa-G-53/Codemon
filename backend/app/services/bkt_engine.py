@@ -114,7 +114,9 @@ def evaluate_learner_transition(
         weight=weight,
     )
 
-    new_valid_attempts = state.valid_attempts_count + (1 if weight > 0.0 else 0)
+    new_valid_attempts = state.valid_attempts_count + (
+        1 if (passed and not is_repeat_question) else 0
+    )
 
     new_counts = default_error_counts()
     for tag, count in state.error_taxonomy_counts.items():

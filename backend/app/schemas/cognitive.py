@@ -1,3 +1,5 @@
+from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
@@ -51,6 +53,11 @@ class EvaluateAttemptResponse(BaseModel):
     is_repeat_question: bool
 
 
+class ChatHistoryTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=4000)
+
+
 class MentorChatRequest(BaseModel):
     user_id: UUID
     concept_slug: str = Field(..., min_length=1, max_length=100)
@@ -58,6 +65,7 @@ class MentorChatRequest(BaseModel):
     phase: Phase = "run"
     exit_code: int | None = None
     message: str = Field(..., min_length=1, max_length=4000)
+    history: list[ChatHistoryTurn] = Field(default_factory=list, max_length=12)
     code_snapshot: str | None = Field(default=None, max_length=20000)
     stderr_snapshot: str | None = Field(default=None, max_length=20000)
     video_context: str | None = Field(default=None, max_length=500)
@@ -94,10 +102,24 @@ class ErrorPatternItem(BaseModel):
 
 
 class OpenDoubtItem(BaseModel):
+    doubt_id: UUID
     concept_slug: str
     concept_title: str
     doubt_tag: str
     summary: str
+    doubt_summary: str
+    status: str
+
+
+class DoubtResolveResponse(BaseModel):
+    doubt_id: UUID
+    concept_slug: str
+    concept_title: str
+    doubt_tag: str
+    summary: str
+    doubt_summary: str
+    status: str
+    resolved_at: datetime | None = None
 
 
 class CognitiveOverviewResponse(BaseModel):

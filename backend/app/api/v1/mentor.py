@@ -1,17 +1,21 @@
 import asyncio
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 import json
-from typing import cast
-from uuid import UUID
+import time
+from typing import Literal, cast
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select, update
+import redis.asyncio as aioredis
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.redis import get_redis
 from app.models.cognitive import LearnerBktState, LearnerDoubt, MentorInteractionLog
 from app.models.concept import ConceptNode, PrerequisiteEdge, Question
 from app.models.user import User
@@ -48,6 +52,49 @@ from app.services.state_mapper import (
 )
 
 mentor_router = APIRouter()
+
+_MENTOR_RATE_LIMIT_MAX = 30
+_MENTOR_RATE_LIMIT_WINDOW_SEC = 60.0
+_mentor_memory_buckets: dict[str, deque[float]] = defaultdict(deque)
+_mentor_rate_lock = asyncio.Lock()
+
+
+async def rate_limit_mentor(
+    request: Request,
+    redis_client: aioredis.Redis = Depends(get_redis),
+) -> None:
+    """Sliding-window rate guard: max 30 mentor chat calls per 60s per client."""
+    client_host = request.client.host if request.client else "unknown"
+    key = f"codemon:rl:mentor:{client_host}"
+    now = time.time()
+    cutoff = now - _MENTOR_RATE_LIMIT_WINDOW_SEC
+
+    try:
+        pipe = redis_client.pipeline(transaction=True)
+        pipe.zremrangebyscore(key, 0, cutoff)
+        pipe.zcard(key)
+        pipe.zadd(key, {f"{now}:{uuid4().hex}": now})
+        pipe.expire(key, int(_MENTOR_RATE_LIMIT_WINDOW_SEC) + 5)
+        results = await pipe.execute()
+        if int(results[1]) >= _MENTOR_RATE_LIMIT_MAX:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Mentor chat rate limit exceeded (max 30 per 60s)",
+            )
+        return
+    except HTTPException:
+        raise
+    except Exception:
+        async with _mentor_rate_lock:
+            bucket = _mentor_memory_buckets[key]
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if len(bucket) >= _MENTOR_RATE_LIMIT_MAX:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Mentor chat rate limit exceeded (max 30 per 60s)",
+                )
+            bucket.append(now)
 
 
 def _extract_problem_summary(prompt_markdown: str) -> str:
@@ -182,7 +229,11 @@ async def evaluate_attempt(
     )
 
 
-@mentor_router.post("/mentor/chat", tags=["mentor"])
+@mentor_router.post(
+    "/mentor/chat",
+    tags=["mentor"],
+    dependencies=[Depends(rate_limit_mentor)],
+)
 async def mentor_chat(
     payload: MentorChatRequest,
     request: Request,
@@ -272,6 +323,9 @@ async def mentor_chat(
         request.app.state.session_factory
     )
     max_tokens = None
+    history_turns: list[tuple[Literal["user", "assistant"], str]] = [
+        (turn.role, turn.content) for turn in payload.history[-8:]
+    ]
 
     if not payload.stream:
         try:
@@ -281,6 +335,7 @@ async def mentor_chat(
                 strategy=strategy_used,
                 concept_title=concept_title,
                 mode=payload.mode,
+                history=history_turns,
                 max_tokens=max_tokens,
             )
         except Exception as exc:
@@ -346,6 +401,7 @@ async def mentor_chat(
                 strategy=strategy_used,
                 concept_title=concept_title,
                 mode=payload.mode,
+                history=history_turns,
                 max_tokens=max_tokens,
             ):
                 chunks.append(chunk)
@@ -520,15 +576,15 @@ async def get_cognitive_overview(
         )
         for e in edges
     ]
-    tree = compute_skill_tree(
+    computed_nodes = compute_skill_tree(
         node_inputs,
         edge_inputs,
-        unlock_all=settings.SKILL_TREE_UNLOCK_ALL,
+        unlock_all=settings.CODEMON_UNLOCK_ALL_NODES,
     )
 
     total_concepts = len(concepts)
     average_mastery = (mastery_sum / total_concepts) if total_concepts > 0 else 0.0
-    mastered_count = tree.mastered_count
+    mastered_count = sum(1 for n in computed_nodes if n.status == "MASTERED")
 
     top_errors = [
         ErrorPatternItem(tag=tag, count=count)
@@ -542,7 +598,7 @@ async def get_cognitive_overview(
             select(LearnerDoubt)
             .where(
                 LearnerDoubt.user_id == user_id,
-                LearnerDoubt.status == "open",
+                func.lower(LearnerDoubt.status) == "open",
             )
             .order_by(LearnerDoubt.created_at.desc())
         )
@@ -555,16 +611,19 @@ async def get_cognitive_overview(
             continue
         recent_doubts.append(
             OpenDoubtItem(
+                doubt_id=doubt.id,
                 concept_slug=c.slug,
                 concept_title=c.title,
                 doubt_tag=doubt.doubt_tag,
                 summary=doubt.summary,
+                doubt_summary=doubt.summary,
+                status=doubt.status.lower(),
             )
         )
 
     recommended = next(
-        (n for n in tree.nodes if n.status == "UNLOCKED"),
-        tree.nodes[0] if tree.nodes else None,
+        (n for n in computed_nodes if n.status == "UNLOCKED"),
+        computed_nodes[0] if computed_nodes else None,
     )
 
     return CognitiveOverviewResponse(
