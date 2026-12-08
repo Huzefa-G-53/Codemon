@@ -1,18 +1,25 @@
+import asyncio
 from datetime import datetime, timezone
 import json
 import secrets
-from typing import Any, Literal, cast
+from typing import Any, AsyncIterator, Literal, cast
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
 import redis.asyncio as aioredis
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.redis import get_redis
-from app.models.cognitive import BattleMatch, LearnerBktState
+from app.models.cognitive import (
+    AttemptLog,
+    BattleMatch,
+    LearnerBktState,
+    WorkspaceProcessEvent,
+)
 from app.models.concept import ConceptNode, PrerequisiteEdge
 from app.models.user import User
 from app.schemas.battle import (
@@ -27,6 +34,7 @@ from app.schemas.battle import (
     BattleStateResponse,
     BattleTurnResponse,
     BossCatalogDTO,
+    CardFourStatsDTO,
     CardStatsDTO,
     LeaderboardEntryDTO,
     PvpAnswerRequest,
@@ -37,6 +45,8 @@ from app.schemas.battle import (
     PvpRoomResponse,
     PvpRoundResultDTO,
     PvpSeatDTO,
+    PvpStatusUpdateRequest,
+    SynergyBonusDTO,
 )
 from app.services.battle_engine import (
     BOSS_BY_SLUG,
@@ -45,13 +55,16 @@ from app.services.battle_engine import (
     FALLBACK_CHALLENGE,
     CardStats,
     CodePatchChallenge,
+    SynergyBonus,
     compute_base_attack,
     compute_card_power,
     compute_elo_update,
     compute_fifa_card_stats,
+    evaluate_loadout_synergies,
     resolve_turn_combat,
     select_challenge_for_concept,
 )
+from app.services.bkt_engine import compute_effective_mastery
 from app.services.domain_types import (
     ConceptType,
     ExecutionResult,
@@ -61,6 +74,15 @@ from app.services.domain_types import (
     SkillNodeInput,
 )
 from app.services.error_classifier import classify_error
+from app.services.league_engine import (
+    apply_arena_duel_outcome,
+    compute_base_four_stats,
+    compute_effective_stats,
+    compute_next_league_info,
+    is_arena_eligible,
+    normalize_league,
+    primary_stat_for_concept_type,
+)
 from app.services.sandbox_runner import _scrub_trace_error, execute_code
 from app.services.skill_tree_engine import compute_skill_tree
 
@@ -90,6 +112,141 @@ def _stats_from_dict(raw: dict[str, Any] | None) -> CardStats | None:
         tracing=int(raw["tracing"]),
         power=int(raw["power"]),
     )
+
+
+def _synergies_to_dicts(synergies: list[SynergyBonus]) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": s.id,
+            "name": s.name,
+            "description": s.description,
+            "bonus_type": s.bonus_type,
+            "value": float(s.value),
+        }
+        for s in synergies
+    ]
+
+
+def _synergies_from_dicts(raw: list[dict[str, Any]] | None) -> list[SynergyBonus]:
+    if not raw:
+        return []
+    return [
+        SynergyBonus(
+            id=str(item["id"]),
+            name=str(item["name"]),
+            description=str(item["description"]),
+            bonus_type=cast(
+                Literal["shield", "crit", "flat_damage"], item["bonus_type"]
+            ),
+            value=float(item["value"]),
+        )
+        for item in raw
+    ]
+
+
+def _resolve_loadout_synergies(
+    deck: list[BattleCardDTO],
+    loadout_slugs: list[str] | None,
+) -> list[SynergyBonus]:
+    chosen = (
+        [s.strip() for s in loadout_slugs if s and s.strip()][:3]
+        if loadout_slugs
+        else [c.slug for c in deck[:3]]
+    )
+    return evaluate_loadout_synergies(chosen)
+
+
+async def _record_arena_cognitive_outcome(
+    db: AsyncSession,
+    *,
+    user_id: UUID,
+    concept_slug: str,
+    passed: bool,
+    timed_out: bool,
+    elapsed_ms: int,
+    classified_error_tag: str | None,
+    opponent_elo: int = 1100,
+) -> str | None:
+    """Write Arena patch outcomes back into LearnerBktState; return remediation URL on failure."""
+    concept = (
+        await db.execute(
+            select(ConceptNode).where(ConceptNode.slug == concept_slug)
+        )
+    ).scalar_one_or_none()
+
+    remediation_url: str | None = None
+    if not passed or timed_out:
+        err_tag = classified_error_tag or "logic_mismatch"
+        remediation_url = (
+            f"/workspace/{concept_slug}?stage=practice&focus_error={err_tag}"
+        )
+
+    if concept is None:
+        return remediation_url
+
+    bkt = (
+        await db.execute(
+            select(LearnerBktState).where(
+                LearnerBktState.user_id == user_id,
+                LearnerBktState.concept_node_id == concept.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if bkt is None:
+        bkt = LearnerBktState(
+            user_id=user_id,
+            concept_node_id=concept.id,
+            p_mastery=float(concept.bkt_p_l0),
+        )
+        db.add(bkt)
+
+    won = bool(passed and not timed_out)
+    bkt.arena_patches_total = int(bkt.arena_patches_total or 0) + 1
+    if won:
+        bkt.arena_patches_passed = int(bkt.arena_patches_passed or 0) + 1
+        clamped_ms = max(1, int(elapsed_ms))
+        if (
+            bkt.arena_best_repair_ms is None
+            or clamped_ms < int(bkt.arena_best_repair_ms)
+        ):
+            bkt.arena_best_repair_ms = clamped_ms
+        bkt.last_practiced_at = datetime.now(timezone.utc)
+    else:
+        err_tag = classified_error_tag or "logic_mismatch"
+        counts = dict(bkt.error_taxonomy_counts or {})
+        counts[err_tag] = int(counts.get(err_tag, 0)) + 1
+        bkt.error_taxonomy_counts = counts
+
+    base_stats = compute_base_four_stats(
+        concept.concept_type, concept.difficulty_tier
+    )
+    delta = apply_arena_duel_outcome(
+        current_league=getattr(bkt, "card_league", "unranked"),
+        p_mastery=float(bkt.p_mastery),
+        solved_practice_count=int(bkt.valid_attempts_count or 0),
+        arena_wins=int(getattr(bkt, "arena_wins", 0) or 0),
+        arena_losses=int(getattr(bkt, "arena_losses", 0) or 0),
+        arena_high_elo_wins=int(getattr(bkt, "arena_high_elo_wins", 0) or 0),
+        bonus_logic=int(getattr(bkt, "bonus_logic", 0) or 0),
+        bonus_efficiency=int(getattr(bkt, "bonus_efficiency", 0) or 0),
+        bonus_memory=int(getattr(bkt, "bonus_memory", 0) or 0),
+        bonus_debugging=int(getattr(bkt, "bonus_debugging", 0) or 0),
+        base_stats=base_stats,
+        won=won,
+        tested_stat=primary_stat_for_concept_type(concept.concept_type),
+        opponent_elo=opponent_elo,
+    )
+    bkt.p_mastery = delta.p_mastery_after
+    bkt.card_league = delta.new_league
+    bkt.arena_wins = delta.arena_wins
+    bkt.arena_losses = delta.arena_losses
+    bkt.arena_high_elo_wins = delta.arena_high_elo_wins
+    bkt.bonus_logic = delta.bonus_logic
+    bkt.bonus_efficiency = delta.bonus_efficiency
+    bkt.bonus_memory = delta.bonus_memory
+    bkt.bonus_debugging = delta.bonus_debugging
+
+    return remediation_url
 
 
 def _build_patch_feedback(
@@ -164,14 +321,49 @@ async def _build_player_deck(
         )
     ).scalars().all()
     bkt_by_concept = {s.concept_node_id: s for s in bkt_states}
+    bkt_by_id_str = {str(s.concept_node_id): s for s in bkt_states}
     error_counts_by_id = {
         str(s.concept_node_id): dict(s.error_taxonomy_counts or {})
         for s in bkt_states
     }
 
+    attempt_rows = (
+        await db.execute(
+            select(AttemptLog.concept_node_id, func.count(AttemptLog.id))
+            .where(AttemptLog.user_id == user_id)
+            .group_by(AttemptLog.concept_node_id)
+        )
+    ).all()
+    process_rows = (
+        await db.execute(
+            select(
+                WorkspaceProcessEvent.concept_node_id,
+                func.count(WorkspaceProcessEvent.id),
+            )
+            .where(WorkspaceProcessEvent.user_id == user_id)
+            .group_by(WorkspaceProcessEvent.concept_node_id)
+        )
+    ).all()
+    total_runs_by_id: dict[str, int] = {}
+    for cid, cnt in attempt_rows:
+        total_runs_by_id[str(cid)] = total_runs_by_id.get(str(cid), 0) + int(cnt)
+    for cid, cnt in process_rows:
+        total_runs_by_id[str(cid)] = total_runs_by_id.get(str(cid), 0) + int(cnt)
+
+    now = datetime.now(timezone.utc)
     node_inputs: list[SkillNodeInput] = []
     for concept in concepts:
         state = bkt_by_concept.get(concept.id)
+        raw_mastery = (
+            float(state.p_mastery)
+            if state is not None
+            else float(concept.bkt_p_l0)
+        )
+        effective_mastery = compute_effective_mastery(
+            raw_mastery,
+            state.last_practiced_at if state is not None else None,
+            now=now,
+        )
         node_inputs.append(
             SkillNodeInput(
                 id=str(concept.id),
@@ -181,13 +373,19 @@ async def _build_player_deck(
                 concept_type=cast(ConceptType, concept.concept_type),
                 difficulty_tier=concept.difficulty_tier,
                 mastery_threshold=float(concept.mastery_threshold),
-                p_mastery=(
-                    float(state.p_mastery)
-                    if state is not None
-                    else float(concept.bkt_p_l0)
-                ),
+                p_mastery=effective_mastery,
+                raw_mastery=raw_mastery,
+                effective_mastery=effective_mastery,
                 valid_attempts_count=(
                     int(state.valid_attempts_count) if state is not None else 0
+                ),
+                transfer_passes_count=(
+                    int(state.transfer_passes_count) if state is not None else 0
+                ),
+                card_league=(
+                    str(getattr(state, "card_league", "unranked") or "unranked")
+                    if state is not None
+                    else "unranked"
                 ),
                 preferred_pedagogy=cast(
                     PedagogyStrategy,
@@ -217,12 +415,57 @@ async def _build_player_deck(
             _, is_sealed = compute_card_power(
                 node.p_mastery, node.valid_attempts_count
             )
+            bkt_row = bkt_by_id_str.get(node.id)
             fifa = compute_fifa_card_stats(
                 node.p_mastery,
                 node.valid_attempts_count,
                 error_counts_by_id.get(node.id),
+                transfer_passes_count=node.transfer_passes_count,
+                total_runs=total_runs_by_id.get(node.id, 0),
+                arena_patches_passed=(
+                    int(bkt_row.arena_patches_passed or 0) if bkt_row else 0
+                ),
+                arena_patches_total=(
+                    int(bkt_row.arena_patches_total or 0) if bkt_row else 0
+                ),
+                arena_best_repair_ms=(
+                    bkt_row.arena_best_repair_ms if bkt_row else None
+                ),
+                trace_predictions_passed=(
+                    int(bkt_row.trace_predictions_passed or 0) if bkt_row else 0
+                ),
+                trace_predictions_total=(
+                    int(bkt_row.trace_predictions_total or 0) if bkt_row else 0
+                ),
             )
             attack_power = compute_base_attack(0, fifa)
+            lg = normalize_league(
+                getattr(bkt_row, "card_league", "unranked") if bkt_row else "unranked"
+            )
+            a_wins = int(getattr(bkt_row, "arena_wins", 0) or 0) if bkt_row else 0
+            a_losses = int(getattr(bkt_row, "arena_losses", 0) or 0) if bkt_row else 0
+            a_high = (
+                int(getattr(bkt_row, "arena_high_elo_wins", 0) or 0)
+                if bkt_row
+                else 0
+            )
+            base_s = compute_base_four_stats(node.concept_type, node.difficulty_tier)
+            eff_s = compute_effective_stats(
+                base_s,
+                lg,
+                bonus_logic=int(getattr(bkt_row, "bonus_logic", 0) or 0) if bkt_row else 0,
+                bonus_efficiency=int(getattr(bkt_row, "bonus_efficiency", 0) or 0) if bkt_row else 0,
+                bonus_memory=int(getattr(bkt_row, "bonus_memory", 0) or 0) if bkt_row else 0,
+                bonus_debugging=int(getattr(bkt_row, "bonus_debugging", 0) or 0) if bkt_row else 0,
+            )
+            next_lg, next_req = compute_next_league_info(
+                lg,
+                p_mastery=node.p_mastery,
+                solved_practice_count=node.valid_attempts_count,
+                arena_wins=a_wins,
+                arena_losses=a_losses,
+                arena_high_elo_wins=a_high,
+            )
             deck.append(
                 BattleCardDTO(
                     concept_id=node.id,
@@ -244,6 +487,24 @@ async def _build_player_deck(
                         tracing=fifa.tracing,
                         power=fifa.power,
                     ),
+                    card_league=lg,
+                    arena_eligible=is_arena_eligible(lg),
+                    arena_wins=a_wins,
+                    arena_losses=a_losses,
+                    base_stats=CardFourStatsDTO(
+                        logic=base_s.logic,
+                        efficiency=base_s.efficiency,
+                        memory=base_s.memory,
+                        debugging=base_s.debugging,
+                    ),
+                    effective_stats=CardFourStatsDTO(
+                        logic=eff_s.logic,
+                        efficiency=eff_s.efficiency,
+                        memory=eff_s.memory,
+                        debugging=eff_s.debugging,
+                    ),
+                    next_league=next_lg,
+                    next_league_requirements=next_req,
                 )
             )
     return deck
@@ -254,7 +515,6 @@ async def _build_guest_deck(db: AsyncSession) -> list[BattleCardDTO]:
         await db.execute(
             select(ConceptNode)
             .order_by(ConceptNode.difficulty_tier.asc(), ConceptNode.slug.asc())
-            .limit(6)
         )
     ).scalars().all()
     deck: list[BattleCardDTO] = []
@@ -264,6 +524,9 @@ async def _build_guest_deck(db: AsyncSession) -> list[BattleCardDTO]:
         _, is_sealed = compute_card_power(p_mastery, valid_attempts)
         fifa = compute_fifa_card_stats(p_mastery, valid_attempts, None)
         attack_power = compute_base_attack(0, fifa)
+        base_s = compute_base_four_stats(concept.concept_type, concept.difficulty_tier)
+        eff_s = compute_effective_stats(base_s, "bronze")
+        next_lg, next_req = compute_next_league_info("bronze")
         deck.append(
             BattleCardDTO(
                 concept_id=str(concept.id),
@@ -285,6 +548,24 @@ async def _build_guest_deck(db: AsyncSession) -> list[BattleCardDTO]:
                     tracing=fifa.tracing,
                     power=fifa.power,
                 ),
+                card_league="bronze",
+                arena_eligible=True,
+                arena_wins=0,
+                arena_losses=0,
+                base_stats=CardFourStatsDTO(
+                    logic=base_s.logic,
+                    efficiency=base_s.efficiency,
+                    memory=base_s.memory,
+                    debugging=base_s.debugging,
+                ),
+                effective_stats=CardFourStatsDTO(
+                    logic=eff_s.logic,
+                    efficiency=eff_s.efficiency,
+                    memory=eff_s.memory,
+                    debugging=eff_s.debugging,
+                ),
+                next_league=next_lg,
+                next_league_requirements=next_req,
             )
         )
     return deck
@@ -299,6 +580,9 @@ def _to_battle_state_response(raw: dict[str, Any]) -> BattleStateResponse:
         player_hp=int(raw["player_hp"]),
         turn=int(raw["turn"]),
         deck=[BattleCardDTO(**c) for c in raw["deck"]],
+        active_synergies=[
+            SynergyBonusDTO(**s) for s in raw.get("active_synergies", [])
+        ],
         status=cast(Literal["ACTIVE", "WIN", "LOSS"], raw["status"]),
         has_pending_challenge=raw.get("pending_challenge") is not None,
     )
@@ -392,6 +676,8 @@ async def start_battle(
             detail="Player has no unlocked concept cards",
         )
 
+    active_synergies = _resolve_loadout_synergies(deck, payload.loadout_slugs)
+
     battle_id = str(uuid4())
     battle_state: dict[str, Any] = {
         "battle_id": battle_id,
@@ -409,6 +695,7 @@ async def start_battle(
         "player_hp": 100,
         "turn": 1,
         "deck": [card.model_dump() for card in deck],
+        "active_synergies": _synergies_to_dicts(active_synergies),
         "used_challenge_ids": [],
         "pending_challenge": None,
         "status": "ACTIVE",
@@ -533,6 +820,9 @@ async def resolve_turn(
         or (boss_spec.specialty if boss_spec else None),
     )
 
+    active_synergies = _synergies_from_dicts(state.get("active_synergies"))
+    concept_slug = str(pending.get("concept_slug", challenge.concept_slug))
+
     combat = resolve_turn_combat(
         attack_power=int(pending["card_attack_power"]),
         is_correct=passed,
@@ -540,9 +830,22 @@ async def resolve_turn(
         time_limit_seconds=float(pending["time_limit_seconds"]),
         boss_attack=int(state["boss"]["attack_power"]),
         card_stats=_stats_from_dict(pending.get("card_stats")),
-        card_concept_slug=str(pending.get("concept_slug", "")),
+        card_concept_slug=concept_slug,
         boss_specialty=boss_specialty,
         untimed=bool(pending.get("untimed", False)),
+        active_synergies=active_synergies,
+        classified_error_tag=error_tag,
+    )
+
+    user_uuid = UUID(state["user_id"])
+    remediation_url = await _record_arena_cognitive_outcome(
+        db,
+        user_id=user_uuid,
+        concept_slug=concept_slug,
+        passed=combat.is_correct,
+        timed_out=combat.timed_out,
+        elapsed_ms=int(elapsed_seconds * 1000),
+        classified_error_tag=error_tag,
     )
 
     state["boss"]["hp"] = max(0, int(state["boss"]["hp"]) - combat.damage_to_boss)
@@ -561,7 +864,6 @@ async def resolve_turn(
         outcome: Literal["WIN", "LOSS"] = "WIN" if won else "LOSS"
         state["status"] = outcome
 
-        user_uuid = UUID(state["user_id"])
         user = (
             await db.execute(
                 select(User).where(User.id == user_uuid).with_for_update()
@@ -592,6 +894,7 @@ async def resolve_turn(
             elo_before=elo_before,
             elo_after=new_elo,
             elo_delta=delta,
+            active_synergies_json=[s.id for s in active_synergies],
         )
         db.add(match_row)
         await db.commit()
@@ -602,6 +905,7 @@ async def resolve_turn(
             ex=300,
         )
     else:
+        await db.commit()
         state["turn"] = turns_taken + 1
         await redis_client.set(
             _battle_redis_key(battle_id),
@@ -617,6 +921,7 @@ async def resolve_turn(
         explanation=challenge.explanation,
         feedback=feedback,
         classified_error_tag=error_tag,
+        remediation_workspace_url=remediation_url,
         modifiers_triggered=list(combat.modifiers_triggered),
         damage_to_boss=combat.damage_to_boss,
         damage_to_player=combat.damage_to_player,
@@ -633,10 +938,146 @@ async def resolve_turn(
 # ---------------------------------------------------------------------------
 
 PVP_ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+_PVP_ROOM_LOCKS: dict[str, asyncio.Lock] = {}
+_PVP_EVENT_QUEUES: dict[str, set[asyncio.Queue[str]]] = {}
 
 
 def _pvp_redis_key(room_code: str) -> str:
     return f"codemon:pvp:{room_code.upper()}"
+
+
+def _pvp_events_channel(room_code: str) -> str:
+    return f"codemon:pvp:events:{room_code.upper()}"
+
+
+def _get_pvp_room_lock(room_code: str) -> asyncio.Lock:
+    code = room_code.upper()
+    lock = _PVP_ROOM_LOCKS.get(code)
+    if lock is None:
+        lock = asyncio.Lock()
+        _PVP_ROOM_LOCKS[code] = lock
+    return lock
+
+
+async def _publish_pvp_event(
+    redis_client: aioredis.Redis,
+    room_code: str,
+    event: dict[str, Any],
+) -> None:
+    code = room_code.upper()
+    payload_str = json.dumps(event)
+    if hasattr(redis_client, "publish"):
+        try:
+            await redis_client.publish(_pvp_events_channel(code), payload_str)
+        except Exception:
+            pass
+    for q in list(_PVP_EVENT_QUEUES.get(code, ())):
+        try:
+            q.put_nowait(payload_str)
+        except asyncio.QueueFull:
+            pass
+
+
+_PVP_PLAY_LUA = """
+local raw = redis.call('GET', KEYS[1])
+if not raw then return {'ERR', '404', 'PvP room not found'} end
+local state = cjson.decode(raw)
+if state['status'] ~= 'ACTIVE' or state['round_phase'] ~= 'PICK' then
+    return {'ERR', '400', 'Room is not in card selection phase'}
+end
+local seat = ARGV[1]
+local seat_obj = state[seat]
+if not seat_obj or seat_obj == cjson.null then
+    return {'ERR', '400', 'Seat is not occupied'}
+end
+if tostring(seat_obj['token'] or '') ~= ARGV[2] then
+    return {'ERR', '403', 'Invalid or missing seat authentication token'}
+end
+local found = false
+for _, card in ipairs(seat_obj['deck']) do
+    if card['slug'] == ARGV[3] then
+        found = true
+        break
+    end
+end
+if not found then
+    return {'ERR', '400', "Selected card is not in seat's deck"}
+end
+seat_obj['picked_slug'] = ARGV[3]
+local encoded = cjson.encode(state)
+redis.call('SET', KEYS[1], encoded, 'EX', tonumber(ARGV[4]))
+return {'OK', encoded}
+"""
+
+_PVP_SET_CHALLENGE_LUA = """
+local raw = redis.call('GET', KEYS[1])
+if not raw then return raw end
+local state = cjson.decode(raw)
+if state['status'] ~= 'ACTIVE' or state['round_phase'] ~= 'PICK' then
+    return raw
+end
+local hs = state['host']['picked_slug']
+local gs = state['guest'] and state['guest'] ~= cjson.null and state['guest']['picked_slug'] or nil
+if not hs or hs == cjson.null or not gs or gs == cjson.null then
+    return raw
+end
+state['round_phase'] = 'CHALLENGE'
+state['host']['answer'] = cjson.null
+state['guest']['answer'] = cjson.null
+state['active_challenge'] = cjson.decode(ARGV[1])
+local used = state['used_challenge_ids'] or {}
+table.insert(used, ARGV[2])
+state['used_challenge_ids'] = used
+local encoded = cjson.encode(state)
+redis.call('SET', KEYS[1], encoded, 'EX', tonumber(ARGV[3]))
+return encoded
+"""
+
+_PVP_RECORD_ANSWER_LUA = """
+local raw = redis.call('GET', KEYS[1])
+if not raw then return {'ERR', '404', 'PvP room not found'} end
+local state = cjson.decode(raw)
+if state['status'] ~= 'ACTIVE' or state['round_phase'] ~= 'CHALLENGE' then
+    return {'ERR', '400', 'Room is not in active challenge phase'}
+end
+local chal = state['active_challenge']
+if not chal or chal == cjson.null or chal['challenge_id'] ~= ARGV[3] then
+    return {'ERR', '400', 'No matching active challenge'}
+end
+local seat = ARGV[1]
+local seat_obj = state[seat]
+if not seat_obj or seat_obj == cjson.null then
+    return {'ERR', '400', 'Seat is not occupied'}
+end
+if tostring(seat_obj['token'] or '') ~= ARGV[2] then
+    return {'ERR', '403', 'Invalid or missing seat authentication token'}
+end
+if seat_obj['answer'] ~= nil and seat_obj['answer'] ~= cjson.null then
+    return {'ERR', '400', 'Seat already submitted an answer for this round'}
+end
+seat_obj['answer'] = cjson.decode(ARGV[4])
+local ha = state['host']['answer']
+local ga = state['guest'] and state['guest'] ~= cjson.null and state['guest']['answer'] or nil
+local action = 'WAIT'
+if ha ~= nil and ha ~= cjson.null and ga ~= nil and ga ~= cjson.null then
+    state['round_phase'] = 'RESOLVING'
+    action = 'RESOLVE'
+end
+local encoded = cjson.encode(state)
+redis.call('SET', KEYS[1], encoded, 'EX', tonumber(ARGV[5]))
+return {action, encoded}
+"""
+
+
+def _decode_redis_item(item: Any) -> str:
+    if isinstance(item, bytes):
+        return item.decode("utf-8")
+    return str(item)
+
+
+def _raise_lua_error(code_str: str, detail: str) -> None:
+    code_int = int(code_str)
+    raise HTTPException(status_code=code_int, detail=detail)
 
 
 def _generate_room_code() -> str:
@@ -656,18 +1097,22 @@ def _to_pvp_room_response(
     raw: dict[str, Any],
     *,
     seat_token: str | None = None,
+    remediation_workspace_url: str | None = None,
 ) -> PvpRoomResponse:
     host_raw = raw["host"]
     guest_raw = raw.get("guest")
     chal_raw = raw.get("active_challenge")
     res_raw = raw.get("last_round_result")
+    raw_phase = raw.get("round_phase", "PICK")
+    exposed_phase = "CHALLENGE" if raw_phase == "RESOLVING" else raw_phase
+    synergies_raw = raw.get("active_synergies") or host_raw.get("active_synergies") or []
 
     return PvpRoomResponse(
         room_code=raw["room_code"],
         status=cast(Literal["WAITING", "ACTIVE", "WIN", "LOSS"], raw["status"]),
         ranked=bool(raw.get("ranked", False)),
         round_number=int(raw["round_number"]),
-        round_phase=cast(Literal["PICK", "CHALLENGE", "DONE"], raw["round_phase"]),
+        round_phase=cast(Literal["PICK", "CHALLENGE", "DONE"], exposed_phase),
         seat_token=seat_token,
         host=PvpSeatDTO(
             name=host_raw["name"],
@@ -706,9 +1151,11 @@ def _to_pvp_room_response(
             if chal_raw is not None
             else None
         ),
+        active_synergies=[SynergyBonusDTO(**s) for s in synergies_raw],
         last_round_result=(
             PvpRoundResultDTO(**res_raw) if res_raw is not None else None
         ),
+        remediation_workspace_url=remediation_workspace_url,
         elo_before=raw.get("elo_before"),
         elo_after=raw.get("elo_after"),
         elo_delta=raw.get("elo_delta"),
@@ -743,6 +1190,9 @@ async def create_pvp_room(
             break
         room_code = _generate_room_code()
 
+    host_synergies = _resolve_loadout_synergies(deck, payload.loadout_slugs)
+    host_synergies_dicts = _synergies_to_dicts(host_synergies)
+
     host_token = secrets.token_urlsafe(24)
     room_state: dict[str, Any] = {
         "room_code": room_code,
@@ -750,6 +1200,7 @@ async def create_pvp_room(
         "ranked": False,
         "round_number": 1,
         "round_phase": "PICK",
+        "active_synergies": host_synergies_dicts,
         "host": {
             "user_id": str(user.id),
             "token": host_token,
@@ -758,6 +1209,7 @@ async def create_pvp_room(
             "hp": 100,
             "max_hp": 100,
             "deck": [c.model_dump() for c in deck],
+            "active_synergies": host_synergies_dicts,
             "picked_slug": None,
             "answer": None,
         },
@@ -824,6 +1276,10 @@ async def join_pvp_room(
             detail="Guest deck could not be built",
         )
 
+    guest_synergies = _resolve_loadout_synergies(
+        guest_deck, payload.loadout_slugs
+    )
+    guest_synergies_dicts = _synergies_to_dicts(guest_synergies)
     guest_token = secrets.token_urlsafe(24)
     host_uid_str = state["host"].get("user_id")
     is_ranked = bool(guest_uid_str and host_uid_str and guest_uid_str != host_uid_str)
@@ -837,6 +1293,7 @@ async def join_pvp_room(
         "hp": 100,
         "max_hp": 100,
         "deck": [c.model_dump() for c in guest_deck],
+        "active_synergies": guest_synergies_dicts,
         "picked_slug": None,
         "answer": None,
     }
@@ -847,6 +1304,11 @@ async def join_pvp_room(
         _pvp_redis_key(code),
         json.dumps(state),
         ex=BATTLE_TTL_SECONDS,
+    )
+    await _publish_pvp_event(
+        redis_client,
+        code,
+        {"type": "room_updated", "room_code": code, "phase": "PICK"},
     )
     return _to_pvp_room_response(state, seat_token=guest_token)
 
@@ -871,62 +1333,86 @@ async def play_pvp_card(
     payload: PvpPlayRequest,
     redis_client: aioredis.Redis = Depends(get_redis),
 ) -> PvpRoomResponse:
-    """Lock in a seat's card choice; once both pick, alternate topic by odd/even round."""
+    """Atomically lock in a seat's card choice; once both pick, alternate topic by odd/even round."""
     code = room_code.strip().upper()
-    raw_json = await redis_client.get(_pvp_redis_key(code))
-    if raw_json is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="PvP room not found"
-        )
+    redis_key = _pvp_redis_key(code)
 
-    state = json.loads(raw_json)
-    if state.get("status") != "ACTIVE" or state.get("round_phase") != "PICK":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Room is not in card selection phase",
-        )
+    async def _atomic_record_pick() -> dict[str, Any]:
+        if hasattr(redis_client, "eval"):
+            try:
+                res = await redis_client.eval(
+                    _PVP_PLAY_LUA,
+                    1,
+                    redis_key,
+                    payload.seat,
+                    payload.seat_token,
+                    payload.concept_slug,
+                    str(BATTLE_TTL_SECONDS),
+                )
+                tag = _decode_redis_item(res[0])
+                if tag == "ERR":
+                    _raise_lua_error(
+                        _decode_redis_item(res[1]), _decode_redis_item(res[2])
+                    )
+                return json.loads(_decode_redis_item(res[1]))
+            except HTTPException:
+                raise
+            except (AttributeError, NotImplementedError, TypeError):
+                pass
 
-    seat_obj = state.get(payload.seat)
-    if seat_obj is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Seat is not occupied",
-        )
-    _verify_seat_token(seat_obj, payload.seat_token)
+        async with _get_pvp_room_lock(code):
+            raw_json = await redis_client.get(redis_key)
+            if raw_json is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="PvP room not found",
+                )
+            st = json.loads(raw_json)
+            if st.get("status") != "ACTIVE" or st.get("round_phase") != "PICK":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Room is not in card selection phase",
+                )
+            seat_obj = st.get(payload.seat)
+            if seat_obj is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Seat is not occupied",
+                )
+            _verify_seat_token(seat_obj, payload.seat_token)
+            card = next(
+                (c for c in seat_obj["deck"] if c["slug"] == payload.concept_slug),
+                None,
+            )
+            if card is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Selected card is not in seat's deck",
+                )
+            seat_obj["picked_slug"] = payload.concept_slug
+            await redis_client.set(
+                redis_key, json.dumps(st), ex=BATTLE_TTL_SECONDS
+            )
+            return st
 
-    card = next(
-        (c for c in seat_obj["deck"] if c["slug"] == payload.concept_slug), None
-    )
-    if card is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Selected card is not in seat's deck",
-        )
-
-    seat_obj["picked_slug"] = payload.concept_slug
+    state = await _atomic_record_pick()
 
     host_slug = state["host"].get("picked_slug")
-    guest_slug = state["guest"].get("picked_slug")
-    if host_slug and guest_slug:
+    guest_slug = state["guest"].get("picked_slug") if state.get("guest") else None
+    if host_slug and guest_slug and state.get("round_phase") == "PICK":
         host_card = next(
             c for c in state["host"]["deck"] if c["slug"] == host_slug
         )
         guest_card = next(
             c for c in state["guest"]["deck"] if c["slug"] == guest_slug
         )
-        # Alternate challenge topic: host_slug on odd rounds (1,3,..), guest_slug on even rounds (2,4,..)
         round_num = int(state["round_number"])
         target_slug = host_slug if (round_num % 2 == 1) else guest_slug
 
         used_ids: list[str] = list(state.get("used_challenge_ids", []))
         challenge = select_challenge_for_concept(target_slug, used_ids)
-        used_ids.append(challenge.challenge_id)
 
-        state["used_challenge_ids"] = used_ids
-        state["round_phase"] = "CHALLENGE"
-        state["host"]["answer"] = None
-        state["guest"]["answer"] = None
-        state["active_challenge"] = {
+        active_challenge_dict: dict[str, Any] = {
             "challenge_id": challenge.challenge_id,
             "concept_slug": challenge.concept_slug,
             "title": challenge.title,
@@ -943,10 +1429,76 @@ async def play_pvp_card(
             "guest_stats": guest_card.get("stats"),
         }
 
-    await redis_client.set(
-        _pvp_redis_key(code),
-        json.dumps(state),
-        ex=BATTLE_TTL_SECONDS,
+        if hasattr(redis_client, "eval"):
+            try:
+                updated_raw = await redis_client.eval(
+                    _PVP_SET_CHALLENGE_LUA,
+                    1,
+                    redis_key,
+                    json.dumps(active_challenge_dict),
+                    challenge.challenge_id,
+                    str(BATTLE_TTL_SECONDS),
+                )
+                if updated_raw is not None:
+                    state = json.loads(_decode_redis_item(updated_raw))
+            except (AttributeError, NotImplementedError, TypeError):
+                async with _get_pvp_room_lock(code):
+                    cur_raw = await redis_client.get(redis_key)
+                    if cur_raw is not None:
+                        st = json.loads(cur_raw)
+                        if (
+                            st.get("status") == "ACTIVE"
+                            and st.get("round_phase") == "PICK"
+                            and st["host"].get("picked_slug")
+                            and st.get("guest")
+                            and st["guest"].get("picked_slug")
+                        ):
+                            st["used_challenge_ids"] = [
+                                *st.get("used_challenge_ids", []),
+                                challenge.challenge_id,
+                            ]
+                            st["round_phase"] = "CHALLENGE"
+                            st["host"]["answer"] = None
+                            st["guest"]["answer"] = None
+                            st["active_challenge"] = active_challenge_dict
+                            await redis_client.set(
+                                redis_key, json.dumps(st), ex=BATTLE_TTL_SECONDS
+                            )
+                        state = st
+        else:
+            async with _get_pvp_room_lock(code):
+                cur_raw = await redis_client.get(redis_key)
+                if cur_raw is not None:
+                    st = json.loads(cur_raw)
+                    if (
+                        st.get("status") == "ACTIVE"
+                        and st.get("round_phase") == "PICK"
+                        and st["host"].get("picked_slug")
+                        and st.get("guest")
+                        and st["guest"].get("picked_slug")
+                    ):
+                        st["used_challenge_ids"] = [
+                            *st.get("used_challenge_ids", []),
+                            challenge.challenge_id,
+                        ]
+                        st["round_phase"] = "CHALLENGE"
+                        st["host"]["answer"] = None
+                        st["guest"]["answer"] = None
+                        st["active_challenge"] = active_challenge_dict
+                        await redis_client.set(
+                            redis_key, json.dumps(st), ex=BATTLE_TTL_SECONDS
+                        )
+                    state = st
+
+    await _publish_pvp_event(
+        redis_client,
+        code,
+        {
+            "type": "room_updated",
+            "room_code": code,
+            "seat": payload.seat,
+            "phase": state.get("round_phase"),
+        },
     )
     return _to_pvp_room_response(state)
 
@@ -958,36 +1510,41 @@ async def answer_pvp_challenge(
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
 ) -> PvpRoomResponse:
-    """Grade a seat's code patch; once both submit, resolve combat and apply Elo if ranked."""
+    """Grade a seat's code patch; atomically record answers and resolve combat once both submit."""
     code = room_code.strip().upper()
-    raw_json = await redis_client.get(_pvp_redis_key(code))
+    redis_key = _pvp_redis_key(code)
+
+    # Pre-validate and grade outside any Redis/DB lock so sandbox runs concurrently.
+    raw_json = await redis_client.get(redis_key)
     if raw_json is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="PvP room not found"
         )
 
-    state = json.loads(raw_json)
-    if state.get("status") != "ACTIVE" or state.get("round_phase") != "CHALLENGE":
+    snapshot = json.loads(raw_json)
+    if (
+        snapshot.get("status") != "ACTIVE"
+        or snapshot.get("round_phase") != "CHALLENGE"
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Room is not in active challenge phase",
         )
 
-    chal = state.get("active_challenge")
+    chal = snapshot.get("active_challenge")
     if chal is None or chal.get("challenge_id") != payload.challenge_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No matching active challenge",
         )
 
-    seat_obj = state.get(payload.seat)
-    if seat_obj is None:
+    snap_seat = snapshot.get(payload.seat)
+    if snap_seat is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Seat is not occupied"
         )
-    _verify_seat_token(seat_obj, payload.seat_token)
-
-    if seat_obj.get("answer") is not None:
+    _verify_seat_token(snap_seat, payload.seat_token)
+    if snap_seat.get("answer") is not None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Seat already submitted an answer for this round",
@@ -1002,36 +1559,142 @@ async def answer_pvp_challenge(
     passed, error_tag, feedback = await _grade_patch(
         challenge_obj, payload.submitted_code
     )
-    seat_obj["answer"] = {
+    answer_payload = {
         "passed": passed,
         "error_tag": error_tag,
         "feedback": feedback,
         "elapsed_seconds": elapsed_seconds,
     }
 
-    host_ans = state["host"].get("answer")
-    guest_ans = state["guest"].get("answer")
+    # Record cognitive outcome for DB-backed player
+    remediation_url: str | None = None
+    seat_user_id_str = snap_seat.get("user_id")
+    if seat_user_id_str:
+        timed_out_flag = elapsed_seconds > float(chal["time_limit_seconds"])
+        remediation_url = await _record_arena_cognitive_outcome(
+            db,
+            user_id=UUID(seat_user_id_str),
+            concept_slug=str(chal.get("concept_slug", challenge_obj.concept_slug)),
+            passed=passed and not timed_out_flag,
+            timed_out=timed_out_flag,
+            elapsed_ms=int(elapsed_seconds * 1000),
+            classified_error_tag=error_tag,
+        )
+        await db.commit()
+    elif not passed:
+        err_tag = error_tag or "logic_mismatch"
+        remediation_url = (
+            f"/workspace/{chal.get('concept_slug', challenge_obj.concept_slug)}"
+            f"?stage=practice&focus_error={err_tag}"
+        )
 
-    if host_ans is not None and guest_ans is not None:
-        time_limit = float(chal["time_limit_seconds"])
-        host_stats = _stats_from_dict(chal.get("host_stats"))
-        guest_stats = _stats_from_dict(chal.get("guest_stats"))
+    async def _atomic_record_answer() -> tuple[str, dict[str, Any]]:
+        if hasattr(redis_client, "eval"):
+            try:
+                res = await redis_client.eval(
+                    _PVP_RECORD_ANSWER_LUA,
+                    1,
+                    redis_key,
+                    payload.seat,
+                    payload.seat_token,
+                    payload.challenge_id,
+                    json.dumps(answer_payload),
+                    str(BATTLE_TTL_SECONDS),
+                )
+                tag = _decode_redis_item(res[0])
+                if tag == "ERR":
+                    _raise_lua_error(
+                        _decode_redis_item(res[1]), _decode_redis_item(res[2])
+                    )
+                return tag, json.loads(_decode_redis_item(res[1]))
+            except HTTPException:
+                raise
+            except (AttributeError, NotImplementedError, TypeError):
+                pass
+
+        async with _get_pvp_room_lock(code):
+            cur_raw = await redis_client.get(redis_key)
+            if cur_raw is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="PvP room not found",
+                )
+            st = json.loads(cur_raw)
+            if (
+                st.get("status") != "ACTIVE"
+                or st.get("round_phase") != "CHALLENGE"
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Room is not in active challenge phase",
+                )
+            cur_chal = st.get("active_challenge")
+            if cur_chal is None or cur_chal.get("challenge_id") != payload.challenge_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="No matching active challenge",
+                )
+            cur_seat = st.get(payload.seat)
+            if cur_seat is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Seat is not occupied",
+                )
+            _verify_seat_token(cur_seat, payload.seat_token)
+            if cur_seat.get("answer") is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Seat already submitted an answer for this round",
+                )
+            cur_seat["answer"] = answer_payload
+            action = "WAIT"
+            if (
+                st["host"].get("answer") is not None
+                and st.get("guest") is not None
+                and st["guest"].get("answer") is not None
+            ):
+                st["round_phase"] = "RESOLVING"
+                action = "RESOLVE"
+            await redis_client.set(
+                redis_key, json.dumps(st), ex=BATTLE_TTL_SECONDS
+            )
+            return action, st
+
+    action, state = await _atomic_record_answer()
+
+    if action == "RESOLVE":
+        host_ans = state["host"]["answer"]
+        guest_ans = state["guest"]["answer"]
+        chal_now = state["active_challenge"]
+        time_limit = float(chal_now["time_limit_seconds"])
+        host_stats = _stats_from_dict(chal_now.get("host_stats"))
+        guest_stats = _stats_from_dict(chal_now.get("guest_stats"))
+        host_synergies = _synergies_from_dicts(
+            state["host"].get("active_synergies") or state.get("active_synergies")
+        )
+        guest_synergies = _synergies_from_dicts(
+            state["guest"].get("active_synergies")
+        )
 
         host_combat = resolve_turn_combat(
-            attack_power=int(chal["host_attack"]),
+            attack_power=int(chal_now["host_attack"]),
             is_correct=bool(host_ans["passed"]),
             elapsed_seconds=float(host_ans["elapsed_seconds"]),
             time_limit_seconds=time_limit,
             boss_attack=0,
             card_stats=host_stats,
+            active_synergies=host_synergies,
+            classified_error_tag=host_ans.get("error_tag"),
         )
         guest_combat = resolve_turn_combat(
-            attack_power=int(chal["guest_attack"]),
+            attack_power=int(chal_now["guest_attack"]),
             is_correct=bool(guest_ans["passed"]),
             elapsed_seconds=float(guest_ans["elapsed_seconds"]),
             time_limit_seconds=time_limit,
             boss_attack=0,
             card_stats=guest_stats,
+            active_synergies=guest_synergies,
+            classified_error_tag=guest_ans.get("error_tag"),
         )
 
         host_dmg = host_combat.damage_to_boss
@@ -1040,10 +1703,20 @@ async def answer_pvp_challenge(
         guest_mods = list(guest_combat.modifiers_triggered)
 
         # Apply Memory Shield mitigation when defender fails and holds MEM >= 80
-        if host_dmg > 0 and not guest_combat.is_correct and guest_stats and guest_stats.memory >= 80:
+        if (
+            host_dmg > 0
+            and not guest_combat.is_correct
+            and guest_stats
+            and guest_stats.memory >= 80
+        ):
             host_dmg = int(host_dmg * 0.65 + 0.5)
             guest_mods.append("Memory Shield -35%")
-        if guest_dmg > 0 and not host_combat.is_correct and host_stats and host_stats.memory >= 80:
+        if (
+            guest_dmg > 0
+            and not host_combat.is_correct
+            and host_stats
+            and host_stats.memory >= 80
+        ):
             guest_dmg = int(guest_dmg * 0.65 + 0.5)
             host_mods.append("Memory Shield -35%")
 
@@ -1063,7 +1736,8 @@ async def answer_pvp_challenge(
             "feedback": host_ans.get("feedback") or guest_ans.get("feedback"),
             "host_feedback": host_ans.get("feedback"),
             "guest_feedback": guest_ans.get("feedback"),
-            "classified_error_tag": host_ans.get("error_tag") or guest_ans.get("error_tag"),
+            "classified_error_tag": host_ans.get("error_tag")
+            or guest_ans.get("error_tag"),
             "host_error_tag": host_ans.get("error_tag"),
             "guest_error_tag": guest_ans.get("error_tag"),
         }
@@ -1129,6 +1803,7 @@ async def answer_pvp_challenge(
                             elo_before=host_before,
                             elo_after=new_host_elo,
                             elo_delta=host_delta,
+                            active_synergies_json=[s.id for s in host_synergies],
                         ),
                         BattleMatch(
                             user_id=guest_user.id,
@@ -1140,6 +1815,7 @@ async def answer_pvp_challenge(
                             elo_before=guest_before,
                             elo_after=new_guest_elo,
                             elo_delta=guest_delta,
+                            active_synergies_json=[s.id for s in guest_synergies],
                         ),
                     ]
                 )
@@ -1150,27 +1826,127 @@ async def answer_pvp_challenge(
                 state["elo_after"] = host_elo
                 state["elo_delta"] = 0
 
-            await redis_client.set(
-                _pvp_redis_key(code),
-                json.dumps(state),
-                ex=300,
-            )
+            await redis_client.set(redis_key, json.dumps(state), ex=300)
         else:
             state["round_number"] = rounds_taken + 1
             state["round_phase"] = "PICK"
             await redis_client.set(
-                _pvp_redis_key(code),
-                json.dumps(state),
-                ex=BATTLE_TTL_SECONDS,
+                redis_key, json.dumps(state), ex=BATTLE_TTL_SECONDS
             )
-    else:
-        await redis_client.set(
-            _pvp_redis_key(code),
-            json.dumps(state),
-            ex=BATTLE_TTL_SECONDS,
+
+    await _publish_pvp_event(
+        redis_client,
+        code,
+        {
+            "type": "room_updated",
+            "room_code": code,
+            "seat": payload.seat,
+            "phase": state.get("round_phase"),
+        },
+    )
+    return _to_pvp_room_response(
+        state, remediation_workspace_url=remediation_url
+    )
+
+
+@battle_router.post("/pvp/{room_code}/status")
+async def update_pvp_status(
+    room_code: str,
+    payload: PvpStatusUpdateRequest,
+    redis_client: aioredis.Redis = Depends(get_redis),
+) -> dict[str, Any]:
+    """Publish live opponent telemetry ('editing' | 'compiling' | 'fault') over PvP SSE."""
+    code = room_code.strip().upper()
+    raw_json = await redis_client.get(_pvp_redis_key(code))
+    if raw_json is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="PvP room not found"
+        )
+    state = json.loads(raw_json)
+    seat_obj = state.get(payload.seat)
+    if seat_obj is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Seat is not occupied"
+        )
+    _verify_seat_token(seat_obj, payload.seat_token)
+
+    event = {
+        "type": "opponent_status",
+        "room_code": code,
+        "seat": payload.seat,
+        "status": payload.status,
+        "ts": datetime.now(timezone.utc).isoformat(),
+    }
+    await _publish_pvp_event(redis_client, code, event)
+    return {"ok": True, **event}
+
+
+@battle_router.get("/pvp/{room_code}/events")
+async def stream_pvp_events(
+    room_code: str,
+    redis_client: aioredis.Redis = Depends(get_redis),
+) -> StreamingResponse:
+    """Server-Sent Events stream for live PvP opponent telemetry and room updates."""
+    code = room_code.strip().upper()
+    raw_json = await redis_client.get(_pvp_redis_key(code))
+    if raw_json is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="PvP room not found"
         )
 
-    return _to_pvp_room_response(state)
+    async def _event_generator() -> AsyncIterator[str]:
+        yield f"data: {json.dumps({'type': 'connected', 'room_code': code})}\n\n"
+
+        queue: asyncio.Queue[str] = asyncio.Queue(maxsize=64)
+        listeners = _PVP_EVENT_QUEUES.setdefault(code, set())
+        listeners.add(queue)
+
+        pubsub = None
+        if hasattr(redis_client, "pubsub"):
+            try:
+                pubsub = redis_client.pubsub()
+                await pubsub.subscribe(_pvp_events_channel(code))
+            except Exception:
+                pubsub = None
+
+        try:
+            while True:
+                if pubsub is not None:
+                    try:
+                        msg = await pubsub.get_message(
+                            ignore_subscribe_messages=True, timeout=0.5
+                        )
+                        if msg and msg.get("data"):
+                            data_str = _decode_redis_item(msg["data"])
+                            yield f"data: {data_str}\n\n"
+                            continue
+                    except Exception:
+                        pubsub = None
+
+                try:
+                    data_str = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    yield f"data: {data_str}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        finally:
+            listeners.discard(queue)
+            if not listeners:
+                _PVP_EVENT_QUEUES.pop(code, None)
+            if pubsub is not None:
+                try:
+                    await pubsub.unsubscribe(_pvp_events_channel(code))
+                    await pubsub.aclose()
+                except Exception:
+                    pass
+
+    return StreamingResponse(
+        _event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @battle_router.get("/leaderboard", response_model=list[LeaderboardEntryDTO])

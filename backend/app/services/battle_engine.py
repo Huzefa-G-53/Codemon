@@ -7,8 +7,98 @@ from app.services.domain_types import (
     Language,
     TestCaseSpec,
 )
+from app.services.pack_loader import load_all_tracks
 
 CardRarity = Literal["BRONZE", "SILVER", "GOLD", "FOIL"]
+SynergyBonusType = Literal["shield", "crit", "flat_damage"]
+
+
+@dataclass(frozen=True)
+class SynergyBonus:
+    id: str
+    name: str
+    description: str
+    bonus_type: SynergyBonusType
+    value: float
+
+
+_SLUG_ALIASES: dict[str, str] = {
+    "pointers-and-memory": "pointers-references",
+    "arrays-and-strings": "arrays-memory-layout",
+    "linked-lists": "singly-linked-lists",
+    "control-flow": "variables-control-flow",
+    "functions-and-scope": "functions-call-stack",
+    "recursion": "recursion-base-cases",
+}
+
+_DEFAULT_PREREQ_PAIRS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("variables-control-flow", "functions-call-stack"),
+        ("variables-control-flow", "arrays-memory-layout"),
+        ("arrays-memory-layout", "pointers-references"),
+        ("functions-call-stack", "recursion-base-cases"),
+        ("pointers-references", "singly-linked-lists"),
+    }
+)
+
+
+def _canonical_slug(slug: str) -> str:
+    return _SLUG_ALIASES.get(slug, slug)
+
+
+def evaluate_loadout_synergies(
+    loadout_slugs: list[str],
+    prerequisite_pairs: set[tuple[str, str]] | None = None,
+) -> list[SynergyBonus]:
+    """Compute active 3-card hand synergies deterministically from loadout concept slugs."""
+    canonical = {_canonical_slug(s) for s in loadout_slugs if s}
+    synergies: list[SynergyBonus] = []
+
+    if {"pointers-references", "arrays-memory-layout", "singly-linked-lists"}.issubset(
+        canonical
+    ):
+        synergies.append(
+            SynergyBonus(
+                id="memory_triad",
+                name="Memory Triad",
+                description="Halves incoming boss damage on null_deref or out_of_bounds faults.",
+                bonus_type="shield",
+                value=0.50,
+            )
+        )
+
+    if {
+        "variables-control-flow",
+        "functions-call-stack",
+        "recursion-base-cases",
+    }.issubset(canonical):
+        synergies.append(
+            SynergyBonus(
+                id="call_stack_architect",
+                name="Call-Stack Architect",
+                description="Upgrades Speed Crit multiplier from 1.35x to 1.50x.",
+                bonus_type="crit",
+                value=1.50,
+            )
+        )
+
+    pairs = (
+        {(_canonical_slug(a), _canonical_slug(b)) for a, b in prerequisite_pairs}
+        if prerequisite_pairs is not None
+        else set(_DEFAULT_PREREQ_PAIRS)
+    )
+    if any(parent in canonical and child in canonical for parent, child in pairs):
+        synergies.append(
+            SynergyBonus(
+                id="pointer_chain",
+                name="Pointer Chain",
+                description="+3 flat damage on every passing patch.",
+                bonus_type="flat_damage",
+                value=3.0,
+            )
+        )
+
+    return synergies
 
 
 @dataclass(frozen=True)
@@ -109,506 +199,38 @@ BOSS_CATALOG: tuple[BossSpec, ...] = (
 BOSS_BY_SLUG: dict[str, BossSpec] = {boss.slug: boss for boss in BOSS_CATALOG}
 
 
+def _load_code_patch_challenges() -> tuple[CodePatchChallenge, ...]:
+    challenges: list[CodePatchChallenge] = []
+    for pack in load_all_tracks():
+        for concept in pack.concepts:
+            for ch in concept.arena_challenges:
+                challenges.append(
+                    CodePatchChallenge(
+                        challenge_id=ch.challenge_id,
+                        concept_slug=concept.slug,
+                        title=ch.title,
+                        prompt=ch.prompt,
+                        language=ch.language,
+                        buggy_code=ch.buggy_code,
+                        sample_input=ch.sample_input,
+                        expected_output=ch.expected_output,
+                        test_cases=tuple(
+                            TestCaseSpec(
+                                stdin=tc.stdin,
+                                expected_stdout=tc.expected_stdout,
+                                is_hidden=tc.is_hidden,
+                            )
+                            for tc in ch.test_cases
+                        ),
+                        explanation=ch.explanation,
+                        time_limit_seconds=ch.time_limit_seconds,
+                    )
+                )
+    return tuple(challenges)
+
+
 CODE_PATCH_CHALLENGES: tuple[CodePatchChallenge, ...] = (
-    # 1. variables-control-flow (3)
-    CodePatchChallenge(
-        challenge_id="vcf-1",
-        concept_slug="variables-control-flow",
-        title="Fix Off-By-One Range Sum",
-        prompt="Patch the loop so it sums integers from 1 through N inclusive.",
-        language="python",
-        buggy_code=(
-            "n = int(input().strip())\n"
-            "total = 0\n"
-            "for i in range(1, n):\n"
-            "    total += i\n"
-            "print(total)\n"
-        ),
-        sample_input="5\n",
-        expected_output="15\n",
-        test_cases=(
-            TestCaseSpec(stdin="5\n", expected_stdout="15\n", is_hidden=False),
-            TestCaseSpec(stdin="1\n", expected_stdout="1\n", is_hidden=True),
-            TestCaseSpec(stdin="10\n", expected_stdout="55\n", is_hidden=True),
-        ),
-        explanation="range(1, n) stops at n - 1; use range(1, n + 1) to include n.",
-    ),
-    CodePatchChallenge(
-        challenge_id="vcf-2",
-        concept_slug="variables-control-flow",
-        title="Fix Even Number Counter",
-        prompt="Patch the condition so it counts even integers from 1 to N inclusive.",
-        language="c",
-        buggy_code=(
-            "#include <stdio.h>\n"
-            "int main(void) {\n"
-            "    int n = 0, count = 0;\n"
-            '    if (scanf("%d", &n) != 1) return 1;\n'
-            "    for (int i = 1; i <= n; i++) {\n"
-            "        if (i % 2 == 1) count++;\n"
-            "    }\n"
-            '    printf("%d\\n", count);\n'
-            "    return 0;\n"
-            "}\n"
-        ),
-        sample_input="6\n",
-        expected_output="3\n",
-        test_cases=(
-            TestCaseSpec(stdin="6\n", expected_stdout="3\n", is_hidden=False),
-            TestCaseSpec(stdin="1\n", expected_stdout="0\n", is_hidden=True),
-            TestCaseSpec(stdin="9\n", expected_stdout="4\n", is_hidden=True),
-        ),
-        explanation="Even numbers satisfy i % 2 == 0, not i % 2 == 1.",
-    ),
-    CodePatchChallenge(
-        challenge_id="vcf-3",
-        concept_slug="variables-control-flow",
-        title="Fix Stalled While Loop",
-        prompt="Patch the loop so it sums 1..N while skipping multiples of 3 without hanging.",
-        language="python",
-        buggy_code=(
-            "n = int(input().strip())\n"
-            "i = 1\n"
-            "total = 0\n"
-            "while i <= n:\n"
-            "    if i % 3 == 0:\n"
-            "        continue\n"
-            "    total += i\n"
-            "    i += 1\n"
-            "print(total)\n"
-        ),
-        sample_input="5\n",
-        expected_output="12\n",
-        test_cases=(
-            TestCaseSpec(stdin="5\n", expected_stdout="12\n", is_hidden=False),
-            TestCaseSpec(stdin="6\n", expected_stdout="12\n", is_hidden=True),
-            TestCaseSpec(stdin="2\n", expected_stdout="3\n", is_hidden=True),
-        ),
-        explanation="Increment i before `continue` so multiples of 3 do not cause an infinite loop.",
-    ),
-    # 2. functions-call-stack (3)
-    CodePatchChallenge(
-        challenge_id="fcs-1",
-        concept_slug="functions-call-stack",
-        title="Fix Pass-By-Value Mutation",
-        prompt="Patch `triple` and its call site so `x` in `main` is tripled in place.",
-        language="c",
-        buggy_code=(
-            "#include <stdio.h>\n"
-            "void triple(int v) {\n"
-            "    v = v * 3;\n"
-            "}\n"
-            "int main(void) {\n"
-            "    int x = 0;\n"
-            '    if (scanf("%d", &x) != 1) return 1;\n'
-            "    triple(x);\n"
-            '    printf("%d\\n", x);\n'
-            "    return 0;\n"
-            "}\n"
-        ),
-        sample_input="7\n",
-        expected_output="21\n",
-        test_cases=(
-            TestCaseSpec(stdin="7\n", expected_stdout="21\n", is_hidden=False),
-            TestCaseSpec(stdin="-4\n", expected_stdout="-12\n", is_hidden=True),
-        ),
-        explanation="C passes primitives by value; pass `int *v` and `&x` to mutate caller memory.",
-    ),
-    CodePatchChallenge(
-        challenge_id="fcs-2",
-        concept_slug="functions-call-stack",
-        title="Fix Shared Mutable Default",
-        prompt="Patch `make_pair` so consecutive calls do not share the same default list.",
-        language="python",
-        buggy_code=(
-            "def make_pair(val, bucket=[]):\n"
-            "    bucket.append(val)\n"
-            "    return bucket\n"
-            "\n"
-            "a, b = map(int, input().split())\n"
-            "first = make_pair(a)\n"
-            "second = make_pair(b)\n"
-            "print(len(first), len(second))\n"
-        ),
-        sample_input="10 20\n",
-        expected_output="1 1\n",
-        test_cases=(
-            TestCaseSpec(stdin="10 20\n", expected_stdout="1 1\n", is_hidden=False),
-            TestCaseSpec(stdin="0 99\n", expected_stdout="1 1\n", is_hidden=True),
-        ),
-        explanation="Use `bucket=None` and initialize `bucket = []` inside the function body.",
-    ),
-    CodePatchChallenge(
-        challenge_id="fcs-3",
-        concept_slug="functions-call-stack",
-        title="Fix Inverted Max Helper",
-        prompt="Patch `max_two` so it returns the larger of two integers.",
-        language="c",
-        buggy_code=(
-            "#include <stdio.h>\n"
-            "int max_two(int a, int b) {\n"
-            "    if (a < b) return a;\n"
-            "    return b;\n"
-            "}\n"
-            "int main(void) {\n"
-            "    int a = 0, b = 0;\n"
-            '    if (scanf("%d %d", &a, &b) != 2) return 1;\n'
-            '    printf("%d\\n", max_two(a, b));\n'
-            "    return 0;\n"
-            "}\n"
-        ),
-        sample_input="4 9\n",
-        expected_output="9\n",
-        test_cases=(
-            TestCaseSpec(stdin="4 9\n", expected_stdout="9\n", is_hidden=False),
-            TestCaseSpec(stdin="-2 -8\n", expected_stdout="-2\n", is_hidden=True),
-        ),
-        explanation="Return `a` when `a > b` (not `a < b`), otherwise return `b`.",
-    ),
-    # 3. arrays-memory-layout (3)
-    CodePatchChallenge(
-        challenge_id="aml-1",
-        concept_slug="arrays-memory-layout",
-        title="Fix Array Out-Of-Bounds Loop",
-        prompt="Patch the loop bound so it sums the N input integers without reading past the array.",
-        language="c",
-        buggy_code=(
-            "#include <stdio.h>\n"
-            "int main(void) {\n"
-            "    int n = 0, arr[16] = {0};\n"
-            '    if (scanf("%d", &n) != 1) return 1;\n'
-            "    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n"
-            "    int sum = 0;\n"
-            "    arr[n] = 999;\n"
-            "    for (int i = 0; i <= n; i++) {\n"
-            "        sum += arr[i];\n"
-            "    }\n"
-            '    printf("%d\\n", sum);\n'
-            "    return 0;\n"
-            "}\n"
-        ),
-        sample_input="3\n10 20 30\n",
-        expected_output="60\n",
-        test_cases=(
-            TestCaseSpec(stdin="3\n10 20 30\n", expected_stdout="60\n", is_hidden=False),
-            TestCaseSpec(stdin="4\n1 2 3 4\n", expected_stdout="10\n", is_hidden=True),
-        ),
-        explanation="Valid 0-based indices are 0..n-1; change `i <= n` to `i < n`.",
-    ),
-    CodePatchChallenge(
-        challenge_id="aml-2",
-        concept_slug="arrays-memory-layout",
-        title="Fix Half-Open Slice Bounds",
-        prompt="Patch the slice so it prints the last 3 elements of the list.",
-        language="python",
-        buggy_code=(
-            "nums = list(map(int, input().split()))\n"
-            "tail = nums[-3:-1]\n"
-            "print(*tail)\n"
-        ),
-        sample_input="10 20 30 40 50\n",
-        expected_output="30 40 50\n",
-        test_cases=(
-            TestCaseSpec(stdin="10 20 30 40 50\n", expected_stdout="30 40 50\n", is_hidden=False),
-            TestCaseSpec(stdin="1 2 3\n", expected_stdout="1 2 3\n", is_hidden=True),
-        ),
-        explanation="Python slices exclude the stop index; use `nums[-3:]` to include the last element.",
-    ),
-    CodePatchChallenge(
-        challenge_id="aml-3",
-        concept_slug="arrays-memory-layout",
-        title="Fix Double-Swap Array Reversal",
-        prompt="Patch the reversal loop so it reverses the array instead of swapping back to the original.",
-        language="c",
-        buggy_code=(
-            "#include <stdio.h>\n"
-            "int main(void) {\n"
-            "    int n = 0, a[16] = {0};\n"
-            '    if (scanf("%d", &n) != 1) return 1;\n'
-            '    for (int i = 0; i < n; i++) scanf("%d", &a[i]);\n'
-            "    for (int i = 0; i < n; i++) {\n"
-            "        int tmp = a[i];\n"
-            "        a[i] = a[n - 1 - i];\n"
-            "        a[n - 1 - i] = tmp;\n"
-            "    }\n"
-            '    for (int i = 0; i < n; i++) printf("%d%s", a[i], i + 1 == n ? "\\n" : " ");\n'
-            "    return 0;\n"
-            "}\n"
-        ),
-        sample_input="4\n1 2 3 4\n",
-        expected_output="4 3 2 1\n",
-        test_cases=(
-            TestCaseSpec(stdin="4\n1 2 3 4\n", expected_stdout="4 3 2 1\n", is_hidden=False),
-            TestCaseSpec(stdin="5\n9 8 7 6 5\n", expected_stdout="5 6 7 8 9\n", is_hidden=True),
-        ),
-        explanation="Iterate only up to `i < n / 2` so each pair is swapped once.",
-    ),
-    # 4. pointers-references (3)
-    CodePatchChallenge(
-        challenge_id="ptr-1",
-        concept_slug="pointers-references",
-        title="Fix Pointer Swap Overwrite",
-        prompt="Patch `swap` so it exchanges `*a` and `*b` without losing `*a`.",
-        language="c",
-        buggy_code=(
-            "#include <stdio.h>\n"
-            "void swap(int *a, int *b) {\n"
-            "    *a = *b;\n"
-            "    *b = *a;\n"
-            "}\n"
-            "int main(void) {\n"
-            "    int x = 0, y = 0;\n"
-            '    if (scanf("%d %d", &x, &y) != 2) return 1;\n'
-            "    swap(&x, &y);\n"
-            '    printf("%d %d\\n", x, y);\n'
-            "    return 0;\n"
-            "}\n"
-        ),
-        sample_input="3 9\n",
-        expected_output="9 3\n",
-        test_cases=(
-            TestCaseSpec(stdin="3 9\n", expected_stdout="9 3\n", is_hidden=False),
-            TestCaseSpec(stdin="-5 12\n", expected_stdout="12 -5\n", is_hidden=True),
-        ),
-        explanation="Save `int tmp = *a;` before overwriting `*a = *b;`, then set `*b = tmp;`.",
-    ),
-    CodePatchChallenge(
-        challenge_id="ptr-2",
-        concept_slug="pointers-references",
-        title="Guard NULL Pointer Dereference",
-        prompt="Patch `read_or_zero` so it returns 0 when `p` is NULL instead of segfaulting.",
-        language="c",
-        buggy_code=(
-            "#include <stdio.h>\n"
-            "int read_or_zero(const int *p) {\n"
-            "    return *p;\n"
-            "}\n"
-            "int main(void) {\n"
-            "    int flag = 0, val = 0;\n"
-            '    if (scanf("%d %d", &flag, &val) != 2) return 1;\n'
-            "    int *ptr = flag ? &val : NULL;\n"
-            '    printf("%d\\n", read_or_zero(ptr));\n'
-            "    return 0;\n"
-            "}\n"
-        ),
-        sample_input="0 42\n",
-        expected_output="0\n",
-        test_cases=(
-            TestCaseSpec(stdin="0 42\n", expected_stdout="0\n", is_hidden=False),
-            TestCaseSpec(stdin="1 42\n", expected_stdout="42\n", is_hidden=True),
-        ),
-        explanation="Check `if (p == NULL) return 0;` before dereferencing `*p`.",
-    ),
-    CodePatchChallenge(
-        challenge_id="ptr-3",
-        concept_slug="pointers-references",
-        title="Fix Pointer Walk Increment",
-        prompt="Patch the pointer loop so `p` advances across all N elements to compute their sum.",
-        language="c",
-        buggy_code=(
-            "#include <stdio.h>\n"
-            "int main(void) {\n"
-            "    int n = 0, arr[16] = {0};\n"
-            '    if (scanf("%d", &n) != 1) return 1;\n'
-            '    for (int i = 0; i < n; i++) scanf("%d", &arr[i]);\n'
-            "    int *p = arr, sum = 0;\n"
-            "    for (int i = 0; i < n; i++) {\n"
-            "        sum += *p;\n"
-            "    }\n"
-            '    printf("%d\\n", sum);\n'
-            "    return 0;\n"
-            "}\n"
-        ),
-        sample_input="3\n5 10 15\n",
-        expected_output="30\n",
-        test_cases=(
-            TestCaseSpec(stdin="3\n5 10 15\n", expected_stdout="30\n", is_hidden=False),
-            TestCaseSpec(stdin="4\n2 4 6 8\n", expected_stdout="20\n", is_hidden=True),
-        ),
-        explanation="Advance `p++` (or index `*(p + i)`) each iteration so `*p` reads every element.",
-    ),
-    # 5. recursion-base-cases (3)
-    CodePatchChallenge(
-        challenge_id="rec-1",
-        concept_slug="recursion-base-cases",
-        title="Fix Factorial Base Case for 0",
-        prompt="Patch `fact(n)` so `fact(0)` returns `1` instead of recursing infinitely.",
-        language="python",
-        buggy_code=(
-            "def fact(n):\n"
-            "    if n == 1:\n"
-            "        return 1\n"
-            "    return n * fact(n - 1)\n"
-            "\n"
-            "print(fact(int(input().strip())))\n"
-        ),
-        sample_input="0\n",
-        expected_output="1\n",
-        test_cases=(
-            TestCaseSpec(stdin="0\n", expected_stdout="1\n", is_hidden=False),
-            TestCaseSpec(stdin="5\n", expected_stdout="120\n", is_hidden=True),
-        ),
-        explanation="Guard `if n <= 1: return 1` so n == 0 terminates immediately.",
-    ),
-    CodePatchChallenge(
-        challenge_id="rec-2",
-        concept_slug="recursion-base-cases",
-        title="Add Missing Recursive Base Case",
-        prompt="Patch `sum_to(n)` to stop when `n <= 0` so it returns `1 + ... + n` without stack overflow.",
-        language="c",
-        buggy_code=(
-            "#include <stdio.h>\n"
-            "int sum_to(int n) {\n"
-            "    return n + sum_to(n - 1);\n"
-            "}\n"
-            "int main(void) {\n"
-            "    int n = 0;\n"
-            '    if (scanf("%d", &n) != 1) return 1;\n'
-            '    printf("%d\\n", sum_to(n));\n'
-            "    return 0;\n"
-            "}\n"
-        ),
-        sample_input="4\n",
-        expected_output="10\n",
-        test_cases=(
-            TestCaseSpec(stdin="4\n", expected_stdout="10\n", is_hidden=False),
-            TestCaseSpec(stdin="0\n", expected_stdout="0\n", is_hidden=True),
-        ),
-        explanation="Add `if (n <= 0) return 0;` at the top of `sum_to` to terminate recursion.",
-    ),
-    CodePatchChallenge(
-        challenge_id="rec-3",
-        concept_slug="recursion-base-cases",
-        title="Fix Recursive Power Identity",
-        prompt="Patch `power(base, exp)` so `base ** exp` does not collapse to 0.",
-        language="python",
-        buggy_code=(
-            "def power(base, exp):\n"
-            "    if exp == 0:\n"
-            "        return 0\n"
-            "    return base * power(base, exp - 1)\n"
-            "\n"
-            "b, e = map(int, input().split())\n"
-            "print(power(b, e))\n"
-        ),
-        sample_input="2 5\n",
-        expected_output="32\n",
-        test_cases=(
-            TestCaseSpec(stdin="2 5\n", expected_stdout="32\n", is_hidden=False),
-            TestCaseSpec(stdin="7 0\n", expected_stdout="1\n", is_hidden=True),
-        ),
-        explanation="The multiplicative identity for `exp == 0` is `1`, not `0`.",
-    ),
-    # 6. singly-linked-lists (3)
-    CodePatchChallenge(
-        challenge_id="sll-1",
-        concept_slug="singly-linked-lists",
-        title="Fix push_front Pointer Order",
-        prompt="Patch `push_front` so inserting at head links to the old head instead of creating a self-loop.",
-        language="c",
-        buggy_code=(
-            "#include <stdio.h>\n"
-            "typedef struct Node { int val; struct Node *next; } Node;\n"
-            "void push_front(Node **head, Node *n) {\n"
-            "    *head = n;\n"
-            "    n->next = *head;\n"
-            "}\n"
-            "int main(void) {\n"
-            "    int a = 0, b = 0;\n"
-            '    if (scanf("%d %d", &a, &b) != 2) return 1;\n'
-            "    Node n1 = {a, NULL}, n2 = {b, NULL};\n"
-            "    Node *head = &n1;\n"
-            "    push_front(&head, &n2);\n"
-            "    int steps = 0;\n"
-            "    for (Node *c = head; c != NULL && steps < 5; c = c->next, steps++) {\n"
-            '        printf("%d%s", c->val, c->next ? " " : "\\n");\n'
-            "    }\n"
-            "    return 0;\n"
-            "}\n"
-        ),
-        sample_input="10 20\n",
-        expected_output="20 10\n",
-        test_cases=(
-            TestCaseSpec(stdin="10 20\n", expected_stdout="20 10\n", is_hidden=False),
-            TestCaseSpec(stdin="1 9\n", expected_stdout="9 1\n", is_hidden=True),
-        ),
-        explanation="Set `n->next = *head;` BEFORE reassigning `*head = n;`.",
-    ),
-    CodePatchChallenge(
-        challenge_id="sll-2",
-        concept_slug="singly-linked-lists",
-        title="Fix Linked-List Length Traversal",
-        prompt="Patch `list_len` so it counts all nodes including the tail (and handles empty lists).",
-        language="c",
-        buggy_code=(
-            "#include <stdio.h>\n"
-            "typedef struct Node { int val; struct Node *next; } Node;\n"
-            "int list_len(const Node *head) {\n"
-            "    int count = 0;\n"
-            "    const Node *cur = head;\n"
-            "    while (cur != NULL && cur->next != NULL) {\n"
-            "        count++;\n"
-            "        cur = cur->next;\n"
-            "    }\n"
-            "    return count;\n"
-            "}\n"
-            "int main(void) {\n"
-            "    int n = 0;\n"
-            '    if (scanf("%d", &n) != 1) return 1;\n'
-            "    Node nodes[16];\n"
-            "    for (int i = 0; i < n; i++) {\n"
-            "        nodes[i].val = i;\n"
-            "        nodes[i].next = (i + 1 < n) ? &nodes[i + 1] : NULL;\n"
-            "    }\n"
-            '    printf("%d\\n", list_len(n > 0 ? &nodes[0] : NULL));\n'
-            "    return 0;\n"
-            "}\n"
-        ),
-        sample_input="3\n",
-        expected_output="3\n",
-        test_cases=(
-            TestCaseSpec(stdin="3\n", expected_stdout="3\n", is_hidden=False),
-            TestCaseSpec(stdin="0\n", expected_stdout="0\n", is_hidden=True),
-            TestCaseSpec(stdin="1\n", expected_stdout="1\n", is_hidden=True),
-        ),
-        explanation="Loop `while (cur != NULL)` so the final node (where `cur->next == NULL`) is counted.",
-    ),
-    CodePatchChallenge(
-        challenge_id="sll-3",
-        concept_slug="singly-linked-lists",
-        title="Fix Linked-List Sum NULL Crash",
-        prompt="Patch `list_sum` so it sums every node's `val` without dereferencing `cur->next` when NULL.",
-        language="c",
-        buggy_code=(
-            "#include <stdio.h>\n"
-            "typedef struct Node { int val; struct Node *next; } Node;\n"
-            "int list_sum(const Node *head) {\n"
-            "    int total = 0;\n"
-            "    for (const Node *cur = head; cur != NULL; cur = cur->next) {\n"
-            "        total += cur->next->val;\n"
-            "    }\n"
-            "    return total;\n"
-            "}\n"
-            "int main(void) {\n"
-            "    int n = 0;\n"
-            '    if (scanf("%d", &n) != 1) return 1;\n'
-            "    Node nodes[16];\n"
-            "    for (int i = 0; i < n; i++) {\n"
-            '        scanf("%d", &nodes[i].val);\n'
-            "        nodes[i].next = (i + 1 < n) ? &nodes[i + 1] : NULL;\n"
-            "    }\n"
-            '    printf("%d\\n", list_sum(n > 0 ? &nodes[0] : NULL));\n'
-            "    return 0;\n"
-            "}\n"
-        ),
-        sample_input="3\n5 10 15\n",
-        expected_output="30\n",
-        test_cases=(
-            TestCaseSpec(stdin="3\n5 10 15\n", expected_stdout="30\n", is_hidden=False),
-            TestCaseSpec(stdin="1\n42\n", expected_stdout="42\n", is_hidden=True),
-        ),
-        explanation="Accumulate `cur->val` directly instead of `cur->next->val`, which segfaults on the tail.",
-    ),
+    _load_code_patch_challenges()
 )
 
 FALLBACK_CHALLENGE = CODE_PATCH_CHALLENGES[0]
@@ -638,12 +260,94 @@ def compute_fifa_card_stats(
     p_mastery: float,
     valid_attempts_count: int,
     error_counts: dict[str, int] | None = None,
+    *,
+    transfer_passes_count: int = 0,
+    total_runs: int | None = None,
+    arena_patches_passed: int = 0,
+    arena_patches_total: int = 0,
+    arena_best_repair_ms: int | None = None,
+    trace_predictions_passed: int = 0,
+    trace_predictions_total: int = 0,
 ) -> CardStats:
-    """Compute FIFA-style OVR (40-99), rarity tier, and 6 BKT-derived sub-stats."""
+    """Compute FIFA-style OVR (40-99), rarity tier, and 6 independent psychometric sub-stats."""
     m = max(0.0, min(1.0, p_mastery))
     counts = error_counts or {}
 
-    ovr = min(99, max(40, round(42 + 51 * m + min(6, valid_attempts_count))))
+    # 1. LOG (Logic): difficulty-weighted passes + transfer passes + effective mastery
+    logic = _clamp_stat(
+        40.0
+        + 44.0 * m
+        + min(10.0, valid_attempts_count * 2.0)
+        + min(5.0, transfer_passes_count * 5.0)
+    )
+
+    # 2. MEM (Memory Safety): clean memory execution ratio (neutral prior 50 when 0 runs)
+    mem_faults = (
+        int(counts.get("null_deref", 0))
+        + int(counts.get("out_of_bounds", 0))
+        + int(counts.get("memory_corruption", 0))
+    )
+    eff_runs = max(
+        int(total_runs or 0),
+        int(valid_attempts_count) + sum(int(v) for v in counts.values()),
+    )
+    if eff_runs <= 0:
+        memory = 50
+    elif mem_faults == 0 and eff_runs >= 3:
+        memory = 99
+    else:
+        clean_mem = max(0.0, 1.0 - (mem_faults / max(eff_runs, 1)))
+        raw_mem = 40.0 + 59.0 * clean_mem
+        weight = min(1.0, eff_runs / 3.0)
+        memory = _clamp_stat(50.0 * (1.0 - weight) + raw_mem * weight)
+
+    # 3. SYN (Syntax Precision): clean first-compile ratio (neutral prior 52 when 0 runs)
+    syn_faults = int(counts.get("syntax_error", 0)) + int(
+        counts.get("type_or_symbol", 0)
+    )
+    if eff_runs <= 0:
+        syntax = 52
+    else:
+        clean_syn = max(0.0, 1.0 - (syn_faults / max(eff_runs, 1)))
+        raw_syn = 40.0 + 59.0 * clean_syn
+        weight = min(1.0, eff_runs / 2.0)
+        syntax = _clamp_stat(52.0 * (1.0 - weight) + raw_syn * weight)
+
+    # 4. DBG (Debugging): live Arena code-patch win rate + fast-repair bonus
+    if arena_patches_total <= 0:
+        debug = 50
+    else:
+        dbg_rate = max(0.0, min(1.0, arena_patches_passed / arena_patches_total))
+        speed_bonus = (
+            8.0
+            if (
+                arena_patches_passed > 0
+                and arena_best_repair_ms is not None
+                and arena_best_repair_ms < 15000
+            )
+            else 0.0
+        )
+        debug = _clamp_stat(40.0 + 51.0 * dbg_rate + speed_bonus)
+
+    # 5. TRN (Execution Tracing): Predict-Before-Step accuracy (neutral prior 50 when 0)
+    if trace_predictions_total <= 0:
+        tracing = 50
+    else:
+        trn_rate = max(
+            0.0, min(1.0, trace_predictions_passed / trace_predictions_total)
+        )
+        tracing = _clamp_stat(40.0 + 59.0 * trn_rate)
+
+    # 6. PWR & OVR: weighted composite across all 5 independent dimensions
+    pwr_raw = (
+        0.25 * logic
+        + 0.25 * memory
+        + 0.15 * syntax
+        + 0.20 * debug
+        + 0.15 * tracing
+    )
+    power = _clamp_stat(pwr_raw)
+    ovr = max(40, min(99, round(pwr_raw)))
     if ovr >= 90:
         rarity: CardRarity = "FOIL"
     elif ovr >= 80:
@@ -652,19 +356,6 @@ def compute_fifa_card_stats(
         rarity = "SILVER"
     else:
         rarity = "BRONZE"
-
-    logic = _clamp_stat(44 + 50 * m - 2 * counts.get("logic_mismatch", 0))
-    memory = _clamp_stat(
-        46 + 48 * m - 3 * (counts.get("null_deref", 0) + counts.get("out_of_bounds", 0))
-    )
-    syntax = _clamp_stat(
-        48 + 46 * m - 3 * (counts.get("syntax_error", 0) + counts.get("type_or_symbol", 0))
-    )
-    debug = _clamp_stat(40 + 44 * m + min(14, valid_attempts_count * 2))
-    tracing = _clamp_stat(
-        44 + 48 * m - 3 * (counts.get("recursion_or_loop", 0) + counts.get("logic_mismatch", 0))
-    )
-    power = _clamp_stat(42 + 52 * m + (5 if m >= MASTERY_THRESHOLD else 0))
 
     return CardStats(
         ovr=ovr,
@@ -717,10 +408,13 @@ def resolve_turn_combat(
     card_concept_slug: str | None = None,
     boss_specialty: ConceptType | None = None,
     untimed: bool = False,
+    active_synergies: list[SynergyBonus] | None = None,
+    classified_error_tag: str | None = None,
 ) -> TurnCombatResult:
-    """Resolve one turn of TCG combat with mechanical FIFA sub-stats & specialty counters."""
+    """Resolve one turn of TCG combat with mechanical FIFA sub-stats, specialty counters, and hand synergies."""
     timed_out = False if untimed else (elapsed_seconds > time_limit_seconds + 2.0)
     modifiers: list[str] = []
+    synergies = active_synergies or []
 
     if is_correct and not timed_out:
         damage = float(compute_base_attack(attack_power, card_stats))
@@ -729,6 +423,12 @@ def resolve_turn_combat(
         if card_stats is not None and card_stats.syntax >= 80:
             damage += 4.0
             modifiers.append("Clean Compile +4")
+
+        # Flat-damage hand synergies (e.g., Pointer Chain +3)
+        for syn in synergies:
+            if syn.bonus_type == "flat_damage":
+                damage += syn.value
+                modifiers.append(f"{syn.name} +{int(syn.value)}")
 
         # Boss Specialty Counter (1.30x): card concept targets boss specialty
         if (
@@ -744,9 +444,19 @@ def resolve_turn_combat(
         is_crit = (not untimed) and (elapsed_seconds <= float(crit_window))
 
         if is_crit:
-            final_damage = _round_half_up(damage * 1.35)
+            crit_mult = 1.35
+            crit_synergy_name: str | None = None
+            for syn in synergies:
+                if syn.bonus_type == "crit" and syn.value > crit_mult:
+                    crit_mult = syn.value
+                    crit_synergy_name = syn.name
+            final_damage = _round_half_up(damage * crit_mult)
             speed_bonus = max(1, final_damage - pre_crit)
-            modifiers.append("Speed Crit")
+            modifiers.append(
+                f"{crit_synergy_name} {crit_mult:.2f}x"
+                if crit_synergy_name
+                else "Speed Crit"
+            )
         else:
             final_damage = pre_crit
             speed_bonus = 0
@@ -761,11 +471,20 @@ def resolve_turn_combat(
             modifiers_triggered=tuple(modifiers),
         )
 
-    # Failed or timed-out turn -> Boss counterattack, mitigated by Memory Shield (MEM >= 80)
+    # Failed or timed-out turn -> Boss counterattack, mitigated by Memory Shield & Shield Synergies
     incoming = max(0, boss_attack)
     if incoming > 0 and card_stats is not None and card_stats.memory >= 80:
         incoming = _round_half_up(incoming * 0.65)
         modifiers.append("Memory Shield -35%")
+
+    if incoming > 0:
+        for syn in synergies:
+            if syn.bonus_type == "shield" and (
+                classified_error_tag in ("null_deref", "out_of_bounds", "memory_corruption")
+                or boss_specialty in ("memory_and_pointers", "pointer_data_structures")
+            ):
+                incoming = _round_half_up(incoming * (1.0 - syn.value))
+                modifiers.append(f"{syn.name} -{int(syn.value * 100)}%")
 
     return TurnCombatResult(
         is_correct=False,

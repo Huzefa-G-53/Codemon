@@ -1,0 +1,1380 @@
+slug: tries-and-prefix-trees
+title: Tries & Prefix Trees
+description: Character-indexed prefix trees, exact vs prefix lookup, prefix word counting, LCP extraction,
+  and wildcard DFS matching.
+tier: 5
+concept_type: pointer_data_structures
+prerequisites:
+- binary-trees
+- hash-maps-and-sets
+mastery_threshold: 0.8
+bkt_p_l0: 0.25
+bkt_p_t: 0.08
+bkt_p_g: 0.15
+bkt_p_s: 0.1
+youtube_playlist_id: PL_CODEMON_DSA_TRIES
+youtube_video_id: dQw4w9WgXcQ
+video_title: 'Tries: Prefix Indexing, Wildcard DFS, and Safe Teardown'
+lecture_markdown: |
+  # Tries & Prefix Trees
+
+  A **Trie (prefix tree)** stores strings along character-labeled edges (`'a'..'z'`), giving `O(L)` insert, exact search, and prefix queries independent of dictionary size.
+
+  ## Key Invariants
+  1. **Exact Match vs Prefix Match:** Walking every character of `w` proves `w` is a prefix, NOT a full word. Always check `node->is_end` for `SEARCH`.
+  2. **Prefix Counters:** Increment `node->prefix_count` on every visited node during `INSERT` to answer prefix-count queries in `O(L)` without DFS.
+  3. **Recursive 26-Child Teardown (C/C++):** Always loop `for (int c = 0; c < 26; c++) free_trie(node->ch[c]);` before `free(node)` so zero child nodes leak.
+common_pitfalls:
+- Returning `true` from `SEARCH` without checking `node->is_end`, falsely accepting prefixes as full words.
+- Freeing only the Trie root in C/C++ instead of recursively freeing all 26 child pointers.
+- Failing to handle duplicate word insertions or empty LCP cleanly.
+questions:
+- id: tries-and-prefix-trees-q1
+  title: Trie Insert, Exact Search & Prefix Check
+  difficulty: 1
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Implement a lowercase (`a-z`) Trie supporting `INSERT w`, `SEARCH w` (exact word match), and `STARTS p` (prefix match).
+
+    ## Input Format
+    Line 1: integer `Q`.
+    Next `Q` lines: `INSERT w`, `SEARCH w`, or `STARTS p`.
+
+    ## Output Format
+    Print `TRUE` or `FALSE` for each `SEARCH` and `STARTS` query. `INSERT` prints nothing.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: Trie insert, search, startsWith
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      int main(void) {
+          /* TODO: Trie insert, search, startsWith */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <string>
+      int main() {
+          // TODO: Trie insert, search, startsWith
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: Trie insert, search, startsWith
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+
+      class TrieNode:
+          def __init__(self):
+              self.ch = {}
+              self.end = False
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          q = int(data[0])
+          root = TrieNode()
+          idx = 1
+          out = []
+          for _ in range(q):
+              op = data[idx]; word = data[idx + 1]; idx += 2
+              if op == "INSERT":
+                  cur = root
+                  for c in word:
+                      if c not in cur.ch:
+                          cur.ch[c] = TrieNode()
+                      cur = cur.ch[c]
+                  cur.end = True
+              else:
+                  cur = root
+                  ok = True
+                  for c in word:
+                      if c not in cur.ch:
+                          ok = False
+                          break
+                      cur = cur.ch[c]
+                  if op == "SEARCH":
+                      out.append("TRUE" if (ok and cur.end) else "FALSE")
+                  else:
+                      out.append("TRUE" if ok else "FALSE")
+          print("\n".join(out))
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+
+      typedef struct Trie {
+          struct Trie *ch[26];
+          int end;
+      } Trie;
+
+      static Trie *make_node(void) {
+          return (Trie *)calloc(1, sizeof(Trie));
+      }
+
+      static void free_trie(Trie *root) {
+          if (!root) return;
+          for (int i = 0; i < 26; i++) free_trie(root->ch[i]);
+          free(root);
+      }
+
+      int main(void) {
+          int q = 0;
+          if (scanf("%d", &q) != 1) return 0;
+          Trie *root = make_node();
+          char op[16], w[256];
+          for (int i = 0; i < q; i++) {
+              scanf("%15s %255s", op, w);
+              if (strcmp(op, "INSERT") == 0) {
+                  Trie *cur = root;
+                  for (size_t j = 0; w[j]; j++) {
+                      int c = w[j] - 'a';
+                      if (!cur->ch[c]) cur->ch[c] = make_node();
+                      cur = cur->ch[c];
+                  }
+                  cur->end = 1;
+              } else {
+                  Trie *cur = root;
+                  int ok = 1;
+                  for (size_t j = 0; w[j]; j++) {
+                      int c = w[j] - 'a';
+                      if (!cur->ch[c]) { ok = 0; break; }
+                      cur = cur->ch[c];
+                  }
+                  if (strcmp(op, "SEARCH") == 0) {
+                      printf("%s\n", (ok && cur->end) ? "TRUE" : "FALSE");
+                  } else {
+                      printf("%s\n", ok ? "TRUE" : "FALSE");
+                  }
+              }
+          }
+          free_trie(root);
+          return 0;
+      }
+    cpp: |
+      #include <array>
+      #include <iostream>
+      #include <string>
+
+      struct Trie {
+          std::array<Trie *, 26> ch{};
+          bool end = false;
+      };
+
+      static void free_trie(Trie *root) {
+          if (!root) return;
+          for (Trie *c : root->ch) free_trie(c);
+          delete root;
+      }
+
+      int main() {
+          int q = 0;
+          if (!(std::cin >> q)) return 0;
+          Trie *root = new Trie();
+          std::string op, w;
+          for (int i = 0; i < q; i++) {
+              std::cin >> op >> w;
+              if (op == "INSERT") {
+                  Trie *cur = root;
+                  for (char ch : w) {
+                      int c = ch - 'a';
+                      if (!cur->ch[c]) cur->ch[c] = new Trie();
+                      cur = cur->ch[c];
+                  }
+                  cur->end = true;
+              } else {
+                  Trie *cur = root;
+                  bool ok = true;
+                  for (char ch : w) {
+                      int c = ch - 'a';
+                      if (!cur->ch[c]) { ok = false; break; }
+                      cur = cur->ch[c];
+                  }
+                  if (op == "SEARCH") std::cout << ((ok && cur->end) ? "TRUE" : "FALSE") << "\n";
+                  else std::cout << (ok ? "TRUE" : "FALSE") << "\n";
+              }
+          }
+          free_trie(root);
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          static class Trie {
+              Trie[] ch = new Trie[26];
+              boolean end;
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int q = sc.nextInt();
+              Trie root = new Trie();
+              StringBuilder sb = new StringBuilder();
+              for (int i = 0; i < q; i++) {
+                  String op = sc.next(), w = sc.next();
+                  if (op.equals("INSERT")) {
+                      Trie cur = root;
+                      for (int j = 0; j < w.length(); j++) {
+                          int c = w.charAt(j) - 'a';
+                          if (cur.ch[c] == null) cur.ch[c] = new Trie();
+                          cur = cur.ch[c];
+                      }
+                      cur.end = true;
+                  } else {
+                      Trie cur = root;
+                      boolean ok = true;
+                      for (int j = 0; j < w.length(); j++) {
+                          int c = w.charAt(j) - 'a';
+                          if (cur.ch[c] == null) { ok = false; break; }
+                          cur = cur.ch[c];
+                      }
+                      if (op.equals("SEARCH")) sb.append((ok && cur.end) ? "TRUE" : "FALSE").append('\n');
+                      else sb.append(ok ? "TRUE" : "FALSE").append('\n');
+                  }
+              }
+              System.out.print(sb.toString());
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '5
+
+      INSERT apple
+
+      SEARCH apple
+
+      SEARCH app
+
+      STARTS app
+
+      INSERT app
+
+      '
+    expected_stdout: 'TRUE
+
+      FALSE
+
+      TRUE
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      INSERT cat
+
+      STARTS ca
+
+      STARTS cb
+
+      SEARCH cat
+
+      '
+    expected_stdout: 'TRUE
+
+      FALSE
+
+      TRUE
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      SEARCH a
+
+      INSERT a
+
+      SEARCH a
+
+      STARTS a
+
+      SEARCH ab
+
+      '
+    expected_stdout: 'FALSE
+
+      TRUE
+
+      TRUE
+
+      FALSE
+
+      '
+    is_hidden: true
+- id: tries-and-prefix-trees-q2
+  title: Prefix Word Counter
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Insert `N` lowercase words into a Trie (duplicates count separately), then answer `Q` prefix queries by printing how many inserted words start with each prefix.
+
+    ## Input Format
+    Line 1: integer `N`.
+    Next `N` lines (or tokens): lowercase dictionary words.
+    Next token: integer `Q`.
+    Next `Q` tokens: prefix strings.
+
+    ## Output Format
+    `Q` lines, each an integer count.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: Trie with prefix_count
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          /* TODO: Trie with prefix_count */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <string>
+      int main() {
+          // TODO: Trie with prefix_count
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: Trie with prefix_count
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+
+      class TrieNode:
+          def __init__(self):
+              self.ch = {}
+              self.cnt = 0
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          idx = 0
+          n = int(data[idx]); idx += 1
+          root = TrieNode()
+          for _ in range(n):
+              w = data[idx]; idx += 1
+              cur = root
+              for c in w:
+                  if c not in cur.ch:
+                      cur.ch[c] = TrieNode()
+                  cur = cur.ch[c]
+                  cur.cnt += 1
+          q = int(data[idx]); idx += 1
+          out = []
+          for _ in range(q):
+              p = data[idx]; idx += 1
+              cur = root
+              ok = True
+              for c in p:
+                  if c not in cur.ch:
+                      ok = False; break
+                  cur = cur.ch[c]
+              out.append(str(cur.cnt if ok else 0))
+          print("\n".join(out))
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      typedef struct Trie {
+          struct Trie *ch[26];
+          int cnt;
+      } Trie;
+
+      static Trie *make_node(void) { return (Trie *)calloc(1, sizeof(Trie)); }
+
+      static void free_trie(Trie *root) {
+          if (!root) return;
+          for (int i = 0; i < 26; i++) free_trie(root->ch[i]);
+          free(root);
+      }
+
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          Trie *root = make_node();
+          char s[256];
+          for (int i = 0; i < n; i++) {
+              scanf("%255s", s);
+              Trie *cur = root;
+              for (size_t j = 0; s[j]; j++) {
+                  int c = s[j] - 'a';
+                  if (!cur->ch[c]) cur->ch[c] = make_node();
+                  cur = cur->ch[c];
+                  cur->cnt++;
+              }
+          }
+          int q = 0;
+          scanf("%d", &q);
+          for (int i = 0; i < q; i++) {
+              scanf("%255s", s);
+              Trie *cur = root;
+              int ok = 1;
+              for (size_t j = 0; s[j]; j++) {
+                  int c = s[j] - 'a';
+                  if (!cur->ch[c]) { ok = 0; break; }
+                  cur = cur->ch[c];
+              }
+              printf("%d\n", ok ? cur->cnt : 0);
+          }
+          free_trie(root);
+          return 0;
+      }
+    cpp: |
+      #include <array>
+      #include <iostream>
+      #include <string>
+
+      struct Trie {
+          std::array<Trie *, 26> ch{};
+          int cnt = 0;
+      };
+
+      static void free_trie(Trie *root) {
+          if (!root) return;
+          for (Trie *c : root->ch) free_trie(c);
+          delete root;
+      }
+
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          Trie *root = new Trie();
+          std::string s;
+          for (int i = 0; i < n; i++) {
+              std::cin >> s;
+              Trie *cur = root;
+              for (char ch : s) {
+                  int c = ch - 'a';
+                  if (!cur->ch[c]) cur->ch[c] = new Trie();
+                  cur = cur->ch[c];
+                  cur->cnt++;
+              }
+          }
+          int q = 0;
+          std::cin >> q;
+          for (int i = 0; i < q; i++) {
+              std::cin >> s;
+              Trie *cur = root;
+              bool ok = true;
+              for (char ch : s) {
+                  int c = ch - 'a';
+                  if (!cur->ch[c]) { ok = false; break; }
+                  cur = cur->ch[c];
+              }
+              std::cout << (ok ? cur->cnt : 0) << "\n";
+          }
+          free_trie(root);
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          static class Trie {
+              Trie[] ch = new Trie[26];
+              int cnt;
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              Trie root = new Trie();
+              for (int i = 0; i < n; i++) {
+                  String s = sc.next();
+                  Trie cur = root;
+                  for (int j = 0; j < s.length(); j++) {
+                      int c = s.charAt(j) - 'a';
+                      if (cur.ch[c] == null) cur.ch[c] = new Trie();
+                      cur = cur.ch[c];
+                      cur.cnt++;
+                  }
+              }
+              int q = sc.nextInt();
+              StringBuilder sb = new StringBuilder();
+              for (int i = 0; i < q; i++) {
+                  String s = sc.next();
+                  Trie cur = root;
+                  boolean ok = true;
+                  for (int j = 0; j < s.length(); j++) {
+                      int c = s.charAt(j) - 'a';
+                      if (cur.ch[c] == null) { ok = false; break; }
+                      cur = cur.ch[c];
+                  }
+                  sb.append(ok ? cur.cnt : 0).append('\n');
+              }
+              System.out.print(sb.toString());
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '4
+
+      apple app ape bat
+
+      3
+
+      ap
+
+      app
+
+      z
+
+      '
+    expected_stdout: '3
+
+      2
+
+      0
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      code code coder
+
+      2
+
+      code
+
+      coder
+
+      '
+    expected_stdout: '3
+
+      1
+
+      '
+    is_hidden: false
+  - stdin: '2
+
+      a aa
+
+      2
+
+      a
+
+      aa
+
+      '
+    expected_stdout: '2
+
+      1
+
+      '
+    is_hidden: true
+- id: tries-and-prefix-trees-q3
+  title: Longest Common Prefix via Trie
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Insert `N` lowercase words into a Trie and walk from the root while the current node has exactly `1` child and is not the end of a word, printing the Longest Common Prefix (or `NONE` if empty).
+
+    ## Input Format
+    Line 1: integer `N`.
+    Line 2: `N` lowercase words.
+
+    ## Output Format
+    The longest common prefix string, or `NONE`.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: LCP via Trie
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          /* TODO: LCP via Trie */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <string>
+      int main() {
+          // TODO: LCP via Trie
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: LCP via Trie
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+
+      class TrieNode:
+          def __init__(self):
+              self.ch = {}
+              self.end = False
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          root = TrieNode()
+          for w in data[1:1 + n]:
+              cur = root
+              for c in w:
+                  if c not in cur.ch:
+                      cur.ch[c] = TrieNode()
+                  cur = cur.ch[c]
+              cur.end = True
+          lcp = []
+          cur = root
+          while not cur.end and len(cur.ch) == 1:
+              ch_key, nxt = next(iter(cur.ch.items()))
+              lcp.append(ch_key)
+              cur = nxt
+          print("".join(lcp) if lcp else "NONE")
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      typedef struct Trie {
+          struct Trie *ch[26];
+          int children;
+          int end;
+      } Trie;
+
+      static Trie *make_node(void) { return (Trie *)calloc(1, sizeof(Trie)); }
+
+      static void free_trie(Trie *root) {
+          if (!root) return;
+          for (int i = 0; i < 26; i++) free_trie(root->ch[i]);
+          free(root);
+      }
+
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          Trie *root = make_node();
+          char s[256];
+          for (int i = 0; i < n; i++) {
+              scanf("%255s", s);
+              Trie *cur = root;
+              for (size_t j = 0; s[j]; j++) {
+                  int c = s[j] - 'a';
+                  if (!cur->ch[c]) {
+                      cur->ch[c] = make_node();
+                      cur->children++;
+                  }
+                  cur = cur->ch[c];
+              }
+              cur->end = 1;
+          }
+          char out[256];
+          int len = 0;
+          Trie *cur = root;
+          while (!cur->end && cur->children == 1) {
+              int next_c = -1;
+              for (int c = 0; c < 26; c++) {
+                  if (cur->ch[c]) { next_c = c; break; }
+              }
+              if (next_c == -1) break;
+              out[len++] = (char)('a' + next_c);
+              cur = cur->ch[next_c];
+          }
+          out[len] = '\0';
+          printf("%s\n", len > 0 ? out : "NONE");
+          free_trie(root);
+          return 0;
+      }
+    cpp: |
+      #include <array>
+      #include <iostream>
+      #include <string>
+
+      struct Trie {
+          std::array<Trie *, 26> ch{};
+          int children = 0;
+          bool end = false;
+      };
+
+      static void free_trie(Trie *root) {
+          if (!root) return;
+          for (Trie *c : root->ch) free_trie(c);
+          delete root;
+      }
+
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          Trie *root = new Trie();
+          std::string s;
+          for (int i = 0; i < n; i++) {
+              std::cin >> s;
+              Trie *cur = root;
+              for (char ch : s) {
+                  int c = ch - 'a';
+                  if (!cur->ch[c]) { cur->ch[c] = new Trie(); cur->children++; }
+                  cur = cur->ch[c];
+              }
+              cur->end = true;
+          }
+          std::string lcp;
+          Trie *cur = root;
+          while (!cur->end && cur->children == 1) {
+              for (int c = 0; c < 26; c++) {
+                  if (cur->ch[c]) {
+                      lcp.push_back((char)('a' + c));
+                      cur = cur->ch[c];
+                      break;
+                  }
+              }
+          }
+          std::cout << (lcp.empty() ? "NONE" : lcp) << "\n";
+          free_trie(root);
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          static class Trie {
+              Trie[] ch = new Trie[26];
+              int children;
+              boolean end;
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              Trie root = new Trie();
+              for (int i = 0; i < n; i++) {
+                  String s = sc.next();
+                  Trie cur = root;
+                  for (int j = 0; j < s.length(); j++) {
+                      int c = s.charAt(j) - 'a';
+                      if (cur.ch[c] == null) { cur.ch[c] = new Trie(); cur.children++; }
+                      cur = cur.ch[c];
+                  }
+                  cur.end = true;
+              }
+              StringBuilder sb = new StringBuilder();
+              Trie cur = root;
+              while (!cur.end && cur.children == 1) {
+                  for (int c = 0; c < 26; c++) {
+                      if (cur.ch[c] != null) {
+                          sb.append((char)('a' + c));
+                          cur = cur.ch[c];
+                          break;
+                      }
+                  }
+              }
+              System.out.println(sb.length() > 0 ? sb.toString() : "NONE");
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '3
+
+      flower flow flight
+
+      '
+    expected_stdout: 'fl
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      dog racecar car
+
+      '
+    expected_stdout: 'NONE
+
+      '
+    is_hidden: false
+  - stdin: '2
+
+      abc abcdef
+
+      '
+    expected_stdout: 'abc
+
+      '
+    is_hidden: true
+- id: tries-and-prefix-trees-q4
+  title: Wildcard Dot Matcher
+  difficulty: 3
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Implement a dictionary Trie supporting `ADD w` (lowercase `a-z`) and `MATCH pattern` where `.` matches any single lowercase letter. Print `MATCH` or `NO` per `MATCH` query.
+
+    ## Input Format
+    Line 1: integer `Q`.
+    Next `Q` lines: `ADD w` or `MATCH pattern`.
+
+    ## Output Format
+    `MATCH` or `NO` for each `MATCH` operation.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: Trie wildcard dot DFS matcher
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      int main(void) {
+          /* TODO: Trie wildcard dot DFS matcher */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <string>
+      int main() {
+          // TODO: Trie wildcard dot DFS matcher
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: Trie wildcard dot DFS matcher
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+
+      class TrieNode:
+          def __init__(self):
+              self.ch = {}
+              self.end = False
+
+      def dfs(node, pat, i):
+          if i == len(pat):
+              return node.end
+          c = pat[i]
+          if c == ".":
+              for nxt in node.ch.values():
+                  if dfs(nxt, pat, i + 1):
+                      return True
+              return False
+          return c in node.ch and dfs(node.ch[c], pat, i + 1)
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          q = int(data[0])
+          root = TrieNode()
+          idx = 1
+          out = []
+          for _ in range(q):
+              op = data[idx]; w = data[idx + 1]; idx += 2
+              if op == "ADD":
+                  cur = root
+                  for c in w:
+                      if c not in cur.ch:
+                          cur.ch[c] = TrieNode()
+                      cur = cur.ch[c]
+                  cur.end = True
+              else:
+                  out.append("MATCH" if dfs(root, w, 0) else "NO")
+          print("\n".join(out))
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+
+      typedef struct Trie {
+          struct Trie *ch[26];
+          int end;
+      } Trie;
+
+      static Trie *make_node(void) { return (Trie *)calloc(1, sizeof(Trie)); }
+
+      static void free_trie(Trie *root) {
+          if (!root) return;
+          for (int i = 0; i < 26; i++) free_trie(root->ch[i]);
+          free(root);
+      }
+
+      static int dfs(Trie *node, const char *pat, size_t i) {
+          if (!node) return 0;
+          if (!pat[i]) return node->end;
+          if (pat[i] == '.') {
+              for (int c = 0; c < 26; c++) {
+                  if (node->ch[c] && dfs(node->ch[c], pat, i + 1)) return 1;
+              }
+              return 0;
+          }
+          return dfs(node->ch[pat[i] - 'a'], pat, i + 1);
+      }
+
+      int main(void) {
+          int q = 0;
+          if (scanf("%d", &q) != 1) return 0;
+          Trie *root = make_node();
+          char op[16], w[256];
+          for (int i = 0; i < q; i++) {
+              scanf("%15s %255s", op, w);
+              if (strcmp(op, "ADD") == 0) {
+                  Trie *cur = root;
+                  for (size_t j = 0; w[j]; j++) {
+                      int c = w[j] - 'a';
+                      if (!cur->ch[c]) cur->ch[c] = make_node();
+                      cur = cur->ch[c];
+                  }
+                  cur->end = 1;
+              } else {
+                  printf("%s\n", dfs(root, w, 0) ? "MATCH" : "NO");
+              }
+          }
+          free_trie(root);
+          return 0;
+      }
+    cpp: |
+      #include <array>
+      #include <iostream>
+      #include <string>
+
+      struct Trie {
+          std::array<Trie *, 26> ch{};
+          bool end = false;
+      };
+
+      static void free_trie(Trie *root) {
+          if (!root) return;
+          for (Trie *c : root->ch) free_trie(c);
+          delete root;
+      }
+
+      static bool dfs(Trie *node, const std::string &pat, size_t i) {
+          if (!node) return false;
+          if (i == pat.size()) return node->end;
+          if (pat[i] == '.') {
+              for (Trie *nxt : node->ch) {
+                  if (nxt && dfs(nxt, pat, i + 1)) return true;
+              }
+              return false;
+          }
+          return dfs(node->ch[pat[i] - 'a'], pat, i + 1);
+      }
+
+      int main() {
+          int q = 0;
+          if (!(std::cin >> q)) return 0;
+          Trie *root = new Trie();
+          std::string op, w;
+          for (int i = 0; i < q; i++) {
+              std::cin >> op >> w;
+              if (op == "ADD") {
+                  Trie *cur = root;
+                  for (char ch : w) {
+                      int c = ch - 'a';
+                      if (!cur->ch[c]) cur->ch[c] = new Trie();
+                      cur = cur->ch[c];
+                  }
+                  cur->end = true;
+              } else {
+                  std::cout << (dfs(root, w, 0) ? "MATCH" : "NO") << "\n";
+              }
+          }
+          free_trie(root);
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          static class Trie {
+              Trie[] ch = new Trie[26];
+              boolean end;
+          }
+
+          static boolean dfs(Trie node, String pat, int i) {
+              if (node == null) return false;
+              if (i == pat.length()) return node.end;
+              char c = pat.charAt(i);
+              if (c == '.') {
+                  for (Trie nxt : node.ch) {
+                      if (nxt != null && dfs(nxt, pat, i + 1)) return true;
+                  }
+                  return false;
+              }
+              return dfs(node.ch[c - 'a'], pat, i + 1);
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int q = sc.nextInt();
+              Trie root = new Trie();
+              StringBuilder sb = new StringBuilder();
+              for (int i = 0; i < q; i++) {
+                  String op = sc.next(), w = sc.next();
+                  if (op.equals("ADD")) {
+                      Trie cur = root;
+                      for (int j = 0; j < w.length(); j++) {
+                          int c = w.charAt(j) - 'a';
+                          if (cur.ch[c] == null) cur.ch[c] = new Trie();
+                          cur = cur.ch[c];
+                      }
+                      cur.end = true;
+                  } else {
+                      sb.append(dfs(root, w, 0) ? "MATCH" : "NO").append('\n');
+                  }
+              }
+              System.out.print(sb.toString());
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '7
+
+      ADD bad
+
+      ADD dad
+
+      ADD mad
+
+      MATCH pad
+
+      MATCH bad
+
+      MATCH .ad
+
+      MATCH b..
+
+      '
+    expected_stdout: 'NO
+
+      MATCH
+
+      MATCH
+
+      MATCH
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      ADD a
+
+      MATCH .
+
+      MATCH ..
+
+      MATCH a
+
+      '
+    expected_stdout: 'MATCH
+
+      NO
+
+      MATCH
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      ADD cat
+
+      ADD car
+
+      MATCH c.t
+
+      MATCH ..r
+
+      MATCH c..
+
+      '
+    expected_stdout: 'MATCH
+
+      MATCH
+
+      MATCH
+
+      '
+    is_hidden: true
+arena_challenges:
+- challenge_id: trie-search-missing-end-flag
+  title: Fix Trie SEARCH Accepting Prefixes
+  prompt: This Python Trie `SEARCH` returns `TRUE` as soon as all characters exist in the Trie without
+    checking `cur.end`, falsely matching prefixes as complete words.
+  language: python
+  buggy_code: |
+    import sys
+
+    class TrieNode:
+        def __init__(self):
+            self.ch = {}
+            self.end = False
+
+    def solve():
+        data = sys.stdin.read().split()
+        q = int(data[0])
+        root = TrieNode()
+        idx = 1
+        out = []
+        for _ in range(q):
+            op = data[idx]; w = data[idx + 1]; idx += 2
+            if op == "INSERT":
+                cur = root
+                for c in w:
+                    if c not in cur.ch:
+                        cur.ch[c] = TrieNode()
+                    cur = cur.ch[c]
+                cur.end = True
+            else:
+                cur = root
+                ok = True
+                for c in w:
+                    if c not in cur.ch:
+                        ok = False; break
+                    cur = cur.ch[c]
+                out.append("TRUE" if ok else "FALSE")
+        print("\n".join(out))
+
+    if __name__ == "__main__":
+        solve()
+  reference_patch: |
+    import sys
+
+    class TrieNode:
+        def __init__(self):
+            self.ch = {}
+            self.end = False
+
+    def solve():
+        data = sys.stdin.read().split()
+        q = int(data[0])
+        root = TrieNode()
+        idx = 1
+        out = []
+        for _ in range(q):
+            op = data[idx]; w = data[idx + 1]; idx += 2
+            if op == "INSERT":
+                cur = root
+                for c in w:
+                    if c not in cur.ch:
+                        cur.ch[c] = TrieNode()
+                    cur = cur.ch[c]
+                cur.end = True
+            else:
+                cur = root
+                ok = True
+                for c in w:
+                    if c not in cur.ch:
+                        ok = False; break
+                    cur = cur.ch[c]
+                out.append("TRUE" if (ok and cur.end) else "FALSE")
+        print("\n".join(out))
+
+    if __name__ == "__main__":
+        solve()
+  sample_input: '3
+
+    INSERT apple
+
+    SEARCH app
+
+    SEARCH apple
+
+    '
+  expected_output: 'FALSE
+
+    TRUE'
+  explanation: Exact word search must verify `cur.end` is `True` at the final character node.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '3
+
+      INSERT apple
+
+      SEARCH app
+
+      SEARCH apple
+
+      '
+    expected_stdout: 'FALSE
+
+      TRUE
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      INSERT code
+
+      SEARCH co
+
+      SEARCH code
+
+      '
+    expected_stdout: 'FALSE
+
+      TRUE
+
+      '
+    is_hidden: true
+- challenge_id: trie-free-leak
+  title: Fix C17 Trie Recursive Teardown & Node Count
+  prompt: This C17 Trie teardown calls `free(root)` without recursively freeing its 26 child pointers,
+    leaking every allocated Trie node (and reporting `freed` < `allocated`). Fix `free_trie` to recursively
+    free all 26 children before `free(root)`.
+  language: c
+  buggy_code: |
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    typedef struct Trie {
+        struct Trie *ch[26];
+        int end;
+    } Trie;
+
+    static int freed_nodes = 0;
+
+    static Trie *make_node(void) { return (Trie *)calloc(1, sizeof(Trie)); }
+
+    static void free_trie(Trie *root) {
+        if (!root) return;
+        free(root);
+        freed_nodes++;
+    }
+
+    int main(void) {
+        int n = 0;
+        if (scanf("%d", &n) != 1) return 0;
+        Trie *root = make_node();
+        int allocated = 1;
+        char w[128];
+        for (int i = 0; i < n; i++) {
+            scanf("%127s", w);
+            Trie *cur = root;
+            for (size_t j = 0; w[j]; j++) {
+                int c = w[j] - 'a';
+                if (!cur->ch[c]) { cur->ch[c] = make_node(); allocated++; }
+                cur = cur->ch[c];
+            }
+            cur->end = 1;
+        }
+        free_trie(root);
+        printf("%d %d\n", allocated, freed_nodes);
+        return 0;
+    }
+  reference_patch: |
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    typedef struct Trie {
+        struct Trie *ch[26];
+        int end;
+    } Trie;
+
+    static int freed_nodes = 0;
+
+    static Trie *make_node(void) { return (Trie *)calloc(1, sizeof(Trie)); }
+
+    static void free_trie(Trie *root) {
+        if (!root) return;
+        for (int i = 0; i < 26; i++) free_trie(root->ch[i]);
+        free(root);
+        freed_nodes++;
+    }
+
+    int main(void) {
+        int n = 0;
+        if (scanf("%d", &n) != 1) return 0;
+        Trie *root = make_node();
+        int allocated = 1;
+        char w[128];
+        for (int i = 0; i < n; i++) {
+            scanf("%127s", w);
+            Trie *cur = root;
+            for (size_t j = 0; w[j]; j++) {
+                int c = w[j] - 'a';
+                if (!cur->ch[c]) { cur->ch[c] = make_node(); allocated++; }
+                cur = cur->ch[c];
+            }
+            cur->end = 1;
+        }
+        free_trie(root);
+        printf("%d %d\n", allocated, freed_nodes);
+        return 0;
+    }
+  sample_input: '2
+
+    cat car
+
+    '
+  expected_output: 5 5
+  explanation: Recursively free all 26 `root->ch[i]` subtrees in post-order before calling `free(root)`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '2
+
+      cat car
+
+      '
+    expected_stdout: '5 5
+
+      '
+    is_hidden: false
+  - stdin: '2
+
+      a b
+
+      '
+    expected_stdout: '3 3
+
+      '
+    is_hidden: true

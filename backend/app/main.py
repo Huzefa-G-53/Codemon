@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -9,17 +10,25 @@ from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import async_session_factory
 from app.services.mentor_service import MentorLLMClient
+from app.services.tts_service import prewarm_kokoro_tts
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Manage shared session factory and OmniRoute LLM client lifecycle."""
+    """Manage shared session factory, OmniRoute LLM client, and Kokoro TTS pre-warm."""
+    if settings.ENV == "production" and settings.SANDBOX_MODE == "mock":
+        raise RuntimeError("SANDBOX_MODE='mock' is forbidden when ENV='production'")
     app.state.session_factory = async_session_factory
     mentor_client = MentorLLMClient(settings)
     app.state.mentor_client = mentor_client
+    prewarm_task: asyncio.Task[None] | None = None
+    if settings.ENV != "test":
+        prewarm_task = asyncio.create_task(prewarm_kokoro_tts())
     try:
         yield
     finally:
+        if prewarm_task is not None and not prewarm_task.done():
+            prewarm_task.cancel()
         await mentor_client.close()
 
 
@@ -32,7 +41,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

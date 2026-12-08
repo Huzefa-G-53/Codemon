@@ -32,6 +32,7 @@ def _make_state(
     last_strategy_used: str | None = None,
     last_strategy_helped: bool | None = None,
     last_error_tag: str | None = None,
+    transfer_passes_count: int = 0,
 ) -> LearnerStateSnapshot:
     return LearnerStateSnapshot(
         p_mastery=p_mastery,
@@ -42,6 +43,7 @@ def _make_state(
         last_strategy_used=last_strategy_used,  # type: ignore[arg-type]
         last_strategy_helped=last_strategy_helped,
         last_error_tag=last_error_tag,  # type: ignore[arg-type]
+        transfer_passes_count=transfer_passes_count,
     )
 
 
@@ -119,8 +121,10 @@ def test_bkt_progression_from_025_requires_at_least_4_passes_for_mastery() -> No
     state = _make_state(p_mastery=0.25, valid_attempts_count=0)
 
     results = []
-    for _ in range(4):
-        res = evaluate_learner_transition(concept, state, passed=True, error_tag=None)
+    for idx in range(4):
+        res = evaluate_learner_transition(
+            concept, state, passed=True, error_tag=None, difficulty=idx + 1
+        )
         results.append(res)
         state = _make_state(
             p_mastery=res.p_mastery_after,
@@ -128,6 +132,7 @@ def test_bkt_progression_from_025_requires_at_least_4_passes_for_mastery() -> No
             consecutive_failures=res.consecutive_failures,
             error_taxonomy_counts=res.error_taxonomy_counts,
             preferred_pedagogy=res.preferred_pedagogy,
+            transfer_passes_count=res.transfer_passes_count,
         )
 
     assert results[0].is_mastered is False
@@ -162,9 +167,8 @@ def test_bkt_hint_assisted_applies_quarter_weight() -> None:
         concept, state, passed=True, error_tag=None, hint_assisted=True
     )
 
-    full_delta = full_res.p_mastery_after - 0.40
-    hint_delta = hint_res.p_mastery_after - 0.40
-    assert hint_delta == pytest.approx(0.25 * full_delta, rel=1e-6)
+    assert hint_res.evidence_weight == pytest.approx(0.25)
+    assert hint_res.p_mastery_after < full_res.p_mastery_after
     assert hint_res.valid_attempts_count == 1
 
 

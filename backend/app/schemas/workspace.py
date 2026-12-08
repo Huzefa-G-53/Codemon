@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.models.concept import Question
 from app.schemas.cognitive import EvaluateAttemptResponse
+from app.schemas.skill_tree import RemediationTargetDTO
 from app.services.domain_types import ExecutionResult, Language, Phase
 
 
@@ -25,6 +26,8 @@ class QuestionSummaryDTO(BaseModel):
     id: str
     title: str
     difficulty: int
+    question_type: Literal["code", "mcq", "predict"] = "code"
+    options: list[str] | None = None
     supported_languages: list[Language]
     prompt_markdown: str
     starter_code_json: dict[str, str]
@@ -46,10 +49,18 @@ class QuestionSummaryDTO(BaseModel):
                 )
             )
 
+        q_type = cast(
+            Literal["code", "mcq", "predict"],
+            getattr(question, "question_type", None) or "code",
+        )
+        raw_options = getattr(question, "options_json", None)
+
         return cls(
             id=question.id,
             title=question.title,
             difficulty=question.difficulty,
+            question_type=q_type,
+            options=list(raw_options) if raw_options is not None else None,
             supported_languages=[
                 cast(Language, lang) for lang in (question.supported_languages or [])
             ],
@@ -74,6 +85,7 @@ class ConceptWorkspaceResponse(BaseModel):
     video_title: str | None
     local_video_url: str | None = None
     questions: list[QuestionSummaryDTO]
+    remediation_targets: list[RemediationTargetDTO] = Field(default_factory=list)
 
 
 class PublicTestCaseResultDTO(BaseModel):
@@ -95,6 +107,9 @@ class PublicExecutionResponse(BaseModel):
     runtime_ms: int
     passed: bool
     test_results: list[PublicTestCaseResultDTO]
+    sanitizer_triggered: bool = False
+    sanitizer_summary: str | None = None
+    output_truncated: bool = False
 
     @classmethod
     def from_execution_result(
@@ -149,26 +164,45 @@ class PublicExecutionResponse(BaseModel):
             runtime_ms=result.runtime_ms,
             passed=result.passed,
             test_results=public_results,
+            sanitizer_triggered=result.sanitizer_triggered,
+            sanitizer_summary=result.sanitizer_summary,
+            output_truncated=result.output_truncated,
         )
+
+
+WorkspaceRunResponse = PublicExecutionResponse
 
 
 class WorkspaceRunRequest(BaseModel):
     language: Language
     source_code: str = Field(..., min_length=1, max_length=20000)
     custom_stdin: str = Field(default="", max_length=10000)
+    user_id: UUID | None = None
+    concept_slug: str | None = Field(default=None, max_length=100)
+    question_id: str | None = Field(default=None, max_length=100)
 
 
 class WorkspaceSubmitRequest(BaseModel):
     user_id: UUID
     concept_slug: str = Field(..., min_length=1, max_length=100)
     question_id: str = Field(..., min_length=1, max_length=100)
-    language: Language
-    source_code: str = Field(..., min_length=1, max_length=20000)
+    language: Language | None = None
+    source_code: str | None = Field(default=None, max_length=20000)
+    code: str | None = Field(default=None, max_length=20000)
+    selected_option_index: int | None = Field(default=None, ge=0, le=3)
+    paste_burst_ratio: float = Field(default=0.0, ge=0.0, le=1.0)
+    keystroke_count: int = Field(default=0, ge=0, le=200000)
+    elapsed_seconds: int | None = Field(default=None, ge=0, le=86400)
 
 
 class WorkspaceSubmitResponse(BaseModel):
     execution: PublicExecutionResponse
     cognitive: EvaluateAttemptResponse
+    sanitizer_triggered: bool = False
+    sanitizer_summary: str | None = None
+    output_truncated: bool = False
+    correct_option_index: int | None = None
+    explanation: str | None = None
 
 
 class UpdateConceptVideoRequest(BaseModel):
@@ -185,10 +219,19 @@ class ConceptVideoResponse(BaseModel):
 
 class WorkspaceTraceRequest(BaseModel):
     concept_slug: str = Field(..., min_length=1, max_length=100)
-    language: Literal["python", "c"]
+    language: Language
     code: str = Field(..., min_length=1, max_length=16000)
     stdin: str = Field(default="", max_length=4000)
     max_steps: int = Field(default=30, ge=1, le=50)
+    user_id: UUID | None = None
+    question_id: str | None = Field(default=None, max_length=100)
+
+
+class TraceStructField(BaseModel):
+    name: str
+    type_name: str
+    value: str
+    points_to: str | None = None
 
 
 class TraceVariable(BaseModel):
@@ -198,11 +241,24 @@ class TraceVariable(BaseModel):
     address: str | None = None
     points_to: str | None = None
     changed: bool = False
+    fields: list[TraceStructField] = Field(default_factory=list)
 
 
 class TraceStackFrame(BaseModel):
     function: str
     variables: list[TraceVariable]
+
+
+class TraceHeapBlock(BaseModel):
+    address: str
+    size_bytes: int
+    type_label: str | None = None
+    alloc_line: int
+    freed: bool = False
+    freed_line: int | None = None
+    leaked: bool = False
+    preview: str | None = None
+    fields: list[TraceStructField] = Field(default_factory=list)
 
 
 class TraceStep(BaseModel):
@@ -211,6 +267,16 @@ class TraceStep(BaseModel):
     function: str
     frames: list[TraceStackFrame]
     stdout: str
+    heap_blocks: list[TraceHeapBlock] = Field(default_factory=list)
+
+
+class TraceCheckpointPublic(BaseModel):
+    checkpoint_id: str
+    step_index: int
+    next_line: int
+    target_variable: str
+    prompt: str
+    options: list[str]
 
 
 class WorkspaceTraceResponse(BaseModel):
@@ -219,3 +285,22 @@ class WorkspaceTraceResponse(BaseModel):
     classified_error_tag: str | None = None
     truncated: bool = False
     steps: list[TraceStep] = Field(default_factory=list)
+    leaked_bytes: int = 0
+    heap_error: str | None = None
+    checkpoints: list[TraceCheckpointPublic] = Field(default_factory=list)
+
+
+class TracePredictRequest(BaseModel):
+    checkpoint_id: str = Field(..., min_length=1, max_length=128)
+    selected_answer: str = Field(..., min_length=1, max_length=256)
+    user_id: UUID | None = None
+    concept_slug: str = Field(..., min_length=1, max_length=100)
+
+
+class TracePredictResponse(BaseModel):
+    correct: bool
+    expected_answer: str
+    explanation: str
+    trace_predictions_passed: int
+    trace_predictions_total: int
+    effective_mastery: float

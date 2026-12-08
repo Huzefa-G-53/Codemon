@@ -135,15 +135,15 @@ async def arena_env(
 
 
 def test_code_patch_catalog_coverage() -> None:
-    assert len(CODE_PATCH_CHALLENGES) == 18
+    assert len(CODE_PATCH_CHALLENGES) == 62
     by_slug: dict[str, int] = {}
     for ch in CODE_PATCH_CHALLENGES:
         by_slug[ch.concept_slug] = by_slug.get(ch.concept_slug, 0) + 1
         assert len(ch.test_cases) >= 2
         assert ch.time_limit_seconds == 45
         assert ch.buggy_code.strip()
-    assert len(by_slug) == 6
-    assert all(count == 3 for count in by_slug.values())
+    assert len(by_slug) == 22
+    assert all(count >= 2 for count in by_slug.values())
 
 
 def test_fifa_substats_crit_window_and_memory_shield() -> None:

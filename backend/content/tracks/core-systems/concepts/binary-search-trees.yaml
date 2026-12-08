@@ -1,0 +1,1669 @@
+slug: binary-search-trees
+title: Binary Search Trees & Order Invariants
+description: Strict subtree range validation, BST insertion & lookup, K-th smallest order statistics,
+  and 3-case node deletion.
+tier: 5
+concept_type: pointer_data_structures
+prerequisites:
+- binary-trees
+- binary-search
+mastery_threshold: 0.8
+bkt_p_l0: 0.25
+bkt_p_t: 0.08
+bkt_p_g: 0.15
+bkt_p_s: 0.1
+youtube_playlist_id: PL_CODEMON_DSA_BST
+youtube_video_id: dQw4w9WgXcQ
+video_title: BST Invariants, Range Validation, and 3-Case Deletion
+lecture_markdown: |
+  # Binary Search Trees & Order Invariants
+
+  A **Binary Search Tree (BST)** maintains a global ordering invariant: every node in `root->left` is strictly less than `root->val`, and every node in `root->right` is strictly greater than `root->val`.
+
+  ## Key Invariants
+  1. **Global Range Bounds:** Checking only `left->val < val < right->val` is insufficient; propagate `(min_bound, max_bound)` as 64-bit integers so `INT_MIN` and `INT_MAX` nodes validate cleanly.
+  2. **In-Order Is Sorted:** An in-order traversal visits BST keys in strictly ascending order, letting you find the `K`-th smallest element in `O(h + k)` time.
+  3. **3-Case Deletion:** Leaf (return `NULL`), single child (return child), two children (copy in-order successor from `right` subtree, then **recursively delete** that successor from `right`).
+common_pitfalls:
+- Validating only immediate children instead of propagating `(min_bound, max_bound)` down subtrees.
+- Using 32-bit `INT_MIN`/`INT_MAX` as exclusive bounds, which rejects valid nodes equal to `INT_MIN` or
+  `INT_MAX`.
+- Forgetting to delete the in-order successor from `root->right` after copying its value during 2-child
+  deletion.
+questions:
+- id: binary-search-trees-q1
+  title: Validate Strict BST
+  difficulty: 1
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given a binary tree in level-order token format (node values may be full 32-bit signed integers including `INT_MIN` and `INT_MAX`), print `VALID` if it is a strict Binary Search Tree (`left < node < right` globally) or `INVALID` otherwise.
+
+    ## Input Format
+    Line 1: integer `N`.
+    Line 2 (if `N > 0`): `N` space-separated tokens (`int` or `null`).
+
+    ## Output Format
+    `VALID` or `INVALID`.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: validate BST with (lo, hi) bounds
+    c: |
+      #include <limits.h>
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      int main(void) {
+          /* TODO: validate BST with 64-bit bounds */
+          return 0;
+      }
+    cpp: |
+      #include <climits>
+      #include <iostream>
+      #include <queue>
+      #include <string>
+      int main() {
+          // TODO: validate BST with 64-bit bounds
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: validate BST with Long bounds
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+      sys.setrecursionlimit(20000)
+      from collections import deque
+
+      class Node:
+          def __init__(self, val):
+              self.val = val
+              self.left = None
+              self.right = None
+
+      def build_level_order(tokens):
+          if not tokens or tokens[0] == "null":
+              return None
+          root = Node(int(tokens[0]))
+          q = deque([root])
+          i = 1
+          n = len(tokens)
+          while q and i < n:
+              cur = q.popleft()
+              if i < n:
+                  if tokens[i] != "null":
+                      cur.left = Node(int(tokens[i]))
+                      q.append(cur.left)
+                  i += 1
+              if i < n:
+                  if tokens[i] != "null":
+                      cur.right = Node(int(tokens[i]))
+                      q.append(cur.right)
+                  i += 1
+          return root
+
+      def is_valid(node, lo, hi):
+          if not node:
+              return True
+          if not (lo < node.val < hi):
+              return False
+          return is_valid(node.left, lo, node.val) and is_valid(node.right, node.val, hi)
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          root = build_level_order(data[1:1 + n])
+          print("VALID" if is_valid(root, -10**18, 10**18) else "INVALID")
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <limits.h>
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      typedef struct Node {
+          int val;
+          struct Node *left;
+          struct Node *right;
+      } Node;
+
+      static Node *make_node(int v) {
+          Node *n = (Node *)malloc(sizeof(Node));
+          n->val = v;
+          n->left = NULL;
+          n->right = NULL;
+          return n;
+      }
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          free(root);
+      }
+
+      static Node *build_level_order(int n) {
+          if (n <= 0) return NULL;
+          char tok[64];
+          if (scanf("%63s", tok) != 1 || strcmp(tok, "null") == 0) {
+              for (int i = 1; i < n; i++) scanf("%63s", tok);
+              return NULL;
+          }
+          Node *root = make_node(atoi(tok));
+          Node **q = (Node **)malloc((size_t)(n + 2) * sizeof(Node *));
+          int head = 0, tail = 0;
+          q[tail++] = root;
+          int read = 1;
+          while (head < tail && read < n) {
+              Node *cur = q[head++];
+              if (read < n) {
+                  scanf("%63s", tok);
+                  read++;
+                  if (strcmp(tok, "null") != 0) {
+                      cur->left = make_node(atoi(tok));
+                      q[tail++] = cur->left;
+                  }
+              }
+              if (read < n) {
+                  scanf("%63s", tok);
+                  read++;
+                  if (strcmp(tok, "null") != 0) {
+                      cur->right = make_node(atoi(tok));
+                      q[tail++] = cur->right;
+                  }
+              }
+          }
+          free(q);
+          return root;
+      }
+
+      static int is_valid(Node *root, long long lo, long long hi) {
+          if (!root) return 1;
+          long long v = (long long)root->val;
+          if (v <= lo || v >= hi) return 0;
+          return is_valid(root->left, lo, v) && is_valid(root->right, v, hi);
+      }
+
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          Node *root = build_level_order(n);
+          printf("%s\n", is_valid(root, LLONG_MIN, LLONG_MAX) ? "VALID" : "INVALID");
+          free_tree(root);
+          return 0;
+      }
+    cpp: |
+      #include <climits>
+      #include <iostream>
+      #include <queue>
+      #include <string>
+      struct Node {
+          int val;
+          Node *left = nullptr;
+          Node *right = nullptr;
+          explicit Node(int v) : val(v) {}
+      };
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          delete root;
+      }
+
+      static Node *build_level_order(int n) {
+          if (n <= 0) return nullptr;
+          std::string tok;
+          if (!(std::cin >> tok) || tok == "null") {
+              for (int i = 1; i < n; i++) std::cin >> tok;
+              return nullptr;
+          }
+          Node *root = new Node(std::stoi(tok));
+          std::queue<Node *> q;
+          q.push(root);
+          int read = 1;
+          while (!q.empty() && read < n) {
+              Node *cur = q.front();
+              q.pop();
+              if (read < n && (std::cin >> tok)) {
+                  read++;
+                  if (tok != "null") {
+                      cur->left = new Node(std::stoi(tok));
+                      q.push(cur->left);
+                  }
+              }
+              if (read < n && (std::cin >> tok)) {
+                  read++;
+                  if (tok != "null") {
+                      cur->right = new Node(std::stoi(tok));
+                      q.push(cur->right);
+                  }
+              }
+          }
+          return root;
+      }
+
+      static bool is_valid(Node *root, long long lo, long long hi) {
+          if (!root) return true;
+          long long v = root->val;
+          if (v <= lo || v >= hi) return false;
+          return is_valid(root->left, lo, v) && is_valid(root->right, v, hi);
+      }
+
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          Node *root = build_level_order(n);
+          std::cout << (is_valid(root, LLONG_MIN, LLONG_MAX) ? "VALID" : "INVALID") << "\n";
+          free_tree(root);
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          static class Node {
+              int val;
+              Node left, right;
+              Node(int v) { this.val = v; }
+          }
+
+          static Node buildLevelOrder(Scanner sc, int n) {
+              if (n <= 0 || !sc.hasNext()) return null;
+              String tok = sc.next();
+              if (tok.equals("null")) {
+                  for (int i = 1; i < n && sc.hasNext(); i++) sc.next();
+                  return null;
+              }
+              Node root = new Node(Integer.parseInt(tok));
+              Deque<Node> q = new ArrayDeque<>();
+              q.addLast(root);
+              int read = 1;
+              while (!q.isEmpty() && read < n) {
+                  Node cur = q.removeFirst();
+                  if (read < n && sc.hasNext()) {
+                      tok = sc.next(); read++;
+                      if (!tok.equals("null")) {
+                          cur.left = new Node(Integer.parseInt(tok));
+                          q.addLast(cur.left);
+                      }
+                  }
+                  if (read < n && sc.hasNext()) {
+                      tok = sc.next(); read++;
+                      if (!tok.equals("null")) {
+                          cur.right = new Node(Integer.parseInt(tok));
+                          q.addLast(cur.right);
+                      }
+                  }
+              }
+              return root;
+          }
+
+          static boolean isValid(Node root, long lo, long hi) {
+              if (root == null) return true;
+              long v = root.val;
+              if (v <= lo || v >= hi) return false;
+              return isValid(root.left, lo, v) && isValid(root.right, v, hi);
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              Node root = buildLevelOrder(sc, n);
+              System.out.println(isValid(root, Long.MIN_VALUE, Long.MAX_VALUE) ? "VALID" : "INVALID");
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '7
+
+      5 3 8 1 4 7 9
+
+      '
+    expected_stdout: 'VALID
+
+      '
+    is_hidden: false
+  - stdin: '7
+
+      5 1 7 null null 4 8
+
+      '
+    expected_stdout: 'INVALID
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      -2147483648 null 2147483647
+
+      '
+    expected_stdout: 'VALID
+
+      '
+    is_hidden: true
+- id: binary-search-trees-q2
+  title: BST Sequential Insert & Search
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Insert `N` integer keys into an initially empty Binary Search Tree in the given order (ignoring duplicates), then answer `Q` queries of the form `FIND x`, printing `FOUND` or `MISSING`.
+
+    ## Input Format
+    Line 1: integer `N`.
+    Line 2 (if `N > 0`): `N` space-separated integers to insert.
+    Line 3: integer `Q`.
+    Next `Q` lines: `FIND x`.
+
+    ## Output Format
+    `Q` lines, each `FOUND` or `MISSING`.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: BST insert and search
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          /* TODO: BST insert and search */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <string>
+      int main() {
+          // TODO: BST insert and search
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: BST insert and search
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+
+      class Node:
+          def __init__(self, val):
+              self.val = val
+              self.left = None
+              self.right = None
+
+      def insert(root, x):
+          if not root:
+              return Node(x)
+          cur = root
+          while True:
+              if x < cur.val:
+                  if cur.left: cur = cur.left
+                  else: cur.left = Node(x); break
+              elif x > cur.val:
+                  if cur.right: cur = cur.right
+                  else: cur.right = Node(x); break
+              else:
+                  break
+          return root
+
+      def find(root, x):
+          cur = root
+          while cur:
+              if x == cur.val: return True
+              cur = cur.left if x < cur.val else cur.right
+          return False
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          root = None
+          idx = 1
+          for _ in range(n):
+              root = insert(root, int(data[idx]))
+              idx += 1
+          q = int(data[idx]); idx += 1
+          out = []
+          for _ in range(q):
+              idx += 1  # skip FIND
+              x = int(data[idx]); idx += 1
+              out.append("FOUND" if find(root, x) else "MISSING")
+          print("\n".join(out))
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      typedef struct Node {
+          int val;
+          struct Node *left;
+          struct Node *right;
+      } Node;
+
+      static Node *make_node(int v) {
+          Node *n = (Node *)malloc(sizeof(Node));
+          n->val = v; n->left = NULL; n->right = NULL;
+          return n;
+      }
+
+      static Node *bst_insert(Node *root, int x) {
+          if (!root) return make_node(x);
+          Node *cur = root;
+          while (1) {
+              if (x < cur->val) {
+                  if (cur->left) cur = cur->left;
+                  else { cur->left = make_node(x); break; }
+              } else if (x > cur->val) {
+                  if (cur->right) cur = cur->right;
+                  else { cur->right = make_node(x); break; }
+              } else {
+                  break;
+              }
+          }
+          return root;
+      }
+
+      static int bst_find(Node *root, int x) {
+          while (root) {
+              if (x == root->val) return 1;
+              root = (x < root->val) ? root->left : root->right;
+          }
+          return 0;
+      }
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          free(root);
+      }
+
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          Node *root = NULL;
+          for (int i = 0; i < n; i++) {
+              int x = 0;
+              scanf("%d", &x);
+              root = bst_insert(root, x);
+          }
+          int q = 0;
+          scanf("%d", &q);
+          char op[16];
+          for (int i = 0; i < q; i++) {
+              int x = 0;
+              scanf("%15s %d", op, &x);
+              printf("%s\n", bst_find(root, x) ? "FOUND" : "MISSING");
+          }
+          free_tree(root);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <string>
+
+      struct Node {
+          int val;
+          Node *left = nullptr, *right = nullptr;
+          explicit Node(int v) : val(v) {}
+      };
+
+      static Node *bst_insert(Node *root, int x) {
+          if (!root) return new Node(x);
+          Node *cur = root;
+          while (true) {
+              if (x < cur->val) {
+                  if (cur->left) cur = cur->left;
+                  else { cur->left = new Node(x); break; }
+              } else if (x > cur->val) {
+                  if (cur->right) cur = cur->right;
+                  else { cur->right = new Node(x); break; }
+              } else break;
+          }
+          return root;
+      }
+
+      static bool bst_find(Node *root, int x) {
+          while (root) {
+              if (x == root->val) return true;
+              root = (x < root->val) ? root->left : root->right;
+          }
+          return false;
+      }
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          delete root;
+      }
+
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          Node *root = nullptr;
+          for (int i = 0; i < n; i++) {
+              int x = 0;
+              std::cin >> x;
+              root = bst_insert(root, x);
+          }
+          int q = 0;
+          std::cin >> q;
+          std::string op;
+          for (int i = 0; i < q; i++) {
+              int x = 0;
+              std::cin >> op >> x;
+              std::cout << (bst_find(root, x) ? "FOUND" : "MISSING") << "\n";
+          }
+          free_tree(root);
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          static class Node {
+              int val;
+              Node left, right;
+              Node(int v) { val = v; }
+          }
+
+          static Node insert(Node root, int x) {
+              if (root == null) return new Node(x);
+              Node cur = root;
+              while (true) {
+                  if (x < cur.val) {
+                      if (cur.left != null) cur = cur.left;
+                      else { cur.left = new Node(x); break; }
+                  } else if (x > cur.val) {
+                      if (cur.right != null) cur = cur.right;
+                      else { cur.right = new Node(x); break; }
+                  } else break;
+              }
+              return root;
+          }
+
+          static boolean find(Node root, int x) {
+              while (root != null) {
+                  if (x == root.val) return true;
+                  root = (x < root.val) ? root.left : root.right;
+              }
+              return false;
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              Node root = null;
+              for (int i = 0; i < n; i++) root = insert(root, sc.nextInt());
+              int q = sc.nextInt();
+              StringBuilder sb = new StringBuilder();
+              for (int i = 0; i < q; i++) {
+                  sc.next();
+                  int x = sc.nextInt();
+                  sb.append(find(root, x) ? "FOUND" : "MISSING").append('\n');
+              }
+              System.out.print(sb.toString());
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '5
+
+      8 3 10 1 6
+
+      3
+
+      FIND 6
+
+      FIND 7
+
+      FIND 10
+
+      '
+    expected_stdout: 'FOUND
+
+      MISSING
+
+      FOUND
+
+      '
+    is_hidden: false
+  - stdin: '0
+
+      2
+
+      FIND 0
+
+      FIND 1
+
+      '
+    expected_stdout: 'MISSING
+
+      MISSING
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      -5 -10 0 -5
+
+      3
+
+      FIND -10
+
+      FIND -5
+
+      FIND 5
+
+      '
+    expected_stdout: 'FOUND
+
+      FOUND
+
+      MISSING
+
+      '
+    is_hidden: true
+- id: binary-search-trees-q3
+  title: K-th Smallest Element in BST
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given a valid Binary Search Tree in level-order token format and an integer `K` (`1 <= K <= number of nodes`), return the `K`-th smallest integer value.
+
+    ## Input Format
+    Line 1: integers `N K`.
+    Line 2: `N` space-separated level-order tokens (`int` or `null`).
+
+    ## Output Format
+    Single integer: the `K`-th smallest value.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: iterative or recursive inorder to find K-th smallest
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      int main(void) {
+          /* TODO: K-th smallest in BST */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <string>
+      int main() {
+          // TODO: K-th smallest in BST
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: K-th smallest in BST
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+      from collections import deque
+
+      class Node:
+          def __init__(self, val):
+              self.val = val
+              self.left = None
+              self.right = None
+
+      def build_level_order(tokens):
+          if not tokens or tokens[0] == "null":
+              return None
+          root = Node(int(tokens[0]))
+          q = deque([root])
+          i = 1
+          n = len(tokens)
+          while q and i < n:
+              cur = q.popleft()
+              if i < n:
+                  if tokens[i] != "null":
+                      cur.left = Node(int(tokens[i]))
+                      q.append(cur.left)
+                  i += 1
+              if i < n:
+                  if tokens[i] != "null":
+                      cur.right = Node(int(tokens[i]))
+                      q.append(cur.right)
+                  i += 1
+          return root
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n, k = int(data[0]), int(data[1])
+          root = build_level_order(data[2:2 + n])
+          st = []
+          cur = root
+          while cur or st:
+              while cur:
+                  st.append(cur)
+                  cur = cur.left
+              cur = st.pop()
+              k -= 1
+              if k == 0:
+                  print(cur.val)
+                  return
+              cur = cur.right
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      typedef struct Node {
+          int val;
+          struct Node *left;
+          struct Node *right;
+      } Node;
+
+      static Node *make_node(int v) {
+          Node *n = (Node *)malloc(sizeof(Node));
+          n->val = v;
+          n->left = NULL;
+          n->right = NULL;
+          return n;
+      }
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          free(root);
+      }
+
+      static Node *build_level_order(int n) {
+          if (n <= 0) return NULL;
+          char tok[64];
+          if (scanf("%63s", tok) != 1 || strcmp(tok, "null") == 0) {
+              for (int i = 1; i < n; i++) scanf("%63s", tok);
+              return NULL;
+          }
+          Node *root = make_node(atoi(tok));
+          Node **q = (Node **)malloc((size_t)(n + 2) * sizeof(Node *));
+          int head = 0, tail = 0;
+          q[tail++] = root;
+          int read = 1;
+          while (head < tail && read < n) {
+              Node *cur = q[head++];
+              if (read < n) {
+                  scanf("%63s", tok);
+                  read++;
+                  if (strcmp(tok, "null") != 0) {
+                      cur->left = make_node(atoi(tok));
+                      q[tail++] = cur->left;
+                  }
+              }
+              if (read < n) {
+                  scanf("%63s", tok);
+                  read++;
+                  if (strcmp(tok, "null") != 0) {
+                      cur->right = make_node(atoi(tok));
+                      q[tail++] = cur->right;
+                  }
+              }
+          }
+          free(q);
+          return root;
+      }
+
+      static void kth(Node *root, int *k, int *ans) {
+          if (!root || *k <= 0) return;
+          kth(root->left, k, ans);
+          if (*k > 0) {
+              (*k)--;
+              if (*k == 0) { *ans = root->val; return; }
+          }
+          kth(root->right, k, ans);
+      }
+
+      int main(void) {
+          int n = 0, k = 0;
+          if (scanf("%d %d", &n, &k) != 2) return 0;
+          Node *root = build_level_order(n);
+          int ans = 0;
+          kth(root, &k, &ans);
+          printf("%d\n", ans);
+          free_tree(root);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <stack>
+      #include <string>
+      struct Node {
+          int val;
+          Node *left = nullptr;
+          Node *right = nullptr;
+          explicit Node(int v) : val(v) {}
+      };
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          delete root;
+      }
+
+      static Node *build_level_order(int n) {
+          if (n <= 0) return nullptr;
+          std::string tok;
+          if (!(std::cin >> tok) || tok == "null") {
+              for (int i = 1; i < n; i++) std::cin >> tok;
+              return nullptr;
+          }
+          Node *root = new Node(std::stoi(tok));
+          std::queue<Node *> q;
+          q.push(root);
+          int read = 1;
+          while (!q.empty() && read < n) {
+              Node *cur = q.front();
+              q.pop();
+              if (read < n && (std::cin >> tok)) {
+                  read++;
+                  if (tok != "null") {
+                      cur->left = new Node(std::stoi(tok));
+                      q.push(cur->left);
+                  }
+              }
+              if (read < n && (std::cin >> tok)) {
+                  read++;
+                  if (tok != "null") {
+                      cur->right = new Node(std::stoi(tok));
+                      q.push(cur->right);
+                  }
+              }
+          }
+          return root;
+      }
+
+      int main() {
+          int n = 0, k = 0;
+          if (!(std::cin >> n >> k)) return 0;
+          Node *root = build_level_order(n);
+          std::stack<Node *> st;
+          Node *cur = root;
+          int ans = 0;
+          while (cur || !st.empty()) {
+              while (cur) { st.push(cur); cur = cur->left; }
+              cur = st.top(); st.pop();
+              if (--k == 0) { ans = cur->val; break; }
+              cur = cur->right;
+          }
+          std::cout << ans << "\n";
+          free_tree(root);
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          static class Node {
+              int val;
+              Node left, right;
+              Node(int v) { this.val = v; }
+          }
+
+          static Node buildLevelOrder(Scanner sc, int n) {
+              if (n <= 0 || !sc.hasNext()) return null;
+              String tok = sc.next();
+              if (tok.equals("null")) {
+                  for (int i = 1; i < n && sc.hasNext(); i++) sc.next();
+                  return null;
+              }
+              Node root = new Node(Integer.parseInt(tok));
+              Deque<Node> q = new ArrayDeque<>();
+              q.addLast(root);
+              int read = 1;
+              while (!q.isEmpty() && read < n) {
+                  Node cur = q.removeFirst();
+                  if (read < n && sc.hasNext()) {
+                      tok = sc.next(); read++;
+                      if (!tok.equals("null")) {
+                          cur.left = new Node(Integer.parseInt(tok));
+                          q.addLast(cur.left);
+                      }
+                  }
+                  if (read < n && sc.hasNext()) {
+                      tok = sc.next(); read++;
+                      if (!tok.equals("null")) {
+                          cur.right = new Node(Integer.parseInt(tok));
+                          q.addLast(cur.right);
+                      }
+                  }
+              }
+              return root;
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt(), k = sc.nextInt();
+              Node root = buildLevelOrder(sc, n);
+              Deque<Node> st = new ArrayDeque<>();
+              Node cur = root;
+              while (cur != null || !st.isEmpty()) {
+                  while (cur != null) { st.push(cur); cur = cur.left; }
+                  cur = st.pop();
+                  if (--k == 0) { System.out.println(cur.val); return; }
+                  cur = cur.right;
+              }
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '5 1
+
+      3 1 4 null 2
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '7 3
+
+      5 3 6 2 4 null null
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: '7 7
+
+      10 5 15 2 7 12 20
+
+      '
+    expected_stdout: '20
+
+      '
+    is_hidden: true
+- id: binary-search-trees-q4
+  title: BST Node Deletion (All 3 Cases)
+  difficulty: 3
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Insert `N` integer keys sequentially into a BST, then delete `D` keys in order (handling 0-child, 1-child, and 2-child deletions; ignore keys not present). Print the final in-order traversal (or `EMPTY`).
+
+    ## Input Format
+    Line 1: integer `N`.
+    Line 2 (if `N > 0`): `N` integers to insert.
+    Line 3: integer `D`.
+    Line 4 (if `D > 0`): `D` integers to delete.
+
+    ## Output Format
+    Space-separated final in-order traversal, or `EMPTY`.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: BST insert + 3-case delete + inorder
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          /* TODO: BST insert + 3-case delete + inorder */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      int main() {
+          // TODO: BST insert + 3-case delete + inorder
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: BST insert + 3-case delete + inorder
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+      sys.setrecursionlimit(20000)
+
+      class Node:
+          def __init__(self, val):
+              self.val = val
+              self.left = None
+              self.right = None
+
+      def insert(root, x):
+          if not root:
+              return Node(x)
+          if x < root.val:
+              root.left = insert(root.left, x)
+          elif x > root.val:
+              root.right = insert(root.right, x)
+          return root
+
+      def delete(root, x):
+          if not root:
+              return None
+          if x < root.val:
+              root.left = delete(root.left, x)
+          elif x > root.val:
+              root.right = delete(root.right, x)
+          else:
+              if not root.left:
+                  return root.right
+              if not root.right:
+                  return root.left
+              succ = root.right
+              while succ.left:
+                  succ = succ.left
+              root.val = succ.val
+              root.right = delete(root.right, succ.val)
+          return root
+
+      def inorder(root, out):
+          if not root:
+              return
+          inorder(root.left, out)
+          out.append(str(root.val))
+          inorder(root.right, out)
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          idx = 0
+          n = int(data[idx]); idx += 1
+          root = None
+          for _ in range(n):
+              root = insert(root, int(data[idx])); idx += 1
+          d = int(data[idx]); idx += 1
+          for _ in range(d):
+              root = delete(root, int(data[idx])); idx += 1
+          out = []
+          inorder(root, out)
+          print(" ".join(out) if out else "EMPTY")
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      typedef struct Node {
+          int val;
+          struct Node *left;
+          struct Node *right;
+      } Node;
+
+      static Node *make_node(int v) {
+          Node *n = (Node *)malloc(sizeof(Node));
+          n->val = v; n->left = NULL; n->right = NULL;
+          return n;
+      }
+
+      static Node *bst_insert(Node *root, int x) {
+          if (!root) return make_node(x);
+          if (x < root->val) root->left = bst_insert(root->left, x);
+          else if (x > root->val) root->right = bst_insert(root->right, x);
+          return root;
+      }
+
+      static Node *bst_delete(Node *root, int x) {
+          if (!root) return NULL;
+          if (x < root->val) root->left = bst_delete(root->left, x);
+          else if (x > root->val) root->right = bst_delete(root->right, x);
+          else {
+              if (!root->left) {
+                  Node *r = root->right;
+                  free(root);
+                  return r;
+              }
+              if (!root->right) {
+                  Node *l = root->left;
+                  free(root);
+                  return l;
+              }
+              Node *succ = root->right;
+              while (succ->left) succ = succ->left;
+              root->val = succ->val;
+              root->right = bst_delete(root->right, succ->val);
+          }
+          return root;
+      }
+
+      static void inorder(Node *root, int *printed) {
+          if (!root) return;
+          inorder(root->left, printed);
+          if ((*printed)++) printf(" ");
+          printf("%d", root->val);
+          inorder(root->right, printed);
+      }
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          free(root);
+      }
+
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          Node *root = NULL;
+          for (int i = 0; i < n; i++) {
+              int x = 0; scanf("%d", &x);
+              root = bst_insert(root, x);
+          }
+          int d = 0;
+          scanf("%d", &d);
+          for (int i = 0; i < d; i++) {
+              int x = 0; scanf("%d", &x);
+              root = bst_delete(root, x);
+          }
+          if (!root) {
+              printf("EMPTY\n");
+          } else {
+              int printed = 0;
+              inorder(root, &printed);
+              printf("\n");
+              free_tree(root);
+          }
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+
+      struct Node {
+          int val;
+          Node *left = nullptr, *right = nullptr;
+          explicit Node(int v) : val(v) {}
+      };
+
+      static Node *bst_insert(Node *root, int x) {
+          if (!root) return new Node(x);
+          if (x < root->val) root->left = bst_insert(root->left, x);
+          else if (x > root->val) root->right = bst_insert(root->right, x);
+          return root;
+      }
+
+      static Node *bst_delete(Node *root, int x) {
+          if (!root) return nullptr;
+          if (x < root->val) root->left = bst_delete(root->left, x);
+          else if (x > root->val) root->right = bst_delete(root->right, x);
+          else {
+              if (!root->left) { Node *r = root->right; delete root; return r; }
+              if (!root->right) { Node *l = root->left; delete root; return l; }
+              Node *succ = root->right;
+              while (succ->left) succ = succ->left;
+              root->val = succ->val;
+              root->right = bst_delete(root->right, succ->val);
+          }
+          return root;
+      }
+
+      static void inorder(Node *root, bool &first) {
+          if (!root) return;
+          inorder(root->left, first);
+          if (!first) std::cout << " ";
+          first = false;
+          std::cout << root->val;
+          inorder(root->right, first);
+      }
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          delete root;
+      }
+
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          Node *root = nullptr;
+          for (int i = 0; i < n; i++) {
+              int x = 0; std::cin >> x;
+              root = bst_insert(root, x);
+          }
+          int d = 0;
+          std::cin >> d;
+          for (int i = 0; i < d; i++) {
+              int x = 0; std::cin >> x;
+              root = bst_delete(root, x);
+          }
+          if (!root) {
+              std::cout << "EMPTY\n";
+          } else {
+              bool first = true;
+              inorder(root, first);
+              std::cout << "\n";
+              free_tree(root);
+          }
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          static class Node {
+              int val;
+              Node left, right;
+              Node(int v) { val = v; }
+          }
+
+          static Node insert(Node root, int x) {
+              if (root == null) return new Node(x);
+              if (x < root.val) root.left = insert(root.left, x);
+              else if (x > root.val) root.right = insert(root.right, x);
+              return root;
+          }
+
+          static Node delete(Node root, int x) {
+              if (root == null) return null;
+              if (x < root.val) root.left = delete(root.left, x);
+              else if (x > root.val) root.right = delete(root.right, x);
+              else {
+                  if (root.left == null) return root.right;
+                  if (root.right == null) return root.left;
+                  Node succ = root.right;
+                  while (succ.left != null) succ = succ.left;
+                  root.val = succ.val;
+                  root.right = delete(root.right, succ.val);
+              }
+              return root;
+          }
+
+          static void inorder(Node root, StringBuilder sb) {
+              if (root == null) return;
+              inorder(root.left, sb);
+              if (sb.length() > 0) sb.append(' ');
+              sb.append(root.val);
+              inorder(root.right, sb);
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              Node root = null;
+              for (int i = 0; i < n; i++) root = insert(root, sc.nextInt());
+              int d = sc.nextInt();
+              for (int i = 0; i < d; i++) root = delete(root, sc.nextInt());
+              if (root == null) {
+                  System.out.println("EMPTY");
+                  return;
+              }
+              StringBuilder sb = new StringBuilder();
+              inorder(root, sb);
+              System.out.println(sb.toString());
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '7
+
+      5 3 7 2 4 6 8
+
+      2
+
+      5 2
+
+      '
+    expected_stdout: '3 4 6 7 8
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      2 1 3
+
+      3
+
+      2 1 3
+
+      '
+    expected_stdout: 'EMPTY
+
+      '
+    is_hidden: false
+  - stdin: '6
+
+      10 5 15 3 7 12
+
+      3
+
+      15 5 99
+
+      '
+    expected_stdout: '3 7 10 12
+
+      '
+    is_hidden: true
+arena_challenges:
+- challenge_id: bst-local-child-check
+  title: Fix Local-Only BST Validation
+  prompt: This BST validator only checks immediate children (`left.val < val < right.val`), missing violations
+    deeper in a subtree. Propagate `(min_bound, max_bound)` through the recursion.
+  language: python
+  buggy_code: |
+    import sys
+    from collections import deque
+
+    class Node:
+        def __init__(self, val):
+            self.val = val
+            self.left = None
+            self.right = None
+
+    def build_level_order(tokens):
+        if not tokens or tokens[0] == "null":
+            return None
+        root = Node(int(tokens[0]))
+        q = deque([root])
+        i = 1
+        n = len(tokens)
+        while q and i < n:
+            cur = q.popleft()
+            if i < n:
+                if tokens[i] != "null":
+                    cur.left = Node(int(tokens[i]))
+                    q.append(cur.left)
+                i += 1
+            if i < n:
+                if tokens[i] != "null":
+                    cur.right = Node(int(tokens[i]))
+                    q.append(cur.right)
+                i += 1
+        return root
+
+    def is_valid(node):
+        if not node:
+            return True
+        if node.left and node.left.val >= node.val:
+            return False
+        if node.right and node.right.val <= node.val:
+            return False
+        return is_valid(node.left) and is_valid(node.right)
+
+    def solve():
+        data = sys.stdin.read().split()
+        n = int(data[0])
+        root = build_level_order(data[1:1 + n])
+        print("VALID" if is_valid(root) else "INVALID")
+
+    if __name__ == "__main__":
+        solve()
+  reference_patch: |
+    import sys
+    from collections import deque
+
+    class Node:
+        def __init__(self, val):
+            self.val = val
+            self.left = None
+            self.right = None
+
+    def build_level_order(tokens):
+        if not tokens or tokens[0] == "null":
+            return None
+        root = Node(int(tokens[0]))
+        q = deque([root])
+        i = 1
+        n = len(tokens)
+        while q and i < n:
+            cur = q.popleft()
+            if i < n:
+                if tokens[i] != "null":
+                    cur.left = Node(int(tokens[i]))
+                    q.append(cur.left)
+                i += 1
+            if i < n:
+                if tokens[i] != "null":
+                    cur.right = Node(int(tokens[i]))
+                    q.append(cur.right)
+                i += 1
+        return root
+
+    def is_valid(node, lo=-10**18, hi=10**18):
+        if not node:
+            return True
+        if not (lo < node.val < hi):
+            return False
+        return is_valid(node.left, lo, node.val) and is_valid(node.right, node.val, hi)
+
+    def solve():
+        data = sys.stdin.read().split()
+        n = int(data[0])
+        root = build_level_order(data[1:1 + n])
+        print("VALID" if is_valid(root) else "INVALID")
+
+    if __name__ == "__main__":
+        solve()
+  sample_input: '7
+
+    5 1 7 null null 4 8
+
+    '
+  expected_output: INVALID
+  explanation: Node 4 sits in the right subtree of 5, violating the global bound `val > 5`; pass `(lo,
+    hi)` bounds down.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '7
+
+      5 1 7 null null 4 8
+
+      '
+    expected_stdout: 'INVALID
+
+      '
+    is_hidden: false
+  - stdin: '7
+
+      5 3 8 1 4 7 9
+
+      '
+    expected_stdout: 'VALID
+
+      '
+    is_hidden: true
+- challenge_id: bst-delete-successor-dup
+  title: Fix 2-Child BST Delete Duplicate Successor
+  prompt: This C++20 BST deletion copies the in-order successor's value into `root->val` but forgets to
+    delete the successor node from `root->right`, leaving duplicate keys in the tree.
+  language: cpp
+  buggy_code: |
+    #include <iostream>
+
+    struct Node {
+        int val;
+        Node *left = nullptr, *right = nullptr;
+        explicit Node(int v) : val(v) {}
+    };
+
+    static Node *bst_insert(Node *root, int x) {
+        if (!root) return new Node(x);
+        if (x < root->val) root->left = bst_insert(root->left, x);
+        else if (x > root->val) root->right = bst_insert(root->right, x);
+        return root;
+    }
+
+    static Node *bst_delete(Node *root, int x) {
+        if (!root) return nullptr;
+        if (x < root->val) root->left = bst_delete(root->left, x);
+        else if (x > root->val) root->right = bst_delete(root->right, x);
+        else {
+            if (!root->left) { Node *r = root->right; delete root; return r; }
+            if (!root->right) { Node *l = root->left; delete root; return l; }
+            Node *succ = root->right;
+            while (succ->left) succ = succ->left;
+            root->val = succ->val;
+        }
+        return root;
+    }
+
+    static void inorder(Node *root, bool &first) {
+        if (!root) return;
+        inorder(root->left, first);
+        if (!first) std::cout << " ";
+        first = false;
+        std::cout << root->val;
+        inorder(root->right, first);
+    }
+
+    static void free_tree(Node *root) {
+        if (!root) return;
+        free_tree(root->left);
+        free_tree(root->right);
+        delete root;
+    }
+
+    int main() {
+        int n = 0, target = 0;
+        if (!(std::cin >> n >> target)) return 0;
+        Node *root = nullptr;
+        for (int i = 0; i < n; i++) {
+            int x = 0; std::cin >> x;
+            root = bst_insert(root, x);
+        }
+        root = bst_delete(root, target);
+        bool first = true;
+        inorder(root, first);
+        std::cout << "\n";
+        free_tree(root);
+        return 0;
+    }
+  reference_patch: |
+    #include <iostream>
+
+    struct Node {
+        int val;
+        Node *left = nullptr, *right = nullptr;
+        explicit Node(int v) : val(v) {}
+    };
+
+    static Node *bst_insert(Node *root, int x) {
+        if (!root) return new Node(x);
+        if (x < root->val) root->left = bst_insert(root->left, x);
+        else if (x > root->val) root->right = bst_insert(root->right, x);
+        return root;
+    }
+
+    static Node *bst_delete(Node *root, int x) {
+        if (!root) return nullptr;
+        if (x < root->val) root->left = bst_delete(root->left, x);
+        else if (x > root->val) root->right = bst_delete(root->right, x);
+        else {
+            if (!root->left) { Node *r = root->right; delete root; return r; }
+            if (!root->right) { Node *l = root->left; delete root; return l; }
+            Node *succ = root->right;
+            while (succ->left) succ = succ->left;
+            root->val = succ->val;
+            root->right = bst_delete(root->right, succ->val);
+        }
+        return root;
+    }
+
+    static void inorder(Node *root, bool &first) {
+        if (!root) return;
+        inorder(root->left, first);
+        if (!first) std::cout << " ";
+        first = false;
+        std::cout << root->val;
+        inorder(root->right, first);
+    }
+
+    static void free_tree(Node *root) {
+        if (!root) return;
+        free_tree(root->left);
+        free_tree(root->right);
+        delete root;
+    }
+
+    int main() {
+        int n = 0, target = 0;
+        if (!(std::cin >> n >> target)) return 0;
+        Node *root = nullptr;
+        for (int i = 0; i < n; i++) {
+            int x = 0; std::cin >> x;
+            root = bst_insert(root, x);
+        }
+        root = bst_delete(root, target);
+        bool first = true;
+        inorder(root, first);
+        std::cout << "\n";
+        free_tree(root);
+        return 0;
+    }
+  sample_input: '5 5
+
+    5 3 7 6 8
+
+    '
+  expected_output: 3 6 7 8
+  explanation: After copying `succ->val` into `root->val`, delete `succ->val` from `root->right` to remove
+    the duplicate node.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '5 5
+
+      5 3 7 6 8
+
+      '
+    expected_stdout: '3 6 7 8
+
+      '
+    is_hidden: false
+  - stdin: '7 10
+
+      10 5 15 3 7 12 18
+
+      '
+    expected_stdout: '3 5 7 12 15 18
+
+      '
+    is_hidden: true

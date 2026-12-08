@@ -2,33 +2,362 @@
 
 import { create } from "zustand";
 import {
+  ConceptLockedError,
+  fetchBattleLobby,
   fetchCognitiveState,
   fetchConceptWorkspace,
+  fetchCurrentUser,
   fetchDemoUser,
+  fetchMentorSpeechScript,
+  fetchMentorTtsAudio,
   runWorkspaceScratchpad,
   streamMentorChat,
+  submitTracePrediction,
   submitWorkspaceSolution,
   traceWorkspaceCode,
   updateConceptYoutubeVideo,
+  updateMentorPersona,
   uploadConceptVideoFile,
 } from "@/lib/api";
-import type {
-  ChatHistoryTurn,
-  ChatMessage,
-  CognitiveStateResponse,
-  ConceptWorkspaceData,
-  DemoUser,
-  EvaluateAttemptResponse,
-  Language,
-  MentorMode,
-  PublicExecutionResponse,
-  QuestionSummary,
-  WorkspaceStage,
-  WorkspaceTraceResponse,
+import {
+  extractCompleteSentences,
+  sanitizeForSpeech,
+} from "@/lib/speechSanitizer";
+import type { BattleCard, CardRarity } from "@/types/battle";
+import {
+  type ChatHistoryTurn,
+  type ChatMessage,
+  type CognitiveStateResponse,
+  type ConceptLockedDetail,
+  type ConceptWorkspaceData,
+  type DemoUser,
+  type EvaluateAttemptResponse,
+  type Language,
+  type MentorMode,
+  type MentorPersonaId,
+  type PublicExecutionResponse,
+  type QuestionSummary,
+  type WorkspaceStage,
+  type WorkspaceTraceResponse,
 } from "@/types/workspace";
 
+const RARITY_RANK: Record<CardRarity, number> = {
+  BRONZE: 0,
+  SILVER: 1,
+  GOLD: 2,
+  FOIL: 3,
+};
+
+const TIER_PASSIVE_LABEL: Record<CardRarity, string> = {
+  BRONZE: "Foundational Strike",
+  SILVER: "Clean Compile Readiness (+4 DMG at SYN ≥ 80)",
+  GOLD: "Memory Shield Unlocked (-35% Counterattack at MEM ≥ 80)",
+  FOIL: "Prism Foil Mastery Seal (1.25× Sealed Attack Multiplier)",
+};
+
+function estimateOvrAndRarity(
+  pMastery: number,
+  validAttempts: number,
+): { ovr: number; rarity: CardRarity } {
+  const ovr = Math.max(
+    40,
+    Math.min(99, Math.round(45 + 42 * pMastery + Math.min(12, validAttempts * 2.5))),
+  );
+  const rarity: CardRarity =
+    ovr >= 90 ? "FOIL" : ovr >= 80 ? "GOLD" : ovr >= 65 ? "SILVER" : "BRONZE";
+  return { ovr, rarity };
+}
+
+export interface CardEvolutionEvent {
+  previousRarity: CardRarity;
+  newRarity: CardRarity;
+  previousOvr: number;
+  newOvr: number;
+  card: BattleCard;
+  unlockedPassive: string;
+}
+
 const STORAGE_PREFIX = "codemon:code:";
+const LANG_STORAGE_PREFIX = "codemon:lang:";
 const SOLVED_STORAGE_KEY = "codemon:solved_questions";
+const MENTOR_MINIMIZED_KEY = "codemon:mentor_minimized";
+const MENTOR_AUTOSPEAK_KEY = "codemon:mentor_autospeak";
+const MENTOR_PERSONA_KEY = "codemon:mentor_persona";
+
+function isValidLanguage(raw: string | null | undefined): raw is Language {
+  return raw === "c" || raw === "cpp" || raw === "java" || raw === "python";
+}
+
+function getLangStorageKey(
+  conceptSlug: string,
+  stage: WorkspaceStage,
+  questionId: string,
+): string {
+  return stage === "learn"
+    ? `${LANG_STORAGE_PREFIX}${conceptSlug}:learn`
+    : `${LANG_STORAGE_PREFIX}${conceptSlug}:practice:${questionId}`;
+}
+
+function readPersistedLanguage(
+  conceptSlug: string,
+  stage: WorkspaceStage,
+  questionId: string,
+): Language | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(
+      getLangStorageKey(conceptSlug, stage, questionId),
+    );
+    return isValidLanguage(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedLanguage(
+  conceptSlug: string,
+  stage: WorkspaceStage,
+  questionId: string,
+  lang: Language,
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      getLangStorageKey(conceptSlug, stage, questionId),
+      lang,
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function isValidPersona(raw: string | null | undefined): raw is MentorPersonaId {
+  return (
+    raw === "study_buddy" ||
+    raw === "oversmart_rival" ||
+    raw === "storyteller_prof" ||
+    raw === "systems_architect"
+  );
+}
+
+function readStoredPersona(): MentorPersonaId {
+  if (typeof window === "undefined") return "study_buddy";
+  try {
+    const raw = window.localStorage.getItem(MENTOR_PERSONA_KEY);
+    return isValidPersona(raw) ? raw : "study_buddy";
+  } catch {
+    return "study_buddy";
+  }
+}
+
+function writeStoredPersona(persona: MentorPersonaId): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(MENTOR_PERSONA_KEY, persona);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export type SpeechStatus = "idle" | "speaking" | "paused";
+
+function readBoolStorage(key: string, fallback: boolean): boolean {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeBoolStorage(key: string, value: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, value ? "true" : "false");
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+// Persistent singleton exclusive Kokoro HTMLAudio sentence queue (survives panel minimize; zero OS speechSynthesis)
+interface ReadyAudioEntry {
+  messageId: string;
+  blob: Blob;
+}
+
+interface PendingSentenceSlot {
+  messageId: string;
+  audioPromise: Promise<Blob | null>;
+}
+
+const pendingSlots: PendingSentenceSlot[] = [];
+const readyAudioQueue: ReadyAudioEntry[] = [];
+let pendingTtsCount = 0;
+let speechSessionId = 0;
+let isDrainingSlots = false;
+let activeAudio: HTMLAudioElement | null = null;
+let activeAudioUrl: string | null = null;
+let speechAbortController: AbortController | null = null;
+
+function revokeActiveAudio(): void {
+  if (activeAudio) {
+    activeAudio.onended = null;
+    activeAudio.onerror = null;
+    try {
+      activeAudio.pause();
+      activeAudio.src = "";
+    } catch {
+      // Ignore audio teardown errors
+    }
+    activeAudio = null;
+  }
+  if (activeAudioUrl) {
+    try {
+      URL.revokeObjectURL(activeAudioUrl);
+    } catch {
+      // Ignore revoke errors
+    }
+    activeAudioUrl = null;
+  }
+}
+
+function syncIdleIfFinished(): void {
+  const st = useWorkspaceStore.getState();
+  if (
+    !st.isFetchingSpeechScript &&
+    pendingTtsCount === 0 &&
+    pendingSlots.length === 0 &&
+    readyAudioQueue.length === 0 &&
+    activeAudio === null
+  ) {
+    useWorkspaceStore.setState({
+      speechStatus: "idle",
+      activeSpeechMessageId: null,
+    });
+  }
+}
+
+function playNextReadyAudio(currentSession: number): void {
+  if (typeof window === "undefined") return;
+  if (currentSession !== speechSessionId) return;
+  if (activeAudio !== null) return;
+  if (useWorkspaceStore.getState().speechStatus === "paused") return;
+
+  const next = readyAudioQueue.shift();
+  if (!next) {
+    syncIdleIfFinished();
+    return;
+  }
+
+  if (typeof Audio === "undefined") {
+    syncIdleIfFinished();
+    return;
+  }
+
+  const url = URL.createObjectURL(next.blob);
+  const audio = new Audio(url);
+  activeAudio = audio;
+  activeAudioUrl = url;
+
+  useWorkspaceStore.setState({
+    speechStatus: "speaking",
+    activeSpeechMessageId: next.messageId,
+  });
+
+  const advance = () => {
+    if (currentSession !== speechSessionId) return;
+    revokeActiveAudio();
+    playNextReadyAudio(currentSession);
+  };
+
+  audio.onended = advance;
+  audio.onerror = advance;
+
+  void audio.play().catch(() => {
+    if (currentSession !== speechSessionId) return;
+    advance();
+  });
+}
+
+async function drainPendingSlots(currentSession: number): Promise<void> {
+  if (isDrainingSlots) return;
+  isDrainingSlots = true;
+  try {
+    while (pendingSlots.length > 0 && currentSession === speechSessionId) {
+      const slot = pendingSlots.shift();
+      if (!slot) break;
+      const blob = await slot.audioPromise.catch(() => null);
+      if (currentSession !== speechSessionId) return;
+      if (blob && blob.size > 0) {
+        readyAudioQueue.push({ messageId: slot.messageId, blob });
+        if (
+          activeAudio === null &&
+          useWorkspaceStore.getState().speechStatus !== "paused"
+        ) {
+          playNextReadyAudio(currentSession);
+        }
+      }
+    }
+  } finally {
+    if (currentSession === speechSessionId) {
+      isDrainingSlots = false;
+      if (pendingSlots.length > 0) {
+        void drainPendingSlots(currentSession);
+      } else {
+        syncIdleIfFinished();
+      }
+    }
+  }
+}
+
+function enqueueSpokenChunk(
+  messageId: string,
+  rawText: string,
+  personaOverride?: MentorPersonaId,
+): void {
+  if (typeof window === "undefined") return;
+  const cleaned = sanitizeForSpeech(rawText);
+  if (!cleaned) return;
+  const persona = personaOverride ?? useWorkspaceStore.getState().activePersona;
+  const currentSession = speechSessionId;
+  if (!speechAbortController) {
+    speechAbortController = new AbortController();
+  }
+  pendingTtsCount += 1;
+  const audioPromise = fetchMentorTtsAudio(
+    cleaned,
+    persona,
+    speechAbortController.signal,
+  ).finally(() => {
+    if (currentSession === speechSessionId) {
+      pendingTtsCount = Math.max(0, pendingTtsCount - 1);
+    }
+  });
+  pendingSlots.push({ messageId, audioPromise });
+  if (useWorkspaceStore.getState().speechStatus === "idle") {
+    useWorkspaceStore.setState({
+      speechStatus: "speaking",
+      activeSpeechMessageId: messageId,
+    });
+  }
+  void drainPendingSlots(currentSession);
+}
+
+function cancelSpeechQueue(): void {
+  speechSessionId += 1;
+  if (speechAbortController) {
+    speechAbortController.abort();
+    speechAbortController = null;
+  }
+  revokeActiveAudio();
+  pendingSlots.length = 0;
+  readyAudioQueue.length = 0;
+  pendingTtsCount = 0;
+  isDrainingSlots = false;
+}
 
 function readSolvedQuestions(): Record<string, boolean> {
   if (typeof window === "undefined") return {};
@@ -52,6 +381,8 @@ function writeSolvedQuestions(map: Record<string, boolean>): void {
 
 const LEARN_TEMPLATES: Record<Language, string> = {
   c: '#include <stdio.h>\n\nint main(void) {\n    // Scratchpad: run examples or experiment here\n    return 0;\n}\n',
+  cpp: '#include <iostream>\n\nint main() {\n    // Scratchpad: run C++20 examples or experiment here\n    return 0;\n}\n',
+  java: 'public class Main {\n    public static void main(String[] args) {\n        // Scratchpad: run Java 17 examples or experiment here\n    }\n}\n',
   python:
     'def main():\n    # Scratchpad: run examples or experiment here\n    pass\n\nif __name__ == "__main__":\n    main()\n',
 };
@@ -134,8 +465,19 @@ interface WorkspaceState {
   stageByConcept: Record<string, WorkspaceStage>;
   activeQuestionId: string;
   language: Language;
+  activeLanguage: Language;
   codeByKey: Record<string, string>;
   solvedQuestionIds: Record<string, boolean>;
+  selectedOptionIndex: number | null;
+  optionFeedbackByQuestion: Record<
+    string,
+    {
+      selectedIndex: number;
+      correctIndex: number;
+      passed: boolean;
+      explanation: string | null;
+    }
+  >;
   customStdin: string;
   videoTimestampSec: number;
   isLoadingConcept: boolean;
@@ -155,6 +497,17 @@ interface WorkspaceState {
   tracedCodeSnapshot: string | null;
   traceLoading: boolean;
   activeTraceStepIndex: number;
+  predictModeEnabled: boolean;
+  answeredCheckpoints: Record<
+    string,
+    {
+      selected: string;
+      correct: boolean;
+      expected: string;
+      explanation: string;
+    }
+  >;
+  predictSubmitting: boolean;
   isVideoPipOpen: boolean;
   isProblemSidebarCollapsed: boolean;
   isRunning: boolean;
@@ -162,10 +515,31 @@ interface WorkspaceState {
   lastExecution: PublicExecutionResponse | null;
   cognitiveState: CognitiveStateResponse | null;
   lastEvaluation: EvaluateAttemptResponse | null;
+  questionOpenedAt: number | null;
+  keystrokeCount: number;
+  totalInsertedChars: number;
+  burstInsertedChars: number;
+  pasteBurstRatio: number;
+  lastSubmissionIntegrity: {
+    is_suspicious_paste: boolean;
+    transfer_passes_count: number;
+    effective_mastery: number;
+    needs_calibration: boolean;
+  } | null;
   messages: ChatMessage[];
   isStreamingChat: boolean;
   streamingBuffer: string;
   errorBanner: string | null;
+  lockedConceptDetail: ConceptLockedDetail | null;
+  cardEvolution: CardEvolutionEvent | null;
+  isMentorMinimized: boolean;
+  isVoiceAutoSpeak: boolean;
+  activePersona: MentorPersonaId;
+  speechStatus: SpeechStatus;
+  activeSpeechMessageId: string | null;
+  isFetchingSpeechScript: boolean;
+  lastSpokenScript: string | null;
+  hasUnreadCrashAlert: boolean;
 
   initWorkspace: (
     slug: string,
@@ -173,8 +547,20 @@ interface WorkspaceState {
   ) => Promise<void>;
   setStage: (stage: WorkspaceStage) => void;
   selectQuestion: (questionId: string) => void;
+  setSelectedOptionIndex: (index: number | null) => void;
+  submitOptionAnswer: () => Promise<void>;
   setLanguage: (lang: Language) => void;
   updateCode: (code: string) => void;
+  recordEditorEdit: (
+    insertedChars: number,
+    removedChars: number,
+    nonWhitespaceInserted: number,
+  ) => void;
+  recordEditorPaste: (
+    pastedChars: number,
+    nonWhitespacePasted: number,
+  ) => void;
+  resetQuestionTelemetry: () => void;
   resetStarterCode: () => void;
   loadExampleIntoEditor: (code: string, detectedLang?: Language) => void;
   setCustomStdin: (stdin: string) => void;
@@ -185,6 +571,12 @@ interface WorkspaceState {
   setTraceOpen: (open: boolean) => void;
   toggleTrace: () => void;
   setActiveTraceStepIndex: (index: number) => void;
+  setPredictModeEnabled: (enabled: boolean) => void;
+  answerTraceCheckpoint: (
+    conceptSlug: string,
+    checkpointId: string,
+    selectedAnswer: string,
+  ) => Promise<void>;
   runCodeTrace: (conceptSlug?: string) => Promise<void>;
   setVideoPipOpen: (open: boolean) => void;
   toggleVideoPip: () => void;
@@ -194,6 +586,14 @@ interface WorkspaceState {
   uploadVideoFile: (file: File, title?: string) => Promise<boolean>;
   clearConceptVideo: () => Promise<void>;
   clearErrorBanner: () => void;
+  dismissCardEvolution: () => void;
+  setMentorMinimized: (minimized: boolean) => void;
+  setVoiceAutoSpeak: (enabled: boolean) => void;
+  setMentorPersona: (persona: MentorPersonaId) => void;
+  speakMessage: (messageId: string, content: string) => void;
+  pauseSpeech: () => void;
+  resumeSpeech: () => void;
+  stopSpeech: () => void;
   runScratchpad: () => Promise<void>;
   submitSolution: () => Promise<void>;
   sendMentorMessage: (text: string) => Promise<void>;
@@ -206,8 +606,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   stageByConcept: {},
   activeQuestionId: "",
   language: "python",
+  activeLanguage: "python",
   codeByKey: {},
   solvedQuestionIds: {},
+  selectedOptionIndex: null,
+  optionFeedbackByQuestion: {},
   customStdin: "",
   videoTimestampSec: 0,
   isLoadingConcept: false,
@@ -220,6 +623,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   tracedCodeSnapshot: null,
   traceLoading: false,
   activeTraceStepIndex: 0,
+  predictModeEnabled: true,
+  answeredCheckpoints: {},
+  predictSubmitting: false,
   isVideoPipOpen: false,
   isProblemSidebarCollapsed: false,
   isRunning: false,
@@ -227,10 +633,26 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   lastExecution: null,
   cognitiveState: null,
   lastEvaluation: null,
+  questionOpenedAt: null,
+  keystrokeCount: 0,
+  totalInsertedChars: 0,
+  burstInsertedChars: 0,
+  pasteBurstRatio: 0,
+  lastSubmissionIntegrity: null,
   messages: [],
   isStreamingChat: false,
   streamingBuffer: "",
   errorBanner: null,
+  lockedConceptDetail: null,
+  cardEvolution: null,
+  isMentorMinimized: false,
+  isVoiceAutoSpeak: true,
+  activePersona: "study_buddy",
+  speechStatus: "idle",
+  activeSpeechMessageId: null,
+  isFetchingSpeechScript: false,
+  lastSpokenScript: null,
+  hasUnreadCrashAlert: false,
 
   initWorkspace: async (
     slug: string,
@@ -256,7 +678,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           [slug]: initialStage,
         },
         solvedQuestionIds: readSolvedQuestions(),
+        selectedOptionIndex: null,
+        isMentorMinimized: readBoolStorage(MENTOR_MINIMIZED_KEY, false),
+        isVoiceAutoSpeak: readBoolStorage(MENTOR_AUTOSPEAK_KEY, true),
+        activePersona: readStoredPersona(),
+        lastSpokenScript: null,
         errorBanner: null,
+        lockedConceptDetail: null,
         isScratchpadOpen: false,
         isMemoryTraceOpen: false,
         isTraceOpen: false,
@@ -271,16 +699,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         messages:
           initialStage === "practice"
             ? [
-                {
-                  id: `notice-${Date.now()}`,
-                  role: "assistant",
-                  mode: "coach",
-                  isNotice: true,
-                  content:
-                    "Switched to Practice Mode — Mentor is now in Socratic Coach mode and won't give away Q1–Q4 solutions.",
-                  timestamp: new Date().toISOString(),
-                },
-              ]
+              {
+                id: `notice-${Date.now()}`,
+                role: "assistant",
+                mode: "coach",
+                isNotice: true,
+                content:
+                  "Switched to Practice Mode — Mentor is now in Socratic Coach mode and won't give away Q1–Q4 solutions.",
+                timestamp: new Date().toISOString(),
+              },
+            ]
             : [],
         streamingBuffer: "",
         isStreamingChat: false,
@@ -288,10 +716,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     });
 
     try {
-      const [user, conceptData] = await Promise.all([
+      const [user, conceptData, currentAuthUser] = await Promise.all([
         fetchDemoUser(),
         fetchConceptWorkspace(slug),
+        fetchCurrentUser().catch(() => null),
       ]);
+      if (isValidPersona(currentAuthUser?.mentor_persona)) {
+        writeStoredPersona(currentAuthUser.mentor_persona);
+        set({ activePersona: currentAuthUser.mentor_persona });
+      }
       const cognitiveState = await fetchCognitiveState(user.id, slug);
 
       const requestedQuestion = options?.questionId
@@ -299,10 +732,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         : undefined;
       const targetQuestion = requestedQuestion ?? conceptData.questions[0];
       const activeQuestionId = targetQuestion ? targetQuestion.id : "";
-      const language: Language =
+      const storedLang = readPersistedLanguage(slug, initialStage, activeQuestionId);
+      const defaultLang: Language =
         targetQuestion && targetQuestion.supported_languages.length > 0
           ? targetQuestion.supported_languages[0]
           : "python";
+      const language: Language =
+        storedLang &&
+          (initialStage === "learn" ||
+            !targetQuestion ||
+            targetQuestion.supported_languages.includes(storedLang))
+          ? storedLang
+          : defaultLang;
 
       const nextCodeByKey: Record<string, string> = { ...get().codeByKey };
       const learnResolved = resolveLearnCode(slug, language, nextCodeByKey);
@@ -323,10 +764,25 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         cognitiveState,
         activeQuestionId,
         language,
+        activeLanguage: language,
         codeByKey: nextCodeByKey,
         isLoadingConcept: false,
+        questionOpenedAt: Date.now(),
+        keystrokeCount: 0,
+        totalInsertedChars: 0,
+        burstInsertedChars: 0,
+        pasteBurstRatio: 0,
+        lastSubmissionIntegrity: null,
       });
     } catch (err) {
+      if (err instanceof ConceptLockedError) {
+        set({
+          isLoadingConcept: false,
+          lockedConceptDetail: err.detail,
+          errorBanner: null,
+        });
+        return;
+      }
       const message =
         err instanceof Error ? err.message : "Failed to initialize workspace";
       set({
@@ -357,7 +813,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
 
     const nextCodeByKey = { ...codeByKey };
-    let nextLanguage = language;
+    const storedForStage = readPersistedLanguage(
+      conceptSlug,
+      stage,
+      activeQuestionId,
+    );
+    let nextLanguage: Language = storedForStage ?? language;
     const nextMessages = [...messages];
 
     if (stage === "practice") {
@@ -365,8 +826,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         (q) => q.id === activeQuestionId,
       );
       if (activeQuestion) {
-        nextLanguage = activeQuestion.supported_languages.includes(language)
-          ? language
+        nextLanguage = activeQuestion.supported_languages.includes(nextLanguage)
+          ? nextLanguage
           : (activeQuestion.supported_languages[0] ?? "python");
         const resolved = resolveQuestionCode(
           activeQuestion,
@@ -404,9 +865,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         [conceptSlug]: stage,
       },
       language: nextLanguage,
+      activeLanguage: nextLanguage,
       codeByKey: nextCodeByKey,
       messages: nextMessages,
       lastExecution: null,
+      isTraceOpen: false,
+      isMemoryTraceOpen: false,
       isStreamingChat: false,
       streamingBuffer: "",
     });
@@ -421,10 +885,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     if (!target) return;
 
     const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
+    const storedForQ = readPersistedLanguage(conceptSlug, stage, questionId);
+    const preferredLang = storedForQ ?? language;
     const nextLang: Language =
-      stage === "practice" && !target.supported_languages.includes(language)
+      stage === "practice" && !target.supported_languages.includes(preferredLang)
         ? (target.supported_languages[0] ?? "python")
-        : language;
+        : preferredLang;
 
     const nextCodeByKey = { ...codeByKey };
     if (stage === "practice") {
@@ -434,10 +900,110 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
     set({
       activeQuestionId: questionId,
+      selectedOptionIndex: null,
       language: nextLang,
+      activeLanguage: nextLang,
       lastExecution: null,
       codeByKey: nextCodeByKey,
+      questionOpenedAt: Date.now(),
+      keystrokeCount: 0,
+      totalInsertedChars: 0,
+      burstInsertedChars: 0,
+      pasteBurstRatio: 0,
+      lastSubmissionIntegrity: null,
     });
+  },
+
+  setSelectedOptionIndex: (index: number | null) =>
+    set({ selectedOptionIndex: index }),
+
+  submitOptionAnswer: async () => {
+    const {
+      user,
+      conceptSlug,
+      activeQuestionId,
+      language,
+      selectedOptionIndex,
+      questionOpenedAt,
+      cognitiveState,
+      isSubmitting,
+    } = get();
+
+    if (!user || !conceptSlug || !activeQuestionId || isSubmitting) return;
+    if (selectedOptionIndex === null) {
+      set({ errorBanner: "Select an answer choice before submitting." });
+      return;
+    }
+
+    set({ isSubmitting: true, errorBanner: null });
+    try {
+      const elapsedSeconds = questionOpenedAt
+        ? Math.max(0, Math.round((Date.now() - questionOpenedAt) / 1000))
+        : null;
+      const res = await submitWorkspaceSolution({
+        user_id: user.id,
+        concept_slug: conceptSlug,
+        question_id: activeQuestionId,
+        language,
+        selected_option_index: selectedOptionIndex,
+        elapsed_seconds: elapsedSeconds,
+      });
+
+      const nextCognitive: CognitiveStateResponse | null = cognitiveState
+        ? {
+          ...cognitiveState,
+          p_mastery: res.cognitive.p_mastery_after,
+          raw_mastery:
+            res.cognitive.raw_mastery ?? res.cognitive.p_mastery_after,
+          effective_mastery:
+            res.cognitive.effective_mastery ?? res.cognitive.p_mastery_after,
+          transfer_passes_count:
+            res.cognitive.transfer_passes_count ??
+            cognitiveState.transfer_passes_count ??
+            0,
+          needs_calibration: res.cognitive.needs_calibration ?? false,
+          days_since_last_practice:
+            res.cognitive.days_since_last_practice ?? 0,
+          is_suspicious_last_attempt: false,
+          is_mastered: res.cognitive.is_mastered,
+          preferred_pedagogy: res.cognitive.preferred_pedagogy,
+          consecutive_failures: res.cognitive.consecutive_failures,
+          valid_attempts_count: res.cognitive.valid_attempts_count,
+          error_taxonomy_counts: res.cognitive.error_taxonomy_counts,
+          last_error_tag: res.execution.passed
+            ? null
+            : res.cognitive.classified_error_tag,
+        }
+        : null;
+
+      const nextSolved = { ...get().solvedQuestionIds };
+      if (res.execution.passed) {
+        nextSolved[activeQuestionId] = true;
+        writeSolvedQuestions(nextSolved);
+      }
+
+      set((state) => ({
+        lastExecution: res.execution,
+        lastEvaluation: res.cognitive,
+        cognitiveState: nextCognitive,
+        solvedQuestionIds: nextSolved,
+        optionFeedbackByQuestion: {
+          ...state.optionFeedbackByQuestion,
+          [activeQuestionId]: {
+            selectedIndex: selectedOptionIndex,
+            correctIndex:
+              res.correct_option_index ?? selectedOptionIndex,
+            passed: res.execution.passed,
+            explanation: res.explanation ?? null,
+          },
+        },
+        isSubmitting: false,
+      }));
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to submit answer";
+      set({ isSubmitting: false, errorBanner: message });
+    }
   },
 
   setLanguage: (lang: Language) => {
@@ -462,8 +1028,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         return;
       }
       const resolved = resolveQuestionCode(activeQuestion, lang, codeByKey);
+      writePersistedLanguage(conceptSlug, stage, activeQuestionId, lang);
       set({
         language: lang,
+        activeLanguage: lang,
         codeByKey: {
           ...codeByKey,
           [resolved.key]: resolved.code,
@@ -473,8 +1041,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
 
     const resolved = resolveLearnCode(conceptSlug, lang, codeByKey);
+    writePersistedLanguage(conceptSlug, stage, activeQuestionId, lang);
     set({
       language: lang,
+      activeLanguage: lang,
       codeByKey: {
         ...codeByKey,
         [resolved.key]: resolved.code,
@@ -498,6 +1068,61 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       },
     });
   },
+
+  recordEditorEdit: (
+    insertedChars: number,
+    removedChars: number,
+    nonWhitespaceInserted: number,
+  ) => {
+    set((state) => {
+      const nextKeystrokes =
+        state.keystrokeCount +
+        (insertedChars >= 1 && insertedChars <= 12 && removedChars <= 12
+          ? 1
+          : 0);
+      const nextTotal = state.totalInsertedChars + Math.max(0, insertedChars);
+      const nextBurst =
+        state.burstInsertedChars +
+        (nonWhitespaceInserted >= 40 ? Math.max(0, insertedChars) : 0);
+      const nextRatio =
+        nextTotal > 0 ? Math.min(1, nextBurst / nextTotal) : 0;
+      return {
+        keystrokeCount: nextKeystrokes,
+        totalInsertedChars: nextTotal,
+        burstInsertedChars: nextBurst,
+        pasteBurstRatio: nextRatio,
+      };
+    });
+  },
+
+  recordEditorPaste: (pastedChars: number, nonWhitespacePasted: number) => {
+    if (nonWhitespacePasted <= 0 || nonWhitespacePasted >= 40) {
+      return;
+    }
+    set((state) => {
+      const nextBurst = Math.min(
+        state.totalInsertedChars,
+        state.burstInsertedChars + Math.max(0, pastedChars),
+      );
+      const nextRatio =
+        state.totalInsertedChars > 0
+          ? Math.min(1, nextBurst / state.totalInsertedChars)
+          : 0;
+      return {
+        burstInsertedChars: nextBurst,
+        pasteBurstRatio: nextRatio,
+      };
+    });
+  },
+
+  resetQuestionTelemetry: () =>
+    set({
+      questionOpenedAt: Date.now(),
+      keystrokeCount: 0,
+      totalInsertedChars: 0,
+      burstInsertedChars: 0,
+      pasteBurstRatio: 0,
+    }),
 
   resetStarterCode: () => {
     const {
@@ -530,6 +1155,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         ...codeByKey,
         [key]: starter,
       },
+      questionOpenedAt: Date.now(),
+      keystrokeCount: 0,
+      totalInsertedChars: 0,
+      burstInsertedChars: 0,
+      pasteBurstRatio: 0,
     });
   },
 
@@ -537,12 +1167,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const { conceptSlug, stageByConcept, language, codeByKey } = get();
     if (!conceptSlug) return;
 
-    const targetLang: Language =
-      detectedLang === "c" || detectedLang === "python"
-        ? detectedLang
-        : language;
+    const targetLang: Language = isValidLanguage(detectedLang)
+      ? detectedLang
+      : language;
     const key = `learn:${conceptSlug}:${targetLang}`;
     writePersistedCode(key, code);
+    writePersistedLanguage(conceptSlug, "learn", "", targetLang);
 
     set({
       stageByConcept: {
@@ -550,6 +1180,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         [conceptSlug]: "learn",
       },
       language: targetLang,
+      activeLanguage: targetLang,
       isScratchpadOpen: true,
       lastExecution: null,
       codeByKey: {
@@ -595,15 +1226,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         traceByConcept:
           slug && existing
             ? {
-                ...state.traceByConcept,
-                [slug]: { ...existing, activeStepIndex: clamped },
-              }
+              ...state.traceByConcept,
+              [slug]: { ...existing, activeStepIndex: clamped },
+            }
             : state.traceByConcept,
       };
     }),
 
   runCodeTrace: async (slugOverride?: string) => {
     const {
+      user,
       conceptSlug,
       conceptData,
       stageByConcept,
@@ -651,6 +1283,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         code: sourceCode,
         stdin: effectiveStdin,
         max_steps: 35,
+        user_id: user?.id ?? null,
+        question_id: stage === "practice" ? activeQuestionId || null : null,
       });
 
       const nextStepIdx =
@@ -665,6 +1299,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         traceLoading: false,
         isTraceOpen: true,
         isMemoryTraceOpen: true,
+        hasUnreadCrashAlert:
+          state.isMentorMinimized && (res.status !== "ok" || Boolean(res.heap_error))
+            ? true
+            : state.hasUnreadCrashAlert,
         traceByConcept: {
           ...state.traceByConcept,
           [targetSlug]: {
@@ -682,6 +1320,50 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   setVideoPipOpen: (open: boolean) => set({ isVideoPipOpen: open }),
+
+  setPredictModeEnabled: (enabled: boolean) =>
+    set({ predictModeEnabled: enabled }),
+
+  answerTraceCheckpoint: async (
+    slug: string,
+    checkpointId: string,
+    selectedAnswer: string,
+  ) => {
+    const { user, cognitiveState, predictSubmitting } = get();
+    if (predictSubmitting) return;
+    set({ predictSubmitting: true, errorBanner: null });
+    try {
+      const res = await submitTracePrediction({
+        checkpoint_id: checkpointId,
+        selected_answer: selectedAnswer,
+        user_id: user?.id ?? null,
+        concept_slug: slug,
+      });
+      set((state) => ({
+        predictSubmitting: false,
+        answeredCheckpoints: {
+          ...state.answeredCheckpoints,
+          [checkpointId]: {
+            selected: selectedAnswer,
+            correct: res.correct,
+            expected: res.expected_answer,
+            explanation: res.explanation,
+          },
+        },
+        cognitiveState: cognitiveState
+          ? {
+            ...cognitiveState,
+            p_mastery: res.effective_mastery,
+            effective_mastery: res.effective_mastery,
+          }
+          : state.cognitiveState,
+      }));
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to verify prediction";
+      set({ predictSubmitting: false, errorBanner: message });
+    }
+  },
 
   toggleVideoPip: () =>
     set((state) => ({ isVideoPipOpen: !state.isVideoPipOpen })),
@@ -754,8 +1436,150 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   clearErrorBanner: () => set({ errorBanner: null }),
 
+  dismissCardEvolution: () => set({ cardEvolution: null }),
+
+  setMentorMinimized: (minimized: boolean) => {
+    writeBoolStorage(MENTOR_MINIMIZED_KEY, minimized);
+    set((state) => ({
+      isMentorMinimized: minimized,
+      hasUnreadCrashAlert: minimized ? state.hasUnreadCrashAlert : false,
+    }));
+  },
+
+  setVoiceAutoSpeak: (enabled: boolean) => {
+    writeBoolStorage(MENTOR_AUTOSPEAK_KEY, enabled);
+    set({ isVoiceAutoSpeak: enabled });
+  },
+
+  setMentorPersona: (persona: MentorPersonaId) => {
+    writeStoredPersona(persona);
+    set({ activePersona: persona });
+    void updateMentorPersona(persona).catch(() => { });
+  },
+
+  speakMessage: (messageId: string, content: string) => {
+    cancelSpeechQueue();
+    const {
+      user,
+      conceptSlug,
+      stageByConcept,
+      activeQuestionId,
+      language,
+      codeByKey,
+      activePersona,
+    } = get();
+
+    const currentSession = speechSessionId;
+    speechAbortController = new AbortController();
+    const signal = speechAbortController.signal;
+
+    set({
+      isFetchingSpeechScript: true,
+      speechStatus: "speaking",
+      activeSpeechMessageId: messageId,
+    });
+
+    if (!conceptSlug) {
+      const { sentences, remainder } = extractCompleteSentences(content);
+      for (const s of sentences) {
+        enqueueSpokenChunk(messageId, s, activePersona);
+      }
+      if (remainder.trim()) {
+        enqueueSpokenChunk(messageId, remainder, activePersona);
+      }
+      set({ isFetchingSpeechScript: false });
+      syncIdleIfFinished();
+      return;
+    }
+
+    const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
+    const activeMode: MentorMode = stage === "learn" ? "teach" : "coach";
+    const activeKey = getActiveCodeKey(stage, conceptSlug, activeQuestionId, language);
+    const editorCode = codeByKey[activeKey] ?? "";
+
+    void fetchMentorSpeechScript(
+      {
+        concept_slug: conceptSlug,
+        stage,
+        mode: activeMode,
+        persona: activePersona,
+        user_message: "Read and teach this explanation aloud naturally.",
+        assistant_reply: content,
+        editor_code: editorCode,
+        language,
+        question_id: stage === "practice" ? activeQuestionId || null : null,
+        user_id: user?.id ?? null,
+      },
+      signal,
+    )
+      .then((res) => {
+        if (currentSession !== speechSessionId) return;
+        if (res && res.sentences.length > 0) {
+          set({
+            lastSpokenScript: res.full_script || res.sentences.join(" "),
+            isFetchingSpeechScript: false,
+          });
+          for (const s of res.sentences) {
+            enqueueSpokenChunk(messageId, s, res.persona ?? activePersona);
+          }
+        } else {
+          // Graceful fallback to Kokoro TTS on sanitized message sentences (never OS speechSynthesis)
+          set({ isFetchingSpeechScript: false });
+          const { sentences, remainder } = extractCompleteSentences(content);
+          for (const s of sentences) {
+            enqueueSpokenChunk(messageId, s, activePersona);
+          }
+          if (remainder.trim()) {
+            enqueueSpokenChunk(messageId, remainder, activePersona);
+          }
+        }
+        syncIdleIfFinished();
+      })
+      .catch(() => {
+        if (currentSession !== speechSessionId) return;
+        set({ isFetchingSpeechScript: false });
+        syncIdleIfFinished();
+      });
+  },
+
+  pauseSpeech: () => {
+    if (typeof window === "undefined") return;
+    if (get().speechStatus === "speaking") {
+      if (activeAudio) {
+        activeAudio.pause();
+      }
+      set({ speechStatus: "paused" });
+    }
+  },
+
+  resumeSpeech: () => {
+    if (typeof window === "undefined") return;
+    if (get().speechStatus === "paused") {
+      set({ speechStatus: "speaking" });
+      if (activeAudio) {
+        void activeAudio.play().catch(() => { });
+      } else if (readyAudioQueue.length > 0) {
+        playNextReadyAudio(speechSessionId);
+      } else if (pendingSlots.length > 0) {
+        void drainPendingSlots(speechSessionId);
+      } else {
+        syncIdleIfFinished();
+      }
+    }
+  },
+
+  stopSpeech: () => {
+    cancelSpeechQueue();
+    set({
+      isFetchingSpeechScript: false,
+      speechStatus: "idle",
+      activeSpeechMessageId: null,
+    });
+  },
+
   runScratchpad: async () => {
     const {
+      user,
       conceptSlug,
       stageByConcept,
       activeQuestionId,
@@ -781,8 +1605,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         language,
         source_code: sourceCode,
         custom_stdin: customStdin,
+        user_id: user?.id ?? null,
+        concept_slug: conceptSlug,
+        question_id: stage === "practice" ? activeQuestionId || null : null,
       });
-      set({ lastExecution: execution, isRunning: false });
+      set((state) => ({
+        lastExecution: execution,
+        isRunning: false,
+        hasUnreadCrashAlert:
+          state.isMentorMinimized &&
+            (!execution.passed || Boolean(execution.sanitizer_triggered))
+            ? true
+            : state.hasUnreadCrashAlert,
+      }));
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Scratchpad execution failed";
@@ -799,6 +1634,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       language,
       codeByKey,
       cognitiveState,
+      questionOpenedAt,
+      keystrokeCount,
+      pasteBurstRatio,
       isRunning,
       isSubmitting,
     } = get();
@@ -828,27 +1666,48 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
     set({ isSubmitting: true, errorBanner: null });
     try {
+      const elapsedSeconds = questionOpenedAt
+        ? Math.max(0, Math.round((Date.now() - questionOpenedAt) / 1000))
+        : null;
       const res = await submitWorkspaceSolution({
         user_id: user.id,
         concept_slug: conceptSlug,
         question_id: activeQuestionId,
         language,
         source_code: sourceCode,
+        paste_burst_ratio: Number(pasteBurstRatio.toFixed(4)),
+        keystroke_count: keystrokeCount,
+        elapsed_seconds: elapsedSeconds,
       });
 
       const nextCognitive: CognitiveStateResponse | null = cognitiveState
         ? {
-            ...cognitiveState,
-            p_mastery: res.cognitive.p_mastery_after,
-            is_mastered: res.cognitive.is_mastered,
-            preferred_pedagogy: res.cognitive.preferred_pedagogy,
-            consecutive_failures: res.cognitive.consecutive_failures,
-            valid_attempts_count: res.cognitive.valid_attempts_count,
-            error_taxonomy_counts: res.cognitive.error_taxonomy_counts,
-            last_error_tag: res.execution.passed
-              ? null
-              : res.cognitive.classified_error_tag,
-          }
+          ...cognitiveState,
+          p_mastery: res.cognitive.p_mastery_after,
+          raw_mastery:
+            res.cognitive.raw_mastery ?? res.cognitive.p_mastery_after,
+          effective_mastery:
+            res.cognitive.effective_mastery ?? res.cognitive.p_mastery_after,
+          transfer_passes_count:
+            res.cognitive.transfer_passes_count ??
+            cognitiveState.transfer_passes_count ??
+            0,
+          needs_calibration:
+            res.cognitive.needs_calibration ?? false,
+          days_since_last_practice:
+            res.cognitive.days_since_last_practice ?? 0,
+          is_suspicious_last_attempt: Boolean(
+            res.cognitive.is_suspicious_paste,
+          ),
+          is_mastered: res.cognitive.is_mastered,
+          preferred_pedagogy: res.cognitive.preferred_pedagogy,
+          consecutive_failures: res.cognitive.consecutive_failures,
+          valid_attempts_count: res.cognitive.valid_attempts_count,
+          error_taxonomy_counts: res.cognitive.error_taxonomy_counts,
+          last_error_tag: res.execution.passed
+            ? null
+            : res.cognitive.classified_error_tag,
+        }
         : null;
 
       const nextSolved = { ...get().solvedQuestionIds };
@@ -857,13 +1716,76 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         writeSolvedQuestions(nextSolved);
       }
 
-      set({
+      set((state) => ({
         lastExecution: res.execution,
         lastEvaluation: res.cognitive,
         cognitiveState: nextCognitive,
+        lastSubmissionIntegrity: {
+          is_suspicious_paste: Boolean(res.cognitive.is_suspicious_paste),
+          transfer_passes_count:
+            res.cognitive.transfer_passes_count ??
+            nextCognitive?.transfer_passes_count ??
+            0,
+          effective_mastery:
+            res.cognitive.effective_mastery ?? res.cognitive.p_mastery_after,
+          needs_calibration: Boolean(res.cognitive.needs_calibration),
+        },
         solvedQuestionIds: nextSolved,
         isSubmitting: false,
-      });
+        hasUnreadCrashAlert:
+          state.isMentorMinimized &&
+            (!res.execution.passed || Boolean(res.execution.sanitizer_triggered))
+            ? true
+            : state.hasUnreadCrashAlert,
+      }));
+
+      // Detect card rarity tier-up (BRONZE -> SILVER -> GOLD -> FOIL) on passing submission
+      if (res.execution.passed && cognitiveState && nextCognitive) {
+        const beforeEst = estimateOvrAndRarity(
+          cognitiveState.effective_mastery ?? cognitiveState.p_mastery,
+          cognitiveState.valid_attempts_count,
+        );
+        const afterEst = estimateOvrAndRarity(
+          nextCognitive.effective_mastery ?? nextCognitive.p_mastery,
+          nextCognitive.valid_attempts_count,
+        );
+        if (RARITY_RANK[afterEst.rarity] > RARITY_RANK[beforeEst.rarity]) {
+          const lobby = await fetchBattleLobby(user.id).catch(() => null);
+          const conceptData = get().conceptData;
+          const liveCard = lobby?.deck.find((c) => c.slug === conceptSlug);
+          const fallbackCard: BattleCard = liveCard ?? {
+            concept_id: conceptData?.id ?? conceptSlug,
+            slug: conceptSlug,
+            title: conceptData?.title ?? conceptSlug,
+            concept_type: conceptData?.concept_type ?? "foundational_logic",
+            p_mastery: nextCognitive.p_mastery,
+            attack_power: Math.round(16 + afterEst.ovr * 0.32),
+            is_sealed: nextCognitive.is_mastered,
+            ovr: afterEst.ovr,
+            rarity: afterEst.rarity,
+            stats: {
+              ovr: afterEst.ovr,
+              rarity: afterEst.rarity,
+              logic: afterEst.ovr,
+              memory: afterEst.ovr,
+              syntax: afterEst.ovr,
+              debug: 50,
+              tracing: 50,
+              power: afterEst.ovr,
+            },
+          };
+          set({
+            cardEvolution: {
+              previousRarity: beforeEst.rarity,
+              newRarity: fallbackCard.rarity,
+              previousOvr: beforeEst.ovr,
+              newOvr: fallbackCard.ovr,
+              card: fallbackCard,
+              unlockedPassive: TIER_PASSIVE_LABEL[fallbackCard.rarity],
+            },
+          });
+        }
+      }
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Submission grading failed";
@@ -923,10 +1845,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     );
     const codeSnapshot = codeByKey[activeKey] ?? null;
     const { traceResult } = get();
-    const stderrSnapshot =
+    const baseStderr =
       (lastExecution && lastExecution.stderr ? lastExecution.stderr : null) ??
       traceResult?.error_message ??
       null;
+    const sanitizerHeader = lastExecution?.sanitizer_summary
+      ? `[C17 Sanitizer] ${lastExecution.sanitizer_summary}`
+      : null;
+    const stderrSnapshot =
+      sanitizerHeader && baseStderr
+        ? `${sanitizerHeader}\n${baseStderr}`
+        : sanitizerHeader ?? baseStderr;
     const videoContext = conceptData?.video_title
       ? `Watching "${conceptData.video_title}" at ${formatMMSS(videoTimestampSec)}`
       : conceptData?.youtube_video_id
@@ -942,11 +1871,69 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
     const activeStrategy = cognitiveState?.preferred_pedagogy ?? "analogy_first";
     const activeErrorTag = cognitiveState?.last_error_tag ?? null;
+    const activePersona = get().activePersona;
+    const priorSpokenContext = get().lastSpokenScript;
+    const assistantMsgId = `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    let leakGuardTriggered = false;
+
+    // Rate-Limit Guard: only fire ephemeral /speech-script when Auto-Speak is ON
+    if (get().isVoiceAutoSpeak) {
+      cancelSpeechQueue();
+      const speechSession = speechSessionId;
+      speechAbortController = new AbortController();
+      const speechSignal = speechAbortController.signal;
+      set({
+        isFetchingSpeechScript: true,
+        speechStatus: "speaking",
+        activeSpeechMessageId: assistantMsgId,
+      });
+
+      const traceSummary = traceResult
+        ? `status=${traceResult.status}, steps=${traceResult.steps.length}${traceResult.error_message ? `, error=${traceResult.error_message.slice(0, 180)}` : ""}`
+        : null;
+
+      void fetchMentorSpeechScript(
+        {
+          concept_slug: conceptSlug,
+          stage,
+          mode: activeMode,
+          persona: activePersona,
+          user_message: trimmed,
+          editor_code: codeSnapshot ?? "",
+          language,
+          question_id: stage === "practice" ? activeQuestionId || null : null,
+          trace_summary: traceSummary,
+          user_id: user.id,
+        },
+        speechSignal,
+      )
+        .then((res) => {
+          if (speechSession !== speechSessionId) return;
+          if (res && res.sentences.length > 0) {
+            set({
+              lastSpokenScript: res.full_script || res.sentences.join(" "),
+              isFetchingSpeechScript: false,
+            });
+            for (const s of res.sentences) {
+              enqueueSpokenChunk(assistantMsgId, s, res.persona ?? activePersona);
+            }
+          } else {
+            set({ isFetchingSpeechScript: false });
+          }
+          syncIdleIfFinished();
+        })
+        .catch(() => {
+          if (speechSession !== speechSessionId) return;
+          set({ isFetchingSpeechScript: false });
+          syncIdleIfFinished();
+        });
+    }
 
     await streamMentorChat(
       {
         user_id: user.id,
         concept_slug: conceptSlug,
+        question_id: stage === "practice" ? activeQuestionId || null : null,
         language,
         phase: lastExecution?.phase ?? "run",
         exit_code: lastExecution?.exit_code ?? null,
@@ -956,6 +1943,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         stderr_snapshot: stderrSnapshot,
         video_context: videoContext,
         mode: activeMode,
+        persona: activePersona,
+        spoken_context: priorSpokenContext,
         stream: true,
       },
       {
@@ -964,16 +1953,24 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
             streamingBuffer: state.streamingBuffer + chunk,
           }));
         },
+        onGuardrail: (sanitizedContent: string, triggered: boolean) => {
+          leakGuardTriggered = triggered;
+          set({ streamingBuffer: sanitizedContent });
+        },
         onDone: () => {
           const finalText = get().streamingBuffer.trim();
+          const finalContent =
+            finalText ||
+            "Let's look closely at your current implementation. What value do you expect on the failing line?";
           const assistantMsg: ChatMessage = {
-            id: `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            id: assistantMsgId,
             role: "assistant",
             mode: activeMode,
-            content:
-              finalText ||
-              "Let's look closely at your current implementation. What value do you expect on the failing line?",
+            content: finalContent,
             strategyUsed: activeStrategy,
+            strategy_used: activeStrategy,
+            persona_used: activePersona,
+            leak_guard_triggered: leakGuardTriggered,
             errorTag: activeErrorTag,
             timestamp: new Date().toISOString(),
           };

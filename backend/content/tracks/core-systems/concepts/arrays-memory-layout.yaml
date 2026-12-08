@@ -1,0 +1,667 @@
+slug: arrays-memory-layout
+title: Arrays & Contiguous Memory Layout
+description: Zero-indexed addressing, boundary validation, and linear traversal patterns.
+tier: 2
+concept_type: memory_and_pointers
+prerequisites:
+- variables-control-flow
+mastery_threshold: 0.8
+bkt_p_l0: 0.25
+bkt_p_t: 0.08
+bkt_p_g: 0.15
+bkt_p_s: 0.1
+youtube_playlist_id: null
+youtube_video_id: null
+video_title: null
+lecture_markdown: Arrays store elements contiguously in memory so index `i` maps directly to `base_address
+  + i * element_size` in O(1) time. Valid indices always span `0` through `N - 1`; guarding empty inputs
+  (`N = 0`) and loop bounds prevents out-of-bounds reads and buffer overflows.
+common_pitfalls:
+- Reading or writing at index `N` (past valid `0..N-1` bounds)
+- Failing to guard empty arrays (`N = 0`)
+- Swapping the full range `0..N-1` during in-place reversal instead of `0..N/2`
+questions:
+- id: arrays-memory-layout-q1
+  title: Reverse Array In-Place
+  difficulty: 1
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: '## Problem
+
+    Given `N` integers in an array, reverse the array in-place and print its elements.
+
+
+    ## Input Format
+
+    Line 1: integer `N` (`0 <= N <= 1000`). If `N = 0`, no elements follow.
+
+    Line 2 (when `N > 0`): `N` space-separated integers.
+
+
+    ## Output Format
+
+    Print the reversed elements separated by single spaces (print an empty line if `N = 0`).'
+  starter_code_json:
+    python: 'import sys
+
+
+      data = list(map(int, sys.stdin.read().split()))
+
+      n = data[0] if data else 0
+
+      arr = data[1:1 + n]
+
+      # TODO: reverse arr in-place
+
+      print('' ''.join(map(str, arr)))
+
+      '
+    c: "#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <=\
+      \ 0) {\n        printf(\"\\n\");\n        return 0;\n    }\n    int arr[1000];\n    for (int i =\
+      \ 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    // TODO: reverse arr in-place\n    for (int i = 0;\
+      \ i < n; i++) printf(\"%s%d\", i ? \" \" : \"\", arr[i]);\n    printf(\"\\n\");\n    return 0;\n\
+      }\n"
+  reference_solution_json:
+    python: "import sys\n\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0] if data else 0\n\
+      arr = data[1:1 + n]\nl, r = 0, len(arr) - 1\nwhile l < r:\n    arr[l], arr[r] = arr[r], arr[l]\n\
+      \    l += 1\n    r -= 1\nprint(' '.join(map(str, arr)))\n"
+    c: "#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <=\
+      \ 0) {\n        printf(\"\\n\");\n        return 0;\n    }\n    int arr[1000];\n    for (int i =\
+      \ 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) != 1) arr[i] = 0;\n    }\n    for (int l\
+      \ = 0, r = n - 1; l < r; l++, r--) {\n        int tmp = arr[l];\n        arr[l] = arr[r];\n    \
+      \    arr[r] = tmp;\n    }\n    for (int i = 0; i < n; i++) printf(\"%s%d\", i ? \" \" : \"\", arr[i]);\n\
+      \    printf(\"\\n\");\n    return 0;\n}\n"
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '4
+
+      10 20 30 40
+
+      '
+    expected_stdout: '40 30 20 10
+
+      '
+    is_hidden: false
+  - stdin: '0
+
+      '
+    expected_stdout: '
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      1 2 3 2 1
+
+      '
+    expected_stdout: '1 2 3 2 1
+
+      '
+    is_hidden: true
+  language_variants:
+    cpp:
+      starter_code: "#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0;\n    if (!(std::cin\
+        \ >> n)) return 0;\n    std::vector<int> arr(n);\n    for (int i = 0; i < n; ++i) std::cin >>\
+        \ arr[i];\n    // TODO: reverse arr in-place and print space-separated\n    return 0;\n}\n"
+      reference_solution: "#include <iostream>\n#include <utility>\n#include <vector>\n\nint main() {\n\
+        \    int n = 0;\n    if (!(std::cin >> n) || n <= 0) return 0;\n    std::vector<int> arr(n);\n\
+        \    for (int i = 0; i < n; ++i) std::cin >> arr[i];\n    int l = 0, r = n - 1;\n    while (l\
+        \ < r) {\n        std::swap(arr[l], arr[r]);\n        ++l;\n        --r;\n    }\n    for (int\
+        \ i = 0; i < n; ++i) {\n        if (i > 0) std::cout << ' ';\n        std::cout << arr[i];\n \
+        \   }\n    std::cout << \"\\n\";\n    return 0;\n}\n"
+    java:
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
+        \        int n = sc.nextInt();\n        int[] arr = new int[n];\n        for (int i = 0; i < n;\
+        \ i++) arr[i] = sc.nextInt();\n        // TODO: reverse arr in-place and print space-separated\n\
+        \    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
+        \        int n = sc.nextInt();\n        if (n <= 0) return;\n        int[] arr = new int[n];\n\
+        \        for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n        int l = 0, r = n - 1;\n \
+        \       while (l < r) {\n            int tmp = arr[l];\n            arr[l] = arr[r];\n       \
+        \     arr[r] = tmp;\n            l++;\n            r--;\n        }\n        StringBuilder sb =\
+        \ new StringBuilder();\n        for (int i = 0; i < n; i++) {\n            if (i > 0) sb.append('\
+        \ ');\n            sb.append(arr[i]);\n        }\n        System.out.println(sb.toString());\n\
+        \    }\n}\n"
+- id: arrays-memory-layout-q2
+  title: Running Prefix Sums
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: '## Problem
+
+    Given an array of `N` integers, compute the running prefix sums where `prefix[i] = sum(arr[0..i])`.
+
+
+    ## Input Format
+
+    Line 1: integer `N` (`0 <= N <= 1000`). If `N = 0`, no elements follow.
+
+    Line 2 (when `N > 0`): `N` space-separated integers.
+
+
+    ## Output Format
+
+    Print the `N` prefix sums separated by single spaces (print an empty line if `N = 0`).'
+  starter_code_json:
+    python: 'import sys
+
+
+      data = list(map(int, sys.stdin.read().split()))
+
+      n = data[0] if data else 0
+
+      arr = data[1:1 + n]
+
+      # TODO: compute prefix sums
+
+      print('' ''.join(map(str, arr)))
+
+      '
+    c: "#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <=\
+      \ 0) {\n        printf(\"\\n\");\n        return 0;\n    }\n    // TODO: compute and print running\
+      \ prefix sums\n    printf(\"\\n\");\n    return 0;\n}\n"
+  reference_solution_json:
+    python: "import sys\n\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0] if data else 0\n\
+      arr = data[1:1 + n]\nrunning = 0\nout = []\nfor x in arr:\n    running += x\n    out.append(str(running))\n\
+      print(' '.join(out))\n"
+    c: "#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <=\
+      \ 0) {\n        printf(\"\\n\");\n        return 0;\n    }\n    int running = 0;\n    for (int i\
+      \ = 0; i < n; i++) {\n        int v = 0;\n        if (scanf(\"%d\", &v) != 1) v = 0;\n        running\
+      \ += v;\n        printf(\"%s%d\", i ? \" \" : \"\", running);\n    }\n    printf(\"\\n\");\n   \
+      \ return 0;\n}\n"
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '4
+
+      1 2 3 4
+
+      '
+    expected_stdout: '1 3 6 10
+
+      '
+    is_hidden: false
+  - stdin: '0
+
+      '
+    expected_stdout: '
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      5 -2 7
+
+      '
+    expected_stdout: '5 3 10
+
+      '
+    is_hidden: true
+  language_variants:
+    cpp:
+      starter_code: "#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0;\n    if (!(std::cin\
+        \ >> n)) return 0;\n    std::vector<int> arr(n);\n    for (int i = 0; i < n; ++i) std::cin >>\
+        \ arr[i];\n    // TODO: compute and print running prefix sums\n    return 0;\n}\n"
+      reference_solution: "#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0;\n  \
+        \  if (!(std::cin >> n) || n <= 0) return 0;\n    long long running = 0;\n    for (int i = 0;\
+        \ i < n; ++i) {\n        int x = 0;\n        std::cin >> x;\n        running += x;\n        if\
+        \ (i > 0) std::cout << ' ';\n        std::cout << running;\n    }\n    std::cout << \"\\n\";\n\
+        \    return 0;\n}\n"
+    java:
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
+        \        int n = sc.nextInt();\n        // TODO: compute and print running prefix sums\n    }\n\
+        }\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
+        \        int n = sc.nextInt();\n        if (n <= 0) return;\n        long running = 0;\n     \
+        \   StringBuilder sb = new StringBuilder();\n        for (int i = 0; i < n && sc.hasNextInt();\
+        \ i++) {\n            running += sc.nextInt();\n            if (i > 0) sb.append(' ');\n     \
+        \       sb.append(running);\n        }\n        System.out.println(sb.toString());\n    }\n}\n"
+- id: arrays-memory-layout-q3
+  title: Strict Prefix-Maximum Counter
+  difficulty: 3
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: '## Problem
+
+    Given `N` integers, count how many elements are strictly greater than every element before them (index
+    `0` always counts when `N >= 1`).
+
+
+    ## Input Format
+
+    Line 1: integer `N` (`N >= 0`).
+
+    Line 2 (when `N > 0`): `N` space-separated integers.
+
+
+    ## Output Format
+
+    Print the count (`0` when `N = 0`).'
+  starter_code_json:
+    python: 'import sys
+
+
+      data = list(map(int, sys.stdin.read().split()))
+
+      # TODO: count strict prefix maxima
+
+      print(0)
+
+      '
+    c: "#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <=\
+      \ 0) {\n        printf(\"0\\n\");\n        return 0;\n    }\n    // TODO: count strict prefix maxima\n\
+      \    printf(\"0\\n\");\n    return 0;\n}\n"
+  reference_solution_json:
+    python: "import sys\n\ndata = list(map(int, sys.stdin.read().split()))\nif not data or data[0] <=\
+      \ 0:\n    print(0)\nelse:\n    n = data[0]\n    arr = data[1:1 + n]\n    best = arr[0]\n    cnt\
+      \ = 1\n    for v in arr[1:]:\n        if v > best:\n            best = v\n            cnt += 1\n\
+      \    print(cnt)\n"
+    c: "#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <=\
+      \ 0) {\n        printf(\"0\\n\");\n        return 0;\n    }\n    int best = 0;\n    scanf(\"%d\"\
+      , &best);\n    int cnt = 1;\n    for (int i = 1; i < n; i++) {\n        int v = 0;\n        if (scanf(\"\
+      %d\", &v) == 1 && v > best) {\n            best = v;\n            cnt++;\n        }\n    }\n   \
+      \ printf(\"%d\\n\", cnt);\n    return 0;\n}\n"
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '5
+
+      3 1 4 4 6
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '0
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      -10 -5 -5 0
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: true
+  language_variants:
+    cpp:
+      starter_code: "#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0;\n    if (!(std::cin\
+        \ >> n)) return 0;\n    // TODO: count elements strictly greater than all previous elements\n\
+        \    std::cout << 0 << \"\\n\";\n    return 0;\n}\n"
+      reference_solution: "#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0;\n  \
+        \  if (!(std::cin >> n) || n <= 0) {\n        std::cout << 0 << \"\\n\";\n        return 0;\n\
+        \    }\n    std::vector<int> arr(n);\n    for (int i = 0; i < n; ++i) std::cin >> arr[i];\n  \
+        \  int best = arr[0];\n    int count = 1;\n    for (int i = 1; i < n; ++i) {\n        if (arr[i]\
+        \ > best) {\n            best = arr[i];\n            ++count;\n        }\n    }\n    std::cout\
+        \ << count << \"\\n\";\n    return 0;\n}\n"
+    java:
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
+        \        int n = sc.nextInt();\n        // TODO: count elements strictly greater than all previous\
+        \ elements\n        System.out.println(0);\n    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) {\n   \
+        \         System.out.println(0);\n            return;\n        }\n        int n = sc.nextInt();\n\
+        \        if (n <= 0) {\n            System.out.println(0);\n            return;\n        }\n \
+        \       int best = sc.nextInt();\n        int count = 1;\n        for (int i = 1; i < n && sc.hasNextInt();\
+        \ i++) {\n            int cur = sc.nextInt();\n            if (cur > best) {\n               \
+        \ best = cur;\n                count++;\n            }\n        }\n        System.out.println(count);\n\
+        \    }\n}\n"
+- id: arrays-memory-layout-q4
+  title: Circular Right-Rotate by K
+  difficulty: 4
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: '## Problem
+
+    Given `N` and `K` (`K >= 0`) followed by `N` integers, right-rotate the array by `K` positions.
+
+
+    ## Input Format
+
+    Line 1: two integers `N K` (`N >= 0`, `K >= 0`).
+
+    Line 2 (when `N > 0`): `N` space-separated integers.
+
+
+    ## Output Format
+
+    Print the rotated elements separated by spaces, or `EMPTY` when `N = 0`.'
+  starter_code_json:
+    python: 'import sys
+
+
+      data = list(map(int, sys.stdin.read().split()))
+
+      # TODO: right-rotate by K
+
+      print(''EMPTY'')
+
+      '
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0;\n    long long k =\
+      \ 0;\n    if (scanf(\"%d %lld\", &n, &k) != 2 || n <= 0) {\n        printf(\"EMPTY\\n\");\n    \
+      \    return 0;\n    }\n    // TODO: right-rotate by k % n\n    printf(\"EMPTY\\n\");\n    return\
+      \ 0;\n}\n"
+  reference_solution_json:
+    python: "import sys\n\ndata = list(map(int, sys.stdin.read().split()))\nif len(data) < 2 or data[0]\
+      \ <= 0:\n    print('EMPTY')\nelse:\n    n, k = data[0], data[1]\n    arr = data[2:2 + n]\n    k\
+      \ %= n\n    rot = arr[-k:] + arr[:-k] if k else arr\n    print(' '.join(map(str, rot)))\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0;\n    long long k =\
+      \ 0;\n    if (scanf(\"%d %lld\", &n, &k) != 2 || n <= 0) {\n        printf(\"EMPTY\\n\");\n    \
+      \    return 0;\n    }\n    int *arr = (int *)malloc((size_t)n * sizeof(int));\n    for (int i =\
+      \ 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    int shift = (int)(k % n);\n    for (int i = 0; i <\
+      \ n; i++) {\n        int src = (i - shift + n) % n;\n        printf(\"%s%d\", i == 0 ? \"\" : \"\
+      \ \", arr[src]);\n    }\n    printf(\"\\n\");\n    free(arr);\n    return 0;\n}\n"
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '5 2
+
+      1 2 3 4 5
+
+      '
+    expected_stdout: '4 5 1 2 3
+
+      '
+    is_hidden: false
+  - stdin: '0 7
+
+      '
+    expected_stdout: 'EMPTY
+
+      '
+    is_hidden: false
+  - stdin: '4 6
+
+      10 20 30 40
+
+      '
+    expected_stdout: '30 40 10 20
+
+      '
+    is_hidden: true
+  language_variants:
+    cpp:
+      starter_code: "#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0, k = 0;\n \
+        \   if (!(std::cin >> n >> k)) return 0;\n    // TODO: right-rotate array by k (print EMPTY if\
+        \ n == 0)\n    return 0;\n}\n"
+      reference_solution: "#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0, k =\
+        \ 0;\n    if (!(std::cin >> n >> k) || n <= 0) {\n        std::cout << \"EMPTY\\n\";\n       \
+        \ return 0;\n    }\n    std::vector<int> arr(n);\n    for (int i = 0; i < n; ++i) std::cin >>\
+        \ arr[i];\n    int shift = ((k % n) + n) % n;\n    for (int i = 0; i < n; ++i) {\n        if (i\
+        \ > 0) std::cout << ' ';\n        std::cout << arr[(i - shift + n) % n];\n    }\n    std::cout\
+        \ << \"\\n\";\n    return 0;\n}\n"
+    java:
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
+        \        int n = sc.nextInt(), k = sc.nextInt();\n        // TODO: right-rotate array by k (print\
+        \ EMPTY if n == 0)\n    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
+        \        int n = sc.nextInt();\n        int k = sc.nextInt();\n        if (n <= 0) {\n       \
+        \     System.out.println(\"EMPTY\");\n            return;\n        }\n        int[] arr = new\
+        \ int[n];\n        for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n        int shift = ((k\
+        \ % n) + n) % n;\n        StringBuilder sb = new StringBuilder();\n        for (int i = 0; i <\
+        \ n; i++) {\n            if (i > 0) sb.append(' ');\n            sb.append(arr[(i - shift + n)\
+        \ % n]);\n        }\n        System.out.println(sb.toString());\n    }\n}\n"
+- id: arrays-memory-layout-q5
+  title: Contiguous Array Indexing Complexity
+  difficulty: 1
+  question_type: mcq
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: |
+    ## Problem
+    Why is random access `arr[i]` an `O(1)` operation on a contiguous C array `int arr[N]`?
+  options:
+  - The CPU runs binary search over the indices.
+  - The element address is computed directly as `base_address + i * sizeof(int)`.
+  - The array maintains an internal hash map of indices.
+  - Elements are stored in linked blocks with jump pointers.
+  correct_option_index: 1
+  explanation: Contiguous fixed-stride storage lets the CPU calculate `&arr[i] = base + i * sizeof(T)`
+    in a single arithmetic step.
+- id: arrays-memory-layout-q6
+  title: Predict In-Place Slice Mutation
+  difficulty: 2
+  question_type: predict
+  supported_languages:
+  - python
+  prompt_markdown: |
+    ## Problem
+    Trace the array loop below and predict the exact printed output.
+  starter_code_json:
+    python: |
+      arr = [2, 4, 6, 8]
+      for i in range(1, len(arr)):
+          arr[i] += arr[i - 1]
+      print(arr[-1])
+  options:
+  - '12'
+  - '14'
+  - '20'
+  - '24'
+  correct_option_index: 2
+  explanation: 'The loop builds prefix sums in-place: `[2, 6, 12, 20]`, so `arr[-1]` is `20`.'
+arena_challenges:
+- challenge_id: aml-1
+  title: Fix Array Out-Of-Bounds Loop
+  prompt: Patch the loop bound so it sums the N input integers without reading past the array.
+  language: c
+  buggy_code: "#include <stdio.h>\nint main(void) {\n    int n = 0, arr[16] = {0};\n    if (scanf(\"%d\"\
+    , &n) != 1) return 1;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    int sum = 0;\n\
+    \    arr[n] = 999;\n    for (int i = 0; i <= n; i++) {\n        sum += arr[i];\n    }\n    printf(\"\
+    %d\\n\", sum);\n    return 0;\n}\n"
+  reference_patch: "#include <stdio.h>\nint main(void) {\n    int n = 0, arr[16] = {0};\n    if (scanf(\"\
+    %d\", &n) != 1) return 1;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    int sum =\
+    \ 0;\n    arr[n] = 999;\n    for (int i = 0; i < n; i++) {\n        sum += arr[i];\n    }\n    printf(\"\
+    %d\\n\", sum);\n    return 0;\n}\n"
+  sample_input: '3
+
+    10 20 30
+
+    '
+  expected_output: '60
+
+    '
+  explanation: Valid 0-based indices are 0..n-1; change `i <= n` to `i < n`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '3
+
+      10 20 30
+
+      '
+    expected_stdout: '60
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      1 2 3 4
+
+      '
+    expected_stdout: '10
+
+      '
+    is_hidden: true
+- challenge_id: aml-2
+  title: Fix Half-Open Slice Bounds
+  prompt: Patch the slice so it prints the last 3 elements of the list.
+  language: python
+  buggy_code: 'nums = list(map(int, input().split()))
+
+    tail = nums[-3:-1]
+
+    print(*tail)
+
+    '
+  reference_patch: 'nums = list(map(int, input().split()))
+
+    tail = nums[-3:]
+
+    print(*tail)
+
+    '
+  sample_input: '10 20 30 40 50
+
+    '
+  expected_output: '30 40 50
+
+    '
+  explanation: Python slices exclude the stop index; use `nums[-3:]` to include the last element.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '10 20 30 40 50
+
+      '
+    expected_stdout: '30 40 50
+
+      '
+    is_hidden: false
+  - stdin: '1 2 3
+
+      '
+    expected_stdout: '1 2 3
+
+      '
+    is_hidden: true
+- challenge_id: aml-3
+  title: Fix Double-Swap Array Reversal
+  prompt: Patch the reversal loop so it reverses the array instead of swapping back to the original.
+  language: c
+  buggy_code: "#include <stdio.h>\nint main(void) {\n    int n = 0, a[16] = {0};\n    if (scanf(\"%d\"\
+    , &n) != 1) return 1;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    for (int i = 0;\
+    \ i < n; i++) {\n        int tmp = a[i];\n        a[i] = a[n - 1 - i];\n        a[n - 1 - i] = tmp;\n\
+    \    }\n    for (int i = 0; i < n; i++) printf(\"%d%s\", a[i], i + 1 == n ? \"\\n\" : \" \");\n  \
+    \  return 0;\n}\n"
+  reference_patch: "#include <stdio.h>\nint main(void) {\n    int n = 0, a[16] = {0};\n    if (scanf(\"\
+    %d\", &n) != 1) return 1;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    for (int i =\
+    \ 0; i < n / 2; i++) {\n        int tmp = a[i];\n        a[i] = a[n - 1 - i];\n        a[n - 1 - i]\
+    \ = tmp;\n    }\n    for (int i = 0; i < n; i++) printf(\"%d%s\", a[i], i + 1 == n ? \"\\n\" : \"\
+    \ \");\n    return 0;\n}\n"
+  sample_input: '4
+
+    1 2 3 4
+
+    '
+  expected_output: '4 3 2 1
+
+    '
+  explanation: Iterate only up to `i < n / 2` so each pair is swapped once.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '4
+
+      1 2 3 4
+
+      '
+    expected_stdout: '4 3 2 1
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      9 8 7 6 5
+
+      '
+    expected_stdout: '5 6 7 8 9
+
+      '
+    is_hidden: true
+- challenge_id: aml-4
+  title: C++20 Vector Out-of-Bounds Loop
+  prompt: Fix the C++20 vector loop so it sums all elements without reading past `nums.size()`.
+  language: cpp
+  buggy_code: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0;\n    std::cin >> n;\n\
+    \    std::vector<int> nums(n);\n    for (int i = 0; i < n; ++i) std::cin >> nums[i];\n    int s =\
+    \ 0;\n    for (int i = 0; i <= n; ++i) s += nums.at(i);\n    std::cout << s << \"\\n\";\n    return\
+    \ 0;\n}\n"
+  reference_patch: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0;\n    std::cin\
+    \ >> n;\n    std::vector<int> nums(n);\n    for (int i = 0; i < n; ++i) std::cin >> nums[i];\n   \
+    \ int s = 0;\n    for (int i = 0; i < n; ++i) s += nums.at(i);\n    std::cout << s << \"\\n\";\n \
+    \   return 0;\n}\n"
+  sample_input: '3
+
+    4 5 6
+
+    '
+  expected_output: '15'
+  explanation: Change `i <= n` to `i < n` so `nums.at(i)` never throws `std::out_of_range`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '3
+
+      4 5 6
+
+      '
+    expected_stdout: '15
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      1 2 3 4
+
+      '
+    expected_stdout: '10
+
+      '
+    is_hidden: true
+- challenge_id: aml-5
+  title: Java ArrayIndexOutOfBounds Fix
+  prompt: Fix the Java loop so it finds the maximum element without throwing `ArrayIndexOutOfBoundsException`.
+  language: java
+  buggy_code: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args)\
+    \ {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        int[] a\
+    \ = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n        int best = a[0];\n\
+    \        for (int i = 1; i <= a.length; i++) {\n            if (a[i] > best) best = a[i];\n      \
+    \  }\n        System.out.println(best);\n    }\n}\n"
+  reference_patch: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[]\
+    \ args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        int[]\
+    \ a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n        int best = a[0];\n\
+    \        for (int i = 1; i < a.length; i++) {\n            if (a[i] > best) best = a[i];\n       \
+    \ }\n        System.out.println(best);\n    }\n}\n"
+  sample_input: '4
+
+    2 9 1 7
+
+    '
+  expected_output: '9'
+  explanation: Use `i < a.length` instead of `i <= a.length`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '4
+
+      2 9 1 7
+
+      '
+    expected_stdout: '9
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      -5 -2 -9
+
+      '
+    expected_stdout: '-2
+
+      '
+    is_hidden: true

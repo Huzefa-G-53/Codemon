@@ -14,14 +14,16 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import NullPool
 
+from app.api.v1 import workspace as workspace_api
 from app.core.config import Settings, settings
 from app.core.database import Base, get_db
+from app.core.redis import get_redis
 from app.main import app
 from app.models.cognitive import LearnerDoubt
 from app.models.concept import ConceptNode, PrerequisiteEdge, Question
 from app.models.user import User
 from app.seed import SEED_CONCEPTS, SEED_PREREQUISITE_EDGES, SEED_QUESTIONS
-from app.services.bkt_engine import compute_bkt_step
+from app.services.bkt_engine import BASE_P_TRANSIT, compute_bkt_step, get_difficulty_params
 from app.services.doubt_extractor import classify_doubt
 from app.services.error_classifier import classify_error
 from app.services.mentor_service import MentorLLMClient
@@ -104,11 +106,20 @@ async def phase1_env() -> AsyncGenerator[
                     )
                 )
 
+    class _OfflineRedis:
+        def pipeline(self, transaction: bool = True):
+            raise ConnectionError("offline")
+
     async def override_get_db() -> AsyncGenerator[AsyncSession, None]:
         async with session_factory() as session:
             yield session
 
+    async def override_get_redis() -> AsyncGenerator[_OfflineRedis, None]:
+        yield _OfflineRedis()
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_redis] = override_get_redis
+    workspace_api._memory_rate_buckets.clear()
     app.state.session_factory = session_factory
     app.state.mentor_client = MentorLLMClient(Settings(MENTOR_MODE="mock"))
 
@@ -120,68 +131,66 @@ async def phase1_env() -> AsyncGenerator[
     finally:
         await app.state.mentor_client.close()
         app.dependency_overrides.clear()
+        workspace_api._memory_rate_buckets.clear()
         await engine.dispose()
 
 
 @pytest.mark.asyncio
 async def test_failures_never_pad_valid_attempts_and_q1_to_q4_unlock_mastery(
-    phase1_env,
+    phase1_env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(settings, "SANDBOX_MODE", "mock")
     client, _, user, _ = phase1_env
     slug = "variables-control-flow"
 
     # 4 failed submissions must keep valid_attempts_count == 0
     for idx in range(1, 5):
         fail_resp = await client.post(
-            "/api/v1/cognitive/evaluate-attempt",
+            "/api/v1/workspace/submit",
             json={
                 "user_id": str(user.id),
                 "concept_slug": slug,
                 "question_id": f"{slug}-q{idx}",
                 "language": "c",
-                "phase": "compile",
-                "source_code": "int main(void) { missing_semicolon }",
-                "exit_code": 1,
-                "stderr": "error: expected ';' before '}' token",
-                "passed": False,
+                "source_code": "// __MOCK_COMPILE_ERROR__\nint main(void) { missing_semicolon }",
             },
         )
         assert fail_resp.status_code == 200
-        assert fail_resp.json()["valid_attempts_count"] == 0
-        assert fail_resp.json()["is_mastered"] is False
+        cog = fail_resp.json()["cognitive"]
+        assert cog["valid_attempts_count"] == 0
+        assert cog["is_mastered"] is False
 
-    # Now solve Q1..Q4 cleanly (even starting from syntax-dampened prior ~0.16, let's test fresh concept too)
+    # Now solve Q1..Q4 cleanly with authentic keystrokes
     fresh_slug = "functions-call-stack"
     last_data = None
     for idx in range(1, 5):
         pass_resp = await client.post(
-            "/api/v1/cognitive/evaluate-attempt",
+            "/api/v1/workspace/submit",
             json={
                 "user_id": str(user.id),
                 "concept_slug": fresh_slug,
                 "question_id": f"{fresh_slug}-q{idx}",
                 "language": "python",
-                "phase": "run",
-                "source_code": "print(0)",
-                "exit_code": 0,
-                "stderr": "",
-                "passed": True,
+                "source_code": "# __MOCK_PASS__\nprint(0)",
+                "keystroke_count": 30,
             },
         )
         assert pass_resp.status_code == 200
-        last_data = pass_resp.json()
+        last_data = pass_resp.json()["cognitive"]
         assert last_data["valid_attempts_count"] == idx
 
     assert last_data is not None
     assert last_data["p_mastery_after"] >= 0.80
+    assert last_data["transfer_passes_count"] >= 1
     assert last_data["is_mastered"] is True
     assert last_data["newly_mastered"] is True
 
 
 @pytest.mark.asyncio
 async def test_teach_mode_messages_do_not_trigger_hint_assisted_penalty(
-    phase1_env,
+    phase1_env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(settings, "SANDBOX_MODE", "mock")
     client, _, user, _ = phase1_env
     slug = "arrays-memory-layout"
 
@@ -201,22 +210,23 @@ async def test_teach_mode_messages_do_not_trigger_hint_assisted_penalty(
 
     # First Practice submission should NOT be penalized as hint_assisted
     q1_resp = await client.post(
-        "/api/v1/cognitive/evaluate-attempt",
+        "/api/v1/workspace/submit",
         json={
             "user_id": str(user.id),
             "concept_slug": slug,
             "question_id": f"{slug}-q1",
             "language": "c",
-            "phase": "run",
-            "source_code": "int main(void) { return 0; }",
-            "exit_code": 0,
-            "passed": True,
+            "source_code": "// __MOCK_PASS__\nint main(void) { return 0; }",
+            "keystroke_count": 30,
         },
     )
     assert q1_resp.status_code == 200
-    q1_json = q1_resp.json()
+    q1_json = q1_resp.json()["cognitive"]
     assert q1_json["hint_assisted"] is False
-    expected_full = compute_bkt_step(p_l=0.25, is_correct=True)
+    p_g, p_s = get_difficulty_params(1)
+    expected_full = compute_bkt_step(
+        p_l=0.25, is_correct=True, p_t=BASE_P_TRANSIT, p_g=p_g, p_s=p_s
+    )
     assert q1_json["p_mastery_after"] == pytest.approx(expected_full)
 
     # Asking a Coach-mode question MUST still apply 0.25x hint_assisted discounting
@@ -234,20 +244,18 @@ async def test_teach_mode_messages_do_not_trigger_hint_assisted_penalty(
     assert coach_chat.status_code == 200
 
     q2_resp = await client.post(
-        "/api/v1/cognitive/evaluate-attempt",
+        "/api/v1/workspace/submit",
         json={
             "user_id": str(user.id),
             "concept_slug": slug,
             "question_id": f"{slug}-q2",
             "language": "c",
-            "phase": "run",
-            "source_code": "int main(void) { return 0; }",
-            "exit_code": 0,
-            "passed": True,
+            "source_code": "// __MOCK_PASS__\nint main(void) { return 0; }",
+            "keystroke_count": 30,
         },
     )
     assert q2_resp.status_code == 200
-    assert q2_resp.json()["hint_assisted"] is True
+    assert q2_resp.json()["cognitive"]["hint_assisted"] is True
 
 
 @pytest.mark.asyncio

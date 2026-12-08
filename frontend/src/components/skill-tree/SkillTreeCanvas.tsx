@@ -20,11 +20,13 @@ import {
   Columns3,
   Lock,
   Rows3,
+  Sparkles,
   Swords,
   X,
 } from "lucide-react";
 import { FifaConceptCard } from "@/components/arena/FifaConceptCard";
 import { ConceptSkillNode } from "@/components/skill-tree/ConceptSkillNode";
+import { DiagnosticTestOutModal } from "@/components/skill-tree/DiagnosticTestOutModal";
 import {
   type ConceptSkillNodeData,
   layoutSkillTree,
@@ -73,13 +75,30 @@ function buildFallbackCard(node: SkillTreeNode): BattleCard {
 
 export function SkillTreeCanvas({ tree, deck = [] }: SkillTreeCanvasProps) {
   const router = useRouter();
+  const [testOutNode, setTestOutNode] = useState<SkillTreeNode | null>(null);
   const [direction, setDirection] = useState<"TB" | "LR">("TB");
+  const [tierFilter, setTierFilter] = useState<number | "ALL">("ALL");
   const [selectedNode, setSelectedNode] = useState<SkillTreeNode | null>(null);
 
-  const { nodes, edges } = useMemo(
-    () => layoutSkillTree(tree.nodes, tree.edges, direction),
-    [tree.nodes, tree.edges, direction],
+  const availableTiers = useMemo(
+    () =>
+      Array.from(new Set(tree.nodes.map((n) => n.difficulty_tier))).sort(
+        (a, b) => a - b,
+      ),
+    [tree.nodes],
   );
+
+  const { nodes, edges } = useMemo(() => {
+    const visibleNodes =
+      tierFilter === "ALL"
+        ? tree.nodes
+        : tree.nodes.filter((n) => n.difficulty_tier === tierFilter);
+    const visibleIds = new Set(visibleNodes.map((n) => n.id));
+    const visibleEdges = tree.edges.filter(
+      (e) => visibleIds.has(e.source) && visibleIds.has(e.target),
+    );
+    return layoutSkillTree(visibleNodes, visibleEdges, direction);
+  }, [tree.nodes, tree.edges, direction, tierFilter]);
 
   const nodeById = useMemo(
     () => new Map(tree.nodes.map((n) => [n.id, n])),
@@ -176,6 +195,36 @@ export function SkillTreeCanvas({ tree, deck = [] }: SkillTreeCanvasProps) {
             <Columns3 className="h-3.5 w-3.5" />
             Horizontal
           </button>
+        </div>
+
+        <span className="h-4 w-[1px] bg-[#E2DFD7]" />
+
+        <div className="flex items-center gap-1 rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] p-0.5">
+          <button
+            type="button"
+            onClick={() => setTierFilter("ALL")}
+            className={`cursor-pointer rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+              tierFilter === "ALL"
+                ? "bg-[#141518] font-semibold text-white"
+                : "text-[#52555E] hover:text-[#141518]"
+            }`}
+          >
+            All ({tree.nodes.length})
+          </button>
+          {availableTiers.map((tier) => (
+            <button
+              key={tier}
+              type="button"
+              onClick={() => setTierFilter(tier)}
+              className={`cursor-pointer rounded-md px-2 py-1 font-mono text-xs font-medium transition-colors ${
+                tierFilter === tier
+                  ? "bg-[#4F46E5] font-semibold text-white"
+                  : "text-[#52555E] hover:text-[#141518]"
+              }`}
+            >
+              T{tier}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -299,6 +348,26 @@ export function SkillTreeCanvas({ tree, deck = [] }: SkillTreeCanvasProps) {
 
             {/* Direct Launch Actions */}
             <div className="space-y-2 border-t border-[#E2DFD7] bg-[#F7F6F2] p-4">
+              {selectedNode.needs_calibration && (
+                <div className="rounded-xl border border-[#FDE68A] bg-[#FEF7EC] px-3.5 py-2.5 text-xs text-[#B45309]">
+                  <strong>Needs Calibration</strong> (
+                  {selectedNode.days_since_last_practice ?? 0}d idle): effective
+                  mastery decayed to{" "}
+                  <span className="font-mono font-semibold">
+                    {Math.round(
+                      (selectedNode.effective_mastery ??
+                        selectedNode.p_mastery) * 100,
+                    )}
+                    %
+                  </span>{" "}
+                  (raw{" "}
+                  {Math.round(
+                    (selectedNode.raw_mastery ?? selectedNode.p_mastery) * 100,
+                  )}
+                  %). Downstream chapters stay gated until effective mastery
+                  reaches <span className="font-mono font-semibold">≥75%</span>.
+                </div>
+              )}
               {selectedNode.status === "LOCKED" ? (
                 <div className="rounded-xl border border-[#F8C9BE] bg-[#FDF1EE] px-3.5 py-2.5 text-xs text-[#A8321B]">
                   Master{" "}
@@ -334,6 +403,17 @@ export function SkillTreeCanvas({ tree, deck = [] }: SkillTreeCanvasProps) {
                 </div>
               )}
 
+              {selectedNode.status !== "MASTERED" && (
+                <button
+                  type="button"
+                  onClick={() => setTestOutNode(selectedNode)}
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E04F33] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#C94126]"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Diagnostic Test-Out (180s)
+                </button>
+              )}
+
               <Link
                 href="/arena"
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#272E42] bg-[#141822] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#1B2130]"
@@ -346,6 +426,18 @@ export function SkillTreeCanvas({ tree, deck = [] }: SkillTreeCanvasProps) {
           </motion.aside>
         )}
       </AnimatePresence>
+
+      {testOutNode && (
+        <DiagnosticTestOutModal
+          slug={testOutNode.slug}
+          chapterTitle={testOutNode.title}
+          onClose={() => setTestOutNode(null)}
+          onPassed={() => {
+            setTestOutNode(null);
+            window.location.reload();
+          }}
+        />
+      )}
     </div>
   );
 }

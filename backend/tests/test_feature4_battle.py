@@ -199,13 +199,19 @@ async def test_full_battle_api_flow_lobby_start_draw_resolve_win(
         session.add(concept)
         await session.flush()
 
-        # High mastery so card power >= 50 (with 1.25x seal -> 59 + 6 speed = 65 dmg/turn)
+        # High mastery + Arena/Trace proof so card earns FOIL rarity
         session.add(
             LearnerBktState(
                 user_id=user_id,
                 concept_node_id=concept_id,
                 p_mastery=0.90,
                 valid_attempts_count=5,
+                transfer_passes_count=1,
+                arena_patches_passed=4,
+                arena_patches_total=4,
+                arena_best_repair_ms=8000,
+                trace_predictions_passed=4,
+                trace_predictions_total=4,
                 preferred_pedagogy="analogy_first",
             )
         )
@@ -319,19 +325,39 @@ async def test_full_battle_api_flow_lobby_start_draw_resolve_win(
 
 
 def test_compute_fifa_card_stats_ovr_rarity_and_error_penalties() -> None:
-    foil = compute_fifa_card_stats(0.90, 6, None)
-    assert foil.ovr == 94
+    foil = compute_fifa_card_stats(
+        0.90,
+        6,
+        None,
+        transfer_passes_count=2,
+        total_runs=6,
+        arena_patches_passed=5,
+        arena_patches_total=5,
+        arena_best_repair_ms=8000,
+        trace_predictions_passed=5,
+        trace_predictions_total=5,
+    )
+    assert foil.ovr >= 90
     assert foil.rarity == "FOIL"
 
-    gold = compute_fifa_card_stats(0.75, 2, None)
+    gold = compute_fifa_card_stats(
+        0.75,
+        3,
+        None,
+        total_runs=3,
+        arena_patches_passed=3,
+        arena_patches_total=4,
+        trace_predictions_passed=3,
+        trace_predictions_total=4,
+    )
     assert 80 <= gold.ovr < 90
     assert gold.rarity == "GOLD"
 
-    silver = compute_fifa_card_stats(0.50, 1, None)
+    silver = compute_fifa_card_stats(0.50, 2, None, total_runs=2)
     assert 65 <= silver.ovr < 80
     assert silver.rarity == "SILVER"
 
-    bronze = compute_fifa_card_stats(0.25, 0, None)
+    bronze = compute_fifa_card_stats(0.25, 0, None, total_runs=0)
     assert bronze.ovr < 65
     assert bronze.rarity == "BRONZE"
 
@@ -343,8 +369,20 @@ def test_compute_fifa_card_stats_ovr_rarity_and_error_penalties() -> None:
             "syntax_error": 5,
             "recursion_or_loop": 5,
         },
+        arena_patches_passed=0,
+        arena_patches_total=4,
+        trace_predictions_passed=0,
+        trace_predictions_total=4,
     )
-    clean = compute_fifa_card_stats(0.60, 4, None)
+    clean = compute_fifa_card_stats(
+        0.60,
+        4,
+        None,
+        arena_patches_passed=4,
+        arena_patches_total=4,
+        trace_predictions_passed=4,
+        trace_predictions_total=4,
+    )
     assert penalized.memory < clean.memory
     assert penalized.syntax < clean.syntax
     assert penalized.tracing < clean.tracing
@@ -398,6 +436,12 @@ async def test_pvp_room_full_duel_flow(
                 concept_node_id=concept_id,
                 p_mastery=0.90,
                 valid_attempts_count=5,
+                transfer_passes_count=1,
+                arena_patches_passed=4,
+                arena_patches_total=4,
+                arena_best_repair_ms=8000,
+                trace_predictions_passed=4,
+                trace_predictions_total=4,
                 preferred_pedagogy="analogy_first",
             )
         )

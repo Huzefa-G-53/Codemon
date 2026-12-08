@@ -8,31 +8,53 @@ import remarkGfm from "remark-gfm";
 import {
   Bot,
   Check,
+  ChevronDown,
   ChevronsLeft,
   ChevronsRight,
   Code2,
   Cpu,
   Loader2,
   MessageSquareText,
+  Minimize2,
+  Pause,
+  Play,
   Send,
+  ShieldCheck,
   Sparkles,
+  Square,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { ConceptVisualizer } from "@/components/ui/ConceptVisualizer";
 import { resolveConceptDoubt } from "@/lib/api";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
-import type {
-  ConceptType,
-  Language,
-  MentorMode,
-  WorkspaceStage,
+import {
+  PERSONA_META,
+  type ConceptType,
+  type Language,
+  type MentorMode,
+  type MentorPersonaId,
+  type WorkspaceStage,
 } from "@/types/workspace";
+
+const PERSONA_LIST = Object.values(PERSONA_META);
 
 const CONCEPT_TYPE_LABELS: Record<ConceptType, string> = {
   foundational_logic: "Foundational Logic",
   memory_and_pointers: "Memory & Pointers",
   recursive_abstraction: "Recursive Abstraction",
   pointer_data_structures: "Pointer Data Structures",
+};
+
+const STRATEGY_PILL_LABELS: Record<string, string> = {
+  visual_trace: "Visual Trace",
+  step_trace: "Visual Trace",
+  minimal_counterexample: "Counterexample",
+  analogy: "Analogy",
+  analogy_first: "Analogy",
+  socratic_question: "Socratic Probe",
+  socratic_hint: "Socratic Probe",
 };
 
 const TEACH_QUICK_PROMPTS = [
@@ -58,7 +80,9 @@ interface MessageSegment {
 
 function normalizeFenceLang(raw: string): Language | undefined {
   const lower = raw.trim().toLowerCase();
-  if (lower === "c" || lower === "c17" || lower === "cpp") return "c";
+  if (lower === "c" || lower === "c17") return "c";
+  if (lower === "cpp" || lower === "c++" || lower === "cxx" || lower === "cpp20") return "cpp";
+  if (lower === "java" || lower === "java17") return "java";
   if (lower === "python" || lower === "py") return "python";
   return undefined;
 }
@@ -258,6 +282,8 @@ export function MentorChatPane({
   const [resolvedDoubtId, setResolvedDoubtId] = useState<string | null>(null);
   const [isResolvingDoubt, setIsResolvingDoubt] = useState(false);
   const [doubtError, setDoubtError] = useState<string | null>(null);
+  const [personaMenuOpen, setPersonaMenuOpen] = useState(false);
+  const personaMenuRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const searchParams = useSearchParams();
 
@@ -274,6 +300,12 @@ export function MentorChatPane({
   const messages = useWorkspaceStore((s) => s.messages);
   const isStreamingChat = useWorkspaceStore((s) => s.isStreamingChat);
   const streamingBuffer = useWorkspaceStore((s) => s.streamingBuffer);
+  const isVoiceAutoSpeak = useWorkspaceStore((s) => s.isVoiceAutoSpeak);
+  const activePersona = useWorkspaceStore((s) => s.activePersona);
+  const speechStatus = useWorkspaceStore((s) => s.speechStatus);
+  const activeSpeechMessageId = useWorkspaceStore(
+    (s) => s.activeSpeechMessageId,
+  );
 
   const toggleTrace = useWorkspaceStore((s) => s.toggleTrace);
   const setTraceOpen = useWorkspaceStore((s) => s.setTraceOpen);
@@ -281,6 +313,13 @@ export function MentorChatPane({
   const loadExampleIntoEditor = useWorkspaceStore(
     (s) => s.loadExampleIntoEditor,
   );
+  const setMentorMinimized = useWorkspaceStore((s) => s.setMentorMinimized);
+  const setVoiceAutoSpeak = useWorkspaceStore((s) => s.setVoiceAutoSpeak);
+  const setMentorPersona = useWorkspaceStore((s) => s.setMentorPersona);
+  const speakMessage = useWorkspaceStore((s) => s.speakMessage);
+  const pauseSpeech = useWorkspaceStore((s) => s.pauseSpeech);
+  const resumeSpeech = useWorkspaceStore((s) => s.resumeSpeech);
+  const stopSpeech = useWorkspaceStore((s) => s.stopSpeech);
 
   const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
   const activeMode: MentorMode = stage === "learn" ? "teach" : "coach";
@@ -304,6 +343,79 @@ export function MentorChatPane({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isTraceOpen, setTraceOpen]);
+
+  useEffect(() => {
+    if (!personaMenuOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (
+        personaMenuRef.current &&
+        !personaMenuRef.current.contains(e.target as Node)
+      ) {
+        setPersonaMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPersonaMenuOpen(false);
+    };
+    window.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [personaMenuOpen]);
+
+  const activePersonaMeta =
+    PERSONA_META[activePersona] ?? PERSONA_META.study_buddy;
+
+  const personaSelectorPill = (
+    <div ref={personaMenuRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setPersonaMenuOpen((prev) => !prev)}
+        aria-expanded={personaMenuOpen}
+        aria-label="Select AI Mentor persona"
+        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E2DFD7] bg-[#F7F6F2] px-2.5 py-0.5 text-[11px] font-semibold text-[#141518] transition-colors hover:border-[#C7D7FE] hover:bg-[#EEF3FE] hover:text-[#1D4ED8]"
+      >
+        <span>{activePersonaMeta.label}</span>
+        <ChevronDown className="h-3 w-3 opacity-70" />
+      </button>
+
+      {personaMenuOpen && (
+        <div className="absolute top-full left-0 z-50 mt-1.5 w-64 rounded-2xl border border-[#E2DFD7] bg-white p-1.5 shadow-xl">
+          <div className="px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#5F626B]">
+            Teaching Persona
+          </div>
+          {PERSONA_LIST.map((p) => {
+            const isSelected = p.id === activePersona;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setMentorPersona(p.id as MentorPersonaId);
+                  setPersonaMenuOpen(false);
+                }}
+                className={`flex w-full cursor-pointer flex-col items-start rounded-xl px-2.5 py-2 text-left transition-colors ${
+                  isSelected
+                    ? "bg-[#EEF3FE] text-[#1D4ED8]"
+                    : "text-[#141518] hover:bg-[#F7F6F2]"
+                }`}
+              >
+                <div className="flex w-full items-center justify-between gap-2 text-xs font-bold">
+                  <span>{p.label}</span>
+                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                </div>
+                <span className="mt-0.5 text-[11px] leading-snug text-[#52555E]">
+                  {p.tagline}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 
   const handleSend = async (promptText?: string) => {
     const msg = (promptText ?? input).trim();
@@ -417,21 +529,92 @@ export function MentorChatPane({
             <span className="rounded-full border border-[#C7D7FE] bg-[#EEF3FE] px-2.5 py-0.5 text-xs font-semibold text-[#1D4ED8]">
               Teach Mode
             </span>
+            {personaSelectorPill}
           </div>
 
-          <button
-            type="button"
-            aria-expanded={isTraceOpen}
-            onClick={toggleTrace}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
-              isTraceOpen
-                ? "border-[#1D4ED8] bg-[#1D4ED8] text-white"
-                : "border-[#C7D7FE] bg-[#EEF3FE] text-[#1D4ED8] hover:bg-[#E0EAFF]"
-            }`}
-          >
-            <Cpu className="h-3.5 w-3.5" />
-            {isTraceOpen ? "Hide Memory Trace" : "Interactive Memory Trace"}
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setVoiceAutoSpeak(!isVoiceAutoSpeak)}
+              title={
+                isVoiceAutoSpeak
+                  ? "Auto-Speak On (click to mute)"
+                  : "Auto-Speak Off (click to enable)"
+              }
+              aria-label="Toggle Mentor auto-speak"
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                isVoiceAutoSpeak
+                  ? "border-[#C7D7FE] bg-[#EEF3FE] text-[#1D4ED8]"
+                  : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E]"
+              }`}
+            >
+              {isVoiceAutoSpeak ? (
+                <Volume2 className="h-3.5 w-3.5" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5" />
+              )}
+            </button>
+
+            {speechStatus === "speaking" && (
+              <button
+                type="button"
+                onClick={pauseSpeech}
+                title="Pause Mentor voice"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#FDE68A] bg-[#FEF7EC] px-2 py-1.5 text-xs font-semibold text-[#B45309] hover:bg-[#FEF3C7]"
+              >
+                <Pause className="h-3 w-3" />
+                Pause
+              </button>
+            )}
+            {speechStatus === "paused" && (
+              <button
+                type="button"
+                onClick={resumeSpeech}
+                title="Resume Mentor voice"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-1.5 text-xs font-semibold text-[#15803D] hover:bg-[#DCFCE7]"
+              >
+                <Play className="h-3 w-3" />
+                Resume
+              </button>
+            )}
+            {speechStatus !== "idle" && (
+              <button
+                type="button"
+                onClick={stopSpeech}
+                title="Stop Mentor voice"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-2 py-1.5 text-xs font-semibold text-[#BE123C] hover:bg-[#FFE4E6]"
+              >
+                <Square className="h-2.5 w-2.5 fill-current" />
+                Stop
+              </button>
+            )}
+
+            <button
+              type="button"
+              aria-expanded={isTraceOpen}
+              onClick={toggleTrace}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all ${
+                isTraceOpen
+                  ? "border-[#1D4ED8] bg-[#1D4ED8] text-white"
+                  : "border-[#C7D7FE] bg-[#EEF3FE] text-[#1D4ED8] hover:bg-[#E0EAFF]"
+              }`}
+            >
+              <Cpu className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">
+                {isTraceOpen ? "Hide Trace" : "Memory Trace"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMentorMinimized(true)}
+              title="Minimize Mentor to Floating Orb (keeps voice active)"
+              aria-label="Minimize Mentor to Orb"
+              className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] p-1.5 text-[#52555E] transition-colors hover:border-[#C7D7FE] hover:bg-[#EEF3FE] hover:text-[#1D4ED8]"
+            >
+              <Minimize2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
         {/* Inline Collapsible Memory Trace Panel (Never covers lesson prose) */}
@@ -554,12 +737,63 @@ export function MentorChatPane({
                 );
               }
 
+              const strategyKey = msg.strategy_used ?? msg.strategyUsed;
+              const strategyLabel = strategyKey
+                ? (STRATEGY_PILL_LABELS[strategyKey] ?? strategyKey)
+                : null;
+              const isThisSpeaking =
+                activeSpeechMessageId === msg.id && speechStatus !== "idle";
               return (
                 <article
                   key={msg.id}
                   className="rounded-2xl border border-[#E2DFD7] bg-white p-6 shadow-[0_1px_2px_rgba(20,21,24,0.03)]"
                 >
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      {msg.persona_used && PERSONA_META[msg.persona_used] && (
+                        <span className="rounded-full border border-[#C7D7FE] bg-[#EEF3FE] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#1D4ED8]">
+                          {PERSONA_META[msg.persona_used].label}
+                        </span>
+                      )}
+                      {strategyLabel && (
+                        <span className="rounded-full border border-[#E2DFD7] bg-[#F7F6F2] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#52555E]">
+                          {strategyLabel}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        isThisSpeaking
+                          ? stopSpeech()
+                          : speakMessage(msg.id, msg.content)
+                      }
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                        isThisSpeaking
+                          ? "border-[#1D4ED8] bg-[#EEF3FE] text-[#1D4ED8]"
+                          : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E] hover:border-[#C7D7FE] hover:text-[#1D4ED8]"
+                      }`}
+                    >
+                      {isThisSpeaking ? (
+                        <>
+                          <Square className="h-2.5 w-2.5 fill-current" />
+                          Stop
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="h-3 w-3" />
+                          Listen
+                        </>
+                      )}
+                    </button>
+                  </div>
                   {renderRichMessage(msg.content, loadExampleIntoEditor)}
+                  {msg.leak_guard_triggered && (
+                    <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#FDE68A] bg-[#FEF7EC] px-2.5 py-1 font-mono text-[10px] font-bold text-[#B45309]">
+                      <ShieldCheck className="h-3 w-3" />
+                      Solution Guardrail Active — Guided Scaffolding Enforced
+                    </div>
+                  )}
                 </article>
               );
             })}
@@ -619,25 +853,81 @@ export function MentorChatPane({
   return (
     <section className="flex h-full flex-col overflow-hidden border-l border-[#E2DFD7] bg-white">
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#E2DFD7] px-3.5">
-        <div className="flex items-center gap-2">
-          <span className="rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
-            Coach Mode
+        <div className="flex items-center gap-1.5">
+          <span className="rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
+            Coach
           </span>
-          <span className="font-mono text-[10px] text-[#5C5F69]">
-            {activeMode === "coach" ? "Socratic" : "Teach"}
-          </span>
+          {personaSelectorPill}
         </div>
 
-        {onToggleCollapse && (
+        <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={onToggleCollapse}
-            title="Collapse Coach panel"
-            className="cursor-pointer rounded-md border border-[#E2DFD7] bg-[#F7F6F2] p-1 text-[#52555E] transition-colors hover:bg-[#F1EFEA] hover:text-[#141518]"
+            onClick={() => setVoiceAutoSpeak(!isVoiceAutoSpeak)}
+            title={isVoiceAutoSpeak ? "Auto-Speak On" : "Auto-Speak Off"}
+            aria-label="Toggle Coach auto-speak"
+            className={`cursor-pointer rounded-md border p-1 transition-colors ${
+              isVoiceAutoSpeak
+                ? "border-[#BBF7D0] bg-[#ECFDF3] text-[#15803D]"
+                : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E]"
+            }`}
           >
-            <ChevronsRight className="h-4 w-4" />
+            {isVoiceAutoSpeak ? (
+              <Volume2 className="h-3.5 w-3.5" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5" />
+            )}
           </button>
-        )}
+          {speechStatus === "speaking" && (
+            <button
+              type="button"
+              onClick={pauseSpeech}
+              title="Pause voice"
+              className="cursor-pointer rounded-md border border-[#FDE68A] bg-[#FEF7EC] p-1 text-[#B45309]"
+            >
+              <Pause className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {speechStatus === "paused" && (
+            <button
+              type="button"
+              onClick={resumeSpeech}
+              title="Resume voice"
+              className="cursor-pointer rounded-md border border-[#BBF7D0] bg-[#ECFDF3] p-1 text-[#15803D]"
+            >
+              <Play className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {speechStatus !== "idle" && (
+            <button
+              type="button"
+              onClick={stopSpeech}
+              title="Stop voice"
+              className="cursor-pointer rounded-md border border-[#FECDD3] bg-[#FFF1F2] p-1 text-[#BE123C]"
+            >
+              <Square className="h-3 w-3 fill-current" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setMentorMinimized(true)}
+            title="Minimize Coach to Floating Orb"
+            aria-label="Minimize Coach to Orb"
+            className="cursor-pointer rounded-md border border-[#E2DFD7] bg-[#F7F6F2] p-1 text-[#52555E] transition-colors hover:bg-[#EEF3FE] hover:text-[#1D4ED8]"
+          >
+            <Minimize2 className="h-3.5 w-3.5" />
+          </button>
+          {onToggleCollapse && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              title="Collapse Coach panel"
+              className="cursor-pointer rounded-md border border-[#E2DFD7] bg-[#F7F6F2] p-1 text-[#52555E] transition-colors hover:bg-[#F1EFEA] hover:text-[#141518]"
+            >
+              <ChevronsRight className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2">
@@ -689,12 +979,63 @@ export function MentorChatPane({
             );
           }
 
+          const strategyKey = msg.strategy_used ?? msg.strategyUsed;
+          const strategyLabel = strategyKey
+            ? (STRATEGY_PILL_LABELS[strategyKey] ?? strategyKey)
+            : null;
+          const isThisSpeaking =
+            activeSpeechMessageId === msg.id && speechStatus !== "idle";
           return (
             <div
               key={msg.id}
               className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] p-3.5 text-xs"
             >
+              <div className="mb-2 flex items-center justify-between gap-1.5">
+                <div className="flex flex-wrap items-center gap-1">
+                  {msg.persona_used && PERSONA_META[msg.persona_used] && (
+                    <span className="rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#15803D]">
+                      {PERSONA_META[msg.persona_used].label}
+                    </span>
+                  )}
+                  {strategyLabel && (
+                    <span className="rounded-full border border-[#E2DFD7] bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-[#52555E]">
+                      {strategyLabel}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    isThisSpeaking
+                      ? stopSpeech()
+                      : speakMessage(msg.id, msg.content)
+                  }
+                  className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                    isThisSpeaking
+                      ? "border-[#15803D] bg-[#ECFDF3] text-[#15803D]"
+                      : "border-[#E2DFD7] bg-white text-[#52555E] hover:border-[#BBF7D0] hover:text-[#15803D]"
+                  }`}
+                >
+                  {isThisSpeaking ? (
+                    <>
+                      <Square className="h-2.5 w-2.5 fill-current" />
+                      Stop
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="h-3 w-3" />
+                      Listen
+                    </>
+                  )}
+                </button>
+              </div>
               {renderRichMessage(msg.content, loadExampleIntoEditor)}
+              {msg.leak_guard_triggered && (
+                <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-[#C7D7FE] bg-[#EEF3FE] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#1D4ED8]">
+                  <ShieldCheck className="h-3 w-3" />
+                  Solution Guardrail Active — Guided Scaffolding Enforced
+                </div>
+              )}
             </div>
           );
         })}

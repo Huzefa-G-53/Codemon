@@ -1,4 +1,11 @@
-export type Language = "python" | "c";
+export type Language = "c" | "cpp" | "java" | "python";
+export const ALL_LANGUAGES: Language[] = ["c", "cpp", "java", "python"];
+export const LANGUAGE_LABELS: Record<Language, string> = {
+  c: "C17",
+  cpp: "C++20",
+  java: "Java",
+  python: "Python",
+};
 export type Phase = "compile" | "run";
 export type ConceptType =
   | "foundational_logic"
@@ -6,12 +13,60 @@ export type ConceptType =
   | "recursive_abstraction"
   | "pointer_data_structures";
 export type MentorMode = "teach" | "coach";
+export type MentorPersonaId =
+  | "study_buddy"
+  | "oversmart_rival"
+  | "storyteller_prof"
+  | "systems_architect";
+
+export interface PersonaMeta {
+  id: MentorPersonaId;
+  label: string;
+  tagline: string;
+  rate: number;
+  pitch: number;
+}
+
+export const PERSONA_META: Record<MentorPersonaId, PersonaMeta> = {
+  study_buddy: {
+    id: "study_buddy",
+    label: "Study Buddy",
+    tagline: "Relatable peer who breaks down tricky steps",
+    rate: 1.03,
+    pitch: 1.04,
+  },
+  oversmart_rival: {
+    id: "oversmart_rival",
+    label: "Over-Smart Rival",
+    tagline: "Witty coder friend who roasts your bugs",
+    rate: 1.1,
+    pitch: 1.08,
+  },
+  storyteller_prof: {
+    id: "storyteller_prof",
+    label: "Storyteller Prof",
+    tagline: "Analogy-first mental models from scratch",
+    rate: 0.96,
+    pitch: 0.95,
+  },
+  systems_architect: {
+    id: "systems_architect",
+    label: "Systems Architect",
+    tagline: "Crisp, zero-fluff execution & memory invariants",
+    rate: 1.02,
+    pitch: 0.98,
+  },
+};
+
 export type WorkspaceStage = "learn" | "practice";
 export type PedagogyStrategy = "analogy_first" | "step_trace" | "socratic_hint";
 export type ErrorTag =
   | "syntax_error"
   | "null_deref"
   | "out_of_bounds"
+  | "memory_corruption"
+  | "integer_overflow"
+  | "zero_division"
   | "recursion_or_loop"
   | "type_or_symbol"
   | "logic_mismatch";
@@ -21,6 +76,36 @@ export interface DemoUser {
   username: string;
   elo_rating: number;
   streak_days: number;
+  email?: string;
+  is_guest?: boolean;
+  mentor_persona?: MentorPersonaId;
+}
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  email: string;
+  is_guest: boolean;
+  elo_rating: number;
+  streak_days: number;
+  mentor_persona?: MentorPersonaId;
+}
+
+export interface AuthTokenResponse {
+  access_token: string;
+  token_type: string;
+  user: AuthUser;
+}
+
+export interface ConceptLockedDetail {
+  code: "CONCEPT_LOCKED";
+  concept_slug: string;
+  message: string;
+  missing_prerequisites: Array<{
+    slug: string;
+    title: string;
+    effective_mastery: number;
+  }>;
 }
 
 export interface SampleTestCase {
@@ -29,10 +114,14 @@ export interface SampleTestCase {
   expected_stdout: string;
 }
 
+export type QuestionType = "code" | "mcq" | "predict";
+
 export interface QuestionSummary {
   id: string;
   title: string;
   difficulty: number;
+  question_type?: QuestionType;
+  options?: string[] | null;
   supported_languages: Language[];
   prompt_markdown: string;
   starter_code_json: Record<string, string>;
@@ -54,6 +143,7 @@ export interface ConceptWorkspaceData {
   video_title: string | null;
   local_video_url: string | null;
   questions: QuestionSummary[];
+  remediation_targets?: import("@/types/skillTree").RemediationTarget[];
 }
 
 export interface ConceptVideoResponse {
@@ -82,7 +172,12 @@ export interface PublicExecutionResponse {
   runtime_ms: number;
   passed: boolean;
   test_results: PublicTestCaseResult[];
+  sanitizer_triggered?: boolean;
+  sanitizer_summary?: string | null;
+  output_truncated?: boolean;
 }
+
+export type WorkspaceRunResponse = PublicExecutionResponse;
 
 export interface EvaluateAttemptResponse {
   attempt_id: string;
@@ -100,11 +195,44 @@ export interface EvaluateAttemptResponse {
   error_taxonomy_counts: Record<string, number>;
   hint_assisted: boolean;
   is_repeat_question: boolean;
+  is_suspicious_paste?: boolean;
+  evidence_weight?: number;
+  raw_mastery?: number;
+  effective_mastery?: number;
+  transfer_passes_count?: number;
+  needs_calibration?: boolean;
+  days_since_last_practice?: number | null;
+}
+
+export interface WorkspaceRunRequest {
+  language: Language;
+  source_code: string;
+  custom_stdin: string;
+  user_id?: string | null;
+  concept_slug?: string | null;
+  question_id?: string | null;
+}
+
+export interface WorkspaceSubmitRequest {
+  user_id: string;
+  concept_slug: string;
+  question_id: string;
+  language?: Language | null;
+  source_code?: string | null;
+  selected_option_index?: number | null;
+  paste_burst_ratio?: number;
+  keystroke_count?: number;
+  elapsed_seconds?: number | null;
 }
 
 export interface WorkspaceSubmitResponse {
   execution: PublicExecutionResponse;
   cognitive: EvaluateAttemptResponse;
+  sanitizer_triggered?: boolean;
+  sanitizer_summary?: string | null;
+  output_truncated?: boolean;
+  correct_option_index?: number | null;
+  explanation?: string | null;
 }
 
 export interface CognitiveStateResponse {
@@ -120,6 +248,12 @@ export interface CognitiveStateResponse {
   last_error_tag: ErrorTag | null;
   last_strategy_used: PedagogyStrategy | null;
   last_strategy_helped: boolean | null;
+  raw_mastery?: number;
+  effective_mastery?: number;
+  transfer_passes_count?: number;
+  needs_calibration?: boolean;
+  days_since_last_practice?: number | null;
+  is_suspicious_last_attempt?: boolean;
 }
 
 export interface ChatHistoryTurn {
@@ -132,11 +266,16 @@ export interface ChatMessage {
   role: "user" | "assistant";
   mode: MentorMode;
   content: string;
-  strategyUsed?: PedagogyStrategy;
+  strategyUsed?: PedagogyStrategy | string;
+  strategy_used?: string;
+  persona_used?: MentorPersonaId;
+  leak_guard_triggered?: boolean;
   errorTag?: ErrorTag | null;
   isNotice?: boolean;
   timestamp: string;
 }
+
+export type MentorMessage = ChatMessage;
 
 export interface ErrorPatternItem {
   tag: string;
@@ -150,8 +289,13 @@ export interface OpenDoubtItem {
   doubt_tag: string;
   summary: string;
   doubt_summary: string;
+  category?: string;
+  linked_error_tag?: string | null;
+  confidence?: number;
   status: string;
 }
+
+export type LearnerDoubt = OpenDoubtItem;
 
 export interface DoubtResolveResponse {
   doubt_id: string;
@@ -160,6 +304,9 @@ export interface DoubtResolveResponse {
   doubt_tag: string;
   summary: string;
   doubt_summary: string;
+  category?: string;
+  linked_error_tag?: string | null;
+  confidence?: number;
   status: string;
   resolved_at: string | null;
 }
@@ -179,6 +326,13 @@ export interface CognitiveOverviewResponse {
   recommended_concept_title: string;
 }
 
+export interface TraceStructField {
+  name: string;
+  type_name: string;
+  value: string;
+  points_to: string | null;
+}
+
 export interface TraceVariable {
   name: string;
   type_name: string;
@@ -186,11 +340,24 @@ export interface TraceVariable {
   address: string | null;
   points_to: string | null;
   changed: boolean;
+  fields?: TraceStructField[];
 }
 
 export interface TraceStackFrame {
   function: string;
   variables: TraceVariable[];
+}
+
+export interface TraceHeapBlock {
+  address: string;
+  size_bytes: number;
+  type_label: string | null;
+  alloc_line: number;
+  freed: boolean;
+  freed_line: number | null;
+  leaked: boolean;
+  preview: string | null;
+  fields: TraceStructField[];
 }
 
 export interface TraceStep {
@@ -199,6 +366,16 @@ export interface TraceStep {
   function: string;
   frames: TraceStackFrame[];
   stdout: string;
+  heap_blocks?: TraceHeapBlock[];
+}
+
+export interface TraceCheckpointPublic {
+  checkpoint_id: string;
+  step_index: number;
+  next_line: number;
+  target_variable: string;
+  prompt: string;
+  options: string[];
 }
 
 export interface WorkspaceTraceRequest {
@@ -207,6 +384,8 @@ export interface WorkspaceTraceRequest {
   code: string;
   stdin?: string;
   max_steps?: number;
+  user_id?: string | null;
+  question_id?: string | null;
 }
 
 export interface WorkspaceTraceResponse {
@@ -215,4 +394,23 @@ export interface WorkspaceTraceResponse {
   classified_error_tag: ErrorTag | null;
   truncated: boolean;
   steps: TraceStep[];
+  leaked_bytes?: number;
+  heap_error?: string | null;
+  checkpoints?: TraceCheckpointPublic[];
+}
+
+export interface TracePredictRequest {
+  checkpoint_id: string;
+  selected_answer: string;
+  user_id?: string | null;
+  concept_slug: string;
+}
+
+export interface TracePredictResponse {
+  correct: boolean;
+  expected_answer: string;
+  explanation: string;
+  trace_predictions_passed: number;
+  trace_predictions_total: number;
+  effective_mastery: number;
 }

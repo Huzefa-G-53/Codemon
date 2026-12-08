@@ -111,6 +111,12 @@ class Question(Base):
     memory_limit_mb: Mapped[int] = mapped_column(
         Integer, nullable=False, default=128, server_default="128"
     )
+    question_type: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="code", server_default="code"
+    )
+    options_json: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    correct_option_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class PrerequisiteEdge(Base):

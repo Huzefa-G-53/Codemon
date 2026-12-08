@@ -24,6 +24,7 @@ import {
   Zap,
 } from "lucide-react";
 import { FifaConceptCard } from "@/components/arena/FifaConceptCard";
+import { RankedDuelArena } from "@/components/arena/RankedDuelArena";
 import { InViewReveal } from "@/components/primitives/InViewReveal";
 import { NumberTicker } from "@/components/primitives/NumberTicker";
 import { SlidingTabs } from "@/components/primitives/SlidingTabs";
@@ -37,10 +38,13 @@ import {
   fetchBattleLobby,
   fetchDemoUser,
   fetchPvpRoom,
+  fetchSkillTree,
   joinPvpRoom,
   playPvpCard,
+  postPvpSeatStatus,
   resolveBattleTurn,
   startBattle,
+  subscribePvpEvents,
 } from "@/lib/api";
 import type {
   ActiveChallenge,
@@ -50,10 +54,26 @@ import type {
   BattleTurnResponse,
   LeaderboardEntry,
   PvpRoomResponse,
+  PvpSeatStatus,
+  SynergyBonus,
 } from "@/types/battle";
 import type { ConceptType, Language } from "@/types/workspace";
 
-type ArenaMode = "boss" | "pvp" | "blitz" | "leaderboard";
+type ArenaMode = "ranked" | "boss" | "pvp" | "blitz" | "leaderboard";
+
+const ARENA_LANG_LABELS: Record<Language, string> = {
+  c: "C17",
+  cpp: "C++20",
+  java: "Java 17",
+  python: "Python",
+};
+
+const ARENA_MONACO_LANG: Record<Language, string> = {
+  c: "c",
+  cpp: "cpp",
+  java: "java",
+  python: "python",
+};
 
 const PVP_ACTIVE_ROOM_KEY = "codemon:pvp:active_room";
 const PVP_SEAT_PREFIX = "codemon:pvp:seat:";
@@ -71,6 +91,54 @@ function isSpecialtyCounter(
 ): boolean {
   if (!bossSpecialty) return false;
   return (SPECIALTY_TARGET_SLUGS[bossSpecialty] ?? []).includes(conceptSlug);
+}
+
+const PREREQ_SYNERGY_PAIRS: Array<[string, string]> = [
+  ["variables-control-flow", "functions-call-stack"],
+  ["functions-call-stack", "recursion-base-cases"],
+  ["arrays-memory-layout", "pointers-references"],
+  ["pointers-references", "singly-linked-lists"],
+];
+
+function computeLoadoutSynergies(slugs: string[]): SynergyBonus[] {
+  const set = new Set(slugs);
+  const out: SynergyBonus[] = [];
+  if (
+    set.has("pointers-references") &&
+    set.has("arrays-memory-layout") &&
+    set.has("singly-linked-lists")
+  ) {
+    out.push({
+      id: "memory_triad",
+      name: "Memory Triad",
+      description: "Halves boss damage on null_deref or out_of_bounds faults.",
+      bonus_type: "shield",
+      value: 0.5,
+    });
+  }
+  if (
+    set.has("variables-control-flow") &&
+    set.has("functions-call-stack") &&
+    set.has("recursion-base-cases")
+  ) {
+    out.push({
+      id: "call_stack_architect",
+      name: "Call-Stack Architect",
+      description: "Upgrades Speed Crit multiplier from 1.35x to 1.50x.",
+      bonus_type: "crit",
+      value: 1.5,
+    });
+  }
+  if (PREREQ_SYNERGY_PAIRS.some(([a, b]) => set.has(a) && set.has(b))) {
+    out.push({
+      id: "pointer_chain",
+      name: "Pointer Chain",
+      description: "+3 flat damage on every passing patch.",
+      bonus_type: "flat_damage",
+      value: 3,
+    });
+  }
+  return out;
 }
 
 function modifierPillClass(mod: string): string {
@@ -248,7 +316,7 @@ function CodePatchModal({
                 {headerLabel}
               </span>
               <span className="rounded bg-[#0C0E14] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#94A3B8]">
-                {language === "c" ? "C17" : "Python"}
+                {ARENA_LANG_LABELS[language] ?? language}
               </span>
             </div>
             <h3 className="mt-1 text-base font-extrabold text-white">
@@ -316,7 +384,7 @@ function CodePatchModal({
           <Editor
             height="280px"
             theme="vs-dark"
-            language={language}
+            language={ARENA_MONACO_LANG[language] ?? language}
             value={code}
             onChange={(v) => onChangeCode(v ?? "")}
             onMount={handleMount}
@@ -390,10 +458,13 @@ function CodePatchModal({
 }
 
 export default function BossArenaPage() {
-  const [arenaMode, setArenaMode] = useState<ArenaMode>("boss");
+  const [arenaMode, setArenaMode] = useState<ArenaMode>("ranked");
   const [untimedMode, setUntimedMode] = useState(false);
   const [sandboxReady, setSandboxReady] = useState<boolean | null>(null);
   const [lobby, setLobby] = useState<BattleLobbyResponse | null>(null);
+  const [calibrationBySlug, setCalibrationBySlug] = useState<
+    Record<string, { needsCalibration: boolean; daysIdle: number | null }>
+  >({});
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[] | null>(
     null,
   );
@@ -421,6 +492,13 @@ export default function BossArenaPage() {
   const [copiedRoomCode, setCopiedRoomCode] = useState(false);
   const [confirmLeavePvp, setConfirmLeavePvp] = useState(false);
   const [pvpModalDismissed, setPvpModalDismissed] = useState(false);
+  const [selectedLoadout, setSelectedLoadout] = useState<string[]>([]);
+  const [opponentStatus, setOpponentStatus] = useState<PvpSeatStatus | null>(
+    null,
+  );
+  const [pvpRemediationUrl, setPvpRemediationUrl] = useState<string | null>(
+    null,
+  );
 
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState(false);
@@ -431,18 +509,49 @@ export default function BossArenaPage() {
   const soloCodeRef = useRef("");
   const pvpCodeRef = useRef("");
   const lastPvpChallengeIdRef = useRef<string | null>(null);
+  const lastEditPulseRef = useRef<number>(0);
 
   const effectiveUntimed = arenaMode === "boss" && untimedMode;
+  const activeLoadoutSynergies = computeLoadoutSynergies(selectedLoadout);
+
+  const toggleLoadoutCard = useCallback((slug: string) => {
+    setSelectedLoadout((prev) => {
+      if (prev.includes(slug)) {
+        return prev.length > 1 ? prev.filter((s) => s !== slug) : prev;
+      }
+      if (prev.length >= 3) {
+        return [...prev.slice(1), slug];
+      }
+      return [...prev, slug];
+    });
+  }, []);
 
   const updateSoloCode = useCallback((val: string) => {
     soloCodeRef.current = val;
     setSoloCode(val);
   }, []);
 
-  const updatePvpCode = useCallback((val: string) => {
-    pvpCodeRef.current = val;
-    setPvpCode(val);
-  }, []);
+  const updatePvpCode = useCallback(
+    (val: string) => {
+      pvpCodeRef.current = val;
+      setPvpCode(val);
+      if (
+        pvpRoom &&
+        pvpRoom.round_phase === "CHALLENGE" &&
+        pvpSeatToken &&
+        Date.now() - lastEditPulseRef.current > 2500
+      ) {
+        lastEditPulseRef.current = Date.now();
+        void postPvpSeatStatus(
+          pvpRoom.room_code,
+          pvpSeatToken,
+          "editing",
+          pvpSeat,
+        );
+      }
+    },
+    [pvpRoom, pvpSeat, pvpSeatToken],
+  );
 
   const refreshLobby = useCallback(async () => {
     try {
@@ -475,13 +584,30 @@ export default function BossArenaPage() {
                 healthRes.redis === "connected"
             : false,
         );
-        const [data, board] = await Promise.all([
+        const [data, board, skillTree] = await Promise.all([
           fetchBattleLobby(user.id),
           fetchBattleLeaderboard().catch(() => null),
+          fetchSkillTree(user.id).catch(() => null),
         ]);
         if (!active) return;
         setLobby(data);
+        setSelectedLoadout((prev) =>
+          prev.length > 0 ? prev : data.deck.slice(0, 3).map((c) => c.slug),
+        );
         if (board) setLeaderboard(board);
+        if (skillTree) {
+          const map: Record<
+            string,
+            { needsCalibration: boolean; daysIdle: number | null }
+          > = {};
+          for (const node of skillTree.nodes) {
+            map[node.slug] = {
+              needsCalibration: Boolean(node.needs_calibration),
+              daysIdle: node.days_since_last_practice ?? null,
+            };
+          }
+          setCalibrationBySlug(map);
+        }
 
         // Restore active PvP session across page refreshes
         if (typeof window !== "undefined") {
@@ -531,6 +657,42 @@ export default function BossArenaPage() {
       active = false;
     };
   }, [updatePvpCode]);
+
+  const pvpRoomCode = pvpRoom?.room_code ?? null;
+  const pvpRoomStatus = pvpRoom?.status ?? null;
+
+  // Subscribe to live PvP SSE stream for opponent pulses and instant room updates
+  useEffect(() => {
+    if (!pvpRoomCode || pvpRoomStatus === "WIN" || pvpRoomStatus === "LOSS") {
+      return;
+    }
+    let clearTimer: number | null = null;
+    const unsubscribe = subscribePvpEvents(pvpRoomCode, (ev) => {
+      if (
+        ev.type === "opponent_status" &&
+        ev.seat &&
+        ev.seat !== pvpSeat &&
+        ev.status
+      ) {
+        setOpponentStatus(ev.status);
+        if (clearTimer !== null) window.clearTimeout(clearTimer);
+        clearTimer = window.setTimeout(() => setOpponentStatus(null), 8000);
+      } else if (ev.type === "room_updated") {
+        void fetchPvpRoom(pvpRoomCode)
+          .then((next) => {
+            setPvpRoom(next);
+            if (next.round_phase !== "CHALLENGE") {
+              setOpponentStatus(null);
+            }
+          })
+          .catch(() => {});
+      }
+    });
+    return () => {
+      unsubscribe();
+      if (clearTimer !== null) window.clearTimeout(clearTimer);
+    };
+  }, [pvpRoomCode, pvpRoomStatus, pvpSeat]);
 
   // Poll PvP Room every 1.5s while active or waiting
   useEffect(() => {
@@ -582,9 +744,9 @@ export default function BossArenaPage() {
       const safeCode =
         submitted.length > 0
           ? submitted
-          : activeChallenge.language === "c"
-            ? "/* empty */"
-            : "# empty";
+          : activeChallenge.language === "python"
+            ? "# empty"
+            : "/* empty */";
 
       setBusyAction(true);
       setErrorBanner(null);
@@ -657,12 +819,13 @@ export default function BossArenaPage() {
       const safeCode =
         submitted.length > 0
           ? submitted
-          : pvpRoom.active_challenge.language === "c"
-            ? "/* empty */"
-            : "# empty";
+          : pvpRoom.active_challenge.language === "python"
+            ? "# empty"
+            : "/* empty */";
 
       setBusyAction(true);
       setErrorBanner(null);
+      void postPvpSeatStatus(pvpRoom.room_code, token, "compiling", pvpSeat);
       try {
         const updated = await answerPvpChallenge(
           pvpRoom.room_code,
@@ -672,6 +835,11 @@ export default function BossArenaPage() {
           safeCode,
         );
         setPvpRoom(updated);
+        const remUrl = updated.remediation_workspace_url ?? null;
+        setPvpRemediationUrl(remUrl);
+        if (remUrl) {
+          void postPvpSeatStatus(pvpRoom.room_code, token, "fault", pvpSeat);
+        }
         if (updated.status === "WIN" || updated.status === "LOSS") {
           clearPvpSession(updated.room_code);
           void refreshLobby();
@@ -754,7 +922,11 @@ export default function BossArenaPage() {
     setBusyAction(true);
     setErrorBanner(null);
     try {
-      const nextBattle = await startBattle(lobby.user_id, bossSlug);
+      const nextBattle = await startBattle(
+        lobby.user_id,
+        bossSlug,
+        selectedLoadout,
+      );
       setBattle(nextBattle);
       setLastTurn(null);
       setTurnLog([]);
@@ -803,10 +975,11 @@ export default function BossArenaPage() {
     setBusyAction(true);
     setErrorBanner(null);
     try {
-      const room = await createPvpRoom(lobby.user_id);
+      const room = await createPvpRoom(lobby.user_id, selectedLoadout);
       const token = room.seat_token ?? "";
       setPvpSeat("host");
       setPvpSeatToken(token);
+      setPvpRemediationUrl(null);
       savePvpSession(room.room_code, "host", token);
       lastPvpChallengeIdRef.current = null;
       setPvpRoom(room);
@@ -829,10 +1002,13 @@ export default function BossArenaPage() {
       const room = await joinPvpRoom(
         code,
         guestNameInput.trim() || "Challenger",
+        undefined,
+        selectedLoadout,
       );
       const token = room.seat_token ?? "";
       setPvpSeat("guest");
       setPvpSeatToken(token);
+      setPvpRemediationUrl(null);
       savePvpSession(room.room_code, "guest", token);
       lastPvpChallengeIdRef.current = null;
       setPvpRoom(room);
@@ -1001,6 +1177,11 @@ export default function BossArenaPage() {
                         className="border-[#272E42] bg-[#0C0E14]"
                         items={[
                           {
+                            id: "ranked",
+                            label: "Ranked 3-Round Duel",
+                            activeTextClass: "text-[#38BDF8]",
+                          },
+                          {
                             id: "boss",
                             label: "Boss Raid",
                             activeTextClass: "text-[#F59E0B]",
@@ -1093,7 +1274,12 @@ export default function BossArenaPage() {
               </section>
             </InViewReveal>
 
-            {arenaMode === "leaderboard" ? (
+            {arenaMode === "ranked" ? (
+              <RankedDuelArena
+                lobby={lobby}
+                onRefreshLobby={refreshLobby}
+              />
+            ) : arenaMode === "leaderboard" ? (
               <section className="mt-10 rounded-3xl border border-[#272E42] bg-[#141822]/90 p-6 shadow-2xl sm:p-8">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#272E42] pb-4">
                   <div>
@@ -1194,8 +1380,86 @@ export default function BossArenaPage() {
                   </div>
                 )}
               </section>
-            ) : arenaMode !== "pvp" ? (
-              <section className="mt-10">
+            ) : (
+              <>
+                {/* 3-Card Battle Loadout & Domain Synergy Strip */}
+                {lobby && lobby.deck.length > 0 && (
+                  <section className="mt-8 rounded-2xl border border-[#272E42] bg-[#141822] p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#94A3B8]">
+                          3-Card Battle Loadout ({selectedLoadout.length}/3)
+                        </span>
+                        <p className="mt-0.5 text-xs text-[#94A3B8]">
+                          Toggle up to 3 unlocked cards to activate Domain
+                          Synergies for Boss Raids and 1v1 Duels.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {activeLoadoutSynergies.length > 0 ? (
+                          activeLoadoutSynergies.map((syn) => (
+                            <span
+                              key={syn.id}
+                              title={syn.description}
+                              className="inline-flex items-center gap-1 rounded-full border border-[#F59E0B]/50 bg-[#F59E0B]/15 px-2.5 py-1 font-mono text-[10px] font-bold text-[#FCD34D]"
+                            >
+                              <Sparkles className="h-3 w-3" />
+                              {syn.name}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="rounded-full border border-[#272E42] bg-[#0C0E14] px-2.5 py-1 font-mono text-[10px] text-[#64748B]">
+                            No Synergy Active
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-3.5 flex flex-wrap gap-2">
+                      {lobby.deck.map((card) => {
+                        const active = selectedLoadout.includes(card.slug);
+                        return (
+                          <button
+                            key={card.slug}
+                            type="button"
+                            onClick={() => toggleLoadoutCard(card.slug)}
+                            className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all ${
+                              active
+                                ? "border-[#60A5FA] bg-[#1D4ED8]/25 text-white shadow-sm"
+                                : "border-[#272E42] bg-[#0C0E14] text-[#94A3B8] hover:border-[#475569] hover:text-white"
+                            }`}
+                          >
+                            <span
+                              className={`h-2 w-2 rounded-full ${
+                                active ? "bg-[#60A5FA]" : "bg-[#334155]"
+                              }`}
+                            />
+                            <span>{card.title}</span>
+                            <span className="font-mono text-[10px] opacity-80">
+                              OVR {card.ovr}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {activeLoadoutSynergies.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-3 border-t border-[#272E42] pt-2.5 text-[11px] text-[#CBD5E1]">
+                        {activeLoadoutSynergies.map((syn) => (
+                          <span key={syn.id}>
+                            <strong className="text-[#FCD34D]">
+                              {syn.name}:
+                            </strong>{" "}
+                            {syn.description}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {arenaMode !== "pvp" ? (
+                  <section className="mt-8">
                 <div className="flex items-center justify-between">
                   <h2 className="font-mono text-xs font-bold uppercase tracking-widest text-[#94A3B8]">
                     Select Boss Altar
@@ -1370,6 +1634,8 @@ export default function BossArenaPage() {
                   </button>
                 </div>
               </section>
+                )}
+              </>
             )}
 
             {/* FIFA Concept Card Deck Preview */}
@@ -1387,11 +1653,32 @@ export default function BossArenaPage() {
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {lobby?.deck.map((card, idx) => (
-                  <InViewReveal key={card.slug} delay={idx * 0.04}>
-                    <FifaConceptCard card={card} />
-                  </InViewReveal>
-                ))}
+                {lobby?.deck.map((card, idx) => {
+                  const cal = calibrationBySlug[card.slug];
+                  return (
+                    <InViewReveal key={card.slug} delay={idx * 0.04}>
+                      <div className="space-y-2">
+                        {cal?.needsCalibration && (
+                          <div className="flex items-center justify-between rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-1.5 text-xs text-[#FCD34D]">
+                            <span className="font-mono text-[11px] font-bold">
+                              Needs Calibration
+                              {cal.daysIdle !== null
+                                ? ` · ${cal.daysIdle}d idle`
+                                : ""}
+                            </span>
+                            <Link
+                              href={`/workspace/${card.slug}?stage=practice`}
+                              className="font-semibold text-[#FDE68A] hover:underline"
+                            >
+                              Recalibrate →
+                            </Link>
+                          </div>
+                        )}
+                        <FifaConceptCard card={card} />
+                      </div>
+                    </InViewReveal>
+                  );
+                })}
               </div>
             </section>
           </>
@@ -1527,8 +1814,31 @@ export default function BossArenaPage() {
                         >
                           <div className="flex items-center justify-between">
                             <div>
-                              <div className="font-mono text-[10px] font-bold text-[#94A3B8]">
-                                {tag} {isMe ? "(YOU)" : ""}
+                              <div className="flex items-center gap-2 font-mono text-[10px] font-bold text-[#94A3B8]">
+                                <span>
+                                  {tag} {isMe ? "(YOU)" : ""}
+                                </span>
+                                {!isMe && opponentStatus && (
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                      opponentStatus === "fault"
+                                        ? "border-[#EF4444]/50 bg-[#7F1D1D]/60 text-[#FECACA]"
+                                        : opponentStatus === "compiling"
+                                          ? "border-[#F59E0B]/50 bg-[#F59E0B]/15 text-[#FCD34D]"
+                                          : "border-[#60A5FA]/50 bg-[#1D4ED8]/25 text-[#BAE6FD]"
+                                    }`}
+                                  >
+                                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
+                                    {opponentStatus === "editing"
+                                      ? "Opponent editing code…"
+                                      : opponentStatus === "compiling"
+                                        ? "Opponent compiling in sandbox…"
+                                        : pvpRoom.last_round_result
+                                              ?.classified_error_tag
+                                          ? `Opponent hit ${pvpRoom.last_round_result.classified_error_tag}!`
+                                          : "Opponent hit a fault!"}
+                                  </span>
+                                )}
                               </div>
                               <div className="text-base font-extrabold text-white">
                                 {seat.name} · Elo {seat.elo}
@@ -1595,6 +1905,16 @@ export default function BossArenaPage() {
                           </span>
                         )}
                         {pvpRoom.last_round_result.feedback}
+                      </div>
+                    )}
+                    {pvpRemediationUrl && (
+                      <div className="mt-2.5">
+                        <Link
+                          href={pvpRemediationUrl}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#F59E0B]/50 bg-[#F59E0B]/15 px-3 py-1.5 text-xs font-bold text-[#FDE68A] transition-colors hover:bg-[#F59E0B]/25"
+                        >
+                          Practice This Bug in Workspace →
+                        </Link>
                       </div>
                     )}
                   </div>
@@ -1916,6 +2236,17 @@ export default function BossArenaPage() {
                     {lastTurn.feedback}
                   </pre>
                 )}
+
+                {!lastTurn.passed && lastTurn.remediation_workspace_url && (
+                  <div className="mt-3">
+                    <Link
+                      href={lastTurn.remediation_workspace_url}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#F59E0B]/50 bg-[#F59E0B]/15 px-3 py-1.5 text-xs font-bold text-[#FDE68A] transition-colors hover:bg-[#F59E0B]/25"
+                    >
+                      Practice This Bug in Workspace →
+                    </Link>
+                  </div>
+                )}
               </div>
             )}
 
@@ -2032,9 +2363,9 @@ export default function BossArenaPage() {
             onSubmit={() => void handleResolve()}
             onForfeitTurn={() =>
               void handleResolve(
-                activeChallenge.language === "c"
-                  ? "/* forfeited */"
-                  : "# forfeited",
+                activeChallenge.language === "python"
+                  ? "# forfeited"
+                  : "/* forfeited */",
               )
             }
             onMinimize={() => setChallengeModalOpen(false)}
@@ -2067,9 +2398,9 @@ export default function BossArenaPage() {
             onSubmit={() => void handlePvpAnswer()}
             onForfeitTurn={() =>
               void handlePvpAnswer(
-                pvpRoom.active_challenge?.language === "c"
-                  ? "/* forfeited */"
-                  : "# forfeited",
+                pvpRoom.active_challenge?.language === "python"
+                  ? "# forfeited"
+                  : "/* forfeited */",
               )
             }
             onMinimize={() => setPvpModalDismissed(true)}

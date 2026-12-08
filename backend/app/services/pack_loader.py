@@ -1,0 +1,288 @@
+"""Declarative YAML curriculum pack loader & Pydantic validator."""
+
+from __future__ import annotations
+
+from collections import deque
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, model_validator
+import yaml
+
+from app.services.domain_types import ConceptType, Language, TestCaseSpec
+
+DEFAULT_TRACKS_DIR = Path(__file__).resolve().parents[2] / "content" / "tracks"
+
+
+class PackTestCaseSpec(BaseModel):
+    stdin: str = ""
+    expected_stdout: str
+    is_hidden: bool = False
+
+
+class QuestionLanguageVariantSpec(BaseModel):
+    starter_code: str = Field(..., min_length=1)
+    reference_solution: str = Field(..., min_length=1)
+    test_cases: list[PackTestCaseSpec] | None = None
+
+
+class PackQuestionSpec(BaseModel):
+    id: str = Field(..., min_length=1)
+    title: str = Field(..., min_length=1)
+    difficulty: int = Field(..., ge=1, le=5)
+    question_type: Literal["code", "mcq", "predict"] = "code"
+    supported_languages: list[Language] = Field(..., min_length=1)
+    prompt_markdown: str = Field(..., min_length=1)
+    starter_code_json: dict[str, str] = Field(default_factory=dict)
+    reference_solution_json: dict[str, str] = Field(default_factory=dict)
+    language_variants: dict[Language, QuestionLanguageVariantSpec] = Field(
+        default_factory=dict
+    )
+    time_limit_ms: int = Field(default=2000, ge=100, le=30000)
+    memory_limit_mb: int = Field(default=128, ge=16, le=1024)
+    test_cases: list[PackTestCaseSpec] = Field(default_factory=list)
+    options: list[str] | None = None
+    correct_option_index: int | None = None
+    explanation: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_languages_and_hidden(self) -> "PackQuestionSpec":
+        if self.question_type in ("mcq", "predict"):
+            if self.options is None or len(self.options) != 4:
+                raise ValueError(
+                    f"Question {self.id}: {self.question_type} requires exactly 4 options"
+                )
+            if (
+                self.correct_option_index is None
+                or not (0 <= self.correct_option_index < 4)
+            ):
+                raise ValueError(
+                    f"Question {self.id}: {self.question_type} requires 0 <= correct_option_index < 4"
+                )
+            if self.question_type == "predict":
+                primary_lang = self.supported_languages[0]
+                if primary_lang not in self.starter_code_json or not self.starter_code_json[primary_lang].strip():
+                    raise ValueError(
+                        f"Question {self.id}: predict question missing starter_code for {primary_lang}"
+                    )
+            return self
+
+        for vlang, variant in self.language_variants.items():
+            if vlang not in self.supported_languages:
+                self.supported_languages.append(vlang)
+            self.starter_code_json.setdefault(vlang, variant.starter_code)
+            self.reference_solution_json.setdefault(vlang, variant.reference_solution)
+            if variant.test_cases is not None and not any(
+                tc.is_hidden for tc in variant.test_cases
+            ):
+                raise ValueError(
+                    f"Question {self.id} ({vlang}): language_variant test_cases must include at least one hidden test case"
+                )
+        for lang in self.supported_languages:
+            if lang not in self.starter_code_json:
+                raise ValueError(f"Question {self.id}: missing starter_code for {lang}")
+            if lang not in self.reference_solution_json:
+                raise ValueError(
+                    f"Question {self.id}: missing reference_solution for {lang}"
+                )
+        if not self.test_cases or not any(tc.is_hidden for tc in self.test_cases):
+            raise ValueError(
+                f"Question {self.id}: must include at least one hidden test case"
+            )
+        return self
+
+    def test_cases_for_language(self, language: Language) -> list[PackTestCaseSpec]:
+        variant = self.language_variants.get(language)
+        if variant is not None and variant.test_cases:
+            return variant.test_cases
+        return self.test_cases
+
+
+class PackArenaChallengeSpec(BaseModel):
+    challenge_id: str = Field(..., min_length=1)
+    title: str = Field(..., min_length=1)
+    prompt: str = Field(..., min_length=1)
+    language: Language
+    buggy_code: str = Field(..., min_length=1)
+    reference_patch: str = Field(..., min_length=1)
+    sample_input: str = ""
+    expected_output: str
+    explanation: str = Field(..., min_length=1)
+    time_limit_seconds: int = Field(default=45, ge=5, le=300)
+    test_cases: list[PackTestCaseSpec] = Field(..., min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_hidden_cases(self) -> "PackArenaChallengeSpec":
+        if not any(tc.is_hidden for tc in self.test_cases):
+            raise ValueError(
+                f"Arena challenge {self.challenge_id}: must include at least one hidden test case"
+            )
+        return self
+
+
+class PackConceptSpec(BaseModel):
+    slug: str = Field(..., min_length=1)
+    title: str = Field(..., min_length=1)
+    description: str = Field(..., min_length=1)
+    tier: int = Field(..., ge=1, le=5)
+    concept_type: ConceptType
+    prerequisites: list[str] = Field(default_factory=list)
+    mastery_threshold: float = Field(default=0.80, ge=0.05, le=0.99)
+    bkt_p_l0: float = Field(default=0.25, ge=0.01, le=0.99)
+    bkt_p_t: float = Field(default=0.08, ge=0.01, le=0.99)
+    bkt_p_g: float = Field(default=0.15, ge=0.01, le=0.99)
+    bkt_p_s: float = Field(default=0.10, ge=0.01, le=0.99)
+    youtube_playlist_id: str | None = None
+    youtube_video_id: str | None = None
+    video_title: str | None = None
+    lecture_markdown: str = Field(..., min_length=1)
+    common_pitfalls: list[str] = Field(default_factory=list)
+    questions: list[PackQuestionSpec] = Field(..., min_length=1)
+    arena_challenges: list[PackArenaChallengeSpec] = Field(default_factory=list)
+
+
+class TrackManifestSpec(BaseModel):
+    track_id: str = Field(..., min_length=1)
+    version: str = Field(..., min_length=1)
+    title: str = Field(..., min_length=1)
+    concepts: list[str] = Field(..., min_length=1)
+
+
+class CurriculumPackSpec(BaseModel):
+    track: TrackManifestSpec
+    concepts: list[PackConceptSpec]
+    prerequisite_edges: list[tuple[str, str]] = Field(default_factory=list)
+
+
+def topological_sort_concepts(
+    concepts: list[PackConceptSpec],
+) -> tuple[list[PackConceptSpec], list[tuple[str, str]]]:
+    """Validate prerequisite references and return concepts in topological order plus edges."""
+    by_slug = {c.slug: c for c in concepts}
+    in_degree: dict[str, int] = {c.slug: 0 for c in concepts}
+    children: dict[str, list[str]] = {c.slug: [] for c in concepts}
+    edges: list[tuple[str, str]] = []
+
+    for concept in concepts:
+        for prereq in concept.prerequisites:
+            if prereq not in by_slug:
+                raise ValueError(
+                    f"Concept '{concept.slug}' references unknown prerequisite '{prereq}'"
+                )
+            if prereq == concept.slug:
+                raise ValueError(
+                    f"Cycle detected: concept '{concept.slug}' cannot depend on itself"
+                )
+            children[prereq].append(concept.slug)
+            in_degree[concept.slug] += 1
+            edges.append((prereq, concept.slug))
+
+    queue: deque[str] = deque(
+        sorted(
+            (slug for slug, deg in in_degree.items() if deg == 0),
+            key=lambda s: (by_slug[s].tier, s),
+        )
+    )
+    ordered: list[PackConceptSpec] = []
+    while queue:
+        slug = queue.popleft()
+        ordered.append(by_slug[slug])
+        for child_slug in sorted(children[slug], key=lambda s: (by_slug[s].tier, s)):
+            in_degree[child_slug] -= 1
+            if in_degree[child_slug] == 0:
+                queue.append(child_slug)
+
+    if len(ordered) != len(concepts):
+        cycle_nodes = sorted(s for s, deg in in_degree.items() if deg > 0)
+        raise ValueError(
+            f"Cycle detected in curriculum pack prerequisites involving: {', '.join(cycle_nodes)}"
+        )
+
+    return ordered, edges
+
+
+def _read_yaml(path: Path) -> dict[str, Any]:
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"Expected YAML mapping in {path}")
+    return raw
+
+
+def load_track(track_dir: Path) -> CurriculumPackSpec:
+    """Load and validate a single curriculum track directory."""
+    manifest_path = track_dir / "track.yaml"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Missing track manifest: {manifest_path}")
+
+    manifest = TrackManifestSpec.model_validate(_read_yaml(manifest_path))
+    concepts_dir = track_dir / "concepts"
+    raw_concepts: list[PackConceptSpec] = []
+
+    for slug in manifest.concepts:
+        concept_path = concepts_dir / f"{slug}.yaml"
+        if not concept_path.is_file():
+            raise FileNotFoundError(
+                f"Track '{manifest.track_id}' missing concept YAML: {concept_path}"
+            )
+        concept = PackConceptSpec.model_validate(_read_yaml(concept_path))
+        if concept.slug != slug:
+            raise ValueError(
+                f"Concept slug mismatch in {concept_path}: expected '{slug}', got '{concept.slug}'"
+            )
+        raw_concepts.append(concept)
+
+    ordered, edges = topological_sort_concepts(raw_concepts)
+    return CurriculumPackSpec(
+        track=manifest,
+        concepts=ordered,
+        prerequisite_edges=edges,
+    )
+
+
+def load_all_tracks(
+    tracks_root: Path | None = None,
+) -> list[CurriculumPackSpec]:
+    """Load and validate all YAML curriculum packs under content/tracks/."""
+    root = tracks_root or DEFAULT_TRACKS_DIR
+    if not root.is_dir():
+        raise FileNotFoundError(f"Curriculum tracks directory not found: {root}")
+
+    packs: list[CurriculumPackSpec] = []
+    for entry in sorted(root.iterdir()):
+        if entry.is_dir() and (entry / "track.yaml").is_file():
+            packs.append(load_track(entry))
+
+    if not packs:
+        raise ValueError(f"No valid curriculum tracks found in {root}")
+    return packs
+
+
+@lru_cache(maxsize=1)
+def _variant_test_cases_index() -> dict[tuple[str, Language], list[TestCaseSpec]]:
+    index: dict[tuple[str, Language], list[TestCaseSpec]] = {}
+    try:
+        packs = load_all_tracks()
+    except Exception:
+        return index
+    for pack in packs:
+        for concept in pack.concepts:
+            for q in concept.questions:
+                for vlang, variant in q.language_variants.items():
+                    if variant.test_cases:
+                        index[(q.id, vlang)] = [
+                            TestCaseSpec(
+                                stdin=tc.stdin,
+                                expected_stdout=tc.expected_stdout,
+                                is_hidden=tc.is_hidden,
+                            )
+                            for tc in variant.test_cases
+                        ]
+    return index
+
+
+def get_question_variant_test_cases(
+    question_id: str, language: Language
+) -> list[TestCaseSpec] | None:
+    """Return custom per-language test cases for a question variant if defined in YAML packs."""
+    return _variant_test_cases_index().get((question_id, language))

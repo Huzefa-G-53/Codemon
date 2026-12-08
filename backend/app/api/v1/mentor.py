@@ -6,45 +6,64 @@ import time
 from typing import Literal, cast
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
 import redis.asyncio as aioredis
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.redis import get_redis
-from app.models.cognitive import LearnerBktState, LearnerDoubt, MentorInteractionLog
+from app.models.cognitive import (
+    AttemptLog,
+    LearnerBktState,
+    LearnerDoubt,
+    MentorInteractionLog,
+)
 from app.models.concept import ConceptNode, PrerequisiteEdge, Question
 from app.models.user import User
 from app.schemas.cognitive import (
     CognitiveOverviewResponse,
     CognitiveStateResponse,
     ErrorPatternItem,
-    EvaluateAttemptRequest,
-    EvaluateAttemptResponse,
     MentorChatRequest,
     MentorChatResponse,
+    MentorPersonaResponse,
+    MentorPersonaUpdateRequest,
+    MentorTtsRequest,
     OpenDoubtItem,
+    SpeechScriptRequest,
+    SpeechScriptResponse,
 )
-from app.services.attempt_evaluator import record_evaluated_attempt
-from app.services.bkt_engine import default_error_counts
+from app.services.bkt_engine import compute_effective_mastery, default_error_counts
 from app.services.domain_types import (
     ConceptType,
     ErrorTag,
     MentorMode,
     PedagogyStrategy,
+    PersonaId,
     SkillEdgeInput,
     SkillNodeInput,
 )
 from app.services.skill_tree_engine import compute_skill_tree
 from app.services.doubt_extractor import extract_and_store_doubt
 from app.services.error_classifier import classify_error
-from app.services.learner_profile import fetch_cross_concept_profile
-from app.services.mentor_service import MentorLLMClient
-from app.services.prompt_compiler import compile_mentor_system_prompt
+from app.services.learner_profile import (
+    fetch_cross_concept_profile,
+    normalize_empirical_strategy,
+    select_optimal_strategy,
+    to_legacy_pedagogy,
+)
+from app.services.mentor_service import MentorLLMClient, SpokenSentenceStreamSplitter
+from app.services.prompt_compiler import (
+    compile_spoken_teacher_prompt,
+    compile_whiteboard_prompt,
+)
+from app.services.solution_guard import inspect_coach_response
+from app.services.tts_service import synthesize_speech_wav
 from app.services.state_mapper import (
     get_bkt_state_or_default,
     to_concept_snapshot,
@@ -114,7 +133,8 @@ async def _persist_interaction(
     default_p_l0: float,
     language: str,
     mode: MentorMode,
-    strategy_used: PedagogyStrategy,
+    persona_used: PersonaId = "study_buddy",
+    strategy_used: str,
     user_message: str,
     code_snapshot: str | None,
     stderr_snapshot: str | None,
@@ -122,6 +142,7 @@ async def _persist_interaction(
     compiled_system_prompt: str,
     assistant_response: str,
     p_mastery_snapshot: float,
+    leak_guard_triggered: bool = False,
 ) -> UUID:
     """Persist MentorInteractionLog and (in coach mode) update last_strategy_used."""
     async with session_factory() as session:
@@ -131,7 +152,9 @@ async def _persist_interaction(
                 concept_node_id=concept_node_id,
                 language=language,
                 mode=mode,
+                persona_used=persona_used,
                 strategy_used=strategy_used,
+                leak_guard_triggered=leak_guard_triggered,
                 user_message=user_message,
                 code_snapshot=code_snapshot,
                 stderr_snapshot=stderr_snapshot,
@@ -146,6 +169,7 @@ async def _persist_interaction(
             log_id = log.id
 
             if mode == "coach":
+                legacy_strategy = to_legacy_pedagogy(strategy_used)
                 ensure_stmt = (
                     pg_insert(LearnerBktState)
                     .values(
@@ -166,7 +190,7 @@ async def _persist_interaction(
                         LearnerBktState.user_id == user_id,
                         LearnerBktState.concept_node_id == concept_node_id,
                     )
-                    .values(last_strategy_used=strategy_used)
+                    .values(last_strategy_used=legacy_strategy)
                 )
                 await session.execute(update_stmt)
 
@@ -175,22 +199,68 @@ async def _persist_interaction(
 
 @mentor_router.post(
     "/cognitive/evaluate-attempt",
-    response_model=EvaluateAttemptResponse,
     tags=["cognitive"],
 )
-async def evaluate_attempt(
-    payload: EvaluateAttemptRequest,
-    db: AsyncSession = Depends(get_db),
-) -> EvaluateAttemptResponse:
-    """Evaluate a code submission, update BKT & error taxonomy, and log the attempt."""
-    user = (
-        await db.execute(select(User).where(User.id == payload.user_id))
-    ).scalar_one_or_none()
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
-        )
+async def evaluate_attempt() -> None:
+    """Reject client-trusted BKT evaluation; grading requires server-side sandbox execution."""
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Client-trusted evaluation is disabled; submit code via POST /api/v1/workspace/submit.",
+    )
 
+
+@mentor_router.patch(
+    "/mentor/persona",
+    response_model=MentorPersonaResponse,
+    tags=["mentor"],
+)
+async def update_mentor_persona(
+    payload: MentorPersonaUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> MentorPersonaResponse:
+    """Persist the authenticated learner's preferred AI Mentor teaching persona."""
+    await db.execute(
+        update(User)
+        .where(User.id == current_user.id)
+        .values(mentor_persona=payload.persona)
+    )
+    await db.commit()
+    return MentorPersonaResponse(persona=payload.persona)
+
+
+@mentor_router.post(
+    "/mentor/tts",
+    tags=["mentor"],
+)
+async def synthesize_mentor_tts(payload: MentorTtsRequest) -> Response:
+    """Synthesize expressive local Kokoro neural WAV audio for the active mentor persona."""
+    try:
+        audio_bytes = await synthesize_speech_wav(
+            payload.text, persona=payload.persona
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Neural TTS service unavailable: {exc}",
+        ) from exc
+
+    return Response(content=audio_bytes, media_type="audio/wav")
+
+
+@mentor_router.post(
+    "/mentor/speech-script",
+    response_model=SpeechScriptResponse,
+    tags=["mentor"],
+    dependencies=[Depends(rate_limit_mentor)],
+)
+async def generate_mentor_speech_script(
+    payload: SpeechScriptRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user),
+) -> SpeechScriptResponse:
+    """Generate an ephemeral conversational spoken script (never persisted in MentorInteractionLog)."""
     concept = (
         await db.execute(
             select(ConceptNode).where(ConceptNode.slug == payload.concept_slug)
@@ -201,31 +271,100 @@ async def evaluate_attempt(
             status_code=status.HTTP_404_NOT_FOUND, detail="Concept not found"
         )
 
-    question = (
-        await db.execute(
-            select(Question).where(
-                Question.id == payload.question_id,
-                Question.concept_node_id == concept.id,
-            )
+    resolved_user_id = payload.user_id or (
+        current_user.id if current_user is not None else None
+    )
+    concept_snapshot = to_concept_snapshot(concept)
+    if resolved_user_id is not None:
+        state = await get_bkt_state_or_default(db, resolved_user_id, concept)
+        learner_snapshot = to_learner_snapshot(state)
+        cross_profile = await fetch_cross_concept_profile(db, resolved_user_id, concept)
+    else:
+        dummy_state = LearnerBktState(
+            user_id=uuid4(),
+            concept_node_id=concept.id,
+            p_mastery=float(concept.bkt_p_l0),
+            error_taxonomy_counts=default_error_counts(),
+            consecutive_failures=0,
+            valid_attempts_count=0,
+            preferred_pedagogy="analogy_first",
         )
-    ).scalar_one_or_none()
-    if question is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Question not found"
-        )
+        learner_snapshot = to_learner_snapshot(dummy_state)
+        cross_profile = None
 
-    return await record_evaluated_attempt(
-        db=db,
-        user_id=user.id,
-        concept=concept,
-        question=question,
+    reference_solutions: list[tuple[str, str]] = []
+    if payload.mode == "coach":
+        if payload.question_id is not None:
+            q_obj = (
+                await db.execute(
+                    select(Question).where(Question.id == str(payload.question_id))
+                )
+            ).scalar_one_or_none()
+            if q_obj is not None:
+                ref_code = (q_obj.reference_solution_json or {}).get(payload.language)
+                if ref_code:
+                    reference_solutions.append((q_obj.title, ref_code))
+        if not reference_solutions:
+            q_rows = (
+                await db.execute(
+                    select(Question).where(Question.concept_node_id == concept.id)
+                )
+            ).scalars().all()
+            for q_obj in q_rows:
+                ref_code = (q_obj.reference_solution_json or {}).get(payload.language)
+                if ref_code:
+                    reference_solutions.append((q_obj.title, ref_code))
+
+    spoken_prompt = compile_spoken_teacher_prompt(
+        concept=concept_snapshot,
+        state=learner_snapshot,
         language=payload.language,
-        phase=payload.phase,
-        source_code=payload.source_code,
-        exit_code=payload.exit_code,
-        stderr=payload.stderr,
-        timed_out=payload.timed_out,
-        passed=payload.passed,
+        code_snapshot=payload.editor_code or None,
+        stderr_snapshot=None,
+        active_error_tag=learner_snapshot.last_error_tag,
+        video_context=None,
+        mode=payload.mode,
+        cross_profile=cross_profile,
+        persona=payload.persona,
+        assistant_reply=payload.assistant_reply,
+        trace_summary=payload.trace_summary,
+    )
+
+    mentor_client: MentorLLMClient = request.app.state.mentor_client
+    try:
+        raw_script = await mentor_client.complete_spoken_script(
+            system_prompt=spoken_prompt,
+            user_message=payload.user_message,
+            concept_title=concept.title,
+            mode=payload.mode,
+            max_tokens=900,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Mentor spoken script upstream error: {exc}",
+        ) from exc
+
+    guarded_script = raw_script
+    if payload.mode == "coach" and reference_solutions:
+        for q_title, ref_code in reference_solutions:
+            verdict = inspect_coach_response(
+                guarded_script,
+                ref_code,
+                payload.language,
+                error_tag=learner_snapshot.last_error_tag,
+                question_title=q_title,
+            )
+            if verdict.leaked:
+                guarded_script = verdict.sanitized_text
+
+    splitter = SpokenSentenceStreamSplitter()
+    sentences = splitter.feed(guarded_script) + splitter.flush()
+    full_script = " ".join(sentences).strip()
+    return SpeechScriptResponse(
+        sentences=sentences,
+        full_script=full_script,
+        persona=payload.persona,
     )
 
 
@@ -259,6 +398,14 @@ async def mentor_chat(
             status_code=status.HTTP_404_NOT_FOUND, detail="Concept not found"
         )
 
+    active_persona: PersonaId = cast(
+        PersonaId,
+        payload.persona or getattr(user, "mentor_persona", None) or "study_buddy",
+    )
+    if payload.persona is not None and payload.persona != user.mentor_persona:
+        user.mentor_persona = payload.persona
+        await db.commit()
+
     state = await get_bkt_state_or_default(db, user.id, concept)
     p_mastery_snapshot = float(state.p_mastery)
     learner_snapshot = to_learner_snapshot(state)
@@ -269,12 +416,12 @@ async def mentor_chat(
     concept_type = concept.concept_type
     default_p_l0 = float(concept.bkt_p_l0)
 
-    cross_profile = None
+    cross_profile = await fetch_cross_concept_profile(db, user.id, concept)
     practice_problems: list[tuple[str, str]] | None = None
-    strategy_used = cast(PedagogyStrategy, state.preferred_pedagogy)
+    strategy_used: str = str(state.preferred_pedagogy)
+    reference_solutions: list[tuple[str, str]] = []
 
     if payload.mode == "teach":
-        cross_profile = await fetch_cross_concept_profile(db, user.id, concept)
         strategy_used = cross_profile.best_pedagogy
         questions = (
             await db.execute(
@@ -287,6 +434,44 @@ async def mentor_chat(
             (q.title, _extract_problem_summary(q.prompt_markdown))
             for q in questions
         ]
+    else:
+        coach_history_logs = (
+            await db.execute(
+                select(MentorInteractionLog)
+                .where(
+                    MentorInteractionLog.user_id == user.id,
+                    MentorInteractionLog.mode == "coach",
+                )
+                .order_by(MentorInteractionLog.created_at.asc())
+            )
+        ).scalars().all()
+        decision = select_optimal_strategy(
+            interaction_logs=list(coach_history_logs),
+            error_taxonomy_counts=dict(state.error_taxonomy_counts or {}),
+            default_strategy=normalize_empirical_strategy(str(state.preferred_pedagogy)),
+        )
+        strategy_used = decision.recommended_strategy
+
+        if payload.question_id:
+            q_obj = (
+                await db.execute(
+                    select(Question).where(Question.id == payload.question_id)
+                )
+            ).scalar_one_or_none()
+            if q_obj is not None:
+                ref_code = (q_obj.reference_solution_json or {}).get(payload.language)
+                if ref_code:
+                    reference_solutions.append((q_obj.title, ref_code))
+        else:
+            q_rows = (
+                await db.execute(
+                    select(Question).where(Question.concept_node_id == concept.id)
+                )
+            ).scalars().all()
+            for q_obj in q_rows:
+                ref_code = (q_obj.reference_solution_json or {}).get(payload.language)
+                if ref_code:
+                    reference_solutions.append((q_obj.title, ref_code))
 
     active_error_tag: ErrorTag | None = (
         classify_error(
@@ -304,7 +489,7 @@ async def mentor_chat(
         else None
     )
 
-    compiled_system_prompt = compile_mentor_system_prompt(
+    compiled_system_prompt = compile_whiteboard_prompt(
         concept=concept_snapshot,
         state=learner_snapshot,
         language=payload.language,
@@ -316,6 +501,9 @@ async def mentor_chat(
         concept_type=concept_type,
         cross_profile=cross_profile,
         practice_problems=practice_problems,
+        recommended_strategy=strategy_used if payload.mode == "coach" else None,
+        persona=active_persona,
+        spoken_context=payload.spoken_context,
     )
 
     mentor_client: MentorLLMClient = request.app.state.mentor_client
@@ -327,9 +515,27 @@ async def mentor_chat(
         (turn.role, turn.content) for turn in payload.history[-8:]
     ]
 
+    def _apply_solution_guard(raw_text: str) -> tuple[str, bool]:
+        if payload.mode != "coach" or not reference_solutions:
+            return raw_text, False
+        cur_text = raw_text
+        any_leaked = False
+        for q_title, ref_code in reference_solutions:
+            verdict = inspect_coach_response(
+                cur_text,
+                ref_code,
+                payload.language,
+                error_tag=active_error_tag,
+                question_title=q_title,
+            )
+            if verdict.leaked:
+                any_leaked = True
+                cur_text = verdict.sanitized_text
+        return cur_text, any_leaked
+
     if not payload.stream:
         try:
-            assistant_response = await mentor_client.complete_chat(
+            raw_response = await mentor_client.complete_chat(
                 system_prompt=compiled_system_prompt,
                 user_message=payload.message,
                 strategy=strategy_used,
@@ -344,6 +550,8 @@ async def mentor_chat(
                 detail=f"Mentor LLM upstream error: {exc}",
             ) from exc
 
+        assistant_response, leak_guard_triggered = _apply_solution_guard(raw_response)
+
         log_id = await _persist_interaction(
             session_factory,
             user_id=payload.user_id,
@@ -351,6 +559,7 @@ async def mentor_chat(
             default_p_l0=default_p_l0,
             language=payload.language,
             mode=payload.mode,
+            persona_used=active_persona,
             strategy_used=strategy_used,
             user_message=payload.message,
             code_snapshot=payload.code_snapshot,
@@ -359,6 +568,7 @@ async def mentor_chat(
             compiled_system_prompt=compiled_system_prompt,
             assistant_response=assistant_response,
             p_mastery_snapshot=p_mastery_snapshot,
+            leak_guard_triggered=leak_guard_triggered,
         )
         background_tasks.add_task(
             extract_and_store_doubt,
@@ -367,14 +577,19 @@ async def mentor_chat(
             concept_id,
             payload.message,
             log_id,
+            concept_title=concept_title,
+            active_error_tag=active_error_tag,
+            llm_client=mentor_client,
         )
 
         return MentorChatResponse(
             concept_slug=concept_slug,
             mode=payload.mode,
+            persona_used=active_persona,
             strategy_used=strategy_used,
             classified_error_tag=active_error_tag,
             assistant_response=assistant_response,
+            leak_guard_triggered=leak_guard_triggered,
         )
 
     persisted_ref: dict[str, UUID | None] = {"log_id": None}
@@ -387,12 +602,15 @@ async def mentor_chat(
                 concept_id,
                 payload.message,
                 persisted_ref["log_id"],
+                concept_title=concept_title,
+                active_error_tag=active_error_tag,
+                llm_client=mentor_client,
             )
 
     background_tasks.add_task(_run_doubt_extraction)
 
     async def event_generator():
-        chunks: list[str] = []
+        screen_parts: list[str] = []
         completed = False
         try:
             async for chunk in mentor_client.stream_chat(
@@ -404,10 +622,30 @@ async def mentor_chat(
                 history=history_turns,
                 max_tokens=max_tokens,
             ):
-                chunks.append(chunk)
-                yield f"data: {json.dumps({'delta': chunk})}\n\n"
+                screen_parts.append(chunk)
+                yield (
+                    "data: "
+                    + json.dumps({"type": "token", "content": chunk, "delta": chunk})
+                    + "\n\n"
+                )
 
-            assistant_response = "".join(chunks)
+            raw_screen = "".join(screen_parts)
+            assistant_response, leak_guard_triggered = _apply_solution_guard(
+                raw_screen
+            )
+            if leak_guard_triggered:
+                yield (
+                    "data: "
+                    + json.dumps(
+                        {
+                            "type": "guardrail",
+                            "leak_guard_triggered": True,
+                            "sanitized_content": assistant_response,
+                        }
+                    )
+                    + "\n\n"
+                )
+
             log_id = await asyncio.shield(
                 _persist_interaction(
                     session_factory,
@@ -416,6 +654,7 @@ async def mentor_chat(
                     default_p_l0=default_p_l0,
                     language=payload.language,
                     mode=payload.mode,
+                    persona_used=active_persona,
                     strategy_used=strategy_used,
                     user_message=payload.message,
                     code_snapshot=payload.code_snapshot,
@@ -424,6 +663,7 @@ async def mentor_chat(
                     compiled_system_prompt=compiled_system_prompt,
                     assistant_response=assistant_response,
                     p_mastery_snapshot=p_mastery_snapshot,
+                    leak_guard_triggered=leak_guard_triggered,
                 )
             )
             persisted_ref["log_id"] = log_id
@@ -476,16 +716,46 @@ async def get_cognitive_state(
             status_code=status.HTTP_404_NOT_FOUND, detail="Concept not found"
         )
 
+    now = datetime.now(timezone.utc)
     state = await get_bkt_state_or_default(db, user.id, concept)
-    is_mastered = (
-        state.p_mastery >= concept.mastery_threshold
-        and state.valid_attempts_count >= 4
+    raw_mastery = round(float(state.p_mastery), 4)
+    effective_mastery = compute_effective_mastery(
+        raw_mastery, state.last_practiced_at, now=now
     )
+    transfer_passes = int(getattr(state, "transfer_passes_count", 0) or 0)
+    has_earned = (
+        raw_mastery >= concept.mastery_threshold
+        and state.valid_attempts_count >= 4
+        and transfer_passes >= 1
+    )
+    needs_calibration = has_earned and effective_mastery < 0.75
+    is_mastered = has_earned and effective_mastery >= 0.75
+
+    days_since: int | None = None
+    if state.last_practiced_at is not None:
+        practiced_utc = (
+            state.last_practiced_at
+            if state.last_practiced_at.tzinfo is not None
+            else state.last_practiced_at.replace(tzinfo=timezone.utc)
+        )
+        days_since = max(0, int((now - practiced_utc).total_seconds() // 86400))
+
+    last_attempt = (
+        await db.execute(
+            select(AttemptLog.is_suspicious_paste)
+            .where(
+                AttemptLog.user_id == user.id,
+                AttemptLog.concept_node_id == concept.id,
+            )
+            .order_by(AttemptLog.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
 
     return CognitiveStateResponse(
         user_id=user.id,
         concept_slug=concept.slug,
-        p_mastery=state.p_mastery,
+        p_mastery=effective_mastery,
         mastery_threshold=concept.mastery_threshold,
         is_mastered=is_mastered,
         preferred_pedagogy=cast(PedagogyStrategy, state.preferred_pedagogy),
@@ -497,6 +767,12 @@ async def get_cognitive_state(
             PedagogyStrategy | None, state.last_strategy_used
         ),
         last_strategy_helped=state.last_strategy_helped,
+        raw_mastery=raw_mastery,
+        effective_mastery=effective_mastery,
+        transfer_passes_count=transfer_passes,
+        needs_calibration=needs_calibration,
+        days_since_last_practice=days_since,
+        is_suspicious_last_attempt=bool(last_attempt) if last_attempt is not None else False,
     )
 
 
@@ -534,16 +810,22 @@ async def get_cognitive_overview(
     bkt_by_concept = {s.concept_node_id: s for s in bkt_states}
     concept_by_id = {c.id: c for c in concepts}
 
+    now = datetime.now(timezone.utc)
     node_inputs: list[SkillNodeInput] = []
     mastery_sum = 0.0
     error_totals: dict[str, int] = {}
 
     for concept in concepts:
         state = bkt_by_concept.get(concept.id)
-        p_mastery = (
+        raw_mastery = (
             float(state.p_mastery) if state is not None else float(concept.bkt_p_l0)
         )
-        mastery_sum += p_mastery
+        effective_mastery = compute_effective_mastery(
+            raw_mastery,
+            state.last_practiced_at if state is not None else None,
+            now=now,
+        )
+        mastery_sum += effective_mastery
         if state is not None and state.error_taxonomy_counts:
             for tag, count in state.error_taxonomy_counts.items():
                 if count > 0:
@@ -558,9 +840,14 @@ async def get_cognitive_overview(
                 concept_type=cast(ConceptType, concept.concept_type),
                 difficulty_tier=concept.difficulty_tier,
                 mastery_threshold=float(concept.mastery_threshold),
-                p_mastery=p_mastery,
+                p_mastery=effective_mastery,
+                raw_mastery=raw_mastery,
+                effective_mastery=effective_mastery,
                 valid_attempts_count=(
                     int(state.valid_attempts_count) if state is not None else 0
+                ),
+                transfer_passes_count=(
+                    int(state.transfer_passes_count) if state is not None else 0
                 ),
                 preferred_pedagogy=cast(
                     PedagogyStrategy,
@@ -617,6 +904,9 @@ async def get_cognitive_overview(
                 doubt_tag=doubt.doubt_tag,
                 summary=doubt.summary,
                 doubt_summary=doubt.summary,
+                category=doubt.category,
+                linked_error_tag=doubt.linked_error_tag,
+                confidence=float(doubt.confidence),
                 status=doubt.status.lower(),
             )
         )

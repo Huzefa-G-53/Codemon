@@ -1,0 +1,775 @@
+slug: two-pointers-sliding-window
+title: Two Pointers & Sliding Window
+description: Converging cursors and dynamic window invariants that compress O(n^2) scans to O(n).
+tier: 3
+concept_type: foundational_logic
+prerequisites:
+- arrays-memory-layout
+mastery_threshold: 0.8
+bkt_p_l0: 0.25
+bkt_p_t: 0.08
+bkt_p_g: 0.15
+bkt_p_s: 0.1
+youtube_playlist_id: null
+youtube_video_id: null
+video_title: null
+lecture_markdown: Two-pointer and sliding-window techniques maintain a monotonic invariant across two
+  indices `left` and `right`. Because each pointer only moves forward (or inward), every element is visited
+  at most twice, reducing quadratic nested loops into linear $O(n)$ passes with $O(1)$ or bounded auxiliary
+  memory.
+common_pitfalls:
+- Shrinking a variable sliding window with `if` instead of `while`, leaving the invariant violated
+- Advancing the taller wall instead of the shorter wall in Container With Most Water
+- Forgetting to subtract the outgoing `arr[i - k]` element when sliding a fixed-size window
+questions:
+- id: two-pointers-sliding-window-q1
+  title: Sorted Two-Sum Pair
+  difficulty: 1
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given a sorted array of `N` integers and a `target`, find two elements summing to `target` using converging two pointers. Print their 1-based indices `left right` (`left < right`), or `-1` if no pair exists.
+
+    ## Input Format
+    Line 1: two integers `N` and `target`.
+    Line 2: `N` sorted space-separated integers.
+
+    ## Output Format
+    Print `left right` (1-based) or `-1`.
+  starter_code_json:
+    python: |
+      import sys
+      data = list(map(int, sys.stdin.read().split()))
+      n, target = data[0], data[1]
+      a = data[2:2+n]
+      # TODO: two-pointer sorted two-sum
+      print(-1)
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          int n = 0, target = 0;
+          if (scanf("%d %d", &n, &target) != 2) return 0;
+          // TODO: two-pointer sorted two-sum
+          printf("-1\n");
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <vector>
+      int main() {
+          int n = 0, target = 0;
+          if (!(std::cin >> n >> target)) return 0;
+          std::vector<int> a(n);
+          for (int i = 0; i < n; ++i) std::cin >> a[i];
+          // TODO: two-pointer sorted two-sum
+          std::cout << -1 << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.Scanner;
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt(), target = sc.nextInt();
+              int[] a = new int[n];
+              for (int i = 0; i < n; i++) a[i] = sc.nextInt();
+              // TODO: two-pointer sorted two-sum
+              System.out.println(-1);
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+      data = list(map(int, sys.stdin.read().split()))
+      n, target = data[0], data[1]
+      a = data[2:2+n]
+      l, r = 0, n - 1
+      found = False
+      while l < r:
+          s = a[l] + a[r]
+          if s == target:
+              print(f"{l + 1} {r + 1}"); found = True; break
+          elif s < target: l += 1
+          else: r -= 1
+      if not found: print(-1)
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          int n = 0, target = 0;
+          if (scanf("%d %d", &n, &target) != 2) return 0;
+          int *a = n > 0 ? (int *)malloc((size_t)n * sizeof(int)) : NULL;
+          for (int i = 0; i < n; i++) scanf("%d", &a[i]);
+          int l = 0, r = n - 1, found = 0;
+          while (l < r) {
+              long long s = (long long)a[l] + a[r];
+              if (s == target) { printf("%d %d\n", l + 1, r + 1); found = 1; break; }
+              else if (s < target) l++;
+              else r--;
+          }
+          if (!found) printf("-1\n");
+          free(a);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <vector>
+      int main() {
+          int n = 0, target = 0;
+          if (!(std::cin >> n >> target)) return 0;
+          std::vector<int> a(n);
+          for (int i = 0; i < n; ++i) std::cin >> a[i];
+          int l = 0, r = n - 1;
+          bool found = false;
+          while (l < r) {
+              long long s = static_cast<long long>(a[l]) + a[r];
+              if (s == target) { std::cout << (l + 1) << " " << (r + 1) << "\n"; found = true; break; }
+              else if (s < target) ++l;
+              else --r;
+          }
+          if (!found) std::cout << -1 << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.Scanner;
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt(), target = sc.nextInt();
+              int[] a = new int[n];
+              for (int i = 0; i < n; i++) a[i] = sc.nextInt();
+              int l = 0, r = n - 1;
+              boolean found = false;
+              while (l < r) {
+                  long s = (long) a[l] + a[r];
+                  if (s == target) { System.out.println((l + 1) + " " + (r + 1)); found = true; break; }
+                  else if (s < target) l++;
+                  else r--;
+              }
+              if (!found) System.out.println(-1);
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '4 9
+
+      2 7 11 15
+
+      '
+    expected_stdout: '1 2
+
+      '
+    is_hidden: false
+  - stdin: '4 10
+
+      1 2 4 9
+
+      '
+    expected_stdout: '1 4
+
+      '
+    is_hidden: false
+  - stdin: '3 100
+
+      1 2 3
+
+      '
+    expected_stdout: '-1
+
+      '
+    is_hidden: true
+- id: two-pointers-sliding-window-q2
+  title: Max Subarray Sum of Fixed Size K
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given an array of `N` integers and window size `K` (`1 <= K <= N`), compute the maximum sum of any contiguous subarray of length `K`.
+
+    ## Input Format
+    Line 1: two integers `N` and `K`.
+    Line 2: `N` space-separated integers.
+
+    ## Output Format
+    Print a single integer: the maximum sum of any length-`K` contiguous subarray.
+  starter_code_json:
+    python: |
+      import sys
+      data = list(map(int, sys.stdin.read().split()))
+      n, k = data[0], data[1]
+      a = data[2:2+n]
+      # TODO: fixed-size sliding window max sum
+      print(0)
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          int n = 0, k = 0;
+          if (scanf("%d %d", &n, &k) != 2) return 0;
+          // TODO: fixed-size sliding window max sum
+          printf("0\n");
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <vector>
+      int main() {
+          int n = 0, k = 0;
+          if (!(std::cin >> n >> k)) return 0;
+          std::vector<int> a(n);
+          for (int i = 0; i < n; ++i) std::cin >> a[i];
+          // TODO: fixed-size sliding window max sum
+          std::cout << 0 << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.Scanner;
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt(), k = sc.nextInt();
+              int[] a = new int[n];
+              for (int i = 0; i < n; i++) a[i] = sc.nextInt();
+              // TODO: fixed-size sliding window max sum
+              System.out.println(0);
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+      data = list(map(int, sys.stdin.read().split()))
+      n, k = data[0], data[1]
+      a = data[2:2+n]
+      cur = sum(a[:k])
+      best = cur
+      for i in range(k, n):
+          cur += a[i] - a[i - k]
+          if cur > best: best = cur
+      print(best)
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          int n = 0, k = 0;
+          if (scanf("%d %d", &n, &k) != 2) return 0;
+          int *a = (int *)malloc((size_t)n * sizeof(int));
+          for (int i = 0; i < n; i++) scanf("%d", &a[i]);
+          long long cur = 0;
+          for (int i = 0; i < k; i++) cur += a[i];
+          long long best = cur;
+          for (int i = k; i < n; i++) {
+              cur += a[i] - a[i - k];
+              if (cur > best) best = cur;
+          }
+          printf("%lld\n", best);
+          free(a);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <vector>
+      int main() {
+          int n = 0, k = 0;
+          if (!(std::cin >> n >> k)) return 0;
+          std::vector<int> a(n);
+          for (int i = 0; i < n; ++i) std::cin >> a[i];
+          long long cur = 0;
+          for (int i = 0; i < k; ++i) cur += a[i];
+          long long best = cur;
+          for (int i = k; i < n; ++i) {
+              cur += a[i] - a[i - k];
+              if (cur > best) best = cur;
+          }
+          std::cout << best << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.Scanner;
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt(), k = sc.nextInt();
+              int[] a = new int[n];
+              for (int i = 0; i < n; i++) a[i] = sc.nextInt();
+              long cur = 0;
+              for (int i = 0; i < k; i++) cur += a[i];
+              long best = cur;
+              for (int i = k; i < n; i++) {
+                  cur += a[i] - a[i - k];
+                  if (cur > best) best = cur;
+              }
+              System.out.println(best);
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '6 3
+
+      2 1 5 1 3 2
+
+      '
+    expected_stdout: '9
+
+      '
+    is_hidden: false
+  - stdin: '4 2
+
+      -5 -2 -1 -4
+
+      '
+    expected_stdout: '-3
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      1 2 3 4 5
+
+      '
+    expected_stdout: '15
+
+      '
+    is_hidden: true
+- id: two-pointers-sliding-window-q3
+  title: Longest Unique Substring
+  difficulty: 3
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given a single ASCII string `S` (without spaces), find the length of the longest contiguous substring containing all distinct characters.
+
+    ## Input Format
+    Line 1: a single ASCII string `S`.
+
+    ## Output Format
+    Print a single integer: the maximum length of a substring with no repeating characters.
+  starter_code_json:
+    python: |
+      s = input().strip()
+      # TODO: variable sliding window for longest unique substring
+      print(0)
+    c: |
+      #include <stdio.h>
+      #include <string.h>
+      int main(void) {
+          char s[4096];
+          if (scanf("%4095s", s) != 1) return 0;
+          // TODO: variable sliding window
+          printf("0\n");
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <string>
+      int main() {
+          std::string s;
+          if (!(std::cin >> s)) return 0;
+          // TODO: variable sliding window
+          std::cout << 0 << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.Scanner;
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNext()) return;
+              String s = sc.next();
+              // TODO: variable sliding window
+              System.out.println(0);
+          }
+      }
+  reference_solution_json:
+    python: |
+      s = input().strip()
+      last = {}
+      left = best = 0
+      for r, ch in enumerate(s):
+          if ch in last and last[ch] >= left:
+              left = last[ch] + 1
+          last[ch] = r
+          if r - left + 1 > best:
+              best = r - left + 1
+      print(best)
+    c: |
+      #include <stdio.h>
+      #include <string.h>
+      int main(void) {
+          char s[4096];
+          if (scanf("%4095s", s) != 1) return 0;
+          int last[256];
+          for (int i = 0; i < 256; i++) last[i] = -1;
+          int left = 0, best = 0, n = (int)strlen(s);
+          for (int r = 0; r < n; r++) {
+              unsigned char c = (unsigned char)s[r];
+              if (last[c] >= left) left = last[c] + 1;
+              last[c] = r;
+              if (r - left + 1 > best) best = r - left + 1;
+          }
+          printf("%d\n", best);
+          return 0;
+      }
+    cpp: |
+      #include <array>
+      #include <iostream>
+      #include <string>
+      int main() {
+          std::string s;
+          if (!(std::cin >> s)) return 0;
+          std::array<int, 256> last;
+          last.fill(-1);
+          int left = 0, best = 0;
+          for (int r = 0; r < static_cast<int>(s.size()); ++r) {
+              unsigned char c = static_cast<unsigned char>(s[r]);
+              if (last[c] >= left) left = last[c] + 1;
+              last[c] = r;
+              if (r - left + 1 > best) best = r - left + 1;
+          }
+          std::cout << best << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.Arrays;
+      import java.util.Scanner;
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNext()) return;
+              String s = sc.next();
+              int[] last = new int[256];
+              Arrays.fill(last, -1);
+              int left = 0, best = 0;
+              for (int r = 0; r < s.length(); r++) {
+                  int c = s.charAt(r) & 0xFF;
+                  if (last[c] >= left) left = last[c] + 1;
+                  last[c] = r;
+                  if (r - left + 1 > best) best = r - left + 1;
+              }
+              System.out.println(best);
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: 'abcabcbb
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: 'bbbbb
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: 'pwwkew
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: true
+- id: two-pointers-sliding-window-q4
+  title: Container With Most Water
+  difficulty: 4
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given `N` non-negative vertical line heights, find two lines that together with the x-axis hold the maximum area of water: `(right - left) * min(h[left], h[right])`.
+
+    ## Input Format
+    Line 1: integer `N` (`N >= 2`).
+    Line 2: `N` non-negative space-separated integers.
+
+    ## Output Format
+    Print a single integer: the maximum water area.
+  starter_code_json:
+    python: |
+      import sys
+      data = list(map(int, sys.stdin.read().split()))
+      n = data[0]
+      h = data[1:1+n]
+      # TODO: converging two-pointer max area
+      print(0)
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          // TODO: converging two-pointer max area
+          printf("0\n");
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <vector>
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          std::vector<int> h(n);
+          for (int i = 0; i < n; ++i) std::cin >> h[i];
+          // TODO: converging two-pointer max area
+          std::cout << 0 << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.Scanner;
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              int[] h = new int[n];
+              for (int i = 0; i < n; i++) h[i] = sc.nextInt();
+              // TODO: converging two-pointer max area
+              System.out.println(0);
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+      data = list(map(int, sys.stdin.read().split()))
+      n = data[0]
+      h = data[1:1+n]
+      l, r, best = 0, n - 1, 0
+      while l < r:
+          area = (r - l) * min(h[l], h[r])
+          if area > best: best = area
+          if h[l] < h[r]: l += 1
+          else: r -= 1
+      print(best)
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          int *h = (int *)malloc((size_t)n * sizeof(int));
+          for (int i = 0; i < n; i++) scanf("%d", &h[i]);
+          int l = 0, r = n - 1;
+          long long best = 0;
+          while (l < r) {
+              long long mh = h[l] < h[r] ? h[l] : h[r];
+              long long area = (long long)(r - l) * mh;
+              if (area > best) best = area;
+              if (h[l] < h[r]) l++;
+              else r--;
+          }
+          printf("%lld\n", best);
+          free(h);
+          return 0;
+      }
+    cpp: |
+      #include <algorithm>
+      #include <iostream>
+      #include <vector>
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          std::vector<int> h(n);
+          for (int i = 0; i < n; ++i) std::cin >> h[i];
+          int l = 0, r = n - 1;
+          long long best = 0;
+          while (l < r) {
+              long long area = static_cast<long long>(r - l) * std::min(h[l], h[r]);
+              if (area > best) best = area;
+              if (h[l] < h[r]) ++l;
+              else --r;
+          }
+          std::cout << best << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.Scanner;
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              int[] h = new int[n];
+              for (int i = 0; i < n; i++) h[i] = sc.nextInt();
+              int l = 0, r = n - 1;
+              long best = 0;
+              while (l < r) {
+                  long area = (long) (r - l) * Math.min(h[l], h[r]);
+                  if (area > best) best = area;
+                  if (h[l] < h[r]) l++;
+                  else r--;
+              }
+              System.out.println(best);
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '9
+
+      1 8 6 2 5 4 8 3 7
+
+      '
+    expected_stdout: '49
+
+      '
+    is_hidden: false
+  - stdin: '2
+
+      1 1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      4 3 2 1 4
+
+      '
+    expected_stdout: '16
+
+      '
+    is_hidden: true
+arena_challenges:
+- challenge_id: tp-1
+  title: Variable Window If-vs-While Shrink Bug
+  prompt: Fix the Python sliding window so it shrinks with `while` instead of `if`, preventing duplicate
+    characters from remaining inside the window.
+  language: python
+  buggy_code: |
+    s = input().strip()
+    seen = set()
+    l = best = 0
+    for r, ch in enumerate(s):
+        if ch in seen:
+            seen.remove(s[l])
+            l += 1
+        seen.add(ch)
+        best = max(best, r - l + 1)
+    print(best)
+  reference_patch: |
+    s = input().strip()
+    seen = set()
+    l = best = 0
+    for r, ch in enumerate(s):
+        while ch in seen:
+            seen.remove(s[l])
+            l += 1
+        seen.add(ch)
+        best = max(best, r - l + 1)
+    print(best)
+  sample_input: 'abcb
+
+    '
+  expected_output: '3'
+  explanation: Use `while ch in seen:` so `left` advances past the previous occurrence of `ch`, not just
+    one step.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: 'abcb
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: 'pwwkew
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: true
+- challenge_id: tp-2
+  title: Taller Wall Pointer Bug
+  prompt: Fix the C++20 Container With Most Water loop so it advances the shorter wall instead of the
+    taller wall.
+  language: cpp
+  buggy_code: |
+    #include <algorithm>
+    #include <iostream>
+    #include <vector>
+    int main() {
+        int n = 0; std::cin >> n;
+        std::vector<int> h(n);
+        for (int i = 0; i < n; ++i) std::cin >> h[i];
+        int l = 0, r = n - 1, best = 0;
+        while (l < r) {
+            best = std::max(best, (r - l) * std::min(h[l], h[r]));
+            if (h[l] > h[r]) ++l;
+            else --r;
+        }
+        std::cout << best << "\n";
+        return 0;
+    }
+  reference_patch: |
+    #include <algorithm>
+    #include <iostream>
+    #include <vector>
+    int main() {
+        int n = 0; std::cin >> n;
+        std::vector<int> h(n);
+        for (int i = 0; i < n; ++i) std::cin >> h[i];
+        int l = 0, r = n - 1, best = 0;
+        while (l < r) {
+            best = std::max(best, (r - l) * std::min(h[l], h[r]));
+            if (h[l] < h[r]) ++l;
+            else --r;
+        }
+        std::cout << best << "\n";
+        return 0;
+    }
+  sample_input: '9
+
+    1 8 6 2 5 4 8 3 7
+
+    '
+  expected_output: '49'
+  explanation: Moving the taller wall can only shrink width without raising the height bottleneck; always
+    advance the shorter wall (`h[l] < h[r]`).
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '9
+
+      1 8 6 2 5 4 8 3 7
+
+      '
+    expected_stdout: '49
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      1 2 4 3
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: true

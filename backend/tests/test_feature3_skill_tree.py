@@ -123,7 +123,9 @@ def test_validate_dag_acyclic_rejects_cycles() -> None:
 
 
 def test_compute_skill_tree_enforces_4_attempt_gate() -> None:
-    def _node(nid: str, p_mastery: float, attempts: int) -> SkillNodeInput:
+    def _node(
+        nid: str, p_mastery: float, attempts: int, transfer: int = 1
+    ) -> SkillNodeInput:
         return SkillNodeInput(
             id=nid,
             slug=f"slug-{nid}",
@@ -134,6 +136,7 @@ def test_compute_skill_tree_enforces_4_attempt_gate() -> None:
             mastery_threshold=0.80,
             p_mastery=p_mastery,
             valid_attempts_count=attempts,
+            transfer_passes_count=transfer,
             preferred_pedagogy="analogy_first",
         )
 
@@ -177,10 +180,10 @@ async def test_get_skill_tree_fresh_user_no_writes_and_404(
     data = resp.json()
 
     assert data["summary"] == {
-        "total_nodes": 6,
+        "total_nodes": 22,
         "mastered_count": 0,
         "unlocked_count": 1,
-        "locked_count": 5,
+        "locked_count": 21,
     }
 
     statuses = {n["slug"]: n["status"] for n in data["nodes"]}

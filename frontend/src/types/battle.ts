@@ -2,6 +2,51 @@ import type { ConceptType, Language } from "@/types/workspace";
 
 export type BattleStatus = "ACTIVE" | "WIN" | "LOSS";
 export type CardRarity = "BRONZE" | "SILVER" | "GOLD" | "FOIL";
+export type CardLeague = "unranked" | "bronze" | "silver" | "gold" | "diamond";
+export type StatName = "logic" | "efficiency" | "memory" | "debugging";
+export type PvpSeatStatus = "editing" | "compiling" | "fault";
+
+export interface CardFourStats {
+  logic: number;
+  efficiency: number;
+  memory: number;
+  debugging: number;
+}
+
+export interface SynergyBonus {
+  id: string;
+  name: string;
+  description: string;
+  bonus_type: "shield" | "crit" | "flat_damage";
+  value: number;
+}
+
+export interface BattleStartRequest {
+  user_id: string;
+  boss_slug: string;
+  loadout_slugs?: string[];
+}
+
+export interface PvpCreateRequest {
+  user_id: string;
+  loadout_slugs?: string[];
+}
+
+export interface PvpJoinRequest {
+  room_code: string;
+  guest_name: string;
+  guest_user_id?: string | null;
+  loadout_slugs?: string[];
+}
+
+export interface PvpStreamEvent {
+  type: "connected" | "opponent_status" | "room_updated";
+  room_code: string;
+  seat?: "host" | "guest";
+  status?: PvpSeatStatus;
+  phase?: string;
+  ts?: string;
+}
 
 export interface CardStats {
   ovr: number;
@@ -25,6 +70,14 @@ export interface BattleCard {
   ovr: number;
   rarity: CardRarity;
   stats: CardStats;
+  card_league?: CardLeague;
+  arena_eligible?: boolean;
+  arena_wins?: number;
+  arena_losses?: number;
+  base_stats?: CardFourStats | null;
+  effective_stats?: CardFourStats | null;
+  next_league?: CardLeague | null;
+  next_league_requirements?: string;
 }
 
 export interface BossInfo {
@@ -78,6 +131,7 @@ export interface BattleState {
   player_hp: number;
   turn: number;
   deck: BattleCard[];
+  active_synergies?: SynergyBonus[];
   status: BattleStatus;
   has_pending_challenge: boolean;
 }
@@ -106,6 +160,7 @@ export interface BattleTurnResponse {
   explanation: string;
   feedback?: string | null;
   classified_error_tag?: string | null;
+  remediation_workspace_url?: string | null;
   modifiers_triggered: string[];
   damage_to_boss: number;
   damage_to_player: number;
@@ -168,8 +223,10 @@ export interface PvpRoomResponse {
   seat_token?: string | null;
   host: PvpSeat;
   guest: PvpSeat | null;
+  active_synergies?: SynergyBonus[];
   active_challenge: PvpChallenge | null;
   last_round_result: PvpRoundResult | null;
+  remediation_workspace_url?: string | null;
   elo_before: number | null;
   elo_after: number | null;
   elo_delta: number | null;
@@ -185,4 +242,115 @@ export interface LeaderboardEntry {
   mastered_concepts: number;
   total_wins: number;
   total_matches: number;
+}
+
+// Competitive Progression Stage 2 & 3 — Ranked Matchmaking & 3-Round Duels
+export interface MatchmakingStatusResponse {
+  status: "idle" | "queued" | "matched";
+  ticket_id?: string | null;
+  queue_wait_seconds: number;
+  match_id?: string | null;
+  is_bot_match?: boolean | null;
+  opponent_name?: string | null;
+  opponent_elo?: number | null;
+  drafted_concepts: string[];
+}
+
+export interface DraftedCardSnapshot {
+  concept_slug: string;
+  card_league: CardLeague;
+  logic: number;
+  efficiency: number;
+  memory: number;
+  debugging: number;
+}
+
+export interface RankedRoundChallenge {
+  round_number: number;
+  concept_slug: string;
+  challenge_id: string;
+  title: string;
+  prompt: string;
+  language: Language;
+  buggy_code: string;
+  sample_input: string;
+  expected_output: string;
+  time_limit_seconds: number;
+  player1_passed?: boolean | null;
+  player1_time_ms?: number | null;
+  player2_passed?: boolean | null;
+  player2_time_ms?: number | null;
+  round_winner_id?: string | null;
+}
+
+export interface RoundProgressionDelta {
+  round_number: number;
+  concept_slug: string;
+  previous_league: CardLeague;
+  new_league: CardLeague;
+  promoted: boolean;
+  stat_increased?: StatName | null;
+  new_effective_stats: Record<string, number>;
+  p_mastery_before: number;
+  p_mastery_after: number;
+  bot_cap_reached: boolean;
+}
+
+export interface MatchSettlement {
+  winner_id?: string | null;
+  player1_score: number;
+  player2_score: number;
+  player1_elo_before: number;
+  player1_elo_after: number;
+  elo_delta: number;
+  player2_elo_after?: number | null;
+  player2_elo_delta?: number | null;
+  round_deltas: RoundProgressionDelta[];
+}
+
+export interface RankedMatchStateResponse {
+  match_id: string;
+  status: "active" | "completed" | "forfeited";
+  state_version: number;
+  server_time: string;
+  round_started_at?: string | null;
+  round_deadline_at?: string | null;
+  settled_at?: string | null;
+  is_bot_match: boolean;
+  player1_id: string;
+  player2_id?: string | null;
+  bot_name?: string | null;
+  bot_elo?: number | null;
+  player1_elo_before: number;
+  player2_elo_before: number;
+  player1_elo_after?: number | null;
+  player2_elo_after?: number | null;
+  winner_id?: string | null;
+  current_round: number;
+  player1_score: number;
+  player2_score: number;
+  opponent_status: string;
+  drafted_concepts: string[];
+  player1_cards: DraftedCardSnapshot[];
+  player2_cards: DraftedCardSnapshot[];
+  rounds: RankedRoundChallenge[];
+  settlement?: MatchSettlement | null;
+  created_at: string;
+  completed_at?: string | null;
+}
+
+export interface RoundSubmitResponse {
+  match_id: string;
+  round_number: number;
+  state_version: number;
+  server_time: string;
+  passed: boolean;
+  runtime_ms: number;
+  solve_time_ms: number;
+  stderr: string;
+  round_resolved: boolean;
+  round_winner_id?: string | null;
+  match_status: "active" | "completed" | "forfeited";
+  next_round?: number | null;
+  settlement?: MatchSettlement | null;
 }

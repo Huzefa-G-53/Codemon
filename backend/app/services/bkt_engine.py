@@ -1,18 +1,29 @@
 from dataclasses import replace
+from datetime import datetime, timezone
 
 from app.services.domain_types import (
     MASTERY_THRESHOLD,
     BktUpdateResult,
     ConceptSnapshot,
+    ConceptStatus,
     ErrorTag,
     LearnerStateSnapshot,
     PedagogyStrategy,
 )
 
+BASE_P_INIT: float = 0.15
+BASE_P_TRANSIT: float = 0.22
+
+DIFFICULTY_GUESS: dict[int, float] = {1: 0.28, 2: 0.22, 3: 0.15, 4: 0.10}
+DIFFICULTY_SLIP: dict[int, float] = {1: 0.08, 2: 0.10, 3: 0.12, 4: 0.14}
+
 _ALL_ERROR_TAGS: tuple[ErrorTag, ...] = (
     "syntax_error",
     "null_deref",
     "out_of_bounds",
+    "memory_corruption",
+    "integer_overflow",
+    "zero_division",
     "recursion_or_loop",
     "type_or_symbol",
     "logic_mismatch",
@@ -21,6 +32,9 @@ _ALL_ERROR_TAGS: tuple[ErrorTag, ...] = (
 _NON_SYNTAX_PRIORITY: tuple[ErrorTag, ...] = (
     "null_deref",
     "out_of_bounds",
+    "memory_corruption",
+    "integer_overflow",
+    "zero_division",
     "recursion_or_loop",
     "type_or_symbol",
     "logic_mismatch",
@@ -38,10 +52,46 @@ def default_error_counts() -> dict[str, int]:
     return {tag: 0 for tag in _ALL_ERROR_TAGS}
 
 
+def get_difficulty_params(difficulty: int) -> tuple[float, float]:
+    """Return calibrated (p_guess, p_slip) for question difficulty clamped to 1..4."""
+    clamped = max(1, min(4, int(difficulty)))
+    return DIFFICULTY_GUESS[clamped], DIFFICULTY_SLIP[clamped]
+
+
+def compute_effective_mastery(
+    p_mastery: float,
+    last_practiced_at: datetime | None,
+    now: datetime | None = None,
+    half_life_days: float = 10.0,
+    baseline: float = 0.25,
+) -> float:
+    """Apply exponential retention decay after a 1-day grace window."""
+    if last_practiced_at is None or p_mastery <= baseline:
+        return round(p_mastery, 4)
+
+    ref_now = now or datetime.now(timezone.utc)
+    if ref_now.tzinfo is None:
+        ref_now = ref_now.replace(tzinfo=timezone.utc)
+    practiced_utc = (
+        last_practiced_at
+        if last_practiced_at.tzinfo is not None
+        else last_practiced_at.replace(tzinfo=timezone.utc)
+    )
+
+    elapsed_days = max(0.0, (ref_now - practiced_utc).total_seconds() / 86400.0)
+    if elapsed_days <= 1.0:
+        return round(p_mastery, 4)
+
+    decayed = baseline + (p_mastery - baseline) * (
+        0.5 ** ((elapsed_days - 1.0) / half_life_days)
+    )
+    return round(max(baseline, min(1.0, decayed)), 4)
+
+
 def compute_bkt_step(
     p_l: float,
     is_correct: bool,
-    p_t: float = 0.08,
+    p_t: float = BASE_P_TRANSIT,
     p_g: float = 0.15,
     p_s: float = 0.10,
     error_tag: ErrorTag | None = None,
@@ -49,17 +99,19 @@ def compute_bkt_step(
 ) -> float:
     """Compute one Bayesian Knowledge Tracing update step with dampening and clamping."""
     if is_correct:
+        if weight <= 0.0:
+            return max(0.01, min(0.99, p_l))
         denom = p_l * (1.0 - p_s) + (1.0 - p_l) * p_g
         p_obs = (p_l * (1.0 - p_s)) / denom if denom > 0.0 else p_l
-    else:
-        denom = p_l * p_s + (1.0 - p_l) * (1.0 - p_g)
-        p_obs = (p_l * p_s) / denom if denom > 0.0 else p_l
+        p_transit_eff = min(0.65, p_t * weight)
+        final_p = p_obs + (1.0 - p_obs) * p_transit_eff
+        return max(0.01, min(0.99, final_p))
 
+    denom = p_l * p_s + (1.0 - p_l) * (1.0 - p_g)
+    p_obs = (p_l * p_s) / denom if denom > 0.0 else p_l
     raw_p_ln = p_obs + (1.0 - p_obs) * p_t
 
-    effective_weight = (
-        0.15 if (not is_correct and error_tag == "syntax_error") else weight
-    )
+    effective_weight = 0.15 if error_tag == "syntax_error" else weight
     final_p = p_l + effective_weight * (raw_p_ln - p_l)
     return max(0.01, min(0.99, final_p))
 
@@ -89,33 +141,75 @@ def evaluate_learner_transition(
     error_tag: ErrorTag | None,
     is_repeat_question: bool = False,
     hint_assisted: bool = False,
+    difficulty: int = 1,
+    compile_iterations: int = 0,
+    trace_runs_before_pass: int = 0,
+    paste_burst_ratio: float = 0.0,
+    keystroke_count: int = 0,
+    question_type: str = "code",
 ) -> BktUpdateResult:
-    """Evaluate a learner submission and return the updated BKT and pedagogy state."""
+    """Evaluate a verified submission with difficulty-modulated BKT and anti-paste gating."""
+    is_option_question = question_type in ("mcq", "predict")
+    is_suspicious_paste = False
     if passed and is_repeat_question:
-        weight = 0.0
-    elif passed and hint_assisted:
-        weight = 0.25
+        evidence_weight = 0.0
+    elif passed:
+        is_suspicious_paste = (
+            not is_option_question
+            and paste_burst_ratio >= 0.70
+            and compile_iterations == 0
+            and trace_runs_before_pass == 0
+            and keystroke_count < 15
+        )
+        evidence_weight = 1.0
+        if hint_assisted:
+            evidence_weight *= 0.25
+        elif is_suspicious_paste:
+            evidence_weight *= 0.20
+        elif (
+            not is_option_question
+            and difficulty >= 3
+            and (
+                compile_iterations >= 1
+                or trace_runs_before_pass >= 1
+                or keystroke_count >= 25
+            )
+        ):
+            evidence_weight *= 1.15
     else:
-        weight = 1.0
+        evidence_weight = 1.0
 
+    p_g, p_s = get_difficulty_params(difficulty)
     threshold = concept.mastery_threshold or MASTERY_THRESHOLD
     was_mastered = (
         state.p_mastery >= threshold
         and state.valid_attempts_count >= 4
+        and state.transfer_passes_count >= 1
     )
 
     p_after = compute_bkt_step(
         p_l=state.p_mastery,
         is_correct=passed,
-        p_t=concept.bkt_p_t,
-        p_g=concept.bkt_p_g,
-        p_s=concept.bkt_p_s,
+        p_t=BASE_P_TRANSIT,
+        p_g=p_g,
+        p_s=p_s,
         error_tag=error_tag,
-        weight=weight,
+        weight=evidence_weight,
     )
 
     new_valid_attempts = state.valid_attempts_count + (
         1 if (passed and not is_repeat_question) else 0
+    )
+    qualifies_transfer = (
+        passed
+        and not is_option_question
+        and not is_repeat_question
+        and difficulty >= 3
+        and not hint_assisted
+        and not is_suspicious_paste
+    )
+    new_transfer_passes = state.transfer_passes_count + (
+        1 if qualifies_transfer else 0
     )
 
     new_counts = default_error_counts()
@@ -131,9 +225,22 @@ def evaluate_learner_transition(
             new_counts[error_tag] = new_counts.get(error_tag, 0) + 1
 
     is_mastered = (
-        p_after >= threshold and new_valid_attempts >= 4
+        p_after >= threshold
+        and new_valid_attempts >= 4
+        and new_transfer_passes >= 1
     )
     newly_mastered = (not was_mastered) and is_mastered
+
+    if is_mastered:
+        concept_status: ConceptStatus = "MASTERED"
+    elif (
+        new_valid_attempts > 0
+        or p_after > BASE_P_INIT
+        or any(v > 0 for v in new_counts.values())
+    ):
+        concept_status = "IN_PROGRESS"
+    else:
+        concept_status = "UNSEEN"
 
     updated_state = replace(
         state,
@@ -141,6 +248,7 @@ def evaluate_learner_transition(
         error_taxonomy_counts=new_counts,
         consecutive_failures=new_consecutive_failures,
         valid_attempts_count=new_valid_attempts,
+        transfer_passes_count=new_transfer_passes,
         last_error_tag=None if passed else error_tag,
     )
     preferred_pedagogy = select_pedagogical_strategy(updated_state)
@@ -154,4 +262,8 @@ def evaluate_learner_transition(
         valid_attempts_count=new_valid_attempts,
         error_taxonomy_counts=new_counts,
         preferred_pedagogy=preferred_pedagogy,
+        transfer_passes_count=new_transfer_passes,
+        is_suspicious_paste=is_suspicious_paste,
+        evidence_weight=evidence_weight,
+        concept_status=concept_status,
     )

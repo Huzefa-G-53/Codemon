@@ -261,10 +261,10 @@ async def test_skill_tree_respects_codemon_unlock_all_nodes_flag(
     assert locked_resp.status_code == 200
     locked_data = locked_resp.json()
     assert locked_data["summary"] == {
-        "total_nodes": 6,
+        "total_nodes": 22,
         "mastered_count": 0,
         "unlocked_count": 1,
-        "locked_count": 5,
+        "locked_count": 21,
     }
 
     monkeypatch.setattr(settings, "CODEMON_UNLOCK_ALL_NODES", True)
@@ -272,8 +272,8 @@ async def test_skill_tree_respects_codemon_unlock_all_nodes_flag(
     assert unlocked_resp.status_code == 200
     unlocked_data = unlocked_resp.json()
     assert unlocked_data["summary"] == {
-        "total_nodes": 6,
+        "total_nodes": 22,
         "mastered_count": 0,
-        "unlocked_count": 6,
+        "unlocked_count": 22,
         "locked_count": 0,
     }

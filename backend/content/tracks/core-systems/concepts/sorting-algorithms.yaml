@@ -1,0 +1,1136 @@
+slug: sorting-algorithms
+title: Divide & Conquer Sorting & Partitioning
+description: Stable Merge Sort, inversion counting, Quickselect K-th order statistics, and Dutch National
+  Flag 3-way partitioning.
+tier: 4
+concept_type: recursive_abstraction
+prerequisites:
+- recursion-base-cases
+- arrays-memory-layout
+mastery_threshold: 0.8
+bkt_p_l0: 0.25
+bkt_p_t: 0.08
+bkt_p_g: 0.15
+bkt_p_s: 0.1
+youtube_playlist_id: PL_CODEMON_DSA_SORTING
+youtube_video_id: dQw4w9WgXcQ
+video_title: Merge Sort, Quickselect, and 3-Way Partitioning
+lecture_markdown: |
+  # Divide & Conquer Sorting & Partitioning
+
+  Divide-and-conquer sorting splits arrays into subproblems, reducing quadratic `O(n^2)` comparisons to `O(n log n)` — and `O(n)` expected time for order statistics via Quickselect.
+
+  ## Key Invariants
+  1. **Merge Sort & Inversions:** Whenever `right[j] < left[i]` during the merge step, every remaining element in `left[i..mid]` forms an inversion with `right[j]`, adding `(mid - i + 1)` inversions in `O(1)`.
+  2. **Pre-Allocated Scratch Buffer (C17):** Allocate one `tmp` buffer of size `n` outside the recursion and `free(tmp)` once after sorting, avoiding repeated `malloc`/`free` overhead and leaks.
+  3. **Dutch National Flag (`low`, `mid`, `high`):** When swapping `arr[mid]` with `arr[high]`, decrement `high--` **without** incrementing `mid++`, because the swapped-in element from `high` has not been inspected yet.
+common_pitfalls:
+- Copying merged elements back into `arr[0..len-1]` instead of `arr[left..right]`, or leaking temporary
+  merge buffers in C.
+- Incrementing `mid++` after swapping with `high` in Dutch National Flag 3-way partition.
+- Forgetting to use 64-bit integers for inversion counts when `n` is large.
+questions:
+- id: sorting-algorithms-q1
+  title: Merge Two Sorted Arrays
+  difficulty: 1
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given two sorted arrays `A` (length `n`) and `B` (length `m`), merge them into a single sorted array in `O(n + m)` time.
+
+    ## Input Format
+
+    - Line 1: integers `n` and `m`.
+    - Line 2: `n` sorted integers (may be empty if `n == 0`).
+    - Line 3: `m` sorted integers (may be empty if `m == 0`).
+
+    ## Output Format
+     Space-separated merged sorted elements.
+  starter_code_json:
+    python: |
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          # TODO: merge two sorted arrays in O(n + m)
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      int main(void) {
+          /* TODO: merge two sorted arrays */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <vector>
+
+      int main() {
+          // TODO: merge two sorted arrays
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: merge two sorted arrays
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          m = int(data[1])
+          a = [int(x) for x in data[2:2 + n]]
+          b = [int(x) for x in data[2 + n:2 + n + m]]
+          i = j = 0
+          out = []
+          while i < n and j < m:
+              if a[i] <= b[j]:
+                  out.append(str(a[i])); i += 1
+              else:
+                  out.append(str(b[j])); j += 1
+          while i < n:
+              out.append(str(a[i])); i += 1
+          while j < m:
+              out.append(str(b[j])); j += 1
+          print(" ".join(out))
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      int main(void) {
+          int n = 0, m = 0;
+          if (scanf("%d %d", &n, &m) != 2) return 0;
+          int *a = n > 0 ? (int *)malloc((size_t)n * sizeof(int)) : NULL;
+          int *b = m > 0 ? (int *)malloc((size_t)m * sizeof(int)) : NULL;
+          for (int i = 0; i < n; i++) scanf("%d", &a[i]);
+          for (int j = 0; j < m; j++) scanf("%d", &b[j]);
+          int i = 0, j = 0, printed = 0;
+          while (i < n && j < m) {
+              if (printed++) printf(" ");
+              if (a[i] <= b[j]) printf("%d", a[i++]);
+              else printf("%d", b[j++]);
+          }
+          while (i < n) {
+              if (printed++) printf(" ");
+              printf("%d", a[i++]);
+          }
+          while (j < m) {
+              if (printed++) printf(" ");
+              printf("%d", b[j++]);
+          }
+          printf("\n");
+          free(a);
+          free(b);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <vector>
+
+      int main() {
+          int n = 0, m = 0;
+          if (!(std::cin >> n >> m)) return 0;
+          std::vector<int> a(n), b(m);
+          for (int i = 0; i < n; i++) std::cin >> a[i];
+          for (int j = 0; j < m; j++) std::cin >> b[j];
+          int i = 0, j = 0;
+          bool first = true;
+          auto emit = [&](int v) {
+              if (!first) std::cout << " ";
+              first = false;
+              std::cout << v;
+          };
+          while (i < n && j < m) {
+              if (a[i] <= b[j]) emit(a[i++]);
+              else emit(b[j++]);
+          }
+          while (i < n) emit(a[i++]);
+          while (j < m) emit(b[j++]);
+          std::cout << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              int m = sc.nextInt();
+              int[] a = new int[n];
+              int[] b = new int[m];
+              for (int i = 0; i < n; i++) a[i] = sc.nextInt();
+              for (int j = 0; j < m; j++) b[j] = sc.nextInt();
+              int i = 0, j = 0;
+              StringBuilder sb = new StringBuilder();
+              while (i < n && j < m) {
+                  if (sb.length() > 0) sb.append(' ');
+                  sb.append(a[i] <= b[j] ? a[i++] : b[j++]);
+              }
+              while (i < n) {
+                  if (sb.length() > 0) sb.append(' ');
+                  sb.append(a[i++]);
+              }
+              while (j < m) {
+                  if (sb.length() > 0) sb.append(' ');
+                  sb.append(b[j++]);
+              }
+              System.out.println(sb.toString());
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '3 3
+
+      1 4 7
+
+      2 3 8
+
+      '
+    expected_stdout: '1 2 3 4 7 8
+
+      '
+    is_hidden: false
+  - stdin: '2 3
+
+      -5 0
+
+      -3 2 9
+
+      '
+    expected_stdout: '-5 -3 0 2 9
+
+      '
+    is_hidden: false
+  - stdin: '0 3
+
+      1 2 3
+
+      '
+    expected_stdout: '1 2 3
+
+      '
+    is_hidden: true
+- id: sorting-algorithms-q2
+  title: Merge Sort & Inversion Count
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Sort an integer array of length `n` using Merge Sort and count the number of **inversions** (pairs `i < j` with `arr[i] > arr[j]`).
+
+    ## Input Format
+
+    - Line 1: integer `n`.
+    - Line 2: `n` space-separated integers.
+
+    ## Output Format
+
+    - Line 1: the sorted array (space-separated).
+    - Line 2: the total inversion count.
+  starter_code_json:
+    python: |
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          # TODO: merge sort + inversion count
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      int main(void) {
+          /* TODO: merge sort + inversion count */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <vector>
+
+      int main() {
+          // TODO: merge sort + inversion count
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: merge sort + inversion count
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+
+      def merge_sort(arr, tmp, left, right):
+          if left >= right:
+              return 0
+          mid = (left + right) // 2
+          inv = merge_sort(arr, tmp, left, mid)
+          inv += merge_sort(arr, tmp, mid + 1, right)
+          i, j, k = left, mid + 1, left
+          while i <= mid and j <= right:
+              if arr[i] <= arr[j]:
+                  tmp[k] = arr[i]; i += 1
+              else:
+                  tmp[k] = arr[j]; j += 1
+                  inv += (mid - i + 1)
+              k += 1
+          while i <= mid:
+              tmp[k] = arr[i]; i += 1; k += 1
+          while j <= right:
+              tmp[k] = arr[j]; j += 1; k += 1
+          for p in range(left, right + 1):
+              arr[p] = tmp[p]
+          return inv
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          arr = [int(x) for x in data[1:1 + n]]
+          tmp = [0] * n
+          inv = merge_sort(arr, tmp, 0, n - 1) if n > 0 else 0
+          print(" ".join(str(x) for x in arr))
+          print(inv)
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      static long long merge_sort(int *arr, int *tmp, int left, int right) {
+          if (left >= right) return 0;
+          int mid = left + (right - left) / 2;
+          long long inv = merge_sort(arr, tmp, left, mid);
+          inv += merge_sort(arr, tmp, mid + 1, right);
+          int i = left, j = mid + 1, k = left;
+          while (i <= mid && j <= right) {
+              if (arr[i] <= arr[j]) {
+                  tmp[k++] = arr[i++];
+              } else {
+                  tmp[k++] = arr[j++];
+                  inv += (long long)(mid - i + 1);
+              }
+          }
+          while (i <= mid) tmp[k++] = arr[i++];
+          while (j <= right) tmp[k++] = arr[j++];
+          for (int p = left; p <= right; p++) arr[p] = tmp[p];
+          return inv;
+      }
+
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          int *arr = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));
+          int *tmp = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));
+          for (int i = 0; i < n; i++) scanf("%d", &arr[i]);
+          long long inv = n > 0 ? merge_sort(arr, tmp, 0, n - 1) : 0;
+          for (int i = 0; i < n; i++) {
+              if (i) printf(" ");
+              printf("%d", arr[i]);
+          }
+          printf("\n%lld\n", inv);
+          free(arr);
+          free(tmp);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <vector>
+
+      static long long merge_sort(std::vector<int> &arr, std::vector<int> &tmp, int left, int right) {
+          if (left >= right) return 0;
+          int mid = left + (right - left) / 2;
+          long long inv = merge_sort(arr, tmp, left, mid);
+          inv += merge_sort(arr, tmp, mid + 1, right);
+          int i = left, j = mid + 1, k = left;
+          while (i <= mid && j <= right) {
+              if (arr[i] <= arr[j]) {
+                  tmp[k++] = arr[i++];
+              } else {
+                  tmp[k++] = arr[j++];
+                  inv += (long long)(mid - i + 1);
+              }
+          }
+          while (i <= mid) tmp[k++] = arr[i++];
+          while (j <= right) tmp[k++] = arr[j++];
+          for (int p = left; p <= right; p++) arr[p] = tmp[p];
+          return inv;
+      }
+
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          std::vector<int> arr(n), tmp(n);
+          for (int i = 0; i < n; i++) std::cin >> arr[i];
+          long long inv = n > 0 ? merge_sort(arr, tmp, 0, n - 1) : 0;
+          for (int i = 0; i < n; i++) {
+              if (i) std::cout << " ";
+              std::cout << arr[i];
+          }
+          std::cout << "\n" << inv << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          static long mergeSort(int[] arr, int[] tmp, int left, int right) {
+              if (left >= right) return 0;
+              int mid = left + (right - left) / 2;
+              long inv = mergeSort(arr, tmp, left, mid);
+              inv += mergeSort(arr, tmp, mid + 1, right);
+              int i = left, j = mid + 1, k = left;
+              while (i <= mid && j <= right) {
+                  if (arr[i] <= arr[j]) {
+                      tmp[k++] = arr[i++];
+                  } else {
+                      tmp[k++] = arr[j++];
+                      inv += (long)(mid - i + 1);
+                  }
+              }
+              while (i <= mid) tmp[k++] = arr[i++];
+              while (j <= right) tmp[k++] = arr[j++];
+              for (int p = left; p <= right; p++) arr[p] = tmp[p];
+              return inv;
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              int[] arr = new int[n];
+              int[] tmp = new int[n];
+              for (int i = 0; i < n; i++) arr[i] = sc.nextInt();
+              long inv = n > 0 ? mergeSort(arr, tmp, 0, n - 1) : 0;
+              StringBuilder sb = new StringBuilder();
+              for (int i = 0; i < n; i++) {
+                  if (i > 0) sb.append(' ');
+                  sb.append(arr[i]);
+              }
+              System.out.println(sb.toString());
+              System.out.println(inv);
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '5
+
+      2 4 1 3 5
+
+      '
+    expected_stdout: '1 2 3 4 5
+
+      3
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      4 3 2 1
+
+      '
+    expected_stdout: '1 2 3 4
+
+      6
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      1 2 2 3 4
+
+      '
+    expected_stdout: '1 2 2 3 4
+
+      0
+
+      '
+    is_hidden: true
+- id: sorting-algorithms-q3
+  title: Quickselect K-th Smallest
+  difficulty: 3
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given an unsorted array of `n` integers and an integer `k` (`1 <= k <= n`), find the `k`-th smallest element using Quickselect partitioning.
+
+    ## Input Format
+
+    - Line 1: integers `n` and `k`.
+    - Line 2: `n` space-separated integers.
+
+    ## Output Format
+     Single integer (the `k`-th smallest element).
+  starter_code_json:
+    python: |
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          # TODO: Lomuto/Hoare partition Quickselect
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      int main(void) {
+          /* TODO: Quickselect k-th smallest */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <utility>
+      #include <vector>
+
+      int main() {
+          // TODO: Quickselect k-th smallest
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: Quickselect k-th smallest
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+
+      def quickselect(arr, target_idx):
+          lo, hi = 0, len(arr) - 1
+          while lo <= hi:
+              mid = (lo + hi) // 2
+              arr[mid], arr[hi] = arr[hi], arr[mid]
+              pivot = arr[hi]
+              store = lo
+              for i in range(lo, hi):
+                  if arr[i] < pivot:
+                      arr[store], arr[i] = arr[i], arr[store]
+                      store += 1
+              arr[store], arr[hi] = arr[hi], arr[store]
+              if store == target_idx:
+                  return arr[store]
+              if store < target_idx:
+                  lo = store + 1
+              else:
+                  hi = store - 1
+          return arr[target_idx]
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          k = int(data[1])
+          arr = [int(x) for x in data[2:2 + n]]
+          print(quickselect(arr, k - 1))
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      static void swap_int(int *a, int *b) {
+          int t = *a;
+          *a = *b;
+          *b = t;
+      }
+
+      int main(void) {
+          int n = 0, k = 0;
+          if (scanf("%d %d", &n, &k) != 2) return 0;
+          int *arr = (int *)malloc((size_t)n * sizeof(int));
+          for (int i = 0; i < n; i++) scanf("%d", &arr[i]);
+          int lo = 0, hi = n - 1, target = k - 1;
+          while (lo <= hi) {
+              int mid = lo + (hi - lo) / 2;
+              swap_int(&arr[mid], &arr[hi]);
+              int pivot = arr[hi];
+              int store = lo;
+              for (int i = lo; i < hi; i++) {
+                  if (arr[i] < pivot) {
+                      swap_int(&arr[store], &arr[i]);
+                      store++;
+                  }
+              }
+              swap_int(&arr[store], &arr[hi]);
+              if (store == target) break;
+              if (store < target) lo = store + 1;
+              else hi = store - 1;
+          }
+          printf("%d\n", arr[target]);
+          free(arr);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <utility>
+      #include <vector>
+
+      int main() {
+          int n = 0, k = 0;
+          if (!(std::cin >> n >> k)) return 0;
+          std::vector<int> arr(n);
+          for (int i = 0; i < n; i++) std::cin >> arr[i];
+          int lo = 0, hi = n - 1, target = k - 1;
+          while (lo <= hi) {
+              int mid = lo + (hi - lo) / 2;
+              std::swap(arr[mid], arr[hi]);
+              int pivot = arr[hi];
+              int store = lo;
+              for (int i = lo; i < hi; i++) {
+                  if (arr[i] < pivot) {
+                      std::swap(arr[store], arr[i]);
+                      store++;
+                  }
+              }
+              std::swap(arr[store], arr[hi]);
+              if (store == target) break;
+              if (store < target) lo = store + 1;
+              else hi = store - 1;
+          }
+          std::cout << arr[target] << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          static void swap(int[] a, int i, int j) {
+              int t = a[i]; a[i] = a[j]; a[j] = t;
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              int k = sc.nextInt();
+              int[] arr = new int[n];
+              for (int i = 0; i < n; i++) arr[i] = sc.nextInt();
+              int lo = 0, hi = n - 1, target = k - 1;
+              while (lo <= hi) {
+                  int mid = lo + (hi - lo) / 2;
+                  swap(arr, mid, hi);
+                  int pivot = arr[hi];
+                  int store = lo;
+                  for (int i = lo; i < hi; i++) {
+                      if (arr[i] < pivot) {
+                          swap(arr, store, i);
+                          store++;
+                      }
+                  }
+                  swap(arr, store, hi);
+                  if (store == target) break;
+                  if (store < target) lo = store + 1;
+                  else hi = store - 1;
+              }
+              System.out.println(arr[target]);
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '6 3
+
+      7 10 4 3 20 15
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: false
+  - stdin: '5 1
+
+      9 -2 5 0 3
+
+      '
+    expected_stdout: '-2
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      4 4 2 9 1
+
+      '
+    expected_stdout: '9
+
+      '
+    is_hidden: true
+- id: sorting-algorithms-q4
+  title: Dutch National Flag 3-Way Partition
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given an array of `n` integers containing only `0`, `1`, and `2`, sort it in-place in a single pass using Dijkstra's 3-way partition (`low`, `mid`, `high`).
+
+    ## Input Format
+
+    - Line 1: integer `n`.
+    - Line 2: `n` space-separated values from `{0, 1, 2}`.
+
+    ## Output Format
+     Space-separated sorted array.
+  starter_code_json:
+    python: |
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          # TODO: 3-way partition (low, mid, high)
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      int main(void) {
+          /* TODO: 3-way partition */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <utility>
+      #include <vector>
+
+      int main() {
+          // TODO: 3-way partition
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: 3-way partition
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          arr = [int(x) for x in data[1:1 + n]]
+          low, mid, high = 0, 0, n - 1
+          while mid <= high:
+              if arr[mid] == 0:
+                  arr[low], arr[mid] = arr[mid], arr[low]
+                  low += 1
+                  mid += 1
+              elif arr[mid] == 1:
+                  mid += 1
+              else:
+                  arr[mid], arr[high] = arr[high], arr[mid]
+                  high -= 1
+          print(" ".join(str(x) for x in arr))
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      static void swap_int(int *a, int *b) {
+          int t = *a; *a = *b; *b = t;
+      }
+
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          int *arr = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));
+          for (int i = 0; i < n; i++) scanf("%d", &arr[i]);
+          int low = 0, mid = 0, high = n - 1;
+          while (mid <= high) {
+              if (arr[mid] == 0) {
+                  swap_int(&arr[low], &arr[mid]);
+                  low++;
+                  mid++;
+              } else if (arr[mid] == 1) {
+                  mid++;
+              } else {
+                  swap_int(&arr[mid], &arr[high]);
+                  high--;
+              }
+          }
+          for (int i = 0; i < n; i++) {
+              if (i) printf(" ");
+              printf("%d", arr[i]);
+          }
+          printf("\n");
+          free(arr);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <utility>
+      #include <vector>
+
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          std::vector<int> arr(n);
+          for (int i = 0; i < n; i++) std::cin >> arr[i];
+          int low = 0, mid = 0, high = n - 1;
+          while (mid <= high) {
+              if (arr[mid] == 0) {
+                  std::swap(arr[low], arr[mid]);
+                  low++;
+                  mid++;
+              } else if (arr[mid] == 1) {
+                  mid++;
+              } else {
+                  std::swap(arr[mid], arr[high]);
+                  high--;
+              }
+          }
+          for (int i = 0; i < n; i++) {
+              if (i) std::cout << " ";
+              std::cout << arr[i];
+          }
+          std::cout << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          static void swap(int[] a, int i, int j) {
+              int t = a[i]; a[i] = a[j]; a[j] = t;
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              int[] arr = new int[n];
+              for (int i = 0; i < n; i++) arr[i] = sc.nextInt();
+              int low = 0, mid = 0, high = n - 1;
+              while (mid <= high) {
+                  if (arr[mid] == 0) {
+                      swap(arr, low, mid);
+                      low++;
+                      mid++;
+                  } else if (arr[mid] == 1) {
+                      mid++;
+                  } else {
+                      swap(arr, mid, high);
+                      high--;
+                  }
+              }
+              StringBuilder sb = new StringBuilder();
+              for (int i = 0; i < n; i++) {
+                  if (i > 0) sb.append(' ');
+                  sb.append(arr[i]);
+              }
+              System.out.println(sb.toString());
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '6
+
+      2 0 2 1 1 0
+
+      '
+    expected_stdout: '0 0 1 1 2 2
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      2 2 1 0 0
+
+      '
+    expected_stdout: '0 0 1 2 2
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      1 2 0 1
+
+      '
+    expected_stdout: '0 1 1 2
+
+      '
+    is_hidden: true
+arena_challenges:
+- challenge_id: sorting-mergesort-copyback-and-leak
+  title: Fix Merge Sort Buffer Leak & Copy-Back Offset
+  prompt: 'This C17 Merge Sort allocates a temporary buffer `tmp` inside `merge` without freeing it AND
+    copies merged values back into `arr[0..len-1]` instead of `arr[left..right]`.
+
+
+    Fix the copy-back offset and ensure `tmp` is freed cleanly with zero memory leaks.'
+  language: c
+  buggy_code: |
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    static void merge(int *arr, int left, int mid, int right) {
+        int len = right - left + 1;
+        int *tmp = (int *)malloc((size_t)len * sizeof(int));
+        int i = left, j = mid + 1, k = 0;
+        while (i <= mid && j <= right) {
+            tmp[k++] = (arr[i] <= arr[j]) ? arr[i++] : arr[j++];
+        }
+        while (i <= mid) tmp[k++] = arr[i++];
+        while (j <= right) tmp[k++] = arr[j++];
+        for (int p = 0; p < len; p++) arr[p] = tmp[p];
+    }
+
+    static void msort(int *arr, int left, int right) {
+        if (left >= right) return;
+        int mid = left + (right - left) / 2;
+        msort(arr, left, mid);
+        msort(arr, mid + 1, right);
+        merge(arr, left, mid, right);
+    }
+
+    int main(void) {
+        int n = 0;
+        if (scanf("%d", &n) != 1) return 0;
+        int *arr = (int *)malloc((size_t)n * sizeof(int));
+        for (int i = 0; i < n; i++) scanf("%d", &arr[i]);
+        msort(arr, 0, n - 1);
+        for (int i = 0; i < n; i++) {
+            if (i) printf(" ");
+            printf("%d", arr[i]);
+        }
+        printf("\n");
+        free(arr);
+        return 0;
+    }
+  reference_patch: |
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    static void merge(int *arr, int left, int mid, int right) {
+        int len = right - left + 1;
+        int *tmp = (int *)malloc((size_t)len * sizeof(int));
+        int i = left, j = mid + 1, k = 0;
+        while (i <= mid && j <= right) {
+            tmp[k++] = (arr[i] <= arr[j]) ? arr[i++] : arr[j++];
+        }
+        while (i <= mid) tmp[k++] = arr[i++];
+        while (j <= right) tmp[k++] = arr[j++];
+        for (int p = 0; p < len; p++) arr[left + p] = tmp[p];
+        free(tmp);
+    }
+
+    static void msort(int *arr, int left, int right) {
+        if (left >= right) return;
+        int mid = left + (right - left) / 2;
+        msort(arr, left, mid);
+        msort(arr, mid + 1, right);
+        merge(arr, left, mid, right);
+    }
+
+    int main(void) {
+        int n = 0;
+        if (scanf("%d", &n) != 1) return 0;
+        int *arr = (int *)malloc((size_t)n * sizeof(int));
+        for (int i = 0; i < n; i++) scanf("%d", &arr[i]);
+        msort(arr, 0, n - 1);
+        for (int i = 0; i < n; i++) {
+            if (i) printf(" ");
+            printf("%d", arr[i]);
+        }
+        printf("\n");
+        free(arr);
+        return 0;
+    }
+  sample_input: '5
+
+    5 1 4 2 8
+
+    '
+  expected_output: 1 2 4 5 8
+  explanation: Fix Fix Merge Sort Buffer Leak & Copy-Back Offset to satisfy all edge cases cleanly.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '5
+
+      5 1 4 2 8
+
+      '
+    expected_stdout: '1 2 4 5 8
+
+      '
+    is_hidden: false
+  - stdin: '6
+
+      9 -1 3 0 7 2
+
+      '
+    expected_stdout: '-1 0 2 3 7 9
+
+      '
+    is_hidden: true
+- challenge_id: sorting-dnf-mid-increment
+  title: Fix 3-Way Partition Premature mid++
+  prompt: 'This Dutch National Flag 3-way partition increments `mid++` after swapping `arr[mid]` with
+    `arr[high]`, skipping inspection of the element swapped in from the right.
+
+
+    Remove the premature `mid++` in the `arr[mid] == 2` branch.'
+  language: java
+  buggy_code: |
+    import java.util.*;
+
+    public class Main {
+        static void swap(int[] a, int i, int j) {
+            int t = a[i]; a[i] = a[j]; a[j] = t;
+        }
+
+        public static void main(String[] args) {
+            Scanner sc = new Scanner(System.in);
+            if (!sc.hasNextInt()) return;
+            int n = sc.nextInt();
+            int[] arr = new int[n];
+            for (int i = 0; i < n; i++) arr[i] = sc.nextInt();
+            int low = 0, mid = 0, high = n - 1;
+            while (mid <= high) {
+                if (arr[mid] == 0) {
+                    swap(arr, low, mid);
+                    low++;
+                    mid++;
+                } else if (arr[mid] == 1) {
+                    mid++;
+                } else {
+                    swap(arr, mid, high);
+                    high--;
+                    mid++;
+                }
+            }
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < n; i++) {
+                if (i > 0) sb.append(' ');
+                sb.append(arr[i]);
+            }
+            System.out.println(sb.toString());
+        }
+    }
+  reference_patch: |
+    import java.util.*;
+
+    public class Main {
+        static void swap(int[] a, int i, int j) {
+            int t = a[i]; a[i] = a[j]; a[j] = t;
+        }
+
+        public static void main(String[] args) {
+            Scanner sc = new Scanner(System.in);
+            if (!sc.hasNextInt()) return;
+            int n = sc.nextInt();
+            int[] arr = new int[n];
+            for (int i = 0; i < n; i++) arr[i] = sc.nextInt();
+            int low = 0, mid = 0, high = n - 1;
+            while (mid <= high) {
+                if (arr[mid] == 0) {
+                    swap(arr, low, mid);
+                    low++;
+                    mid++;
+                } else if (arr[mid] == 1) {
+                    mid++;
+                } else {
+                    swap(arr, mid, high);
+                    high--;
+                }
+            }
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < n; i++) {
+                if (i > 0) sb.append(' ');
+                sb.append(arr[i]);
+            }
+            System.out.println(sb.toString());
+        }
+    }
+  sample_input: '3
+
+    1 2 0
+
+    '
+  expected_output: 0 1 2
+  explanation: Fix Fix 3-Way Partition Premature mid++ to satisfy all edge cases cleanly.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '3
+
+      1 2 0
+
+      '
+    expected_stdout: '0 1 2
+
+      '
+    is_hidden: false
+  - stdin: '6
+
+      1 2 2 1 0 0
+
+      '
+    expected_stdout: '0 0 1 1 2 2
+
+      '
+    is_hidden: true

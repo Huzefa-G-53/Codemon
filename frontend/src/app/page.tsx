@@ -17,6 +17,7 @@ import {
   Swords,
   Trophy,
 } from "lucide-react";
+import { LeagueBadge } from "@/components/cards/CardLeagueFrame";
 import { InViewReveal } from "@/components/primitives/InViewReveal";
 import { NumberTicker } from "@/components/primitives/NumberTicker";
 import { AppNavbar } from "@/components/ui/AppNavbar";
@@ -308,9 +309,17 @@ export default function CognitiveStudioPage() {
                 </div>
               </div>
 
-              <p className="mt-4 border-t border-[#E2DFD7] pt-3 font-mono text-[11px] text-[#5F626B]">
-                Mastery gate: ≥80% BKT + 4 distinct solved problems per chapter.
-              </p>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2DFD7] pt-3">
+                <p className="font-mono text-[11px] text-[#5F626B]">
+                  Mastery gate: ≥80% BKT + 4 distinct solved problems.
+                </p>
+                <Link
+                  href="/analytics"
+                  className="font-mono text-[11px] font-bold text-[#1D4ED8] hover:underline"
+                >
+                  Learning Telemetry &amp; Retention Proof →
+                </Link>
+              </div>
             </div>
           </InViewReveal>
         </section>
@@ -332,23 +341,48 @@ export default function CognitiveStudioPage() {
               </div>
               {overview && overview.recent_doubts.length > 0 ? (
                 <div className="mt-4 space-y-2.5">
-                  {overview.recent_doubts.slice(0, 3).map((doubt, idx) => (
-                    <Link
-                      key={doubt.doubt_id || `${doubt.concept_slug}-${idx}`}
-                      href={`/workspace/${doubt.concept_slug}?doubtId=${encodeURIComponent(doubt.doubt_id)}&doubt=${encodeURIComponent(doubt.doubt_summary || doubt.summary)}`}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-3.5 py-2.5 text-xs transition-colors hover:border-[#C7D7FE] hover:bg-[#EEF3FE]/50"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-bold text-[#141518]">
-                          {doubt.concept_title}
+                  {overview.recent_doubts.slice(0, 3).map((doubt, idx) => {
+                    const categoryLabel =
+                      doubt.category === "pointer_mental_model"
+                        ? "Pointer Mental Model"
+                        : doubt.category === "memory_safety"
+                          ? "Memory Safety"
+                          : doubt.category === "control_flow_logic"
+                            ? "Control Flow"
+                            : doubt.category === "complexity_design"
+                              ? "Complexity"
+                              : "Conceptual Gap";
+                    return (
+                      <Link
+                        key={doubt.doubt_id || `${doubt.concept_slug}-${idx}`}
+                        href={`/workspace/${doubt.concept_slug}?doubtId=${encodeURIComponent(doubt.doubt_id)}&doubt=${encodeURIComponent(doubt.doubt_summary || doubt.summary)}`}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-3.5 py-2.5 text-xs transition-colors hover:border-[#C7D7FE] hover:bg-[#EEF3FE]/50"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-[#141518]">
+                              {doubt.concept_title}
+                            </span>
+                            <span className="rounded-full border border-[#C7D7FE] bg-[#EEF3FE] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#1D4ED8]">
+                              {categoryLabel}
+                            </span>
+                            {doubt.linked_error_tag && (
+                              <span className="rounded-full border border-[#FECDD3] bg-[#FFF1F2] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#BE123C]">
+                                {doubt.linked_error_tag}
+                              </span>
+                            )}
+                          </div>
+                          <div className="truncate text-[#52555E]">
+                            {doubt.doubt_summary || doubt.summary}
+                          </div>
                         </div>
-                        <div className="truncate text-[#52555E]">
-                          {doubt.doubt_summary || doubt.summary}
-                        </div>
-                      </div>
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#1D4ED8]" />
-                    </Link>
-                  ))}
+                        <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-[#1D4ED8]">
+                          Resolve in Studio
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </span>
+                      </Link>
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="mt-3 text-sm text-[#52555E]">
@@ -423,7 +457,12 @@ export default function CognitiveStudioPage() {
                 const isMastered = node.status === "MASTERED";
                 const isUnlocked = node.status === "UNLOCKED";
                 const isLocked = node.status === "LOCKED";
-                const pct = Math.round(node.p_mastery * 100);
+                const effective = node.effective_mastery ?? node.p_mastery;
+                const pct = Math.round(effective * 100);
+                const rawPct = Math.round(
+                  (node.raw_mastery ?? node.p_mastery) * 100,
+                );
+                const needsCalibration = Boolean(node.needs_calibration);
 
                 return (
                   <InViewReveal key={node.id} delay={idx * 0.04}>
@@ -438,21 +477,30 @@ export default function CognitiveStudioPage() {
                             {String(idx + 1).padStart(2, "0")} {"//"} TIER{" "}
                             {node.difficulty_tier}
                           </span>
-                          {isMastered ? (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#15803D]">
-                              <CheckCircle2 className="h-3 w-3" />
-                              MASTERED
-                            </span>
-                          ) : isUnlocked ? (
-                            <span className="rounded-full bg-[#FDF1EE] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#E04F33]">
-                              READY
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#F1EFEA] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#52555E]">
-                              <Lock className="h-3 w-3" />
-                              LOCKED
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5">
+                            {!isLocked && node.card_league && (
+                              <LeagueBadge league={node.card_league} compact />
+                            )}
+                            {needsCalibration ? (
+                              <span className="rounded-full border border-[#FDE68A] bg-[#FEF7EC] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#B45309]">
+                                Needs Calibration
+                              </span>
+                            ) : isMastered ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#15803D]">
+                                <CheckCircle2 className="h-3 w-3" />
+                                MASTERED
+                              </span>
+                            ) : isUnlocked ? (
+                              <span className="rounded-full bg-[#FDF1EE] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#E04F33]">
+                                READY
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#F1EFEA] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#52555E]">
+                                <Lock className="h-3 w-3" />
+                                LOCKED
+                              </span>
+                            )}
+                          </div>
                         </div>
 
                         <div className="my-3 flex items-center justify-center rounded-xl border border-[#ECE9E1] bg-[#F7F6F2] p-3">
@@ -479,7 +527,15 @@ export default function CognitiveStudioPage() {
 
                       <div className="mt-4 space-y-3 border-t border-[#ECE9E1] pt-3.5">
                         <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-[#52555E]">
-                          <span>Mastery {pct}%</span>
+                          <span>
+                            Mastery {pct}%
+                            {needsCalibration && (
+                              <span className="ml-1 text-[10px] text-[#B45309]">
+                                (raw {rawPct}% ·{" "}
+                                {node.days_since_last_practice ?? 0}d idle)
+                              </span>
+                            )}
+                          </span>
                           <span>Passes {node.valid_attempts_count}/4</span>
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1EFEA]">
@@ -517,7 +573,7 @@ export default function CognitiveStudioPage() {
                               href={`/workspace/${node.slug}?stage=practice`}
                               className="inline-flex items-center justify-center gap-1 rounded-xl border-b-2 border-[#0E5A2B] bg-[#15803D] px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-[#116932]"
                             >
-                              Practice
+                              {needsCalibration ? "Recalibrate →" : "Practice"}
                             </Link>
                           </div>
                         )}

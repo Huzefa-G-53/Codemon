@@ -2,6 +2,7 @@
 
 import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
 import { ArrowRight, CheckCircle2, Lock } from "lucide-react";
+import { LeagueBadge } from "@/components/cards/CardLeagueFrame";
 import { ConceptArtwork } from "@/components/ui/ConceptArtwork";
 import type { ConceptSkillNodeData } from "@/lib/dagreLayout";
 
@@ -11,8 +12,11 @@ export function ConceptSkillNode({
   targetPosition = Position.Top,
 }: NodeProps<Node<ConceptSkillNodeData>>) {
   const { node } = data;
-  const masteryPct = Math.round(node.p_mastery * 100);
+  const masteryPct = Math.round(
+    (node.effective_mastery ?? node.p_mastery) * 100,
+  );
   const unlockPct = Math.round(node.unlock_progress * 100);
+  const needsCalibration = Boolean(node.needs_calibration);
 
   const isMastered = node.status === "MASTERED";
   const isUnlocked = node.status === "UNLOCKED";
@@ -46,7 +50,11 @@ export function ConceptSkillNode({
 
       {/* Top Row: Status Badge + Tier */}
       <div className="flex items-center justify-between gap-2">
-        {isMastered ? (
+        {needsCalibration ? (
+          <span className="inline-flex items-center rounded-full border border-[#FDE68A] bg-[#FEF7EC] px-2 py-0.5 font-mono text-[10px] font-bold text-[#B45309]">
+            NEEDS CALIBRATION
+          </span>
+        ) : isMastered ? (
           <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-0.5 font-mono text-[10px] font-bold text-[#15803D]">
             <CheckCircle2 className="h-3 w-3" />
             MASTERED
@@ -62,9 +70,14 @@ export function ConceptSkillNode({
           </span>
         )}
 
-        <span className="font-mono text-[10px] font-semibold text-[#5C5F69]">
-          TIER {node.difficulty_tier}
-        </span>
+        <div className="flex items-center gap-1.5">
+          {!isLocked && node.card_league && (
+            <LeagueBadge league={node.card_league} compact />
+          )}
+          <span className="font-mono text-[10px] font-semibold text-[#5C5F69]">
+            T{node.difficulty_tier}
+          </span>
+        </div>
       </div>
 
       {/* Compact Artwork Header */}

@@ -6,6 +6,22 @@ from pydantic import BaseModel, Field
 
 from app.services.battle_engine import CardRarity
 from app.services.domain_types import ConceptType, Language
+from app.services.league_engine import CardLeague
+
+
+class CardFourStatsDTO(BaseModel):
+    logic: int
+    efficiency: int
+    memory: int
+    debugging: int
+
+
+class SynergyBonusDTO(BaseModel):
+    id: str
+    name: str
+    description: str
+    bonus_type: Literal["shield", "crit", "flat_damage"]
+    value: float
 
 
 class CardStatsDTO(BaseModel):
@@ -30,6 +46,14 @@ class BattleCardDTO(BaseModel):
     ovr: int
     rarity: CardRarity
     stats: CardStatsDTO
+    card_league: CardLeague = "unranked"
+    arena_eligible: bool = False
+    arena_wins: int = 0
+    arena_losses: int = 0
+    base_stats: CardFourStatsDTO | None = None
+    effective_stats: CardFourStatsDTO | None = None
+    next_league: CardLeague | None = None
+    next_league_requirements: str = ""
 
 
 class BossCatalogDTO(BaseModel):
@@ -68,6 +92,7 @@ class BattleLobbyResponse(BaseModel):
 class BattleStartRequest(BaseModel):
     user_id: UUID
     boss_slug: str = Field(..., min_length=1, max_length=64)
+    loadout_slugs: list[str] = Field(default_factory=list, max_length=3)
 
 
 class BattleBossStateDTO(BaseModel):
@@ -88,6 +113,7 @@ class BattleStateResponse(BaseModel):
     player_hp: int
     turn: int
     deck: list[BattleCardDTO]
+    active_synergies: list[SynergyBonusDTO] = Field(default_factory=list)
     status: Literal["ACTIVE", "WIN", "LOSS"]
     has_pending_challenge: bool
 
@@ -137,6 +163,7 @@ class BattleTurnResponse(BaseModel):
     elo_before: int | None = None
     elo_after: int | None = None
     elo_delta: int | None = None
+    remediation_workspace_url: str | None = None
     battle: BattleStateResponse
 
 
@@ -150,12 +177,20 @@ BattleAnswerResponse = BattleTurnResponse
 
 class PvpCreateRequest(BaseModel):
     user_id: UUID
+    loadout_slugs: list[str] = Field(default_factory=list, max_length=3)
 
 
 class PvpJoinRequest(BaseModel):
     room_code: str = Field(..., min_length=4, max_length=12)
     guest_name: str = Field(..., min_length=1, max_length=50)
     guest_user_id: UUID | None = None
+    loadout_slugs: list[str] = Field(default_factory=list, max_length=3)
+
+
+class PvpStatusUpdateRequest(BaseModel):
+    seat: Literal["host", "guest"]
+    seat_token: str = Field(..., min_length=1, max_length=128)
+    status: Literal["editing", "compiling", "fault"]
 
 
 class PvpPlayRequest(BaseModel):
@@ -222,11 +257,16 @@ class PvpRoomResponse(BaseModel):
     seat_token: str | None = None
     host: PvpSeatDTO
     guest: PvpSeatDTO | None = None
+    active_synergies: list[SynergyBonusDTO] = Field(default_factory=list)
     active_challenge: PvpChallengeDTO | None = None
     last_round_result: PvpRoundResultDTO | None = None
+    remediation_workspace_url: str | None = None
     elo_before: int | None = None
     elo_after: int | None = None
     elo_delta: int | None = None
+
+
+PvpRoomSnapshot = PvpRoomResponse
 
 
 class LeaderboardEntryDTO(BaseModel):

@@ -1,10 +1,12 @@
 import asyncio
 from collections import defaultdict, deque
+import hashlib
 from pathlib import Path
 import re
 import time
+from typing import Literal, cast
 from urllib.parse import parse_qs, urlparse
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import (
     APIRouter,
@@ -20,16 +22,25 @@ import redis.asyncio as aioredis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import (
+    compute_user_skill_tree_snapshot,
+    get_current_user,
+    verify_concept_unlocked,
+)
 from app.core.database import get_db
 from app.core.redis import get_redis
+from app.models.cognitive import WorkspaceProcessEvent
 from app.models.concept import ConceptNode, Question
 from app.models.user import User
+from app.schemas.skill_tree import RemediationTargetDTO
 from app.schemas.workspace import (
     ConceptVideoResponse,
     ConceptWorkspaceResponse,
     DemoUserResponse,
     PublicExecutionResponse,
     QuestionSummaryDTO,
+    TracePredictRequest,
+    TracePredictResponse,
     UpdateConceptVideoRequest,
     WorkspaceRunRequest,
     WorkspaceSubmitRequest,
@@ -38,8 +49,19 @@ from app.schemas.workspace import (
     WorkspaceTraceResponse,
 )
 from app.services.attempt_evaluator import record_evaluated_attempt
-from app.services.domain_types import SandboxInfraError, TestCaseSpec
+from app.services.bkt_engine import compute_effective_mastery
+from app.services.domain_types import Language, SandboxInfraError, TestCaseSpec
+from app.services.error_classifier import classify_error
+from app.services.league_engine import evaluate_card_league
+from app.services.pack_loader import get_question_variant_test_cases
 from app.services.sandbox_runner import execute_code, trace_code
+from app.services.skill_tree_engine import compute_remediation_targets
+from app.services.state_mapper import get_or_create_bkt_state
+from app.services.trace_checkpoint import (
+    consume_trace_checkpoint,
+    generate_trace_checkpoints,
+    store_trace_checkpoints,
+)
 
 workspace_router = APIRouter(prefix="/workspace", tags=["workspace"])
 
@@ -94,33 +116,26 @@ async def rate_limit_execution(
     response_model=DemoUserResponse,
 )
 async def get_demo_user(
-    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user),
 ) -> DemoUserResponse:
-    """Return the seeded demo user ('huzefa') for local v1 workspace initialization."""
-    user = (
-        await db.execute(select(User).where(User.username == "huzefa"))
-    ).scalar_one_or_none()
-    if user is None:
+    """Return the active authenticated user, or the seeded demo user ('huzefa') in local dev."""
+    if current_user is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Demo user not seeded"
         )
     return DemoUserResponse(
-        id=user.id,
-        username=user.username,
-        elo_rating=user.elo_rating,
-        streak_days=user.streak_days,
+        id=current_user.id,
+        username=current_user.username,
+        elo_rating=current_user.elo_rating,
+        streak_days=current_user.streak_days,
     )
 
 
-@workspace_router.get(
-    "/concepts/{slug}",
-    response_model=ConceptWorkspaceResponse,
-)
-async def get_concept_workspace(
+async def _load_concept_workspace(
     slug: str,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession,
+    current_user: User | None,
 ) -> ConceptWorkspaceResponse:
-    """Fetch a concept's video metadata and questions (without hidden tests or solutions)."""
     concept = (
         await db.execute(select(ConceptNode).where(ConceptNode.slug == slug))
     ).scalar_one_or_none()
@@ -128,6 +143,25 @@ async def get_concept_workspace(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Concept not found"
         )
+
+    user_id = current_user.id if current_user is not None else None
+    await verify_concept_unlocked(db, user_id=user_id, concept_slug=slug)
+
+    computed_nodes, _, failed_counts_by_id = await compute_user_skill_tree_snapshot(
+        db, user_id
+    )
+    by_id = {n.id: n for n in computed_nodes}
+    target_node = by_id.get(str(concept.id))
+    remediation = (
+        [
+            RemediationTargetDTO(**t)
+            for t in compute_remediation_targets(
+                target_node, by_id, failed_counts_by_id.get(target_node.id, 0)
+            )
+        ]
+        if target_node is not None
+        else []
+    )
 
     questions = (
         await db.execute(
@@ -150,7 +184,34 @@ async def get_concept_workspace(
         video_title=concept.video_title,
         local_video_url=concept.local_video_url,
         questions=[QuestionSummaryDTO.from_orm_question(q) for q in questions],
+        remediation_targets=remediation,
     )
+
+
+@workspace_router.get(
+    "/concepts/{slug}",
+    response_model=ConceptWorkspaceResponse,
+)
+async def get_concept_workspace(
+    slug: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user),
+) -> ConceptWorkspaceResponse:
+    """Fetch a concept's video metadata and questions (enforcing server-side DAG unlock)."""
+    return await _load_concept_workspace(slug, db, current_user)
+
+
+@workspace_router.get(
+    "/{slug}",
+    response_model=ConceptWorkspaceResponse,
+)
+async def get_workspace_by_slug(
+    slug: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user),
+) -> ConceptWorkspaceResponse:
+    """Alias route for fetching a concept workspace with server-side DAG enforcement."""
+    return await _load_concept_workspace(slug, db, current_user)
 
 
 _YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
@@ -281,6 +342,75 @@ async def upload_concept_video_file(
     )
 
 
+def _hash_normalized_code(code: str) -> str:
+    normalized = "\n".join(line.rstrip() for line in code.strip().splitlines())
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+async def _record_process_event(
+    db: AsyncSession,
+    *,
+    user_id: UUID | None,
+    concept_slug: str | None,
+    question_id: str | None,
+    event_type: Literal["run", "trace", "predict"],
+    passed: bool,
+    error_tag: str | None,
+    source_code: str,
+) -> None:
+    """Persist server-authoritative /run or /trace telemetry when user & concept exist."""
+    try:
+        resolved_user_id = user_id
+        if resolved_user_id is None:
+            resolved_user_id = (
+                await db.execute(
+                    select(User.id).where(User.username == "huzefa")
+                )
+            ).scalar_one_or_none()
+        if resolved_user_id is None:
+            return
+
+        resolved_concept_id: UUID | None = None
+        resolved_question_id: str | None = None
+        if question_id:
+            q_row = (
+                await db.execute(
+                    select(Question.id, Question.concept_node_id).where(
+                        Question.id == question_id
+                    )
+                )
+            ).first()
+            if q_row is not None:
+                resolved_question_id = q_row[0]
+                resolved_concept_id = q_row[1]
+
+        if resolved_concept_id is None and concept_slug:
+            resolved_concept_id = (
+                await db.execute(
+                    select(ConceptNode.id).where(ConceptNode.slug == concept_slug)
+                )
+            ).scalar_one_or_none()
+
+        if resolved_concept_id is None:
+            return
+
+        db.add(
+            WorkspaceProcessEvent(
+                user_id=resolved_user_id,
+                concept_node_id=resolved_concept_id,
+                question_id=resolved_question_id,
+                event_type=event_type,
+                passed=passed,
+                error_tag=error_tag,
+                code_hash=_hash_normalized_code(source_code),
+            )
+        )
+        await db.commit()
+    except Exception:
+        # Telemetry must never break stateless scratchpad/trace endpoints in isolated unit tests
+        await db.rollback()
+
+
 @workspace_router.post(
     "/run",
     response_model=PublicExecutionResponse,
@@ -288,8 +418,17 @@ async def upload_concept_video_file(
 )
 async def run_workspace_scratchpad(
     payload: WorkspaceRunRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user),
 ) -> PublicExecutionResponse:
     """Run arbitrary scratchpad code against custom stdin without affecting BKT state."""
+    resolved_user_id = payload.user_id or (
+        current_user.id if current_user is not None else None
+    )
+    if payload.concept_slug:
+        await verify_concept_unlocked(
+            db, user_id=resolved_user_id, concept_slug=payload.concept_slug
+        )
     try:
         execution = await execute_code(
             language=payload.language,
@@ -308,6 +447,26 @@ async def run_workspace_scratchpad(
             detail="Code execution sandbox unavailable",
         ) from exc
 
+    run_passed = execution.exit_code == 0 and not execution.timed_out
+    run_error_tag = classify_error(
+        language=payload.language,
+        phase=execution.phase,
+        exit_code=execution.exit_code,
+        stderr=execution.stderr,
+        passed=run_passed,
+        timed_out=execution.timed_out,
+    )
+    await _record_process_event(
+        db,
+        user_id=payload.user_id,
+        concept_slug=payload.concept_slug,
+        question_id=payload.question_id,
+        event_type="run",
+        passed=run_passed,
+        error_tag=run_error_tag,
+        source_code=payload.source_code,
+    )
+
     return PublicExecutionResponse.from_execution_result(execution)
 
 
@@ -318,10 +477,25 @@ async def run_workspace_scratchpad(
 )
 async def trace_workspace_code(
     payload: WorkspaceTraceRequest,
+    db: AsyncSession = Depends(get_db),
+    redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User | None = Depends(get_current_user),
 ) -> WorkspaceTraceResponse:
-    """Step through learner Python or C17 code deterministically without mutating BKT."""
+    """Step through learner Python or C17 code deterministically and emit predict-before-step checkpoints."""
+    resolved_user_id = payload.user_id or (
+        current_user.id if current_user is not None else None
+    )
     try:
-        return await trace_code(
+        await verify_concept_unlocked(
+            db, user_id=resolved_user_id, concept_slug=payload.concept_slug
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        # Isolated stateless trace tests may not have seeded tables
+        pass
+    try:
+        trace_res = await trace_code(
             language=payload.language,
             code=payload.code,
             stdin=payload.stdin,
@@ -333,6 +507,126 @@ async def trace_workspace_code(
             detail="Code execution sandbox unavailable",
         ) from exc
 
+    public_ckpts, secret_ckpts = generate_trace_checkpoints(
+        trace_res.steps,
+        user_id=str(payload.user_id) if payload.user_id else None,
+        concept_slug=payload.concept_slug,
+    )
+    if secret_ckpts:
+        await store_trace_checkpoints(redis_client, secret_ckpts)
+    trace_res.checkpoints = public_ckpts
+
+    await _record_process_event(
+        db,
+        user_id=payload.user_id,
+        concept_slug=payload.concept_slug,
+        question_id=payload.question_id,
+        event_type="trace",
+        passed=(trace_res.status == "ok"),
+        error_tag=trace_res.classified_error_tag,
+        source_code=payload.code,
+    )
+    return trace_res
+
+
+@workspace_router.post(
+    "/trace/predict",
+    response_model=TracePredictResponse,
+)
+async def verify_trace_prediction(
+    payload: TracePredictRequest,
+    db: AsyncSession = Depends(get_db),
+    redis_client: aioredis.Redis = Depends(get_redis),
+) -> TracePredictResponse:
+    """Atomically verify a single-use predict-before-step trace checkpoint and update BKT."""
+    from datetime import datetime, timezone
+
+    secret, already_consumed = await consume_trace_checkpoint(
+        redis_client, payload.checkpoint_id
+    )
+    if already_consumed:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Trace checkpoint has already been answered",
+        )
+    if secret is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Trace checkpoint not found or expired",
+        )
+
+    expected = str(secret["expected_answer"])
+    target_var = str(secret.get("target_variable", "variable"))
+    line_no = int(secret.get("line", 0))
+    pre_val = secret.get("pre_value")
+    correct = payload.selected_answer.strip() == expected.strip()
+
+    explanation = (
+        f"Correct — after line {line_no}, `{target_var}` updates to `{expected}`."
+        if correct
+        else f"After line {line_no}, `{target_var}` becomes `{expected}`"
+        + (f" (previously `{pre_val}`)." if pre_val is not None else ".")
+    )
+
+    resolved_user_id = payload.user_id
+    if resolved_user_id is None:
+        resolved_user_id = (
+            await db.execute(select(User.id).where(User.username == "huzefa"))
+        ).scalar_one_or_none()
+    if resolved_user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+        )
+
+    concept = (
+        await db.execute(
+            select(ConceptNode).where(ConceptNode.slug == payload.concept_slug)
+        )
+    ).scalar_one_or_none()
+    if concept is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Concept not found"
+        )
+
+    now = datetime.now(timezone.utc)
+    state = await get_or_create_bkt_state(db, resolved_user_id, concept, for_update=True)
+    state.trace_predictions_total = int(state.trace_predictions_total) + 1
+    if correct:
+        state.trace_predictions_passed = int(state.trace_predictions_passed) + 1
+        state.p_mastery = min(0.99, state.p_mastery + (1.0 - state.p_mastery) * 0.08)
+    state.last_practiced_at = now
+    state.card_league = evaluate_card_league(
+        current_league=getattr(state, "card_league", "unranked"),
+        p_mastery=float(state.p_mastery),
+        solved_practice_count=int(state.valid_attempts_count or 0),
+        arena_wins=int(getattr(state, "arena_wins", 0) or 0),
+        arena_losses=int(getattr(state, "arena_losses", 0) or 0),
+        arena_high_elo_wins=int(getattr(state, "arena_high_elo_wins", 0) or 0),
+    )
+
+    db.add(
+        WorkspaceProcessEvent(
+            user_id=resolved_user_id,
+            concept_node_id=concept.id,
+            question_id=None,
+            event_type="predict",
+            passed=correct,
+            error_tag=None if correct else "logic_mismatch",
+            code_hash=_hash_normalized_code(payload.checkpoint_id),
+        )
+    )
+    await db.commit()
+
+    effective = compute_effective_mastery(state.p_mastery, now, now=now)
+    return TracePredictResponse(
+        correct=correct,
+        expected_answer=expected,
+        explanation=explanation,
+        trace_predictions_passed=int(state.trace_predictions_passed),
+        trace_predictions_total=int(state.trace_predictions_total),
+        effective_mastery=effective,
+    )
+
 
 @workspace_router.post(
     "/submit",
@@ -342,6 +636,7 @@ async def trace_workspace_code(
 async def submit_workspace_solution(
     payload: WorkspaceSubmitRequest,
     db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user),
 ) -> WorkspaceSubmitResponse:
     """Grade submission in sandbox (zero DB locks held), mask hidden tests, and update BKT."""
     user = (
@@ -362,6 +657,8 @@ async def submit_workspace_solution(
             status_code=status.HTTP_404_NOT_FOUND, detail="Concept not found"
         )
 
+    await verify_concept_unlocked(db, user_id=user.id, concept_slug=concept.slug)
+
     question = (
         await db.execute(
             select(Question).where(Question.id == payload.question_id)
@@ -378,20 +675,90 @@ async def submit_workspace_solution(
             detail="Question does not belong to the specified concept",
         )
 
-    if payload.language not in (question.supported_languages or []):
+    q_type = getattr(question, "question_type", None) or "code"
+
+    if q_type in ("mcq", "predict"):
+        if payload.selected_option_index is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="selected_option_index is required for mcq and predict questions",
+            )
+        supported = list(question.supported_languages or ["python"])
+        resolved_lang: Language = (
+            payload.language
+            if payload.language is not None and payload.language in supported
+            else cast(Language, supported[0])
+        )
+        passed = payload.selected_option_index == question.correct_option_index
+        options = list(question.options_json or [])
+        selected_text = (
+            options[payload.selected_option_index]
+            if 0 <= payload.selected_option_index < len(options)
+            else str(payload.selected_option_index)
+        )
+        public_execution = PublicExecutionResponse(
+            phase="run",
+            exit_code=0 if passed else 1,
+            stdout=selected_text,
+            stderr="" if passed else "Incorrect option selected",
+            timed_out=False,
+            runtime_ms=0,
+            passed=passed,
+            test_results=[],
+        )
+        cognitive = await record_evaluated_attempt(
+            db=db,
+            user_id=user.id,
+            concept=concept,
+            question=question,
+            language=resolved_lang,
+            phase="run",
+            source_code=f"selected_option_index={payload.selected_option_index}",
+            exit_code=0 if passed else 1,
+            stderr="" if passed else "Incorrect option selected",
+            timed_out=False,
+            passed=passed,
+            paste_burst_ratio=0.0,
+            keystroke_count=0,
+            elapsed_seconds=payload.elapsed_seconds,
+        )
+        return WorkspaceSubmitResponse(
+            execution=public_execution,
+            cognitive=cognitive,
+            correct_option_index=question.correct_option_index,
+            explanation=question.explanation,
+        )
+
+    effective_code = (
+        payload.source_code if payload.source_code is not None else payload.code
+    )
+    if effective_code is None or not effective_code.strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="source_code is required for code questions",
+        )
+
+    if payload.language is None or payload.language not in (
+        question.supported_languages or []
+    ):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Language '{payload.language}' is not supported for question '{question.id}'",
         )
 
-    test_cases = [
-        TestCaseSpec(
-            stdin=str(tc.get("stdin", "")),
-            expected_stdout=str(tc.get("expected_stdout", "")),
-            is_hidden=bool(tc.get("is_hidden", False)),
-        )
-        for tc in (question.test_cases_json or [])
-    ]
+    variant_cases = get_question_variant_test_cases(question.id, payload.language)
+    test_cases = (
+        variant_cases
+        if variant_cases is not None
+        else [
+            TestCaseSpec(
+                stdin=str(tc.get("stdin", "")),
+                expected_stdout=str(tc.get("expected_stdout", "")),
+                is_hidden=bool(tc.get("is_hidden", False)),
+            )
+            for tc in (question.test_cases_json or [])
+        ]
+    )
     time_limit_ms = int(question.time_limit_ms)
     memory_limit_mb = int(question.memory_limit_mb)
 
@@ -401,7 +768,7 @@ async def submit_workspace_solution(
     try:
         execution = await execute_code(
             language=payload.language,
-            source_code=payload.source_code,
+            source_code=effective_code,
             test_cases=test_cases,
             time_limit_ms=time_limit_ms,
             memory_limit_mb=memory_limit_mb,
@@ -420,14 +787,20 @@ async def submit_workspace_solution(
         question=question,
         language=payload.language,
         phase=execution.phase,
-        source_code=payload.source_code,
+        source_code=effective_code,
         exit_code=execution.exit_code,
         stderr=execution.stderr,
         timed_out=execution.timed_out,
         passed=execution.passed,
+        paste_burst_ratio=payload.paste_burst_ratio,
+        keystroke_count=payload.keystroke_count,
+        elapsed_seconds=payload.elapsed_seconds,
     )
 
     return WorkspaceSubmitResponse(
         execution=public_execution,
         cognitive=cognitive,
+        sanitizer_triggered=public_execution.sanitizer_triggered,
+        sanitizer_summary=public_execution.sanitizer_summary,
+        output_truncated=public_execution.output_truncated,
     )

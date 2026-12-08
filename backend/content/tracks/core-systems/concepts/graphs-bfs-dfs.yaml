@@ -1,0 +1,1217 @@
+slug: graphs-bfs-dfs
+title: 'Graphs: BFS, DFS & Cycle Detection'
+description: Adjacency list representations, connected components, shortest unweighted BFS paths, undirected
+  cycle detection, and 3-color directed cycle detection.
+tier: 5
+concept_type: pointer_data_structures
+prerequisites:
+- queues-and-deques
+- hash-maps-and-sets
+mastery_threshold: 0.8
+bkt_p_l0: 0.25
+bkt_p_t: 0.08
+bkt_p_g: 0.15
+bkt_p_s: 0.1
+youtube_playlist_id: PL_CODEMON_DSA_GRAPHS
+youtube_video_id: dQw4w9WgXcQ
+video_title: 'Graph Traversals: BFS Shortest Paths and 3-Color Cycle Detection'
+lecture_markdown: |
+  # Graphs: BFS, DFS & Cycle Detection
+
+  A **graph** `G = (V, E)` models arbitrary relationships via adjacency lists (`O(V + E)` space and traversal time).
+
+  ## Key Invariants
+  1. **Mark Visited on Enqueue (BFS):** Always set `visited[nbr] = true` (or `dist[nbr] = dist[u] + 1`) **before** pushing `nbr` onto the BFS queue. Marking on dequeue lets multiple parents enqueue the same vertex repeatedly.
+  2. **Undirected Cycle Detection:** Track the `parent` vertex in DFS/BFS; hitting a visited neighbor `nbr != parent` proves a cycle.
+  3. **Directed Cycle Detection (3-Color DFS):** Use three states — `0 = UNVISITED`, `1 = VISITING` (on current recursion stack), `2 = VISITED` (fully explored). Only an edge to a `VISITING (1)` node is a back-edge cycle; an edge to a `VISITED (2)` node is a harmless DAG cross/forward edge.
+common_pitfalls:
+- Marking `visited[v] = true` on BFS dequeue instead of enqueue, causing duplicate queue pushes.
+- Using a 2-state boolean `visited[]` for directed cycle detection, falsely flagging diamond DAGs as cycles.
+- Forgetting to ignore the immediate `parent` edge in undirected cycle detection.
+questions:
+- id: graphs-bfs-dfs-q1
+  title: Connected Components Count (Undirected)
+  difficulty: 1
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given an undirected graph with `V` vertices (`0..V-1`) and `E` edges, print the number of connected components.
+
+    ## Input Format
+    Line 1: integers `V E`.
+    Next `E` lines: undirected edges `u v`.
+
+    ## Output Format
+    Single integer: number of connected components.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: count connected components via BFS/DFS
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          /* TODO: count connected components */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <vector>
+      int main() {
+          // TODO: count connected components
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: count connected components
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+      from collections import deque
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          v, e = int(data[0]), int(data[1])
+          adj = [[] for _ in range(v)]
+          idx = 2
+          for _ in range(e):
+              u, w = int(data[idx]), int(data[idx + 1]); idx += 2
+              adj[u].append(w)
+              adj[w].append(u)
+          vis = [False] * v
+          comps = 0
+          for i in range(v):
+              if not vis[i]:
+                  comps += 1
+                  vis[i] = True
+                  q = deque([i])
+                  while q:
+                      cur = q.popleft()
+                      for nxt in adj[cur]:
+                          if not vis[nxt]:
+                              vis[nxt] = True
+                              q.append(nxt)
+          print(comps)
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      typedef struct Edge {
+          int to;
+          struct Edge *next;
+      } Edge;
+
+      static void add_edge(Edge **head, int u, int v) {
+          Edge *e = (Edge *)malloc(sizeof(Edge));
+          e->to = v; e->next = head[u]; head[u] = e;
+      }
+
+      static void free_graph(Edge **head, int v) {
+          for (int i = 0; i < v; i++) {
+              Edge *cur = head[i];
+              while (cur) { Edge *nxt = cur->next; free(cur); cur = nxt; }
+          }
+          free(head);
+      }
+
+      int main(void) {
+          int v = 0, e = 0;
+          if (scanf("%d %d", &v, &e) != 2) return 0;
+          Edge **adj = (Edge **)calloc((size_t)(v > 0 ? v : 1), sizeof(Edge *));
+          for (int i = 0; i < e; i++) {
+              int u = 0, w = 0;
+              scanf("%d %d", &u, &w);
+              add_edge(adj, u, w);
+              add_edge(adj, w, u);
+          }
+          int *vis = (int *)calloc((size_t)(v > 0 ? v : 1), sizeof(int));
+          int *q = (int *)malloc((size_t)(v > 0 ? v : 1) * sizeof(int));
+          int comps = 0;
+          for (int i = 0; i < v; i++) {
+              if (!vis[i]) {
+                  comps++;
+                  int h = 0, t = 0;
+                  vis[i] = 1;
+                  q[t++] = i;
+                  while (h < t) {
+                      int cur = q[h++];
+                      for (Edge *ed = adj[cur]; ed; ed = ed->next) {
+                          if (!vis[ed->to]) {
+                              vis[ed->to] = 1;
+                              q[t++] = ed->to;
+                          }
+                      }
+                  }
+              }
+          }
+          printf("%d\n", comps);
+          free(q);
+          free(vis);
+          free_graph(adj, v);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <vector>
+
+      int main() {
+          int v = 0, e = 0;
+          if (!(std::cin >> v >> e)) return 0;
+          std::vector<std::vector<int>> adj(v);
+          for (int i = 0; i < e; i++) {
+              int u = 0, w = 0; std::cin >> u >> w;
+              adj[u].push_back(w);
+              adj[w].push_back(u);
+          }
+          std::vector<bool> vis(v, false);
+          int comps = 0;
+          for (int i = 0; i < v; i++) {
+              if (!vis[i]) {
+                  comps++;
+                  vis[i] = true;
+                  std::queue<int> q;
+                  q.push(i);
+                  while (!q.empty()) {
+                      int cur = q.front(); q.pop();
+                      for (int nxt : adj[cur]) {
+                          if (!vis[nxt]) { vis[nxt] = true; q.push(nxt); }
+                      }
+                  }
+              }
+          }
+          std::cout << comps << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int v = sc.nextInt(), e = sc.nextInt();
+              List<List<Integer>> adj = new ArrayList<>();
+              for (int i = 0; i < v; i++) adj.add(new ArrayList<>());
+              for (int i = 0; i < e; i++) {
+                  int u = sc.nextInt(), w = sc.nextInt();
+                  adj.get(u).add(w);
+                  adj.get(w).add(u);
+              }
+              boolean[] vis = new boolean[v];
+              int comps = 0;
+              Deque<Integer> q = new ArrayDeque<>();
+              for (int i = 0; i < v; i++) {
+                  if (!vis[i]) {
+                      comps++;
+                      vis[i] = true;
+                      q.addLast(i);
+                      while (!q.isEmpty()) {
+                          int cur = q.removeFirst();
+                          for (int nxt : adj.get(cur)) {
+                              if (!vis[nxt]) { vis[nxt] = true; q.addLast(nxt); }
+                          }
+                      }
+                  }
+              }
+              System.out.println(comps);
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '5 3
+
+      0 1
+
+      1 2
+
+      3 4
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '4 0
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: '4 4
+
+      0 1
+
+      1 2
+
+      2 3
+
+      3 0
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: true
+- id: graphs-bfs-dfs-q2
+  title: Shortest Unweighted Path (BFS)
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given an undirected graph with `V` vertices (`0..V-1`), `E` edges, and source/destination vertices `src` and `dst`, compute the minimum number of edges on a path from `src` to `dst`, or `-1` if unreachable.
+
+    ## Input Format
+    Line 1: integers `V E src dst`.
+    Next `E` lines: undirected edges `u v`.
+
+    ## Output Format
+    Single integer: shortest edge distance or `-1`.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: BFS shortest path
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          /* TODO: BFS shortest path */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <vector>
+      int main() {
+          // TODO: BFS shortest path
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: BFS shortest path
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+      from collections import deque
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          v, e, src, dst = int(data[0]), int(data[1]), int(data[2]), int(data[3])
+          adj = [[] for _ in range(v)]
+          idx = 4
+          for _ in range(e):
+              u, w = int(data[idx]), int(data[idx + 1]); idx += 2
+              adj[u].append(w)
+              adj[w].append(u)
+          dist = [-1] * v
+          dist[src] = 0
+          q = deque([src])
+          while q:
+              cur = q.popleft()
+              if cur == dst:
+                  break
+              for nxt in adj[cur]:
+                  if dist[nxt] == -1:
+                      dist[nxt] = dist[cur] + 1
+                      q.append(nxt)
+          print(dist[dst])
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      typedef struct Edge {
+          int to;
+          struct Edge *next;
+      } Edge;
+
+      static void add_edge(Edge **head, int u, int v) {
+          Edge *e = (Edge *)malloc(sizeof(Edge));
+          e->to = v; e->next = head[u]; head[u] = e;
+      }
+
+      static void free_graph(Edge **head, int v) {
+          for (int i = 0; i < v; i++) {
+              Edge *cur = head[i];
+              while (cur) { Edge *nxt = cur->next; free(cur); cur = nxt; }
+          }
+          free(head);
+      }
+
+      int main(void) {
+          int v = 0, e = 0, src = 0, dst = 0;
+          if (scanf("%d %d %d %d", &v, &e, &src, &dst) != 4) return 0;
+          Edge **adj = (Edge **)calloc((size_t)(v > 0 ? v : 1), sizeof(Edge *));
+          for (int i = 0; i < e; i++) {
+              int u = 0, w = 0; scanf("%d %d", &u, &w);
+              add_edge(adj, u, w);
+              add_edge(adj, w, u);
+          }
+          int *dist = (int *)malloc((size_t)(v > 0 ? v : 1) * sizeof(int));
+          int *q = (int *)malloc((size_t)(v > 0 ? v : 1) * sizeof(int));
+          for (int i = 0; i < v; i++) dist[i] = -1;
+          int h = 0, t = 0;
+          dist[src] = 0;
+          q[t++] = src;
+          while (h < t) {
+              int cur = q[h++];
+              if (cur == dst) break;
+              for (Edge *ed = adj[cur]; ed; ed = ed->next) {
+                  if (dist[ed->to] == -1) {
+                      dist[ed->to] = dist[cur] + 1;
+                      q[t++] = ed->to;
+                  }
+              }
+          }
+          printf("%d\n", dist[dst]);
+          free(q);
+          free(dist);
+          free_graph(adj, v);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <vector>
+
+      int main() {
+          int v = 0, e = 0, src = 0, dst = 0;
+          if (!(std::cin >> v >> e >> src >> dst)) return 0;
+          std::vector<std::vector<int>> adj(v);
+          for (int i = 0; i < e; i++) {
+              int u = 0, w = 0; std::cin >> u >> w;
+              adj[u].push_back(w);
+              adj[w].push_back(u);
+          }
+          std::vector<int> dist(v, -1);
+          std::queue<int> q;
+          dist[src] = 0;
+          q.push(src);
+          while (!q.empty()) {
+              int cur = q.front(); q.pop();
+              if (cur == dst) break;
+              for (int nxt : adj[cur]) {
+                  if (dist[nxt] == -1) {
+                      dist[nxt] = dist[cur] + 1;
+                      q.push(nxt);
+                  }
+              }
+          }
+          std::cout << dist[dst] << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int v = sc.nextInt(), e = sc.nextInt(), src = sc.nextInt(), dst = sc.nextInt();
+              List<List<Integer>> adj = new ArrayList<>();
+              for (int i = 0; i < v; i++) adj.add(new ArrayList<>());
+              for (int i = 0; i < e; i++) {
+                  int u = sc.nextInt(), w = sc.nextInt();
+                  adj.get(u).add(w);
+                  adj.get(w).add(u);
+              }
+              int[] dist = new int[v];
+              Arrays.fill(dist, -1);
+              Deque<Integer> q = new ArrayDeque<>();
+              dist[src] = 0;
+              q.addLast(src);
+              while (!q.isEmpty()) {
+                  int cur = q.removeFirst();
+                  if (cur == dst) break;
+                  for (int nxt : adj.get(cur)) {
+                      if (dist[nxt] == -1) {
+                          dist[nxt] = dist[cur] + 1;
+                          q.addLast(nxt);
+                      }
+                  }
+              }
+              System.out.println(dist[dst]);
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '5 5 0 4
+
+      0 1
+
+      0 2
+
+      1 3
+
+      2 3
+
+      3 4
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '4 2 0 3
+
+      0 1
+
+      2 3
+
+      '
+    expected_stdout: '-1
+
+      '
+    is_hidden: false
+  - stdin: '3 1 2 2
+
+      0 1
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: true
+- id: graphs-bfs-dfs-q3
+  title: Undirected Cycle Detection
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given an undirected graph with `V` vertices (`0..V-1`) and `E` edges (no duplicate edges), determine whether it contains a cycle. Print `CYCLE` or `ACYCLIC`.
+
+    ## Input Format
+    Line 1: integers `V E`.
+    Next `E` lines: undirected edges `u v`.
+
+    ## Output Format
+    `CYCLE` or `ACYCLIC`.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: undirected cycle detection
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          /* TODO: undirected cycle detection */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <vector>
+      int main() {
+          // TODO: undirected cycle detection
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: undirected cycle detection
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+      from collections import deque
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          v, e = int(data[0]), int(data[1])
+          adj = [[] for _ in range(v)]
+          idx = 2
+          for _ in range(e):
+              u, w = int(data[idx]), int(data[idx + 1]); idx += 2
+              if u == w:
+                  print("CYCLE"); return
+              adj[u].append(w)
+              adj[w].append(u)
+          vis = [False] * v
+          for i in range(v):
+              if not vis[i]:
+                  vis[i] = True
+                  q = deque([(i, -1)])
+                  while q:
+                      cur, par = q.popleft()
+                      for nxt in adj[cur]:
+                          if not vis[nxt]:
+                              vis[nxt] = True
+                              q.append((nxt, cur))
+                          elif nxt != par:
+                              print("CYCLE")
+                              return
+          print("ACYCLIC")
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      typedef struct Edge {
+          int to;
+          struct Edge *next;
+      } Edge;
+
+      static void add_edge(Edge **head, int u, int v) {
+          Edge *e = (Edge *)malloc(sizeof(Edge));
+          e->to = v; e->next = head[u]; head[u] = e;
+      }
+
+      static void free_graph(Edge **head, int v) {
+          for (int i = 0; i < v; i++) {
+              Edge *cur = head[i];
+              while (cur) { Edge *nxt = cur->next; free(cur); cur = nxt; }
+          }
+          free(head);
+      }
+
+      int main(void) {
+          int v = 0, e = 0;
+          if (scanf("%d %d", &v, &e) != 2) return 0;
+          Edge **adj = (Edge **)calloc((size_t)(v > 0 ? v : 1), sizeof(Edge *));
+          int has_cycle = 0;
+          for (int i = 0; i < e; i++) {
+              int u = 0, w = 0; scanf("%d %d", &u, &w);
+              if (u == w) has_cycle = 1;
+              add_edge(adj, u, w);
+              add_edge(adj, w, u);
+          }
+          int *vis = (int *)calloc((size_t)(v > 0 ? v : 1), sizeof(int));
+          int *q = (int *)malloc((size_t)(v > 0 ? v : 1) * sizeof(int));
+          int *par = (int *)malloc((size_t)(v > 0 ? v : 1) * sizeof(int));
+          for (int i = 0; i < v && !has_cycle; i++) {
+              if (!vis[i]) {
+                  int h = 0, t = 0;
+                  vis[i] = 1; par[i] = -1;
+                  q[t++] = i;
+                  while (h < t && !has_cycle) {
+                      int cur = q[h++];
+                      for (Edge *ed = adj[cur]; ed; ed = ed->next) {
+                          if (!vis[ed->to]) {
+                              vis[ed->to] = 1;
+                              par[ed->to] = cur;
+                              q[t++] = ed->to;
+                          } else if (ed->to != par[cur]) {
+                              has_cycle = 1;
+                              break;
+                          }
+                      }
+                  }
+              }
+          }
+          printf("%s\n", has_cycle ? "CYCLE" : "ACYCLIC");
+          free(par);
+          free(q);
+          free(vis);
+          free_graph(adj, v);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <vector>
+
+      int main() {
+          int v = 0, e = 0;
+          if (!(std::cin >> v >> e)) return 0;
+          std::vector<std::vector<int>> adj(v);
+          bool has_cycle = false;
+          for (int i = 0; i < e; i++) {
+              int u = 0, w = 0; std::cin >> u >> w;
+              if (u == w) has_cycle = true;
+              adj[u].push_back(w);
+              adj[w].push_back(u);
+          }
+          std::vector<bool> vis(v, false);
+          std::vector<int> par(v, -1);
+          for (int i = 0; i < v && !has_cycle; i++) {
+              if (!vis[i]) {
+                  vis[i] = true;
+                  std::queue<int> q;
+                  q.push(i);
+                  while (!q.empty() && !has_cycle) {
+                      int cur = q.front(); q.pop();
+                      for (int nxt : adj[cur]) {
+                          if (!vis[nxt]) { vis[nxt] = true; par[nxt] = cur; q.push(nxt); }
+                          else if (nxt != par[cur]) { has_cycle = true; break; }
+                      }
+                  }
+              }
+          }
+          std::cout << (has_cycle ? "CYCLE" : "ACYCLIC") << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int v = sc.nextInt(), e = sc.nextInt();
+              List<List<Integer>> adj = new ArrayList<>();
+              for (int i = 0; i < v; i++) adj.add(new ArrayList<>());
+              boolean hasCycle = false;
+              for (int i = 0; i < e; i++) {
+                  int u = sc.nextInt(), w = sc.nextInt();
+                  if (u == w) hasCycle = true;
+                  adj.get(u).add(w);
+                  adj.get(w).add(u);
+              }
+              boolean[] vis = new boolean[v];
+              int[] par = new int[v];
+              Arrays.fill(par, -1);
+              Deque<Integer> q = new ArrayDeque<>();
+              for (int i = 0; i < v && !hasCycle; i++) {
+                  if (!vis[i]) {
+                      vis[i] = true;
+                      q.addLast(i);
+                      while (!q.isEmpty() && !hasCycle) {
+                          int cur = q.removeFirst();
+                          for (int nxt : adj.get(cur)) {
+                              if (!vis[nxt]) { vis[nxt] = true; par[nxt] = cur; q.addLast(nxt); }
+                              else if (nxt != par[cur]) { hasCycle = true; break; }
+                          }
+                      }
+                  }
+              }
+              System.out.println(hasCycle ? "CYCLE" : "ACYCLIC");
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '4 4
+
+      0 1
+
+      1 2
+
+      2 3
+
+      3 1
+
+      '
+    expected_stdout: 'CYCLE
+
+      '
+    is_hidden: false
+  - stdin: '4 3
+
+      0 1
+
+      1 2
+
+      2 3
+
+      '
+    expected_stdout: 'ACYCLIC
+
+      '
+    is_hidden: false
+  - stdin: '5 3
+
+      0 1
+
+      2 3
+
+      3 4
+
+      '
+    expected_stdout: 'ACYCLIC
+
+      '
+    is_hidden: true
+- id: graphs-bfs-dfs-q4
+  title: Directed Cycle Detection (3-Color DFS)
+  difficulty: 3
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given a directed graph with `V` vertices (`0..V-1`) and `E` directed edges `u -> v`, determine whether it contains a directed cycle using 3-color DFS (`0 = UNVISITED`, `1 = VISITING`, `2 = VISITED`). Print `CYCLE` or `DAG`.
+
+    ## Input Format
+    Line 1: integers `V E`.
+    Next `E` lines: directed edges `u v`.
+
+    ## Output Format
+    `CYCLE` or `DAG`.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: 3-color DFS directed cycle detection
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          /* TODO: 3-color DFS directed cycle detection */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <vector>
+      int main() {
+          // TODO: 3-color DFS directed cycle detection
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: 3-color DFS directed cycle detection
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+      sys.setrecursionlimit(20000)
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          v, e = int(data[0]), int(data[1])
+          adj = [[] for _ in range(v)]
+          idx = 2
+          for _ in range(e):
+              u, w = int(data[idx]), int(data[idx + 1]); idx += 2
+              adj[u].append(w)
+          color = [0] * v
+          def dfs(u):
+              color[u] = 1
+              for nxt in adj[u]:
+                  if color[nxt] == 1:
+                      return True
+                  if color[nxt] == 0 and dfs(nxt):
+                      return True
+              color[u] = 2
+              return False
+          for i in range(v):
+              if color[i] == 0 and dfs(i):
+                  print("CYCLE")
+                  return
+          print("DAG")
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      typedef struct Edge {
+          int to;
+          struct Edge *next;
+      } Edge;
+
+      static void add_edge(Edge **head, int u, int v) {
+          Edge *e = (Edge *)malloc(sizeof(Edge));
+          e->to = v; e->next = head[u]; head[u] = e;
+      }
+
+      static void free_graph(Edge **head, int v) {
+          for (int i = 0; i < v; i++) {
+              Edge *cur = head[i];
+              while (cur) { Edge *nxt = cur->next; free(cur); cur = nxt; }
+          }
+          free(head);
+      }
+
+      static int dfs(Edge **adj, int *color, int u) {
+          color[u] = 1;
+          for (Edge *ed = adj[u]; ed; ed = ed->next) {
+              if (color[ed->to] == 1) return 1;
+              if (color[ed->to] == 0 && dfs(adj, color, ed->to)) return 1;
+          }
+          color[u] = 2;
+          return 0;
+      }
+
+      int main(void) {
+          int v = 0, e = 0;
+          if (scanf("%d %d", &v, &e) != 2) return 0;
+          Edge **adj = (Edge **)calloc((size_t)(v > 0 ? v : 1), sizeof(Edge *));
+          for (int i = 0; i < e; i++) {
+              int u = 0, w = 0; scanf("%d %d", &u, &w);
+              add_edge(adj, u, w);
+          }
+          int *color = (int *)calloc((size_t)(v > 0 ? v : 1), sizeof(int));
+          int has_cycle = 0;
+          for (int i = 0; i < v; i++) {
+              if (color[i] == 0 && dfs(adj, color, i)) { has_cycle = 1; break; }
+          }
+          printf("%s\n", has_cycle ? "CYCLE" : "DAG");
+          free(color);
+          free_graph(adj, v);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <vector>
+
+      static bool dfs(const std::vector<std::vector<int>> &adj, std::vector<int> &color, int u) {
+          color[u] = 1;
+          for (int nxt : adj[u]) {
+              if (color[nxt] == 1) return true;
+              if (color[nxt] == 0 && dfs(adj, color, nxt)) return true;
+          }
+          color[u] = 2;
+          return false;
+      }
+
+      int main() {
+          int v = 0, e = 0;
+          if (!(std::cin >> v >> e)) return 0;
+          std::vector<std::vector<int>> adj(v);
+          for (int i = 0; i < e; i++) {
+              int u = 0, w = 0; std::cin >> u >> w;
+              adj[u].push_back(w);
+          }
+          std::vector<int> color(v, 0);
+          bool has_cycle = false;
+          for (int i = 0; i < v; i++) {
+              if (color[i] == 0 && dfs(adj, color, i)) { has_cycle = true; break; }
+          }
+          std::cout << (has_cycle ? "CYCLE" : "DAG") << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          static boolean dfs(List<List<Integer>> adj, int[] color, int u) {
+              color[u] = 1;
+              for (int nxt : adj.get(u)) {
+                  if (color[nxt] == 1) return true;
+                  if (color[nxt] == 0 && dfs(adj, color, nxt)) return true;
+              }
+              color[u] = 2;
+              return false;
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int v = sc.nextInt(), e = sc.nextInt();
+              List<List<Integer>> adj = new ArrayList<>();
+              for (int i = 0; i < v; i++) adj.add(new ArrayList<>());
+              for (int i = 0; i < e; i++) adj.get(sc.nextInt()).add(sc.nextInt());
+              int[] color = new int[v];
+              boolean hasCycle = false;
+              for (int i = 0; i < v; i++) {
+                  if (color[i] == 0 && dfs(adj, color, i)) { hasCycle = true; break; }
+              }
+              System.out.println(hasCycle ? "CYCLE" : "DAG");
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '4 4
+
+      0 1
+
+      0 2
+
+      1 3
+
+      2 3
+
+      '
+    expected_stdout: 'DAG
+
+      '
+    is_hidden: false
+  - stdin: '3 3
+
+      0 1
+
+      1 2
+
+      2 0
+
+      '
+    expected_stdout: 'CYCLE
+
+      '
+    is_hidden: false
+  - stdin: '4 4
+
+      0 1
+
+      1 2
+
+      2 3
+
+      3 1
+
+      '
+    expected_stdout: 'CYCLE
+
+      '
+    is_hidden: true
+arena_challenges:
+- challenge_id: graph-bfs-dequeue-visited
+  title: Fix BFS Marking Visited on Dequeue
+  prompt: This C++20 BFS marks `vis[u] = true` on dequeue instead of enqueue, causing shared neighbors
+    in diamond graphs to be pushed multiple times. Mark `vis[nxt] = true` when enqueuing so `pushes` equals
+    the number of reachable vertices.
+  language: cpp
+  buggy_code: |
+    #include <iostream>
+    #include <queue>
+    #include <vector>
+
+    int main() {
+        int v = 0, e = 0;
+        if (!(std::cin >> v >> e)) return 0;
+        std::vector<std::vector<int>> adj(v);
+        for (int i = 0; i < e; i++) {
+            int u = 0, w = 0; std::cin >> u >> w;
+            adj[u].push_back(w);
+            adj[w].push_back(u);
+        }
+        std::vector<bool> vis(v, false);
+        std::queue<int> q;
+        q.push(0);
+        int pushes = 1;
+        while (!q.empty()) {
+            int cur = q.front(); q.pop();
+            if (vis[cur]) continue;
+            vis[cur] = true;
+            for (int nxt : adj[cur]) {
+                if (!vis[nxt]) {
+                    q.push(nxt);
+                    pushes++;
+                }
+            }
+        }
+        std::cout << pushes << "\n";
+        return 0;
+    }
+  reference_patch: |
+    #include <iostream>
+    #include <queue>
+    #include <vector>
+
+    int main() {
+        int v = 0, e = 0;
+        if (!(std::cin >> v >> e)) return 0;
+        std::vector<std::vector<int>> adj(v);
+        for (int i = 0; i < e; i++) {
+            int u = 0, w = 0; std::cin >> u >> w;
+            adj[u].push_back(w);
+            adj[w].push_back(u);
+        }
+        std::vector<bool> vis(v, false);
+        std::queue<int> q;
+        vis[0] = true;
+        q.push(0);
+        int pushes = 1;
+        while (!q.empty()) {
+            int cur = q.front(); q.pop();
+            for (int nxt : adj[cur]) {
+                if (!vis[nxt]) {
+                    vis[nxt] = true;
+                    q.push(nxt);
+                    pushes++;
+                }
+            }
+        }
+        std::cout << pushes << "\n";
+        return 0;
+    }
+  sample_input: '4 4
+
+    0 1
+
+    0 2
+
+    1 3
+
+    2 3
+
+    '
+  expected_output: '4'
+  explanation: Set `vis[nxt] = true` at enqueue time so each reachable vertex enters the BFS queue at
+    most once.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '4 4
+
+      0 1
+
+      0 2
+
+      1 3
+
+      2 3
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: '5 6
+
+      0 1
+
+      0 2
+
+      1 3
+
+      2 3
+
+      1 4
+
+      2 4
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: true
+- challenge_id: graph-directed-2color-bug
+  title: Fix 2-State Visited False Cycle in DAG
+  prompt: This Java directed cycle detector uses a 2-state `boolean[] vis` array instead of 3-color states
+    (`0=UNVISITED, 1=VISITING, 2=VISITED`), falsely reporting diamond DAGs as `CYCLE`. Upgrade it to 3-color
+    DFS.
+  language: java
+  buggy_code: |
+    import java.util.*;
+
+    public class Main {
+        static boolean dfs(List<List<Integer>> adj, boolean[] vis, int u) {
+            vis[u] = true;
+            for (int nxt : adj.get(u)) {
+                if (vis[nxt]) return true;
+                if (dfs(adj, vis, nxt)) return true;
+            }
+            return false;
+        }
+
+        public static void main(String[] args) {
+            Scanner sc = new Scanner(System.in);
+            int v = sc.nextInt(), e = sc.nextInt();
+            List<List<Integer>> adj = new ArrayList<>();
+            for (int i = 0; i < v; i++) adj.add(new ArrayList<>());
+            for (int i = 0; i < e; i++) adj.get(sc.nextInt()).add(sc.nextInt());
+            boolean[] vis = new boolean[v];
+            boolean hasCycle = false;
+            for (int i = 0; i < v; i++) {
+                if (!vis[i] && dfs(adj, vis, i)) { hasCycle = true; break; }
+            }
+            System.out.println(hasCycle ? "CYCLE" : "DAG");
+        }
+    }
+  reference_patch: |
+    import java.util.*;
+
+    public class Main {
+        static boolean dfs(List<List<Integer>> adj, int[] color, int u) {
+            color[u] = 1;
+            for (int nxt : adj.get(u)) {
+                if (color[nxt] == 1) return true;
+                if (color[nxt] == 0 && dfs(adj, color, nxt)) return true;
+            }
+            color[u] = 2;
+            return false;
+        }
+
+        public static void main(String[] args) {
+            Scanner sc = new Scanner(System.in);
+            int v = sc.nextInt(), e = sc.nextInt();
+            List<List<Integer>> adj = new ArrayList<>();
+            for (int i = 0; i < v; i++) adj.add(new ArrayList<>());
+            for (int i = 0; i < e; i++) adj.get(sc.nextInt()).add(sc.nextInt());
+            int[] color = new int[v];
+            boolean hasCycle = false;
+            for (int i = 0; i < v; i++) {
+                if (color[i] == 0 && dfs(adj, color, i)) { hasCycle = true; break; }
+            }
+            System.out.println(hasCycle ? "CYCLE" : "DAG");
+        }
+    }
+  sample_input: '4 4
+
+    0 1
+
+    0 2
+
+    1 3
+
+    2 3
+
+    '
+  expected_output: DAG
+  explanation: Only an edge to a currently `VISITING (1)` node on the active recursion stack forms a directed
+    cycle; already `VISITED (2)` nodes are safe.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '4 4
+
+      0 1
+
+      0 2
+
+      1 3
+
+      2 3
+
+      '
+    expected_stdout: 'DAG
+
+      '
+    is_hidden: false
+  - stdin: '3 3
+
+      0 1
+
+      1 2
+
+      2 0
+
+      '
+    expected_stdout: 'CYCLE
+
+      '
+    is_hidden: true

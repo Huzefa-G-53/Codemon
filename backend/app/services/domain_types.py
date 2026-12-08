@@ -1,11 +1,18 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Literal
 
 MASTERY_THRESHOLD: float = 0.80
 
-Language = Literal["c", "python"]
+Language = Literal["c", "cpp", "java", "python"]
 Phase = Literal["compile", "run"]
 MentorMode = Literal["teach", "coach"]
+PersonaId = Literal[
+    "study_buddy",
+    "oversmart_rival",
+    "storyteller_prof",
+    "systems_architect",
+]
 ConceptType = Literal[
     "foundational_logic",
     "memory_and_pointers",
@@ -21,10 +28,15 @@ DoubtTag = Literal[
     "other",
 ]
 NodeStatus = Literal["LOCKED", "UNLOCKED", "MASTERED"]
+ConceptStatus = Literal["UNSEEN", "IN_PROGRESS", "MASTERED"]
 ErrorTag = Literal[
     "syntax_error",
     "null_deref",
     "out_of_bounds",
+    "memory_corruption",
+    "integer_overflow",
+    "zero_division",
+    "infinite_loop",
     "recursion_or_loop",
     "type_or_symbol",
     "logic_mismatch",
@@ -53,6 +65,8 @@ class LearnerStateSnapshot:
     last_strategy_used: PedagogyStrategy | None
     last_strategy_helped: bool | None
     last_error_tag: ErrorTag | None
+    transfer_passes_count: int = 0
+    last_practiced_at: datetime | None = None
 
 
 @dataclass
@@ -65,6 +79,10 @@ class BktUpdateResult:
     valid_attempts_count: int
     error_taxonomy_counts: dict[str, int]
     preferred_pedagogy: PedagogyStrategy
+    transfer_passes_count: int = 0
+    is_suspicious_paste: bool = False
+    evidence_weight: float = 1.0
+    concept_status: ConceptStatus = "IN_PROGRESS"
 
 
 @dataclass
@@ -95,6 +113,9 @@ class ExecutionResult:
     runtime_ms: int
     passed: bool
     test_results: list[TestCaseResult]
+    sanitizer_triggered: bool = False
+    sanitizer_summary: str | None = None
+    output_truncated: bool = False
 
 
 class SandboxInfraError(Exception):
@@ -113,6 +134,8 @@ class CrossConceptProfile:
     best_pedagogy: PedagogyStrategy
     pedagogy_confidence: Literal["low", "medium"]
     open_doubts: list[tuple[str, str]]
+    recommended_strategy: str = "socratic_question"
+    strategy_win_rates: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -127,6 +150,19 @@ class SkillNodeInput:
     p_mastery: float
     valid_attempts_count: int
     preferred_pedagogy: PedagogyStrategy
+    raw_mastery: float | None = None
+    effective_mastery: float | None = None
+    transfer_passes_count: int = 0
+    needs_calibration: bool = False
+    days_since_last_practice: int | None = None
+    card_league: str = "unranked"
+    arena_wins: int = 0
+    arena_losses: int = 0
+    arena_high_elo_wins: int = 0
+    bonus_logic: int = 0
+    bonus_efficiency: int = 0
+    bonus_memory: int = 0
+    bonus_debugging: int = 0
 
 
 @dataclass
@@ -151,3 +187,16 @@ class ComputedSkillNode:
     prerequisite_ids: list[str]
     missing_prerequisite_titles: list[str]
     unlock_progress: float
+    raw_mastery: float = 0.0
+    effective_mastery: float = 0.0
+    transfer_passes_count: int = 0
+    needs_calibration: bool = False
+    days_since_last_practice: int | None = None
+    card_league: str = "unranked"
+    arena_wins: int = 0
+    arena_losses: int = 0
+    arena_high_elo_wins: int = 0
+    bonus_logic: int = 0
+    bonus_efficiency: int = 0
+    bonus_memory: int = 0
+    bonus_debugging: int = 0

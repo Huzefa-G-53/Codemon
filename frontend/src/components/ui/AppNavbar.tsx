@@ -5,18 +5,33 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  Activity,
   ArrowRight,
+  ChevronDown,
   Command,
   GitBranch,
   Home,
   Loader2,
   Lock,
+  LogIn,
+  LogOut,
   Search,
+  Sparkles,
   Swords,
+  UserPlus,
   X,
 } from "lucide-react";
-import { fetchDemoUser, fetchSkillTree } from "@/lib/api";
+import {
+  fetchCurrentUser,
+  fetchDemoUser,
+  fetchSkillTree,
+  loginUser,
+  logoutUser,
+  registerUser,
+  startGuestSession,
+} from "@/lib/api";
 import type { SkillTreeNode } from "@/types/skillTree";
+import type { AuthUser } from "@/types/workspace";
 
 interface AppNavbarProps {
   sandboxReady?: boolean | null;
@@ -41,6 +56,13 @@ const STATIC_ROUTE_ITEMS = [
     icon: Swords,
     locked: false,
   },
+  {
+    href: "/analytics",
+    label: "Empirical Learning Analytics",
+    tag: "PAGE",
+    icon: Activity,
+    locked: false,
+  },
 ];
 
 export function AppNavbar({
@@ -56,12 +78,82 @@ export function AppNavbar({
   const [fetchedConcepts, setFetchedConcepts] = useState<SkillTreeNode[] | null>(
     null,
   );
+  const [sessionUser, setSessionUser] = useState<AuthUser | null>(null);
+  const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<"login" | "register" | null>(
+    null,
+  );
+  const [authUsername, setAuthUsername] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchCurrentUser()
+      .then((u) => {
+        if (active && u) setSessionUser(u);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const displayUsername = sessionUser?.username ?? username;
+  const displayElo = sessionUser?.elo_rating ?? eloRating;
+  const isGuestUser = Boolean(sessionUser?.is_guest);
+
+  const handleGuestLaunch = async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      await startGuestSession();
+      window.location.reload();
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Failed to start guest");
+      setAuthBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    setAuthBusy(true);
+    await logoutUser();
+    window.location.reload();
+  };
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authModalMode || authBusy) return;
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      if (authModalMode === "register") {
+        await registerUser({
+          username: authUsername.trim(),
+          email: authEmail.trim(),
+          password: authPassword,
+        });
+      } else {
+        await loginUser({
+          username_or_email: authUsername.trim(),
+          password: authPassword,
+        });
+      }
+      window.location.reload();
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Authentication failed");
+      setAuthBusy(false);
+    }
+  };
 
   const loadingConcepts = paletteOpen && !concepts && fetchedConcepts === null;
 
   const isStudio = pathname === "/" || pathname.startsWith("/studio");
   const isSkillTree = pathname.startsWith("/skill-tree");
   const isArena = pathname.startsWith("/arena");
+  const isAnalytics = pathname.startsWith("/analytics");
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -179,6 +271,7 @@ export function AppNavbar({
               { href: "/", label: "Studio", active: isStudio },
               { href: "/skill-tree", label: "Skill Tree", active: isSkillTree },
               { href: "/arena", label: "Boss Arena", active: isArena },
+              { href: "/analytics", label: "Analytics", active: isAnalytics },
             ].map((item) => (
               <Link
                 key={item.href}
@@ -250,27 +343,216 @@ export function AppNavbar({
               </span>
             </div>
 
-            <div
-              className={`flex min-h-[28px] items-center rounded-full border px-3 py-1 font-mono text-xs font-medium tabular-nums ${
-                isArena
-                  ? "border-[#272E42] bg-[#141822] text-[#F8FAFC]"
-                  : "border-[#E2DFD7] bg-white text-[#141518]"
-              }`}
-            >
-              {username ? (
-                `@${username} · Elo ${eloRating ?? "—"}`
-              ) : (
-                <span
-                  className={`inline-block h-3.5 w-28 animate-pulse rounded ${
-                    isArena ? "bg-[#272E42]" : "bg-[#E2DFD7]"
-                  }`}
-                  aria-label="Loading learner profile"
-                />
+            <div className="relative">
+              <button
+                type="button"
+                aria-expanded={sessionMenuOpen}
+                onClick={() => setSessionMenuOpen((prev) => !prev)}
+                className={`flex min-h-[28px] cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-medium tabular-nums transition-colors ${
+                  isArena
+                    ? "border-[#272E42] bg-[#141822] text-[#F8FAFC] hover:border-[#3B4664]"
+                    : "border-[#E2DFD7] bg-white text-[#141518] hover:border-[#CFCBC0]"
+                }`}
+              >
+                {displayUsername ? (
+                  <>
+                    <span>@{displayUsername}</span>
+                    {isGuestUser && (
+                      <span className="rounded bg-[#E04F33]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#E04F33]">
+                        GUEST
+                      </span>
+                    )}
+                    <span className="opacity-75">· Elo {displayElo ?? "—"}</span>
+                    <ChevronDown className="h-3 w-3 opacity-60" />
+                  </>
+                ) : (
+                  <span
+                    className={`inline-block h-3.5 w-28 animate-pulse rounded ${
+                      isArena ? "bg-[#272E42]" : "bg-[#E2DFD7]"
+                    }`}
+                    aria-label="Loading learner profile"
+                  />
+                )}
+              </button>
+
+              {sessionMenuOpen && (
+                <div className="absolute right-0 top-full z-40 mt-2 w-64 rounded-xl border border-[#E2DFD7] bg-white p-2 text-xs text-[#141518] shadow-xl">
+                  <div className="border-b border-[#ECE9E1] px-2.5 py-2">
+                    <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#5F626B]">
+                      Learner Session
+                    </div>
+                    <div className="mt-0.5 truncate font-semibold text-[#141518]">
+                      @{displayUsername ?? "huzefa"}
+                      {isGuestUser ? " (Isolated Guest)" : ""}
+                    </div>
+                  </div>
+                  <div className="mt-1 space-y-1">
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={() => void handleGuestLaunch()}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-[#1D4ED8] hover:bg-[#EEF3FE] disabled:opacity-50"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      1-Click Isolated Guest Sandbox
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSessionMenuOpen(false);
+                        setAuthError(null);
+                        setAuthModalMode("login");
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-[#141518] hover:bg-[#F7F6F2]"
+                    >
+                      <LogIn className="h-3.5 w-3.5 text-[#52555E]" />
+                      Sign In / Create Account
+                    </button>
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={() => void handleLogout()}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-[#BE123C] hover:bg-[#FFF1F2] disabled:opacity-50"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Sign Out (Default Demo)
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           </div>
         </div>
       </header>
+
+      {/* Lightweight Sign In / Create Account Modal */}
+      {authModalMode && (
+        <div
+          onClick={() => setAuthModalMode(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 backdrop-blur-xs"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={authModalMode === "register" ? "Create Account" : "Sign In"}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl border border-[#E2DFD7] bg-white p-5 text-[#141518] shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                {authModalMode === "register" ? (
+                  <UserPlus className="h-4 w-4 text-[#E04F33]" />
+                ) : (
+                  <LogIn className="h-4 w-4 text-[#1D4ED8]" />
+                )}
+                <h2 className="text-sm font-extrabold">
+                  {authModalMode === "register"
+                    ? "Create Learner Account"
+                    : "Sign In to Codemon"}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAuthModalMode(null)}
+                aria-label="Close auth modal"
+                className="cursor-pointer rounded-md p-1 text-[#52555E] hover:bg-[#F1EFEA]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-[#F1EFEA] p-1 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthError(null);
+                  setAuthModalMode("login");
+                }}
+                className={`cursor-pointer rounded-md py-1.5 ${
+                  authModalMode === "login"
+                    ? "bg-white text-[#141518] shadow-xs"
+                    : "text-[#52555E]"
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthError(null);
+                  setAuthModalMode("register");
+                }}
+                className={`cursor-pointer rounded-md py-1.5 ${
+                  authModalMode === "register"
+                    ? "bg-white text-[#141518] shadow-xs"
+                    : "text-[#52555E]"
+                }`}
+              >
+                Create Account
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleAuthSubmit(e)} className="mt-4 space-y-3 text-xs">
+              <div>
+                <label className="mb-1 block font-semibold text-[#52555E]">
+                  {authModalMode === "register" ? "Username" : "Username or Email"}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={authUsername}
+                  onChange={(e) => setAuthUsername(e.target.value)}
+                  className="w-full rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2 text-sm focus:border-[#1D4ED8] focus:outline-none"
+                />
+              </div>
+
+              {authModalMode === "register" && (
+                <div>
+                  <label className="mb-1 block font-semibold text-[#52555E]">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={authEmail}
+                    onChange={(e) => setAuthEmail(e.target.value)}
+                    className="w-full rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2 text-sm focus:border-[#1D4ED8] focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block font-semibold text-[#52555E]">
+                  Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  className="w-full rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2 text-sm focus:border-[#1D4ED8] focus:outline-none"
+                />
+              </div>
+
+              {authError && (
+                <div className="rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3 py-2 font-medium text-[#BE123C]">
+                  {authError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={authBusy}
+                className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#141518] py-2.5 text-xs font-bold text-white hover:bg-[#272A34] disabled:opacity-50"
+              >
+                {authBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {authModalMode === "register" ? "Create Account" : "Sign In"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Dynamic Command Palette Quick Jump */}
       <AnimatePresence>

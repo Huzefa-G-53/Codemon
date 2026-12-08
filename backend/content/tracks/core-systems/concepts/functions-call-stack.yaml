@@ -1,0 +1,572 @@
+slug: functions-call-stack
+title: Functions & Call Stack Frames
+description: Function invocation, pass-by-value vs pass-by-reference, and stack frame lifetimes.
+tier: 1
+concept_type: foundational_logic
+prerequisites:
+- variables-control-flow
+mastery_threshold: 0.8
+bkt_p_l0: 0.25
+bkt_p_t: 0.08
+bkt_p_g: 0.15
+bkt_p_s: 0.1
+youtube_playlist_id: null
+youtube_video_id: null
+video_title: null
+lecture_markdown: Every function call pushes an isolated stack frame holding its parameters and local
+  variables, which is popped when the function returns. Understanding pass-by-value copying versus sharing
+  references clarifies why local reassignments stay scoped and prepares you for recursion and pointer
+  parameters.
+common_pitfalls:
+- Assuming C primitive arguments mutate caller variables without pointers
+- Shared mutable default list/dict arguments in Python
+- Shadowing outer variables or returning uninitialized branches
+questions:
+- id: functions-call-stack-q1
+  title: Clamp Value Helper
+  difficulty: 1
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: '## Problem
+
+    Write a function `clamp(val, lo, hi)` that returns `lo` if `val < lo`, `hi` if `val > hi`, and `val`
+    otherwise.
+
+
+    ## Input Format
+
+    Three space-separated integers: `val lo hi` (`lo <= hi`).
+
+
+    ## Output Format
+
+    Print the clamped integer.'
+  starter_code_json:
+    python: "def clamp(val: int, lo: int, hi: int) -> int:\n    # TODO: clamp val between lo and hi\n\
+      \    return val\n\nv, lo, hi = map(int, input().split())\nprint(clamp(v, lo, hi))\n"
+    c: "#include <stdio.h>\n\nint clamp(int val, int lo, int hi) {\n    // TODO: clamp val between lo\
+      \ and hi\n    return val;\n}\n\nint main(void) {\n    int v, lo, hi;\n    if (scanf(\"%d %d %d\"\
+      , &v, &lo, &hi) != 3) return 0;\n    printf(\"%d\\n\", clamp(v, lo, hi));\n    return 0;\n}\n"
+  reference_solution_json:
+    python: "def clamp(val: int, lo: int, hi: int) -> int:\n    if val < lo:\n        return lo\n    if\
+      \ val > hi:\n        return hi\n    return val\n\nv, lo, hi = map(int, input().split())\nprint(clamp(v,\
+      \ lo, hi))\n"
+    c: "#include <stdio.h>\n\nint clamp(int val, int lo, int hi) {\n    if (val < lo) return lo;\n   \
+      \ if (val > hi) return hi;\n    return val;\n}\n\nint main(void) {\n    int v, lo, hi;\n    if (scanf(\"\
+      %d %d %d\", &v, &lo, &hi) != 3) return 0;\n    printf(\"%d\\n\", clamp(v, lo, hi));\n    return\
+      \ 0;\n}\n"
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '15 0 10
+
+      '
+    expected_stdout: '10
+
+      '
+    is_hidden: false
+  - stdin: '-5 0 10
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '7 0 10
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: true
+  language_variants:
+    cpp:
+      starter_code: "#include <iostream>\n\nint clamp_val(int val, int lo, int hi) {\n    // TODO: return\
+        \ val clamped to [lo, hi]\n    return val;\n}\n\nint main() {\n    int v = 0, lo = 0, hi = 0;\n\
+        \    if (std::cin >> v >> lo >> hi) {\n        std::cout << clamp_val(v, lo, hi) << \"\\n\";\n\
+        \    }\n    return 0;\n}\n"
+      reference_solution: "#include <iostream>\n\nint clamp_val(int val, int lo, int hi) {\n    if (val\
+        \ < lo) return lo;\n    if (val > hi) return hi;\n    return val;\n}\n\nint main() {\n    int\
+        \ v = 0, lo = 0, hi = 0;\n    if (std::cin >> v >> lo >> hi) {\n        std::cout << clamp_val(v,\
+        \ lo, hi) << \"\\n\";\n    }\n    return 0;\n}\n"
+    java:
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static int clamp(int val, int\
+        \ lo, int hi) {\n        // TODO: return val clamped to [lo, hi]\n        return val;\n    }\n\
+        \n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
+        \        if (!sc.hasNextInt()) return;\n        System.out.println(clamp(sc.nextInt(), sc.nextInt(),\
+        \ sc.nextInt()));\n    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static int clamp(int\
+        \ val, int lo, int hi) {\n        if (val < lo) return lo;\n        if (val > hi) return hi;\n\
+        \        return val;\n    }\n\n    public static void main(String[] args) {\n        Scanner sc\
+        \ = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        System.out.println(clamp(sc.nextInt(),\
+        \ sc.nextInt(), sc.nextInt()));\n    }\n}\n"
+- id: functions-call-stack-q2
+  title: GCD via Euclidean Function
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: '## Problem
+
+    Implement `gcd(a, b)` using the Euclidean algorithm and print the greatest common divisor of `a` and
+    `b`.
+
+
+    ## Input Format
+
+    Two space-separated non-negative integers `a` and `b` (not both zero).
+
+
+    ## Output Format
+
+    Print a single integer: `gcd(a, b)`.'
+  starter_code_json:
+    python: "def gcd(a: int, b: int) -> int:\n    # TODO: Euclidean GCD\n    return 1\n\na, b = map(int,\
+      \ input().split())\nprint(gcd(a, b))\n"
+    c: "#include <stdio.h>\n\nint gcd(int a, int b) {\n    // TODO: Euclidean GCD\n    return 1;\n}\n\n\
+      int main(void) {\n    int a, b;\n    if (scanf(\"%d %d\", &a, &b) != 2) return 0;\n    printf(\"\
+      %d\\n\", gcd(a, b));\n    return 0;\n}\n"
+  reference_solution_json:
+    python: "def gcd(a: int, b: int) -> int:\n    while b != 0:\n        a, b = b, a % b\n    return a\n\
+      \na, b = map(int, input().split())\nprint(gcd(a, b))\n"
+    c: "#include <stdio.h>\n\nint gcd(int a, int b) {\n    while (b != 0) {\n        int t = a % b;\n\
+      \        a = b;\n        b = t;\n    }\n    return a;\n}\n\nint main(void) {\n    int a, b;\n  \
+      \  if (scanf(\"%d %d\", &a, &b) != 2) return 0;\n    printf(\"%d\\n\", gcd(a, b));\n    return 0;\n\
+      }\n"
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '48 18
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '17 13
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '0 25
+
+      '
+    expected_stdout: '25
+
+      '
+    is_hidden: true
+  language_variants:
+    cpp:
+      starter_code: "#include <iostream>\n\nint gcd(int a, int b) {\n    // TODO: compute GCD using Euclid's\
+        \ algorithm\n    return 0;\n}\n\nint main() {\n    int a = 0, b = 0;\n    if (std::cin >> a >>\
+        \ b) {\n        std::cout << gcd(a, b) << \"\\n\";\n    }\n    return 0;\n}\n"
+      reference_solution: "#include <iostream>\n\nint gcd(int a, int b) {\n    while (b != 0) {\n    \
+        \    int r = a % b;\n        a = b;\n        b = r;\n    }\n    return a;\n}\n\nint main() {\n\
+        \    int a = 0, b = 0;\n    if (std::cin >> a >> b) {\n        std::cout << gcd(a, b) << \"\\\
+        n\";\n    }\n    return 0;\n}\n"
+    java:
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static int gcd(int a, int b)\
+        \ {\n        // TODO: compute GCD using Euclid's algorithm\n        return 0;\n    }\n\n    public\
+        \ static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if\
+        \ (!sc.hasNextInt()) return;\n        System.out.println(gcd(sc.nextInt(), sc.nextInt()));\n \
+        \   }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static int gcd(int a,\
+        \ int b) {\n        while (b != 0) {\n            int r = a % b;\n            a = b;\n       \
+        \     b = r;\n        }\n        return a;\n    }\n\n    public static void main(String[] args)\
+        \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n   \
+        \     System.out.println(gcd(sc.nextInt(), sc.nextInt()));\n    }\n}\n"
+- id: functions-call-stack-q3
+  title: Pairwise GCD Accumulator
+  difficulty: 3
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: '## Problem
+
+    Write a helper `gcd_pair(a, b)` and compute the sum of GCDs across `N` positive integer pairs.
+
+
+    ## Input Format
+
+    Line 1: integer `N` (`N >= 0`).
+
+    Next `N` lines: two positive integers `a b`.
+
+
+    ## Output Format
+
+    Print the sum of `gcd_pair(a, b)` over all `N` pairs (`0` if `N = 0`).'
+  starter_code_json:
+    python: "import sys\n\ndef gcd_pair(a: int, b: int) -> int:\n    # TODO: return greatest common divisor\n\
+      \    return 1\n\ndef main() -> None:\n    data = list(map(int, sys.stdin.read().split()))\n    print(0)\n\
+      \nif __name__ == '__main__':\n    main()\n"
+    c: "#include <stdio.h>\n\nlong long gcd_pair(long long a, long long b) {\n    // TODO: return greatest\
+      \ common divisor\n    return 1;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n)\
+      \ != 1) return 0;\n    printf(\"0\\n\");\n    return 0;\n}\n"
+  reference_solution_json:
+    python: "import sys\n\ndef gcd_pair(a: int, b: int) -> int:\n    while b:\n        a, b = b, a % b\n\
+      \    return a\n\ndata = list(map(int, sys.stdin.read().split()))\nif not data or data[0] <= 0:\n\
+      \    print(0)\nelse:\n    n = data[0]\n    total = 0\n    for i in range(n):\n        total += gcd_pair(data[1\
+      \ + 2 * i], data[2 + 2 * i])\n    print(total)\n"
+    c: "#include <stdio.h>\n\nlong long gcd_pair(long long a, long long b) {\n    while (b != 0) {\n \
+      \       long long t = a % b;\n        a = b;\n        b = t;\n    }\n    return a;\n}\n\nint main(void)\
+      \ {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) {\n        printf(\"0\\n\");\n  \
+      \      return 0;\n    }\n    long long total = 0;\n    for (int i = 0; i < n; i++) {\n        long\
+      \ long a = 1, b = 1;\n        if (scanf(\"%lld %lld\", &a, &b) == 2) total += gcd_pair(a, b);\n\
+      \    }\n    printf(\"%lld\\n\", total);\n    return 0;\n}\n"
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '2
+
+      12 18
+
+      7 13
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: false
+  - stdin: '0
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      24 36
+
+      15 25
+
+      9 27
+
+      '
+    expected_stdout: '26
+
+      '
+    is_hidden: true
+  language_variants:
+    cpp:
+      starter_code: "#include <iostream>\n\nint gcd_pair(int a, int b) {\n    while (b != 0) {\n     \
+        \   int r = a % b;\n        a = b;\n        b = r;\n    }\n    return a;\n}\n\nint main() {\n\
+        \    int k = 0;\n    if (!(std::cin >> k)) return 0;\n    // TODO: accumulate GCD across k pairs\n\
+        \    std::cout << 0 << \"\\n\";\n    return 0;\n}\n"
+      reference_solution: "#include <iostream>\n\nint gcd_pair(int a, int b) {\n    while (b != 0) {\n\
+        \        int r = a % b;\n        a = b;\n        b = r;\n    }\n    return a;\n}\n\nint main()\
+        \ {\n    int k = 0;\n    if (!(std::cin >> k) || k <= 0) {\n        std::cout << 0 << \"\\n\"\
+        ;\n        return 0;\n    }\n    long long total = 0;\n    for (int i = 0; i < k; ++i) {\n   \
+        \     int a = 0, b = 0;\n        if (std::cin >> a >> b) total += gcd_pair(a, b);\n    }\n   \
+        \ std::cout << total << \"\\n\";\n    return 0;\n}\n"
+    java:
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static int gcdPair(int a, int\
+        \ b) {\n        while (b != 0) {\n            int r = a % b;\n            a = b;\n           \
+        \ b = r;\n        }\n        return a;\n    }\n\n    public static void main(String[] args) {\n\
+        \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n       \
+        \ int k = sc.nextInt();\n        // TODO: accumulate GCD across k pairs\n        System.out.println(0);\n\
+        \    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static int gcdPair(int\
+        \ a, int b) {\n        while (b != 0) {\n            int r = a % b;\n            a = b;\n    \
+        \        b = r;\n        }\n        return a;\n    }\n\n    public static void main(String[] args)\
+        \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) {\n         \
+        \   System.out.println(0);\n            return;\n        }\n        int k = sc.nextInt();\n  \
+        \      long total = 0;\n        for (int i = 0; i < k && sc.hasNextInt(); i++) {\n           \
+        \ int a = sc.nextInt();\n            int b = sc.nextInt();\n            total += gcdPair(a, b);\n\
+        \        }\n        System.out.println(total);\n    }\n}\n"
+- id: functions-call-stack-q4
+  title: Non-Commutative Call Order Delta
+  difficulty: 4
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: '## Problem
+
+    Define `affine(x, a, b) = a * x + b`. Given `x a1 b1 a2 b2`, compute `affine(affine(x, a1, b1), a2,
+    b2) - affine(affine(x, a2, b2), a1, b1)`.
+
+
+    ## Input Format
+
+    Five space-separated integers: `x a1 b1 a2 b2`.
+
+
+    ## Output Format
+
+    Print the single integer difference.'
+  starter_code_json:
+    python: "def affine(x: int, a: int, b: int) -> int:\n    # TODO: return a * x + b\n    return 0\n\n\
+      vals = list(map(int, input().split()))\nprint(0)\n"
+    c: "#include <stdio.h>\n\nlong long affine(long long x, long long a, long long b) {\n    // TODO:\
+      \ return a * x + b\n    return 0;\n}\n\nint main(void) {\n    long long x, a1, b1, a2, b2;\n   \
+      \ if (scanf(\"%lld %lld %lld %lld %lld\", &x, &a1, &b1, &a2, &b2) != 5) return 0;\n    printf(\"\
+      0\\n\");\n    return 0;\n}\n"
+  reference_solution_json:
+    python: "def affine(x: int, a: int, b: int) -> int:\n    return a * x + b\n\nx, a1, b1, a2, b2 = map(int,\
+      \ input().split())\nleft = affine(affine(x, a1, b1), a2, b2)\nright = affine(affine(x, a2, b2),\
+      \ a1, b1)\nprint(left - right)\n"
+    c: "#include <stdio.h>\n\nlong long affine(long long x, long long a, long long b) {\n    return a\
+      \ * x + b;\n}\n\nint main(void) {\n    long long x, a1, b1, a2, b2;\n    if (scanf(\"%lld %lld %lld\
+      \ %lld %lld\", &x, &a1, &b1, &a2, &b2) != 5) return 0;\n    long long left = affine(affine(x, a1,\
+      \ b1), a2, b2);\n    long long right = affine(affine(x, a2, b2), a1, b1);\n    printf(\"%lld\\n\"\
+      , left - right);\n    return 0;\n}\n"
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '3 2 1 3 4
+
+      '
+    expected_stdout: '-2
+
+      '
+    is_hidden: false
+  - stdin: '10 1 5 1 -5
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '0 4 3 2 -1
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: true
+  language_variants:
+    cpp:
+      starter_code: "#include <iostream>\n\nlong long affine(long long x, long long a, long long b) {\n\
+        \    return a * x + b;\n}\n\nint main() {\n    long long x, a1, b1, a2, b2;\n    if (!(std::cin\
+        \ >> x >> a1 >> b1 >> a2 >> b2)) return 0;\n    // TODO: print g(f(x)) - f(g(x))\n    std::cout\
+        \ << 0 << \"\\n\";\n    return 0;\n}\n"
+      reference_solution: "#include <iostream>\n\nlong long affine(long long x, long long a, long long\
+        \ b) {\n    return a * x + b;\n}\n\nint main() {\n    long long x, a1, b1, a2, b2;\n    if (!(std::cin\
+        \ >> x >> a1 >> b1 >> a2 >> b2)) return 0;\n    long long left = affine(affine(x, a1, b1), a2,\
+        \ b2);\n    long long right = affine(affine(x, a2, b2), a1, b1);\n    std::cout << (left - right)\
+        \ << \"\\n\";\n    return 0;\n}\n"
+    java:
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static long affine(long x,\
+        \ long a, long b) {\n        return a * x + b;\n    }\n\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextLong()) return;\n\
+        \        long x = sc.nextLong(), a1 = sc.nextLong(), b1 = sc.nextLong(), a2 = sc.nextLong(), b2\
+        \ = sc.nextLong();\n        // TODO: print g(f(x)) - f(g(x))\n        System.out.println(0);\n\
+        \    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static long affine(long\
+        \ x, long a, long b) {\n        return a * x + b;\n    }\n\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextLong()) return;\n\
+        \        long x = sc.nextLong(), a1 = sc.nextLong(), b1 = sc.nextLong(), a2 = sc.nextLong(), b2\
+        \ = sc.nextLong();\n        long left = affine(affine(x, a1, b1), a2, b2);\n        long right\
+        \ = affine(affine(x, a2, b2), a1, b1);\n        System.out.println(left - right);\n    }\n}\n"
+- id: functions-call-stack-q5
+  title: Stack Frame Lifetime
+  difficulty: 1
+  question_type: mcq
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: |
+    ## Problem
+    What happens to a function's local stack variables immediately after that function returns to its caller?
+  options:
+  - They persist on the heap until `free()` is called.
+  - Their stack frame is popped, invalidating any pointers to those local variables.
+  - They are copied into global static memory.
+  - They remain valid until the next `printf` call.
+  correct_option_index: 1
+  explanation: Returning pops the callee's activation record from the call stack; returning a pointer
+    to a local stack variable creates a dangling pointer.
+- id: functions-call-stack-q6
+  title: Predict Pass-by-Value vs Return Output
+  difficulty: 2
+  question_type: predict
+  supported_languages:
+  - python
+  prompt_markdown: |
+    ## Problem
+    Trace the function calls below and predict the exact printed output.
+  starter_code_json:
+    python: |
+      def bump(x):
+          x = x + 5
+          return x * 2
+
+      a = 3
+      b = bump(a)
+      print(a, b)
+  options:
+  - 8 16
+  - 3 16
+  - 3 11
+  - 8 11
+  correct_option_index: 1
+  explanation: Rebinding parameter `x` inside `bump` does not mutate caller variable `a` (`3`), while
+    `bump(3)` returns `(3 + 5) * 2 = 16`.
+arena_challenges:
+- challenge_id: fcs-1
+  title: Fix Pass-By-Value Mutation
+  prompt: Patch `triple` and its call site so `x` in `main` is tripled in place.
+  language: c
+  buggy_code: "#include <stdio.h>\nvoid triple(int v) {\n    v = v * 3;\n}\nint main(void) {\n    int\
+    \ x = 0;\n    if (scanf(\"%d\", &x) != 1) return 1;\n    triple(x);\n    printf(\"%d\\n\", x);\n \
+    \   return 0;\n}\n"
+  reference_patch: "#include <stdio.h>\nvoid triple(int *v) {\n    *v = (*v) * 3;\n}\nint main(void) {\n\
+    \    int x = 0;\n    if (scanf(\"%d\", &x) != 1) return 1;\n    triple(&x);\n    printf(\"%d\\n\"\
+    , x);\n    return 0;\n}\n"
+  sample_input: '7
+
+    '
+  expected_output: '21
+
+    '
+  explanation: C passes primitives by value; pass `int *v` and `&x` to mutate caller memory.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '7
+
+      '
+    expected_stdout: '21
+
+      '
+    is_hidden: false
+  - stdin: '-4
+
+      '
+    expected_stdout: '-12
+
+      '
+    is_hidden: true
+- challenge_id: fcs-2
+  title: Fix Shared Mutable Default
+  prompt: Patch `make_pair` so consecutive calls do not share the same default list.
+  language: python
+  buggy_code: "def make_pair(val, bucket=[]):\n    bucket.append(val)\n    return bucket\n\na, b = map(int,\
+    \ input().split())\nfirst = make_pair(a)\nsecond = make_pair(b)\nprint(len(first), len(second))\n"
+  reference_patch: "def make_pair(val, bucket=None):\n    if bucket is None:\n        bucket = []\n  \
+    \  bucket.append(val)\n    return bucket\n\na, b = map(int, input().split())\nfirst = make_pair(a)\n\
+    second = make_pair(b)\nprint(len(first), len(second))\n"
+  sample_input: '10 20
+
+    '
+  expected_output: '1 1
+
+    '
+  explanation: Use `bucket=None` and initialize `bucket = []` inside the function body.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '10 20
+
+      '
+    expected_stdout: '1 1
+
+      '
+    is_hidden: false
+  - stdin: '0 99
+
+      '
+    expected_stdout: '1 1
+
+      '
+    is_hidden: true
+- challenge_id: fcs-3
+  title: Fix Inverted Max Helper
+  prompt: Patch `max_two` so it returns the larger of two integers.
+  language: c
+  buggy_code: "#include <stdio.h>\nint max_two(int a, int b) {\n    if (a < b) return a;\n    return b;\n\
+    }\nint main(void) {\n    int a = 0, b = 0;\n    if (scanf(\"%d %d\", &a, &b) != 2) return 1;\n   \
+    \ printf(\"%d\\n\", max_two(a, b));\n    return 0;\n}\n"
+  reference_patch: "#include <stdio.h>\nint max_two(int a, int b) {\n    if (a > b) return a;\n    return\
+    \ b;\n}\nint main(void) {\n    int a = 0, b = 0;\n    if (scanf(\"%d %d\", &a, &b) != 2) return 1;\n\
+    \    printf(\"%d\\n\", max_two(a, b));\n    return 0;\n}\n"
+  sample_input: '4 9
+
+    '
+  expected_output: '9
+
+    '
+  explanation: Return `a` when `a > b` (not `a < b`), otherwise return `b`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '4 9
+
+      '
+    expected_stdout: '9
+
+      '
+    is_hidden: false
+  - stdin: '-2 -8
+
+      '
+    expected_stdout: '-2
+
+      '
+    is_hidden: true
+- challenge_id: fcs-4
+  title: C++20 Pass-By-Value Mutation Bug
+  prompt: Fix `triple` so it modifies the caller's variable by reference (`int&`) instead of a local copy.
+  language: cpp
+  buggy_code: "#include <iostream>\nvoid triple(int x) {\n    x *= 3;\n}\nint main() {\n    int v = 0;\n\
+    \    std::cin >> v;\n    triple(v);\n    std::cout << v << \"\\n\";\n    return 0;\n}\n"
+  reference_patch: "#include <iostream>\nvoid triple(int& x) {\n    x *= 3;\n}\nint main() {\n    int\
+    \ v = 0;\n    std::cin >> v;\n    triple(v);\n    std::cout << v << \"\\n\";\n    return 0;\n}\n"
+  sample_input: '7
+
+    '
+  expected_output: '21'
+  explanation: Change `void triple(int x)` to `void triple(int& x)` so the caller's variable is updated.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '7
+
+      '
+    expected_stdout: '21
+
+      '
+    is_hidden: false
+  - stdin: '-4
+
+      '
+    expected_stdout: '-12
+
+      '
+    is_hidden: true
+- challenge_id: fcs-5
+  title: Java Shadowed Field Setter
+  prompt: Fix `Counter.add(int delta)` so it updates the instance field `this.total` instead of shadowing
+    the parameter.
+  language: java
+  buggy_code: "import java.util.Scanner;\nclass Counter {\n    int total = 0;\n    void add(int total)\
+    \ {\n        total += total;\n    }\n}\npublic class Main {\n    public static void main(String[]\
+    \ args) {\n        Scanner sc = new Scanner(System.in);\n        Counter c = new Counter();\n    \
+    \    c.add(sc.nextInt());\n        c.add(sc.nextInt());\n        System.out.println(c.total);\n  \
+    \  }\n}\n"
+  reference_patch: "import java.util.Scanner;\nclass Counter {\n    int total = 0;\n    void add(int delta)\
+    \ {\n        this.total += delta;\n    }\n}\npublic class Main {\n    public static void main(String[]\
+    \ args) {\n        Scanner sc = new Scanner(System.in);\n        Counter c = new Counter();\n    \
+    \    c.add(sc.nextInt());\n        c.add(sc.nextInt());\n        System.out.println(c.total);\n  \
+    \  }\n}\n"
+  sample_input: '5 8
+
+    '
+  expected_output: '13'
+  explanation: Use `this.total += delta;` so the parameter does not shadow the instance field.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '5 8
+
+      '
+    expected_stdout: '13
+
+      '
+    is_hidden: false
+  - stdin: '10 -3
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: true

@@ -14,13 +14,16 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import NullPool
 
+from app.api.v1 import workspace as workspace_api
 from app.core.config import Settings, settings
 from app.core.database import Base, get_db
+from app.core.redis import get_redis
 from app.main import app
 from app.models.cognitive import AttemptLog, LearnerBktState, MentorInteractionLog
 from app.models.concept import ConceptNode, Question
 from app.models.user import User
-from app.services.bkt_engine import compute_bkt_step
+from app.services.bkt_engine import BASE_P_TRANSIT, compute_bkt_step, get_difficulty_params
+from app.services.domain_types import ExecutionResult
 from app.services.mentor_service import MentorLLMClient
 
 
@@ -90,17 +93,30 @@ async def api_env() -> AsyncGenerator[
                     id=f"pointers-q{i}",
                     concept_node_id=concept.id,
                     title=f"Pointer Challenge {i}",
-                    difficulty=1,
+                    difficulty=i,
+                    supported_languages=["c"],
+                    test_cases_json=[
+                        {"stdin": "1\n", "expected_stdout": "1\n", "is_hidden": False}
+                    ],
                 )
                 for i in range(1, 6)
             ]
             seed_session.add_all(questions)
 
+    class _OfflineRedis:
+        def pipeline(self, transaction: bool = True):
+            raise ConnectionError("offline")
+
     async def override_get_db() -> AsyncGenerator[AsyncSession, None]:
         async with session_factory() as session:
             yield session
 
+    async def override_get_redis() -> AsyncGenerator[_OfflineRedis, None]:
+        yield _OfflineRedis()
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_redis] = override_get_redis
+    workspace_api._memory_rate_buckets.clear()
     app.state.session_factory = session_factory
     app.state.mentor_client = MentorLLMClient(Settings(MENTOR_MODE="mock"))
 
@@ -111,38 +127,45 @@ async def api_env() -> AsyncGenerator[
     finally:
         await app.state.mentor_client.close()
         app.dependency_overrides.clear()
+        workspace_api._memory_rate_buckets.clear()
         await engine.dispose()
 
 
 @pytest.mark.asyncio
-async def test_evaluate_attempt_exact_bkt_and_attempt_log(api_env) -> None:
+async def test_evaluate_attempt_exact_bkt_and_attempt_log(
+    api_env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "SANDBOX_MODE", "mock")
     client, session_factory, user, concept, questions = api_env
 
     expected_p = 0.25
     responses = []
     for idx in range(4):
         expected_predicted = expected_p * (1.0 - 0.10) + (1.0 - expected_p) * 0.15
+        p_g, p_s = get_difficulty_params(questions[idx].difficulty)
+        weight = 1.15 if questions[idx].difficulty >= 3 else 1.0
         expected_next = compute_bkt_step(
-            p_l=expected_p, is_correct=True, p_t=0.08, p_g=0.15, p_s=0.10
+            p_l=expected_p,
+            is_correct=True,
+            p_t=BASE_P_TRANSIT,
+            p_g=p_g,
+            p_s=p_s,
+            weight=weight,
         )
 
         resp = await client.post(
-            "/api/v1/cognitive/evaluate-attempt",
+            "/api/v1/workspace/submit",
             json={
                 "user_id": str(user.id),
                 "concept_slug": concept.slug,
                 "question_id": questions[idx].id,
                 "language": "c",
-                "phase": "run",
-                "source_code": "int main() { return 0; }",
-                "exit_code": 0,
-                "stderr": "",
-                "timed_out": False,
-                "passed": True,
+                "source_code": "// __MOCK_PASS__\nint main() { return 0; }",
+                "keystroke_count": 30,
             },
         )
         assert resp.status_code == 200
-        data = resp.json()
+        data = resp.json()["cognitive"]
         assert data["p_mastery_before"] == pytest.approx(expected_p)
         assert data["p_mastery_after"] == pytest.approx(expected_next)
         assert data["predicted_p_correct"] == pytest.approx(expected_predicted)
@@ -170,7 +193,10 @@ async def test_evaluate_attempt_exact_bkt_and_attempt_log(api_env) -> None:
 
 
 @pytest.mark.asyncio
-async def test_hint_assisted_and_repeat_question_discounting(api_env) -> None:
+async def test_hint_assisted_and_repeat_question_discounting(
+    api_env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "SANDBOX_MODE", "mock")
     client, _, user, concept, questions = api_env
 
     chat_resp = await client.post(
@@ -186,66 +212,63 @@ async def test_hint_assisted_and_repeat_question_discounting(api_env) -> None:
     assert chat_resp.status_code == 200
 
     p_before = 0.25
-    p_full = compute_bkt_step(p_l=p_before, is_correct=True)
-    expected_hint_p = p_before + 0.25 * (p_full - p_before)
+    p_g, p_s = get_difficulty_params(questions[0].difficulty)
+    expected_hint_p = compute_bkt_step(
+        p_l=p_before, is_correct=True, p_t=BASE_P_TRANSIT, p_g=p_g, p_s=p_s, weight=0.25
+    )
 
     first_pass = await client.post(
-        "/api/v1/cognitive/evaluate-attempt",
+        "/api/v1/workspace/submit",
         json={
             "user_id": str(user.id),
             "concept_slug": concept.slug,
             "question_id": questions[0].id,
             "language": "c",
-            "phase": "run",
-            "source_code": "int main() { return 0; }",
-            "exit_code": 0,
-            "passed": True,
+            "source_code": "// __MOCK_PASS__\nint main() { return 0; }",
+            "keystroke_count": 30,
         },
     )
     assert first_pass.status_code == 200
-    d1 = first_pass.json()
+    d1 = first_pass.json()["cognitive"]
     assert d1["hint_assisted"] is True
     assert d1["is_repeat_question"] is False
     assert d1["p_mastery_after"] == pytest.approx(expected_hint_p)
     assert d1["valid_attempts_count"] == 1
 
     repeat_pass = await client.post(
-        "/api/v1/cognitive/evaluate-attempt",
+        "/api/v1/workspace/submit",
         json={
             "user_id": str(user.id),
             "concept_slug": concept.slug,
             "question_id": questions[0].id,
             "language": "c",
-            "phase": "run",
-            "source_code": "int main() { return 0; }",
-            "exit_code": 0,
-            "passed": True,
+            "source_code": "// __MOCK_PASS__\nint main() { return 0; }",
+            "keystroke_count": 30,
         },
     )
     assert repeat_pass.status_code == 200
-    d2 = repeat_pass.json()
+    d2 = repeat_pass.json()["cognitive"]
     assert d2["is_repeat_question"] is True
     assert d2["p_mastery_after"] == pytest.approx(expected_hint_p)
     assert d2["valid_attempts_count"] == 1
 
 
 @pytest.mark.asyncio
-async def test_adaptive_strategy_rotation_and_clear(api_env) -> None:
+async def test_adaptive_strategy_rotation_and_clear(
+    api_env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "SANDBOX_MODE", "mock")
     client, session_factory, user, concept, questions = api_env
 
     for i in range(2):
         fail_resp = await client.post(
-            "/api/v1/cognitive/evaluate-attempt",
+            "/api/v1/workspace/submit",
             json={
                 "user_id": str(user.id),
                 "concept_slug": concept.slug,
                 "question_id": questions[i].id,
                 "language": "c",
-                "phase": "run",
-                "source_code": "int *p = 0; *p = 1;",
-                "exit_code": 139,
-                "stderr": "SIGSEGV: Segmentation fault",
-                "passed": False,
+                "source_code": "// __MOCK_SEGFAULT__\nint *p = 0; *p = 1;",
             },
         )
         assert fail_resp.status_code == 200
@@ -267,22 +290,18 @@ async def test_adaptive_strategy_rotation_and_clear(api_env) -> None:
     assert "[mock:step_trace]" in body1
 
     fail_3 = await client.post(
-        "/api/v1/cognitive/evaluate-attempt",
+        "/api/v1/workspace/submit",
         json={
             "user_id": str(user.id),
             "concept_slug": concept.slug,
             "question_id": questions[2].id,
             "language": "c",
-            "phase": "run",
-            "source_code": "int *p = 0; *p = 1;",
-            "exit_code": 139,
-            "stderr": "SIGSEGV: Segmentation fault",
-            "passed": False,
+            "source_code": "// __MOCK_SEGFAULT__\nint *p = 0; *p = 1;",
         },
     )
     assert fail_3.status_code == 200
-    assert fail_3.json()["hint_assisted"] is True
-    assert fail_3.json()["preferred_pedagogy"] == "socratic_hint"
+    assert fail_3.json()["cognitive"]["hint_assisted"] is True
+    assert fail_3.json()["cognitive"]["preferred_pedagogy"] == "socratic_hint"
 
     async with session_factory() as session:
         bkt = (
@@ -383,49 +402,34 @@ async def test_get_state_404_422_and_llm_failure_no_log(api_env) -> None:
         assert bkt_count == 0
 
     missing_user = await client.post(
-        "/api/v1/cognitive/evaluate-attempt",
+        "/api/v1/workspace/submit",
         json={
             "user_id": str(uuid.uuid4()),
             "concept_slug": concept.slug,
             "question_id": questions[0].id,
             "language": "c",
-            "phase": "run",
             "source_code": "int main() { return 0; }",
-            "exit_code": 0,
-            "passed": True,
         },
     )
     assert missing_user.status_code == 404
 
     missing_question = await client.post(
-        "/api/v1/cognitive/evaluate-attempt",
+        "/api/v1/workspace/submit",
         json={
             "user_id": str(user.id),
             "concept_slug": concept.slug,
             "question_id": "nonexistent-q99",
             "language": "c",
-            "phase": "run",
             "source_code": "int main() { return 0; }",
-            "exit_code": 0,
-            "passed": True,
         },
     )
     assert missing_question.status_code == 404
 
-    invalid_pass = await client.post(
-        "/api/v1/cognitive/evaluate-attempt",
-        json={
-            "user_id": str(user.id),
-            "concept_slug": concept.slug,
-            "question_id": questions[0].id,
-            "language": "c",
-            "phase": "run",
-            "source_code": "int main() { return 1; }",
-            "exit_code": 1,
-            "passed": True,
-        },
+    disabled_eval = await client.post(
+        "/api/v1/cognitive/evaluate",
+        json={"user_id": str(user.id)},
     )
-    assert invalid_pass.status_code == 422
+    assert disabled_eval.status_code == 410
 
     class _FailingClient:
         async def stream_chat(self, **kwargs):

@@ -29,8 +29,10 @@ const PEDAGOGY_LABELS: Record<PedagogyStrategy, string> = {
 };
 
 const LANGUAGE_LABELS: Record<Language, string> = {
-  python: "Python",
   c: "C17",
+  cpp: "C++20",
+  java: "Java",
+  python: "Python",
 };
 
 export function WorkspaceHeader() {
@@ -60,12 +62,18 @@ export function WorkspaceHeader() {
     (q) => q.id === activeQuestionId,
   );
   const supportedLanguages = activeQuestion?.supported_languages ?? [
-    "python",
     "c",
+    "cpp",
+    "java",
+    "python",
   ];
-  const masteryPct = Math.round((cognitiveState?.p_mastery ?? 0.25) * 100);
+  const effectiveMastery =
+    cognitiveState?.effective_mastery ?? cognitiveState?.p_mastery ?? 0.25;
+  const masteryPct = Math.round(effectiveMastery * 100);
   const pedagogy = cognitiveState?.preferred_pedagogy ?? "analogy_first";
   const validAttempts = cognitiveState?.valid_attempts_count ?? 0;
+  const transferPasses = cognitiveState?.transfer_passes_count ?? 0;
+  const needsCalibration = Boolean(cognitiveState?.needs_calibration);
 
   useEffect(() => {
     if (!showTelemetry) return;
@@ -183,9 +191,20 @@ export function WorkspaceHeader() {
               </div>
               <div className="mt-2.5 space-y-2 text-[#52555E]">
                 <div className="flex items-center justify-between">
-                  <span>Preferred Pedagogy</span>
-                  <span className="font-semibold text-[#141518]">
-                    {PEDAGOGY_LABELS[pedagogy]}
+                  <span>Effective Mastery</span>
+                  <span className="flex items-center gap-1.5 font-mono font-semibold tabular-nums text-[#141518]">
+                    {masteryPct}%
+                    {needsCalibration && (
+                      <span className="rounded border border-[#FDE68A] bg-[#FEF7EC] px-1.5 py-0.5 text-[9px] font-bold text-[#B45309]">
+                        Decay
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span>Transfer Passes (Q3/Q4)</span>
+                  <span className="font-mono font-semibold tabular-nums text-[#141518]">
+                    {transferPasses}/1
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
@@ -195,13 +214,21 @@ export function WorkspaceHeader() {
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
+                  <span>Preferred Pedagogy</span>
+                  <span className="font-semibold text-[#141518]">
+                    {PEDAGOGY_LABELS[pedagogy]}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
                   <span>Active Error Tag</span>
                   <span className="font-mono text-[11px] text-[#BE123C]">
                     {cognitiveState?.last_error_tag ?? "none"}
                   </span>
                 </div>
                 <p className="border-t border-[#E2DFD7] pt-2 text-[11px] leading-snug text-[#5F626B]">
-                  Mastery requires ≥80% BKT score and 4 distinct solved problems.
+                  {needsCalibration
+                    ? "Retention decayed from idle time — pass 1 practice problem to recalibrate."
+                    : "Mastery requires ≥80% effective score, 4 passes, and ≥1 Q3/Q4 transfer pass."}
                 </p>
               </div>
             </div>
@@ -210,7 +237,7 @@ export function WorkspaceHeader() {
 
         {/* Language Switcher */}
         <div className="flex rounded-lg border border-[#E2DFD7] bg-[#F1EFEA] p-0.5">
-          {(["python", "c"] as Language[]).map((lang) => {
+          {(["c", "cpp", "java", "python"] as Language[]).map((lang) => {
             const supported =
               stage === "learn" || supportedLanguages.includes(lang);
             const isSelected = language === lang;

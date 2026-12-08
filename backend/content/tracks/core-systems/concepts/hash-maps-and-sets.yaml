@@ -1,0 +1,1050 @@
+slug: hash-maps-and-sets
+title: Hash Maps, Sets & Frequency Tables
+description: O(1) average lookup, open-addressing hash tables in C17, prefix-sum hashing, and sequence
+  deduplication.
+tier: 3
+concept_type: memory_and_pointers
+prerequisites:
+- arrays-memory-layout
+- pointers-references
+mastery_threshold: 0.8
+bkt_p_l0: 0.25
+bkt_p_t: 0.08
+bkt_p_g: 0.15
+bkt_p_s: 0.1
+youtube_playlist_id: PL_CODEMON_DSA_HASHING
+youtube_video_id: dQw4w9WgXcQ
+video_title: Hash Tables, Collisions, and Prefix Sum Maps
+lecture_markdown: |
+  # Hash Maps, Sets & Frequency Tables
+
+  A **hash table** maps arbitrary keys to bucket indices in `O(1)` average time by hashing the key modulo table capacity and resolving collisions via chaining or open addressing.
+
+  ## Key Invariants
+  1. **Non-Negative Bucket Index (C/C++/Java):** In C, `-7 % 16 == -7`. Always normalize negative keys with `((key % cap) + cap) % cap` (or unsigned bit-mixing) before indexing a bucket array.
+  2. **Query Before Insert:** In Two Sum and Subarray Sum Equals `K`, look up the complement (`target - x` or `prefix - k`) **before** inserting the current element so an element never pairs with itself.
+  3. **Seed `prefix_counts[0] = 1`:** Any subarray starting at index `0` with sum `k` relies on an initial empty-prefix count of `1`.
+common_pitfalls:
+- Using raw `key % TABLE_SIZE` in C/C++/Java when keys can be negative, causing negative array indices.
+- Inserting `nums[i]` into the hash map before checking for `target - nums[i]`, causing self-pairing.
+- Forgetting to initialize `prefix_counts[0] = 1` in Subarray Sum Equals K.
+questions:
+- id: hash-maps-and-sets-q1
+  title: First Repeating Element
+  difficulty: 1
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given an integer array of length `n`, print the value whose **second** occurrence appears at the smallest index, or `-1` if all elements are distinct.
+
+    ## Input Format
+
+    - Line 1: integer `n`.
+    - Line 2: `n` space-separated integers (may include negative numbers).
+
+    ## Output Format
+     Single integer.
+  starter_code_json:
+    python: |
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          # TODO: use a hash set to find the first repeating value
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      int main(void) {
+          /* TODO: open-addressed hash set for first repeating element */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <unordered_set>
+
+      int main() {
+          // TODO: find first repeating element
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: find first repeating element
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          seen = set()
+          for token in data[1:1 + n]:
+              x = int(token)
+              if x in seen:
+                  print(x)
+                  return
+              seen.add(x)
+          print(-1)
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      typedef struct {
+          int key;
+          int used;
+      } Slot;
+
+      static size_t hash_key(int k, size_t cap) {
+          unsigned int u = (unsigned int)k;
+          u ^= u >> 16;
+          u *= 0x7feb352dU;
+          u ^= u >> 15;
+          return (size_t)(u & (cap - 1));
+      }
+
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          size_t cap = 16;
+          while (cap < (size_t)n * 2) cap <<= 1;
+          Slot *tab = (Slot *)calloc(cap, sizeof(Slot));
+          int ans = -1;
+          int found = 0;
+          for (int i = 0; i < n; i++) {
+              int x = 0;
+              scanf("%d", &x);
+              if (found) continue;
+              size_t pos = hash_key(x, cap);
+              while (tab[pos].used) {
+                  if (tab[pos].key == x) {
+                      ans = x;
+                      found = 1;
+                      break;
+                  }
+                  pos = (pos + 1) & (cap - 1);
+              }
+              if (!found) {
+                  tab[pos].used = 1;
+                  tab[pos].key = x;
+              }
+          }
+          printf("%d\n", ans);
+          free(tab);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <unordered_set>
+
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          std::unordered_set<int> seen;
+          for (int i = 0; i < n; i++) {
+              int x = 0;
+              std::cin >> x;
+              if (!seen.insert(x).second) {
+                  std::cout << x << "\n";
+                  return 0;
+              }
+          }
+          std::cout << -1 << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              Set<Integer> seen = new HashSet<>();
+              for (int i = 0; i < n; i++) {
+                  int x = sc.nextInt();
+                  if (!seen.add(x)) {
+                      System.out.println(x);
+                      return;
+                  }
+              }
+              System.out.println(-1);
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '6
+
+      5 1 -3 2 -3 1
+
+      '
+    expected_stdout: '-3
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      10 20 30 40
+
+      '
+    expected_stdout: '-1
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      0 -1 4 0 4
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: true
+- id: hash-maps-and-sets-q2
+  title: Unsorted Two Sum
+  difficulty: 1
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given an unsorted integer array `nums` of length `n` and an integer `target`, find two distinct indices `i < j` such that `nums[i] + nums[j] == target`. Print `i j` for the first valid pair encountered (as `j` increases), or `-1 -1` if none exists.
+
+    ## Input Format
+
+    - Line 1: integers `n` and `target`.
+    - Line 2: `n` space-separated integers.
+
+    ## Output Format
+     `i j` or `-1 -1`.
+  starter_code_json:
+    python: |
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          # TODO: query complement before inserting current element
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      int main(void) {
+          /* TODO: hash map Two Sum */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <unordered_map>
+
+      int main() {
+          // TODO: hash map Two Sum
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: hash map Two Sum
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          target = int(data[1])
+          seen = {}
+          for j in range(n):
+              val = int(data[2 + j])
+              need = target - val
+              if need in seen:
+                  print(f"{seen[need]} {j}")
+                  return
+              if val not in seen:
+                  seen[val] = j
+          print("-1 -1")
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      typedef struct {
+          int key;
+          int idx;
+          int used;
+      } Entry;
+
+      static size_t hash_key(int k, size_t cap) {
+          unsigned int u = (unsigned int)k;
+          u ^= u >> 16;
+          u *= 0x7feb352dU;
+          u ^= u >> 15;
+          return (size_t)(u & (cap - 1));
+      }
+
+      int main(void) {
+          int n = 0, target = 0;
+          if (scanf("%d %d", &n, &target) != 2) return 0;
+          size_t cap = 16;
+          while (cap < (size_t)n * 2) cap <<= 1;
+          Entry *tab = (Entry *)calloc(cap, sizeof(Entry));
+          int ans_i = -1, ans_j = -1;
+          for (int j = 0; j < n; j++) {
+              int val = 0;
+              scanf("%d", &val);
+              if (ans_i != -1) continue;
+              int need = target - val;
+              size_t pos = hash_key(need, cap);
+              while (tab[pos].used) {
+                  if (tab[pos].key == need) {
+                      ans_i = tab[pos].idx;
+                      ans_j = j;
+                      break;
+                  }
+                  pos = (pos + 1) & (cap - 1);
+              }
+              if (ans_i == -1) {
+                  size_t ins = hash_key(val, cap);
+                  while (tab[ins].used && tab[ins].key != val) {
+                      ins = (ins + 1) & (cap - 1);
+                  }
+                  if (!tab[ins].used) {
+                      tab[ins].used = 1;
+                      tab[ins].key = val;
+                      tab[ins].idx = j;
+                  }
+              }
+          }
+          printf("%d %d\n", ans_i, ans_j);
+          free(tab);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <unordered_map>
+
+      int main() {
+          int n = 0, target = 0;
+          if (!(std::cin >> n >> target)) return 0;
+          std::unordered_map<int, int> seen;
+          for (int j = 0; j < n; j++) {
+              int val = 0;
+              std::cin >> val;
+              auto it = seen.find(target - val);
+              if (it != seen.end()) {
+                  std::cout << it->second << " " << j << "\n";
+                  return 0;
+              }
+              seen.emplace(val, j);
+          }
+          std::cout << "-1 -1\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              int target = sc.nextInt();
+              Map<Integer, Integer> seen = new HashMap<>();
+              for (int j = 0; j < n; j++) {
+                  int val = sc.nextInt();
+                  Integer prev = seen.get(target - val);
+                  if (prev != null) {
+                      System.out.println(prev + " " + j);
+                      return;
+                  }
+                  seen.putIfAbsent(val, j);
+              }
+              System.out.println("-1 -1");
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '4 9
+
+      2 7 11 15
+
+      '
+    expected_stdout: '0 1
+
+      '
+    is_hidden: false
+  - stdin: '4 6
+
+      3 2 4 8
+
+      '
+    expected_stdout: '1 2
+
+      '
+    is_hidden: false
+  - stdin: '4 10
+
+      5 1 2 3
+
+      '
+    expected_stdout: '-1 -1
+
+      '
+    is_hidden: true
+- id: hash-maps-and-sets-q3
+  title: Subarray Sum Equals K
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given an integer array `nums` of length `n` (which may contain negative numbers) and an integer `k`, count the total number of contiguous subarrays whose sum equals `k`.
+
+    ## Input Format
+
+    - Line 1: integers `n` and `k`.
+    - Line 2: `n` space-separated integers.
+
+    ## Output Format
+     Total count of matching subarrays.
+  starter_code_json:
+    python: |
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          # TODO: prefix sum frequency hash map
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      int main(void) {
+          /* TODO: prefix sum frequency hash map */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <unordered_map>
+
+      int main() {
+          // TODO: prefix sum frequency hash map
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: prefix sum frequency hash map
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          k = int(data[1])
+          counts = {0: 1}
+          prefix = 0
+          total = 0
+          for token in data[2:2 + n]:
+              prefix += int(token)
+              total += counts.get(prefix - k, 0)
+              counts[prefix] = counts.get(prefix, 0) + 1
+          print(total)
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      typedef struct {
+          long long key;
+          long long count;
+          int used;
+      } Slot;
+
+      static size_t hash_ll(long long k, size_t cap) {
+          unsigned long long u = (unsigned long long)k;
+          u ^= u >> 33;
+          u *= 0xff51afd7ed558ccdULL;
+          u ^= u >> 33;
+          return (size_t)(u & (cap - 1));
+      }
+
+      static long long map_get(Slot *tab, size_t cap, long long k) {
+          size_t pos = hash_ll(k, cap);
+          while (tab[pos].used) {
+              if (tab[pos].key == k) return tab[pos].count;
+              pos = (pos + 1) & (cap - 1);
+          }
+          return 0;
+      }
+
+      static void map_inc(Slot *tab, size_t cap, long long k) {
+          size_t pos = hash_ll(k, cap);
+          while (tab[pos].used && tab[pos].key != k) {
+              pos = (pos + 1) & (cap - 1);
+          }
+          if (!tab[pos].used) {
+              tab[pos].used = 1;
+              tab[pos].key = k;
+              tab[pos].count = 1;
+          } else {
+              tab[pos].count++;
+          }
+      }
+
+      int main(void) {
+          int n = 0;
+          long long k = 0;
+          if (scanf("%d %lld", &n, &k) != 2) return 0;
+          size_t cap = 16;
+          while (cap < (size_t)(n + 2) * 2) cap <<= 1;
+          Slot *tab = (Slot *)calloc(cap, sizeof(Slot));
+          map_inc(tab, cap, 0);
+          long long prefix = 0, total = 0;
+          for (int i = 0; i < n; i++) {
+              long long x = 0;
+              scanf("%lld", &x);
+              prefix += x;
+              total += map_get(tab, cap, prefix - k);
+              map_inc(tab, cap, prefix);
+          }
+          printf("%lld\n", total);
+          free(tab);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <unordered_map>
+
+      int main() {
+          int n = 0;
+          long long k = 0;
+          if (!(std::cin >> n >> k)) return 0;
+          std::unordered_map<long long, long long> counts;
+          counts[0] = 1;
+          long long prefix = 0, total = 0;
+          for (int i = 0; i < n; i++) {
+              long long x = 0;
+              std::cin >> x;
+              prefix += x;
+              auto it = counts.find(prefix - k);
+              if (it != counts.end()) total += it->second;
+              counts[prefix]++;
+          }
+          std::cout << total << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              long k = sc.nextLong();
+              Map<Long, Long> counts = new HashMap<>();
+              counts.put(0L, 1L);
+              long prefix = 0, total = 0;
+              for (int i = 0; i < n; i++) {
+                  prefix += sc.nextLong();
+                  total += counts.getOrDefault(prefix - k, 0L);
+                  counts.put(prefix, counts.getOrDefault(prefix, 0L) + 1L);
+              }
+              System.out.println(total);
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '3 2
+
+      1 1 1
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 3
+
+      1 2 3 -3 3
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '4 0
+
+      0 0 0 0
+
+      '
+    expected_stdout: '10
+
+      '
+    is_hidden: true
+- id: hash-maps-and-sets-q4
+  title: Longest Consecutive Sequence
+  difficulty: 3
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given an unsorted array of `n` integers, return the length of the longest sequence of consecutive integers (`x, x+1, x+2, ...`) in `O(n)` average time.
+
+    ## Input Format
+
+    - Line 1: integer `n`.
+    - Line 2: `n` space-separated integers (empty if `n == 0`).
+
+    ## Output Format
+     Length of the longest consecutive sequence.
+  starter_code_json:
+    python: |
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          # TODO: start counting only when (x - 1) is not in the set
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      int main(void) {
+          /* TODO: hash set longest consecutive sequence */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <unordered_set>
+
+      int main() {
+          // TODO: hash set longest consecutive sequence
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: hash set longest consecutive sequence
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          nums = {int(x) for x in data[1:1 + n]}
+          best = 0
+          for x in nums:
+              if x - 1 not in nums:
+                  cur = x
+                  length = 1
+                  while cur + 1 in nums:
+                      cur += 1
+                      length += 1
+                  if length > best:
+                      best = length
+          print(best)
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      typedef struct {
+          int key;
+          int used;
+      } Slot;
+
+      static size_t hash_key(int k, size_t cap) {
+          unsigned int u = (unsigned int)k;
+          u ^= u >> 16;
+          u *= 0x7feb352dU;
+          u ^= u >> 15;
+          return (size_t)(u & (cap - 1));
+      }
+
+      static int set_has(const Slot *tab, size_t cap, int k) {
+          size_t pos = hash_key(k, cap);
+          while (tab[pos].used) {
+              if (tab[pos].key == k) return 1;
+              pos = (pos + 1) & (cap - 1);
+          }
+          return 0;
+      }
+
+      static void set_add(Slot *tab, size_t cap, int k) {
+          size_t pos = hash_key(k, cap);
+          while (tab[pos].used) {
+              if (tab[pos].key == k) return;
+              pos = (pos + 1) & (cap - 1);
+          }
+          tab[pos].used = 1;
+          tab[pos].key = k;
+      }
+
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          if (n == 0) {
+              printf("0\n");
+              return 0;
+          }
+          size_t cap = 16;
+          while (cap < (size_t)n * 2) cap <<= 1;
+          Slot *tab = (Slot *)calloc(cap, sizeof(Slot));
+          for (int i = 0; i < n; i++) {
+              int x = 0;
+              scanf("%d", &x);
+              set_add(tab, cap, x);
+          }
+          int best = 0;
+          for (size_t i = 0; i < cap; i++) {
+              if (!tab[i].used) continue;
+              int x = tab[i].key;
+              if (!set_has(tab, cap, x - 1)) {
+                  int cur = x;
+                  int len = 1;
+                  while (set_has(tab, cap, cur + 1)) {
+                      cur++;
+                      len++;
+                  }
+                  if (len > best) best = len;
+              }
+          }
+          printf("%d\n", best);
+          free(tab);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <unordered_set>
+
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          std::unordered_set<int> nums;
+          for (int i = 0; i < n; i++) {
+              int x = 0;
+              std::cin >> x;
+              nums.insert(x);
+          }
+          int best = 0;
+          for (int x : nums) {
+              if (nums.find(x - 1) == nums.end()) {
+                  int cur = x;
+                  int len = 1;
+                  while (nums.find(cur + 1) != nums.end()) {
+                      cur++;
+                      len++;
+                  }
+                  if (len > best) best = len;
+              }
+          }
+          std::cout << best << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              Set<Integer> nums = new HashSet<>();
+              for (int i = 0; i < n; i++) nums.add(sc.nextInt());
+              int best = 0;
+              for (int x : nums) {
+                  if (!nums.contains(x - 1)) {
+                      int cur = x;
+                      int len = 1;
+                      while (nums.contains(cur + 1)) {
+                          cur++;
+                          len++;
+                      }
+                      if (len > best) best = len;
+                  }
+              }
+              System.out.println(best);
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '6
+
+      100 4 200 1 3 2
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: '7
+
+      0 -1 1 2 -2 5 6
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '0
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: true
+arena_challenges:
+- challenge_id: hash-maps-negative-modulo
+  title: Fix Negative Hash Bucket Index in C17
+  prompt: 'This C17 frequency counter computes `int idx = key % TABLE_SIZE;`, which yields a negative
+    index when `key < 0` and triggers out-of-bounds memory access or wrong bucket counts.
+
+
+    Fix the bucket hash function so negative keys map cleanly to `[0, TABLE_SIZE - 1]`.'
+  language: c
+  buggy_code: |
+    #include <stdio.h>
+
+    #define TABLE_SIZE 32
+
+    typedef struct {
+        int key;
+        int count;
+        int used;
+    } Slot;
+
+    int main(void) {
+        int n = 0, query = 0;
+        if (scanf("%d %d", &n, &query) != 2) return 0;
+        Slot tab[TABLE_SIZE] = {0};
+        for (int i = 0; i < n; i++) {
+            int k = 0;
+            scanf("%d", &k);
+            int pos = k % TABLE_SIZE;
+            while (pos >= 0 && pos < TABLE_SIZE && tab[pos].used && tab[pos].key != k) {
+                pos = (pos + 1) % TABLE_SIZE;
+            }
+            if (pos >= 0 && pos < TABLE_SIZE) {
+                tab[pos].used = 1;
+                tab[pos].key = k;
+                tab[pos].count++;
+            }
+        }
+        int pos = query % TABLE_SIZE;
+        int ans = 0;
+        while (pos >= 0 && pos < TABLE_SIZE && tab[pos].used) {
+            if (tab[pos].key == query) { ans = tab[pos].count; break; }
+            pos = (pos + 1) % TABLE_SIZE;
+        }
+        printf("%d\n", ans);
+        return 0;
+    }
+  reference_patch: |
+    #include <stdio.h>
+
+    #define TABLE_SIZE 32
+
+    typedef struct {
+        int key;
+        int count;
+        int used;
+    } Slot;
+
+    static int bucket_index(int k) {
+        int r = k % TABLE_SIZE;
+        return r < 0 ? r + TABLE_SIZE : r;
+    }
+
+    int main(void) {
+        int n = 0, query = 0;
+        if (scanf("%d %d", &n, &query) != 2) return 0;
+        Slot tab[TABLE_SIZE] = {0};
+        for (int i = 0; i < n; i++) {
+            int k = 0;
+            scanf("%d", &k);
+            int pos = bucket_index(k);
+            while (tab[pos].used && tab[pos].key != k) {
+                pos = (pos + 1) % TABLE_SIZE;
+            }
+            tab[pos].used = 1;
+            tab[pos].key = k;
+            tab[pos].count++;
+        }
+        int pos = bucket_index(query);
+        int ans = 0;
+        while (tab[pos].used) {
+            if (tab[pos].key == query) { ans = tab[pos].count; break; }
+            pos = (pos + 1) % TABLE_SIZE;
+        }
+        printf("%d\n", ans);
+        return 0;
+    }
+  sample_input: '5 -7
+
+    -7 3 -7 2 -7
+
+    '
+  expected_output: '3'
+  explanation: Fix Fix Negative Hash Bucket Index in C17 to satisfy all edge cases cleanly.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '5 -7
+
+      -7 3 -7 2 -7
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '4 -33
+
+      -1 -33 -33 5
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: true
+- challenge_id: hash-maps-self-pair-insert
+  title: Fix Self-Pairing Bug in Two Sum
+  prompt: 'This Two Sum solution inserts `nums[i]` into `seen` **before** checking for `target - nums[i]`,
+    causing a single element equal to `target / 2` to falsely pair with itself.
+
+
+    Fix the lookup order so only two distinct indices `(i < j)` can match.'
+  language: python
+  buggy_code: |
+    import sys
+
+    def solve():
+        data = sys.stdin.read().split()
+        n, target = int(data[0]), int(data[1])
+        seen = {}
+        for i in range(n):
+            val = int(data[2 + i])
+            seen[val] = i
+            need = target - val
+            if need in seen:
+                print(f"{seen[need]} {i}")
+                return
+        print("-1 -1")
+
+    if __name__ == "__main__":
+        solve()
+  reference_patch: |
+    import sys
+
+    def solve():
+        data = sys.stdin.read().split()
+        n, target = int(data[0]), int(data[1])
+        seen = {}
+        for i in range(n):
+            val = int(data[2 + i])
+            need = target - val
+            if need in seen:
+                print(f"{seen[need]} {i}")
+                return
+            if val not in seen:
+                seen[val] = i
+        print("-1 -1")
+
+    if __name__ == "__main__":
+        solve()
+  sample_input: '3 6
+
+    3 2 4
+
+    '
+  expected_output: 1 2
+  explanation: Fix Fix Self-Pairing Bug in Two Sum to satisfy all edge cases cleanly.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '3 6
+
+      3 2 4
+
+      '
+    expected_stdout: '1 2
+
+      '
+    is_hidden: false
+  - stdin: '3 10
+
+      5 1 2
+
+      '
+    expected_stdout: '-1 -1
+
+      '
+    is_hidden: true

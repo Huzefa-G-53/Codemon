@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
+import Link from "next/link";
 import { motion } from "motion/react";
 import {
   Check,
@@ -84,8 +85,14 @@ export function LectureProblemPane() {
     }
   };
 
-  const masteryPct = Math.round((cognitiveState?.p_mastery ?? 0.25) * 100);
+  const effectiveMastery =
+    cognitiveState?.effective_mastery ?? cognitiveState?.p_mastery ?? 0.25;
+  const masteryPct = Math.round(effectiveMastery * 100);
   const validAttempts = cognitiveState?.valid_attempts_count ?? 0;
+  const transferPasses = cognitiveState?.transfer_passes_count ?? 0;
+  const needsCalibration = Boolean(cognitiveState?.needs_calibration);
+  const waitingForTransfer =
+    validAttempts >= 4 && effectiveMastery >= 0.8 && transferPasses === 0;
   const isMastered = Boolean(cognitiveState?.is_mastered);
 
   // Collapsed 44px Problem Spec Rail
@@ -133,9 +140,21 @@ export function LectureProblemPane() {
     );
   }
 
-  const activeQuestion = conceptData?.questions.find(
-    (q) => q.id === activeQuestionId,
-  );
+  const activeQuestionIndex =
+    conceptData?.questions.findIndex((q) => q.id === activeQuestionId) ?? -1;
+  const activeQuestion =
+    activeQuestionIndex >= 0
+      ? conceptData?.questions[activeQuestionIndex]
+      : undefined;
+  const difficultyLabel = !activeQuestion
+    ? ""
+    : activeQuestion.difficulty <= 1
+      ? "Foundation"
+      : activeQuestion.difficulty === 2
+        ? "Core"
+        : activeQuestion.difficulty === 3
+          ? "Transfer"
+          : "Edge-Case";
 
   return (
     <section className="flex h-full flex-col overflow-hidden border-r border-[#E2DFD7] bg-white">
@@ -145,19 +164,37 @@ export function LectureProblemPane() {
           {conceptData?.questions.map((q, idx) => {
             const isActive = q.id === activeQuestionId;
             const isSolved = Boolean(solvedQuestionIds[q.id]);
+            const qType = q.question_type ?? "code";
+            const badgeLabel =
+              qType === "mcq"
+                ? "MCQ"
+                : qType === "predict"
+                  ? "PREDICT"
+                  : "CODE";
             return (
               <button
                 key={q.id}
                 type="button"
                 onClick={() => selectQuestion(q.id)}
                 title={q.title}
-                className={`relative inline-flex cursor-pointer items-center gap-1 px-2.5 py-2.5 text-xs font-bold transition-colors ${
+                className={`relative inline-flex shrink-0 cursor-pointer items-center gap-1 px-2.5 py-2.5 text-xs font-bold transition-colors ${
                   isActive
                     ? "text-[#15803D]"
                     : "text-[#52555E] hover:text-[#141518]"
                 }`}
               >
                 <span>Q{idx + 1}</span>
+                <span
+                  className={`rounded px-1 py-0.5 font-mono text-[9px] font-bold tracking-wider ${
+                    qType === "mcq"
+                      ? "bg-[#EEF2FF] text-[#4F46E5]"
+                      : qType === "predict"
+                        ? "bg-[#FEF7EC] text-[#B45309]"
+                        : "bg-[#F1EFEA] text-[#52555E]"
+                  }`}
+                >
+                  {badgeLabel}
+                </span>
                 {isSolved && (
                   <CheckCircle2
                     className="h-3.5 w-3.5 text-[#15803D]"
@@ -180,16 +217,13 @@ export function LectureProblemPane() {
           {activeQuestion && (
             <span
               className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                activeQuestion.difficulty <= 1
+                activeQuestion.difficulty <= 2
                   ? "border-[#BBF7D0] bg-[#ECFDF3] text-[#15803D]"
                   : "border-[#FDE68A] bg-[#FEF7EC] text-[#B45309]"
               }`}
             >
-              {activeQuestion.difficulty <= 1
-                ? "Core"
-                : activeQuestion.difficulty === 2
-                  ? "Applied"
-                  : "Edge Trace"}
+              Q{activeQuestionIndex + 1} · D{activeQuestion.difficulty}{" "}
+              {difficultyLabel}
             </span>
           )}
           <button
@@ -205,29 +239,70 @@ export function LectureProblemPane() {
       </div>
 
       {/* BKT Mastery Gate Progress Strip */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E2DFD7] bg-[#F7F6F2] px-4 py-2 font-mono text-[11px] tabular-nums">
-        <div className="flex items-center gap-3 text-[#52555E]">
-          <span>
-            Passes:{" "}
-            <strong className="text-[#141518]">{validAttempts}/4</strong>
-          </span>
-          <span>·</span>
-          <span>
-            Mastery:{" "}
-            <strong className="text-[#141518]">{masteryPct}%</strong> / 80%
-          </span>
+      <div className="shrink-0 border-b border-[#E2DFD7] bg-[#F7F6F2] px-4 py-2 font-mono text-[11px] tabular-nums">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 text-[#52555E]">
+            <span>
+              Passes:{" "}
+              <strong className="text-[#141518]">{validAttempts}/4</strong>
+            </span>
+            <span>·</span>
+            <span>
+              Transfer (Q3/Q4):{" "}
+              <strong className="text-[#141518]">{transferPasses}/1</strong>
+            </span>
+            <span>·</span>
+            <span>
+              Effective Mastery:{" "}
+              <strong className="text-[#141518]">{masteryPct}%</strong> / 80%
+            </span>
+          </div>
+          {needsCalibration ? (
+            <span className="rounded-full border border-[#FDE68A] bg-[#FEF7EC] px-2 py-0.5 text-[10px] font-bold text-[#B45309]">
+              Needs Calibration
+            </span>
+          ) : isMastered ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-0.5 text-[10px] font-bold text-[#15803D]">
+              <ShieldCheck className="h-3 w-3" />
+              MASTERED
+            </span>
+          ) : (
+            <span className="text-[10px] font-semibold text-[#5F626B]">
+              Gate: 4 passes + 1 transfer + ≥80%
+            </span>
+          )}
         </div>
-        {isMastered ? (
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-0.5 text-[10px] font-bold text-[#15803D]">
-            <ShieldCheck className="h-3 w-3" />
-            MASTERED
-          </span>
-        ) : (
-          <span className="text-[10px] font-semibold text-[#5F626B]">
-            Gate: 4 passes + ≥80%
-          </span>
+        {waitingForTransfer && (
+          <div className="mt-1.5 rounded-md border border-[#FDE68A] bg-[#FEF7EC] px-2.5 py-1 font-sans text-[11px] font-medium text-[#B45309]">
+            4 passes and ≥80% reached — pass 1 transfer problem (Q3 or Q4) to
+            unlock Mastery.
+          </div>
         )}
       </div>
+
+      {/* Upstream Prerequisite Remediation Advisory */}
+      {(conceptData?.remediation_targets?.length ?? 0) > 0 && (
+        <div className="shrink-0 space-y-1 border-b border-[#C7D7FE] bg-[#EEF3FE] px-4 py-2 text-xs text-[#1D4ED8]">
+          {conceptData?.remediation_targets?.map((target) => (
+            <div
+              key={target.concept_slug}
+              className="flex flex-wrap items-center justify-between gap-2"
+            >
+              <span className="font-medium">
+                Repeated friction traced to{" "}
+                <strong>{target.concept_title}</strong> — review prerequisite
+                fundamentals
+              </span>
+              <Link
+                href={`/workspace/${target.concept_slug}?stage=practice`}
+                className="font-bold text-[#1D4ED8] hover:underline"
+              >
+                Review {target.concept_title} →
+              </Link>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Scrollable Problem Spec */}
       <div className="flex-1 overflow-y-auto px-5 py-5">

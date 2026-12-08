@@ -9,6 +9,7 @@ from app.services.domain_types import (
     Language,
     MentorMode,
     PedagogyStrategy,
+    PersonaId,
     Phase,
 )
 
@@ -51,6 +52,13 @@ class EvaluateAttemptResponse(BaseModel):
     error_taxonomy_counts: dict[str, int]
     hint_assisted: bool
     is_repeat_question: bool
+    raw_mastery: float = 0.0
+    effective_mastery: float = 0.0
+    transfer_passes_count: int = 0
+    is_suspicious_paste: bool = False
+    evidence_weight: float = 1.0
+    needs_calibration: bool = False
+    days_since_last_practice: int | None = None
 
 
 class ChatHistoryTurn(BaseModel):
@@ -61,6 +69,7 @@ class ChatHistoryTurn(BaseModel):
 class MentorChatRequest(BaseModel):
     user_id: UUID
     concept_slug: str = Field(..., min_length=1, max_length=100)
+    question_id: str | None = Field(default=None, max_length=100)
     language: Language
     phase: Phase = "run"
     exit_code: int | None = None
@@ -70,15 +79,52 @@ class MentorChatRequest(BaseModel):
     stderr_snapshot: str | None = Field(default=None, max_length=20000)
     video_context: str | None = Field(default=None, max_length=500)
     mode: MentorMode = "coach"
+    persona: PersonaId | None = None
+    spoken_context: str | None = Field(default=None, max_length=2000)
     stream: bool = True
+
+
+class MentorPersonaUpdateRequest(BaseModel):
+    persona: PersonaId
+
+
+class MentorPersonaResponse(BaseModel):
+    persona: PersonaId
+
+
+class MentorTtsRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=1200)
+    persona: PersonaId = "study_buddy"
+
+
+class SpeechScriptRequest(BaseModel):
+    concept_slug: str = Field(..., min_length=1, max_length=100)
+    stage: str = Field(default="learn", max_length=32)
+    mode: MentorMode = "teach"
+    persona: PersonaId = "study_buddy"
+    user_message: str = Field(..., min_length=1, max_length=4000)
+    assistant_reply: str | None = Field(default=None, max_length=8000)
+    editor_code: str = Field(default="", max_length=20000)
+    language: Language = "python"
+    question_id: str | int | None = None
+    trace_summary: str | None = Field(default=None, max_length=2000)
+    user_id: UUID | None = None
+
+
+class SpeechScriptResponse(BaseModel):
+    sentences: list[str]
+    full_script: str
+    persona: PersonaId
 
 
 class MentorChatResponse(BaseModel):
     concept_slug: str
     mode: MentorMode = "coach"
-    strategy_used: PedagogyStrategy
+    persona_used: PersonaId = "study_buddy"
+    strategy_used: str
     classified_error_tag: ErrorTag | None
     assistant_response: str
+    leak_guard_triggered: bool = False
 
 
 class CognitiveStateResponse(BaseModel):
@@ -94,6 +140,12 @@ class CognitiveStateResponse(BaseModel):
     last_error_tag: ErrorTag | None
     last_strategy_used: PedagogyStrategy | None
     last_strategy_helped: bool | None
+    raw_mastery: float = 0.0
+    effective_mastery: float = 0.0
+    transfer_passes_count: int = 0
+    needs_calibration: bool = False
+    days_since_last_practice: int | None = None
+    is_suspicious_last_attempt: bool = False
 
 
 class ErrorPatternItem(BaseModel):
@@ -108,7 +160,13 @@ class OpenDoubtItem(BaseModel):
     doubt_tag: str
     summary: str
     doubt_summary: str
+    category: str = "conceptual_gap"
+    linked_error_tag: str | None = None
+    confidence: float = 0.8
     status: str
+
+
+LearnerDoubtDTO = OpenDoubtItem
 
 
 class DoubtResolveResponse(BaseModel):
@@ -118,6 +176,9 @@ class DoubtResolveResponse(BaseModel):
     doubt_tag: str
     summary: str
     doubt_summary: str
+    category: str = "conceptual_gap"
+    linked_error_tag: str | None = None
+    confidence: float = 0.8
     status: str
     resolved_at: datetime | None = None
 

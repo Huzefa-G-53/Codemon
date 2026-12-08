@@ -13,6 +13,15 @@ from app.schemas.cognitive import DoubtResolveResponse
 cognitive_router = APIRouter(prefix="/cognitive", tags=["cognitive"])
 
 
+@cognitive_router.post("/evaluate", status_code=status.HTTP_410_GONE)
+async def disabled_client_evaluate() -> None:
+    """Reject client-trusted BKT evaluation; grading requires server-side sandbox execution."""
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Client-trusted evaluation is disabled; submit code via POST /api/v1/workspace/submit.",
+    )
+
+
 @cognitive_router.patch(
     "/doubts/{doubt_id}/resolve",
     response_model=DoubtResolveResponse,
@@ -53,6 +62,9 @@ async def resolve_learner_doubt(
         doubt_tag=doubt.doubt_tag,
         summary=doubt.summary,
         doubt_summary=doubt.summary,
+        category=doubt.category,
+        linked_error_tag=doubt.linked_error_tag,
+        confidence=float(doubt.confidence),
         status=doubt.status,
         resolved_at=doubt.resolved_at,
     )

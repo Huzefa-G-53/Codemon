@@ -1,0 +1,1050 @@
+slug: heaps-and-priority-queues
+title: Binary Heaps & Priority Queues
+description: Array-backed binary heaps, O(n) bottom-up heapify, K-th order statistics, and K-way sorted
+  stream merging.
+tier: 5
+concept_type: pointer_data_structures
+prerequisites:
+- binary-trees
+mastery_threshold: 0.8
+bkt_p_l0: 0.25
+bkt_p_t: 0.08
+bkt_p_g: 0.15
+bkt_p_s: 0.1
+youtube_playlist_id: PL_CODEMON_DSA_HEAPS
+youtube_video_id: dQw4w9WgXcQ
+video_title: 'Binary Heaps: Sift-Up, Sift-Down, and O(N) Heapify'
+lecture_markdown: |
+  # Binary Heaps & Priority Queues
+
+  A **binary heap** stores a complete binary tree in a contiguous array with zero pointer overhead: for 0-based index `i`, `parent = (i - 1) / 2`, `left = 2 * i + 1`, `right = 2 * i + 2`.
+
+  ## Key Invariants
+  1. **Sift-Down Child Selection:** Always compare BOTH `left` and `right` children (when in bounds) to pick the smallest (min-heap) or largest (max-heap) candidate before swapping.
+  2. **Guard `i > 0` in Sift-Up:** Never evaluate `(i - 1) / 2` when `i == 0` under unsigned `size_t` — it underflows to `SIZE_MAX / 2`.
+  3. **Bottom-Up O(N) Heapify:** Run `siftDown` from `i = n / 2 - 1` down to `0` to build a valid heap in linear `O(n)` time.
+common_pitfalls:
+- Swapping with `left` child blindly in `siftDown` without checking whether `right` child is more extreme.
+- Computing `(i - 1) / 2` when `i == 0` with unsigned `size_t`, causing integer underflow.
+- Building a heap top-down in O(n log n) instead of bottom-up `siftDown` in O(n).
+questions:
+- id: heaps-and-priority-queues-q1
+  title: Min-Heap Engine
+  difficulty: 1
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Implement a binary min-heap supporting `PUSH x`, `POP` (remove and print minimum, or `EMPTY`), and `TOP` (print minimum without removing, or `EMPTY`).
+
+    ## Input Format
+    Line 1: integer `Q`.
+    Next `Q` lines: `PUSH x`, `POP`, or `TOP`.
+
+    ## Output Format
+    One line per `POP` and `TOP` operation.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: min-heap engine
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      int main(void) {
+          /* TODO: min-heap engine */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <string>
+      int main() {
+          // TODO: min-heap engine
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: min-heap engine
+          }
+      }
+  reference_solution_json:
+    python: |
+      import heapq
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          q = int(data[0])
+          h = []
+          idx = 1
+          out = []
+          for _ in range(q):
+              op = data[idx]; idx += 1
+              if op == "PUSH":
+                  heapq.heappush(h, int(data[idx])); idx += 1
+              elif op == "POP":
+                  out.append(str(heapq.heappop(h)) if h else "EMPTY")
+              elif op == "TOP":
+                  out.append(str(h[0]) if h else "EMPTY")
+          print("\n".join(out))
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+
+      static void sift_up(int *h, int i) {
+          while (i > 0) {
+              int p = (i - 1) / 2;
+              if (h[p] <= h[i]) break;
+              int t = h[p]; h[p] = h[i]; h[i] = t;
+              i = p;
+          }
+      }
+
+      static void sift_down(int *h, int sz, int i) {
+          while (1) {
+              int l = 2 * i + 1, r = 2 * i + 2, best = i;
+              if (l < sz && h[l] < h[best]) best = l;
+              if (r < sz && h[r] < h[best]) best = r;
+              if (best == i) break;
+              int t = h[i]; h[i] = h[best]; h[best] = t;
+              i = best;
+          }
+      }
+
+      int main(void) {
+          int q = 0;
+          if (scanf("%d", &q) != 1) return 0;
+          int *h = (int *)malloc((size_t)(q + 1) * sizeof(int));
+          int sz = 0;
+          char op[16];
+          for (int i = 0; i < q; i++) {
+              scanf("%15s", op);
+              if (strcmp(op, "PUSH") == 0) {
+                  int x = 0; scanf("%d", &x);
+                  h[sz] = x;
+                  sift_up(h, sz++);
+              } else if (strcmp(op, "POP") == 0) {
+                  if (sz == 0) printf("EMPTY\n");
+                  else {
+                      printf("%d\n", h[0]);
+                      h[0] = h[--sz];
+                      if (sz > 0) sift_down(h, sz, 0);
+                  }
+              } else if (strcmp(op, "TOP") == 0) {
+                  if (sz == 0) printf("EMPTY\n");
+                  else printf("%d\n", h[0]);
+              }
+          }
+          free(h);
+          return 0;
+      }
+    cpp: |
+      #include <functional>
+      #include <iostream>
+      #include <queue>
+      #include <string>
+      #include <vector>
+
+      int main() {
+          int q = 0;
+          if (!(std::cin >> q)) return 0;
+          std::priority_queue<int, std::vector<int>, std::greater<int>> pq;
+          std::string op;
+          for (int i = 0; i < q; i++) {
+              std::cin >> op;
+              if (op == "PUSH") {
+                  int x = 0; std::cin >> x;
+                  pq.push(x);
+              } else if (op == "POP") {
+                  if (pq.empty()) std::cout << "EMPTY\n";
+                  else { std::cout << pq.top() << "\n"; pq.pop(); }
+              } else if (op == "TOP") {
+                  if (pq.empty()) std::cout << "EMPTY\n";
+                  else std::cout << pq.top() << "\n";
+              }
+          }
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int q = sc.nextInt();
+              PriorityQueue<Integer> pq = new PriorityQueue<>();
+              StringBuilder sb = new StringBuilder();
+              for (int i = 0; i < q; i++) {
+                  String op = sc.next();
+                  if (op.equals("PUSH")) pq.offer(sc.nextInt());
+                  else if (op.equals("POP")) sb.append(pq.isEmpty() ? "EMPTY" : pq.poll()).append('\n');
+                  else if (op.equals("TOP")) sb.append(pq.isEmpty() ? "EMPTY" : pq.peek()).append('\n');
+              }
+              System.out.print(sb.toString());
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '7
+
+      PUSH 5
+
+      PUSH 2
+
+      PUSH 8
+
+      TOP
+
+      POP
+
+      POP
+
+      POP
+
+      '
+    expected_stdout: '2
+
+      2
+
+      5
+
+      8
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      POP
+
+      TOP
+
+      PUSH -3
+
+      POP
+
+      '
+    expected_stdout: 'EMPTY
+
+      EMPTY
+
+      -3
+
+      '
+    is_hidden: false
+  - stdin: '6
+
+      PUSH 4
+
+      PUSH 4
+
+      PUSH 1
+
+      POP
+
+      TOP
+
+      POP
+
+      '
+    expected_stdout: '1
+
+      4
+
+      4
+
+      '
+    is_hidden: true
+- id: heaps-and-priority-queues-q2
+  title: In-Place O(N) Max-Heapify
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given `N` unsorted integers, convert the array in-place into a valid 0-indexed **max-heap** using bottom-up `siftDown` starting from `i = N // 2 - 1` down to `0` (choosing the strictly larger child, preferring `left` on ties), and print the resulting array.
+
+    ## Input Format
+    Line 1: integer `N`.
+    Line 2: `N` space-separated integers.
+
+    ## Output Format
+    Space-separated elements of the resulting max-heap array.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: bottom-up max-heapify
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          /* TODO: bottom-up max-heapify */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <vector>
+      int main() {
+          // TODO: bottom-up max-heapify
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: bottom-up max-heapify
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+
+      def sift_down(a, n, i):
+          while True:
+              l, r, best = 2 * i + 1, 2 * i + 2, i
+              if l < n and a[l] > a[best]:
+                  best = l
+              if r < n and a[r] > a[best]:
+                  best = r
+              if best == i:
+                  break
+              a[i], a[best] = a[best], a[i]
+              i = best
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          a = [int(x) for x in data[1:1 + n]]
+          for i in range(n // 2 - 1, -1, -1):
+              sift_down(a, n, i)
+          print(" ".join(str(x) for x in a))
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      static void sift_down(int *a, int n, int i) {
+          while (1) {
+              int l = 2 * i + 1, r = 2 * i + 2, best = i;
+              if (l < n && a[l] > a[best]) best = l;
+              if (r < n && a[r] > a[best]) best = r;
+              if (best == i) break;
+              int t = a[i]; a[i] = a[best]; a[best] = t;
+              i = best;
+          }
+      }
+
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          int *a = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));
+          for (int i = 0; i < n; i++) scanf("%d", &a[i]);
+          for (int i = n / 2 - 1; i >= 0; i--) sift_down(a, n, i);
+          for (int i = 0; i < n; i++) {
+              if (i) printf(" ");
+              printf("%d", a[i]);
+          }
+          printf("\n");
+          free(a);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <utility>
+      #include <vector>
+
+      static void sift_down(std::vector<int> &a, int n, int i) {
+          while (true) {
+              int l = 2 * i + 1, r = 2 * i + 2, best = i;
+              if (l < n && a[l] > a[best]) best = l;
+              if (r < n && a[r] > a[best]) best = r;
+              if (best == i) break;
+              std::swap(a[i], a[best]);
+              i = best;
+          }
+      }
+
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          std::vector<int> a(n);
+          for (int i = 0; i < n; i++) std::cin >> a[i];
+          for (int i = n / 2 - 1; i >= 0; i--) sift_down(a, n, i);
+          for (int i = 0; i < n; i++) {
+              if (i) std::cout << " ";
+              std::cout << a[i];
+          }
+          std::cout << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          static void siftDown(int[] a, int n, int i) {
+              while (true) {
+                  int l = 2 * i + 1, r = 2 * i + 2, best = i;
+                  if (l < n && a[l] > a[best]) best = l;
+                  if (r < n && a[r] > a[best]) best = r;
+                  if (best == i) break;
+                  int t = a[i]; a[i] = a[best]; a[best] = t;
+                  i = best;
+              }
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              int[] a = new int[n];
+              for (int i = 0; i < n; i++) a[i] = sc.nextInt();
+              for (int i = n / 2 - 1; i >= 0; i--) siftDown(a, n, i);
+              StringBuilder sb = new StringBuilder();
+              for (int i = 0; i < n; i++) {
+                  if (i > 0) sb.append(' ');
+                  sb.append(a[i]);
+              }
+              System.out.println(sb.toString());
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '5
+
+      1 2 3 4 5
+
+      '
+    expected_stdout: '5 4 3 1 2
+
+      '
+    is_hidden: false
+  - stdin: '6
+
+      3 9 2 1 4 5
+
+      '
+    expected_stdout: '9 4 5 1 3 2
+
+      '
+    is_hidden: false
+  - stdin: '1
+
+      7
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: true
+- id: heaps-and-priority-queues-q3
+  title: K-th Largest Element
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given `N` integers and `K` (`1 <= K <= N`), find the `K`-th largest element using a bounded min-heap of size `K`.
+
+    ## Input Format
+    Line 1: integers `N K`.
+    Line 2: `N` space-separated integers.
+
+    ## Output Format
+    Single integer: the `K`-th largest value.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: size-K min-heap
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          /* TODO: size-K min-heap */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      int main() {
+          // TODO: size-K min-heap
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: size-K min-heap
+          }
+      }
+  reference_solution_json:
+    python: |
+      import heapq
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n, k = int(data[0]), int(data[1])
+          h = []
+          for tok in data[2:2 + n]:
+              x = int(tok)
+              if len(h) < k:
+                  heapq.heappush(h, x)
+              elif x > h[0]:
+                  heapq.heapreplace(h, x)
+          print(h[0])
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      static void sift_up(int *h, int i) {
+          while (i > 0) {
+              int p = (i - 1) / 2;
+              if (h[p] <= h[i]) break;
+              int t = h[p]; h[p] = h[i]; h[i] = t;
+              i = p;
+          }
+      }
+
+      static void sift_down(int *h, int sz, int i) {
+          while (1) {
+              int l = 2 * i + 1, r = 2 * i + 2, best = i;
+              if (l < sz && h[l] < h[best]) best = l;
+              if (r < sz && h[r] < h[best]) best = r;
+              if (best == i) break;
+              int t = h[i]; h[i] = h[best]; h[best] = t;
+              i = best;
+          }
+      }
+
+      int main(void) {
+          int n = 0, k = 0;
+          if (scanf("%d %d", &n, &k) != 2) return 0;
+          int *h = (int *)malloc((size_t)k * sizeof(int));
+          int sz = 0;
+          for (int i = 0; i < n; i++) {
+              int x = 0; scanf("%d", &x);
+              if (sz < k) {
+                  h[sz] = x;
+                  sift_up(h, sz++);
+              } else if (x > h[0]) {
+                  h[0] = x;
+                  sift_down(h, sz, 0);
+              }
+          }
+          printf("%d\n", h[0]);
+          free(h);
+          return 0;
+      }
+    cpp: |
+      #include <functional>
+      #include <iostream>
+      #include <queue>
+      #include <vector>
+
+      int main() {
+          int n = 0, k = 0;
+          if (!(std::cin >> n >> k)) return 0;
+          std::priority_queue<int, std::vector<int>, std::greater<int>> pq;
+          for (int i = 0; i < n; i++) {
+              int x = 0; std::cin >> x;
+              if ((int)pq.size() < k) pq.push(x);
+              else if (x > pq.top()) { pq.pop(); pq.push(x); }
+          }
+          std::cout << pq.top() << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt(), k = sc.nextInt();
+              PriorityQueue<Integer> pq = new PriorityQueue<>();
+              for (int i = 0; i < n; i++) {
+                  int x = sc.nextInt();
+                  if (pq.size() < k) pq.offer(x);
+                  else if (x > pq.peek()) { pq.poll(); pq.offer(x); }
+              }
+              System.out.println(pq.peek());
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '6 2
+
+      3 2 1 5 6 4
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '9 4
+
+      3 2 3 1 2 4 5 5 6
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      -1 -5 0 2 -3
+
+      '
+    expected_stdout: '-5
+
+      '
+    is_hidden: true
+- id: heaps-and-priority-queues-q4
+  title: Merge K Sorted Sequences
+  difficulty: 3
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given `K` sorted integer sequences, merge them into a single sorted sequence in `O(N log K)` time using a min-heap.
+
+    ## Input Format
+    Line 1: integer `K`.
+    Next `K` lines: integer `len_i` followed by `len_i` sorted integers.
+
+    ## Output Format
+    Space-separated merged sorted sequence (or `EMPTY` if all sequences are empty).
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: K-way merge using min-heap
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      int main(void) {
+          /* TODO: K-way merge using min-heap */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <vector>
+      int main() {
+          // TODO: K-way merge using min-heap
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: K-way merge using min-heap
+          }
+      }
+  reference_solution_json:
+    python: |
+      import heapq
+      import sys
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          k = int(data[0])
+          idx = 1
+          seqs = []
+          h = []
+          for s in range(k):
+              ln = int(data[idx]); idx += 1
+              arr = [int(x) for x in data[idx:idx + ln]]
+              idx += ln
+              seqs.append(arr)
+              if arr:
+                  heapq.heappush(h, (arr[0], s, 0))
+          out = []
+          while h:
+              val, s, pos = heapq.heappop(h)
+              out.append(str(val))
+              if pos + 1 < len(seqs[s]):
+                  heapq.heappush(h, (seqs[s][pos + 1], s, pos + 1))
+          print(" ".join(out) if out else "EMPTY")
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+
+      typedef struct {
+          int val;
+          int seq;
+          int pos;
+      } Item;
+
+      static void sift_up(Item *h, int i) {
+          while (i > 0) {
+              int p = (i - 1) / 2;
+              if (h[p].val <= h[i].val) break;
+              Item t = h[p]; h[p] = h[i]; h[i] = t;
+              i = p;
+          }
+      }
+
+      static void sift_down(Item *h, int sz, int i) {
+          while (1) {
+              int l = 2 * i + 1, r = 2 * i + 2, best = i;
+              if (l < sz && h[l].val < h[best].val) best = l;
+              if (r < sz && h[r].val < h[best].val) best = r;
+              if (best == i) break;
+              Item t = h[i]; h[i] = h[best]; h[best] = t;
+              i = best;
+          }
+      }
+
+      int main(void) {
+          int k = 0;
+          if (scanf("%d", &k) != 1) return 0;
+          int **seqs = (int **)calloc((size_t)(k > 0 ? k : 1), sizeof(int *));
+          int *lens = (int *)calloc((size_t)(k > 0 ? k : 1), sizeof(int));
+          Item *h = (Item *)malloc((size_t)(k > 0 ? k : 1) * sizeof(Item));
+          int sz = 0;
+          for (int i = 0; i < k; i++) {
+              scanf("%d", &lens[i]);
+              if (lens[i] > 0) {
+                  seqs[i] = (int *)malloc((size_t)lens[i] * sizeof(int));
+                  for (int j = 0; j < lens[i]; j++) scanf("%d", &seqs[i][j]);
+                  h[sz] = (Item){seqs[i][0], i, 0};
+                  sift_up(h, sz++);
+              }
+          }
+          if (sz == 0) {
+              printf("EMPTY\n");
+          } else {
+              int printed = 0;
+              while (sz > 0) {
+                  Item cur = h[0];
+                  if (printed++) printf(" ");
+                  printf("%d", cur.val);
+                  if (cur.pos + 1 < lens[cur.seq]) {
+                      h[0] = (Item){seqs[cur.seq][cur.pos + 1], cur.seq, cur.pos + 1};
+                      sift_down(h, sz, 0);
+                  } else {
+                      h[0] = h[--sz];
+                      if (sz > 0) sift_down(h, sz, 0);
+                  }
+              }
+              printf("\n");
+          }
+          for (int i = 0; i < k; i++) free(seqs[i]);
+          free(seqs);
+          free(lens);
+          free(h);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <vector>
+
+      struct Entry {
+          int val, s, pos;
+          bool operator<(const Entry &o) const { return val > o.val; }
+      };
+
+      int main() {
+          int k = 0;
+          if (!(std::cin >> k)) return 0;
+          std::vector<std::vector<int>> seqs(k);
+          std::priority_queue<Entry> pq;
+          for (int i = 0; i < k; i++) {
+              int len = 0; std::cin >> len;
+              seqs[i].resize(len);
+              for (int j = 0; j < len; j++) std::cin >> seqs[i][j];
+              if (len > 0) pq.push(Entry{seqs[i][0], i, 0});
+          }
+          if (pq.empty()) {
+              std::cout << "EMPTY\n";
+              return 0;
+          }
+          bool first = true;
+          while (!pq.empty()) {
+              Entry cur = pq.top();
+              pq.pop();
+              if (!first) std::cout << " ";
+              first = false;
+              std::cout << cur.val;
+              if (cur.pos + 1 < (int)seqs[cur.s].size()) {
+                  pq.push(Entry{seqs[cur.s][cur.pos + 1], cur.s, cur.pos + 1});
+              }
+          }
+          std::cout << "\n";
+          return 0;
+      }
+    java: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int k = sc.nextInt();
+              int[][] seqs = new int[k][];
+              PriorityQueue<int[]> pq = new PriorityQueue<>(Comparator.comparingInt(a -> a[0]));
+              for (int i = 0; i < k; i++) {
+                  int len = sc.nextInt();
+                  seqs[i] = new int[len];
+                  for (int j = 0; j < len; j++) seqs[i][j] = sc.nextInt();
+                  if (len > 0) pq.offer(new int[]{seqs[i][0], i, 0});
+              }
+              if (pq.isEmpty()) {
+                  System.out.println("EMPTY");
+                  return;
+              }
+              StringBuilder sb = new StringBuilder();
+              while (!pq.isEmpty()) {
+                  int[] cur = pq.poll();
+                  if (sb.length() > 0) sb.append(' ');
+                  sb.append(cur[0]);
+                  int s = cur[1], pos = cur[2] + 1;
+                  if (pos < seqs[s].length) pq.offer(new int[]{seqs[s][pos], s, pos});
+              }
+              System.out.println(sb.toString());
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '3
+
+      3 1 4 5
+
+      3 1 3 4
+
+      2 2 6
+
+      '
+    expected_stdout: '1 1 2 3 4 4 5 6
+
+      '
+    is_hidden: false
+  - stdin: '2
+
+      0
+
+      3 -5 0 2
+
+      '
+    expected_stdout: '-5 0 2
+
+      '
+    is_hidden: false
+  - stdin: '2
+
+      0
+
+      0
+
+      '
+    expected_stdout: 'EMPTY
+
+      '
+    is_hidden: true
+arena_challenges:
+- challenge_id: heap-siftdown-left-only
+  title: Fix Min-Heap siftDown Right-Child Blindspot
+  prompt: This Java min-heap `siftDown` blindly swaps with the `left` child whenever `h[left] < h[i]`,
+    ignoring a smaller `right` child. Select the smallest of `(i, left, right)` before swapping.
+  language: java
+  buggy_code: |
+    import java.util.*;
+
+    public class Main {
+        static void siftDown(int[] h, int sz, int i) {
+            while (2 * i + 1 < sz) {
+                int l = 2 * i + 1;
+                if (h[l] < h[i]) {
+                    int t = h[i]; h[i] = h[l]; h[l] = t;
+                    i = l;
+                } else {
+                    break;
+                }
+            }
+        }
+
+        public static void main(String[] args) {
+            Scanner sc = new Scanner(System.in);
+            int n = sc.nextInt();
+            int[] h = new int[n];
+            for (int i = 0; i < n; i++) h[i] = sc.nextInt();
+            for (int i = n / 2 - 1; i >= 0; i--) siftDown(h, n, i);
+            System.out.println(h[0]);
+        }
+    }
+  reference_patch: |
+    import java.util.*;
+
+    public class Main {
+        static void siftDown(int[] h, int sz, int i) {
+            while (true) {
+                int l = 2 * i + 1, r = 2 * i + 2, best = i;
+                if (l < sz && h[l] < h[best]) best = l;
+                if (r < sz && h[r] < h[best]) best = r;
+                if (best == i) break;
+                int t = h[i]; h[i] = h[best]; h[best] = t;
+                i = best;
+            }
+        }
+
+        public static void main(String[] args) {
+            Scanner sc = new Scanner(System.in);
+            int n = sc.nextInt();
+            int[] h = new int[n];
+            for (int i = 0; i < n; i++) h[i] = sc.nextInt();
+            for (int i = n / 2 - 1; i >= 0; i--) siftDown(h, n, i);
+            System.out.println(h[0]);
+        }
+    }
+  sample_input: '3
+
+    5 10 1
+
+    '
+  expected_output: '1'
+  explanation: Compare both `left` and `right` children against `best` so the smaller right child can
+    rise to the root.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '3
+
+      5 10 1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      9 8 2 7 6
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: true
+- challenge_id: heap-siftup-unsigned-underflow
+  title: Fix Unsigned size_t Underflow in siftUp
+  prompt: This C17 `sift_up` uses unsigned `size_t i` and computes `(i - 1) / 2` before checking `i >
+    0`, causing integer underflow and out-of-bounds access at the root. Guard the loop with `while (i
+    > 0)`.
+  language: c
+  buggy_code: |
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    static void sift_up(int *h, size_t i) {
+        while (1) {
+            size_t p = (i - 1) / 2;
+            if (h[p] <= h[i]) break;
+            int t = h[p]; h[p] = h[i]; h[i] = t;
+            i = p;
+        }
+    }
+
+    int main(void) {
+        int n = 0;
+        if (scanf("%d", &n) != 1) return 0;
+        int *h = (int *)malloc((size_t)n * sizeof(int));
+        for (int i = 0; i < n; i++) {
+            scanf("%d", &h[i]);
+            sift_up(h, (size_t)i);
+        }
+        printf("%d\n", h[0]);
+        free(h);
+        return 0;
+    }
+  reference_patch: |
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    static void sift_up(int *h, size_t i) {
+        while (i > 0) {
+            size_t p = (i - 1) / 2;
+            if (h[p] <= h[i]) break;
+            int t = h[p]; h[p] = h[i]; h[i] = t;
+            i = p;
+        }
+    }
+
+    int main(void) {
+        int n = 0;
+        if (scanf("%d", &n) != 1) return 0;
+        int *h = (int *)malloc((size_t)n * sizeof(int));
+        for (int i = 0; i < n; i++) {
+            scanf("%d", &h[i]);
+            sift_up(h, (size_t)i);
+        }
+        printf("%d\n", h[0]);
+        free(h);
+        return 0;
+    }
+  sample_input: '4
+
+    10 5 3 1
+
+    '
+  expected_output: '1'
+  explanation: Checking `while (i > 0)` prevents `(0 - 1) / 2` from underflowing `size_t` to `SIZE_MAX
+    / 2`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '4
+
+      10 5 3 1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      7 2 9
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: true

@@ -1,0 +1,1611 @@
+slug: binary-trees
+title: Binary Trees & Hierarchical Traversals
+description: Level-order deserialization, depth-first & breadth-first traversals, diameter computation,
+  and Lowest Common Ancestor.
+tier: 4
+concept_type: pointer_data_structures
+prerequisites:
+- recursion-base-cases
+- queues-and-deques
+mastery_threshold: 0.8
+bkt_p_l0: 0.25
+bkt_p_t: 0.08
+bkt_p_g: 0.15
+bkt_p_s: 0.1
+youtube_playlist_id: PL_CODEMON_DSA_TREES
+youtube_video_id: dQw4w9WgXcQ
+video_title: 'Binary Trees: DFS, BFS, Diameter, and LCA'
+lecture_markdown: |
+  # Binary Trees & Hierarchical Traversals
+
+  A **binary tree** is a recursive pointer structure where every node holds a value and at most two child pointers (`left` and `right`).
+
+  ## Key Invariants
+  1. **Level-Order Deserialization:** Only enqueue non-null nodes. Never advance the token stream for children of a `null` node.
+  2. **Post-Order Memory Teardown (C/C++):** Always free `root->left` and `root->right` **before** calling `free(root)` to avoid heap-use-after-free faults.
+  3. **Bottom-Up Diameter & LCA:** Return subtree height from a single post-order DFS to compute both max depth and diameter in `O(n)` time.
+common_pitfalls:
+- Freeing `root` before `root->left` and `root->right` in C/C++ (heap-use-after-free).
+- Advancing the level-order token index for children of `null` nodes, misaligning subtrees.
+- Recomputing subtree heights at every node for diameter (O(n^2) instead of O(n) bottom-up).
+questions:
+- id: binary-trees-q1
+  title: Level-Order Build & In-Order Traversal
+  difficulty: 1
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Deserialize a binary tree from `N` level-order tokens (`int` or `null`) and print its in-order (`left -> root -> right`) traversal, or `EMPTY` if the tree is empty.
+
+    ## Input Format
+    Line 1: integer `N`.
+    Line 2 (if `N > 0`): `N` space-separated tokens (`int` or `null`).
+
+    ## Output Format
+    Space-separated in-order node values, or `EMPTY`.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: build tree from level-order tokens and print inorder
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      int main(void) {
+          /* TODO: build tree and print inorder */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <string>
+      int main() {
+          // TODO: build tree and print inorder
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: build tree and print inorder
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+      from collections import deque
+
+      class Node:
+          def __init__(self, val):
+              self.val = val
+              self.left = None
+              self.right = None
+
+      def build_level_order(tokens):
+          if not tokens or tokens[0] == "null":
+              return None
+          root = Node(int(tokens[0]))
+          q = deque([root])
+          i = 1
+          n = len(tokens)
+          while q and i < n:
+              cur = q.popleft()
+              if i < n:
+                  if tokens[i] != "null":
+                      cur.left = Node(int(tokens[i]))
+                      q.append(cur.left)
+                  i += 1
+              if i < n:
+                  if tokens[i] != "null":
+                      cur.right = Node(int(tokens[i]))
+                      q.append(cur.right)
+                  i += 1
+          return root
+
+      def inorder(node, out):
+          if not node:
+              return
+          inorder(node.left, out)
+          out.append(str(node.val))
+          inorder(node.right, out)
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          root = build_level_order(data[1:1 + n])
+          out = []
+          inorder(root, out)
+          print(" ".join(out) if out else "EMPTY")
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      typedef struct Node {
+          int val;
+          struct Node *left;
+          struct Node *right;
+      } Node;
+
+      static Node *make_node(int v) {
+          Node *n = (Node *)malloc(sizeof(Node));
+          n->val = v;
+          n->left = NULL;
+          n->right = NULL;
+          return n;
+      }
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          free(root);
+      }
+
+      static Node *build_level_order(int n) {
+          if (n <= 0) return NULL;
+          char tok[64];
+          if (scanf("%63s", tok) != 1 || strcmp(tok, "null") == 0) {
+              for (int i = 1; i < n; i++) scanf("%63s", tok);
+              return NULL;
+          }
+          Node *root = make_node(atoi(tok));
+          Node **q = (Node **)malloc((size_t)(n + 2) * sizeof(Node *));
+          int head = 0, tail = 0;
+          q[tail++] = root;
+          int read = 1;
+          while (head < tail && read < n) {
+              Node *cur = q[head++];
+              if (read < n) {
+                  scanf("%63s", tok);
+                  read++;
+                  if (strcmp(tok, "null") != 0) {
+                      cur->left = make_node(atoi(tok));
+                      q[tail++] = cur->left;
+                  }
+              }
+              if (read < n) {
+                  scanf("%63s", tok);
+                  read++;
+                  if (strcmp(tok, "null") != 0) {
+                      cur->right = make_node(atoi(tok));
+                      q[tail++] = cur->right;
+                  }
+              }
+          }
+          free(q);
+          return root;
+      }
+
+      static void inorder(Node *root, int *printed) {
+          if (!root) return;
+          inorder(root->left, printed);
+          if ((*printed)++) printf(" ");
+          printf("%d", root->val);
+          inorder(root->right, printed);
+      }
+
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          Node *root = build_level_order(n);
+          if (!root) {
+              printf("EMPTY\n");
+              return 0;
+          }
+          int printed = 0;
+          inorder(root, &printed);
+          printf("\n");
+          free_tree(root);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <string>
+      struct Node {
+          int val;
+          Node *left = nullptr;
+          Node *right = nullptr;
+          explicit Node(int v) : val(v) {}
+      };
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          delete root;
+      }
+
+      static Node *build_level_order(int n) {
+          if (n <= 0) return nullptr;
+          std::string tok;
+          if (!(std::cin >> tok) || tok == "null") {
+              for (int i = 1; i < n; i++) std::cin >> tok;
+              return nullptr;
+          }
+          Node *root = new Node(std::stoi(tok));
+          std::queue<Node *> q;
+          q.push(root);
+          int read = 1;
+          while (!q.empty() && read < n) {
+              Node *cur = q.front();
+              q.pop();
+              if (read < n && (std::cin >> tok)) {
+                  read++;
+                  if (tok != "null") {
+                      cur->left = new Node(std::stoi(tok));
+                      q.push(cur->left);
+                  }
+              }
+              if (read < n && (std::cin >> tok)) {
+                  read++;
+                  if (tok != "null") {
+                      cur->right = new Node(std::stoi(tok));
+                      q.push(cur->right);
+                  }
+              }
+          }
+          return root;
+      }
+
+      static void inorder(Node *root, bool &first) {
+          if (!root) return;
+          inorder(root->left, first);
+          if (!first) std::cout << " ";
+          first = false;
+          std::cout << root->val;
+          inorder(root->right, first);
+      }
+
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          Node *root = build_level_order(n);
+          if (!root) {
+              std::cout << "EMPTY\n";
+              return 0;
+          }
+          bool first = true;
+          inorder(root, first);
+          std::cout << "\n";
+          free_tree(root);
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          static class Node {
+              int val;
+              Node left, right;
+              Node(int v) { this.val = v; }
+          }
+
+          static Node buildLevelOrder(Scanner sc, int n) {
+              if (n <= 0 || !sc.hasNext()) return null;
+              String tok = sc.next();
+              if (tok.equals("null")) {
+                  for (int i = 1; i < n && sc.hasNext(); i++) sc.next();
+                  return null;
+              }
+              Node root = new Node(Integer.parseInt(tok));
+              Deque<Node> q = new ArrayDeque<>();
+              q.addLast(root);
+              int read = 1;
+              while (!q.isEmpty() && read < n) {
+                  Node cur = q.removeFirst();
+                  if (read < n && sc.hasNext()) {
+                      tok = sc.next(); read++;
+                      if (!tok.equals("null")) {
+                          cur.left = new Node(Integer.parseInt(tok));
+                          q.addLast(cur.left);
+                      }
+                  }
+                  if (read < n && sc.hasNext()) {
+                      tok = sc.next(); read++;
+                      if (!tok.equals("null")) {
+                          cur.right = new Node(Integer.parseInt(tok));
+                          q.addLast(cur.right);
+                      }
+                  }
+              }
+              return root;
+          }
+
+          static void inorder(Node root, StringBuilder sb) {
+              if (root == null) return;
+              inorder(root.left, sb);
+              if (sb.length() > 0) sb.append(' ');
+              sb.append(root.val);
+              inorder(root.right, sb);
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              Node root = buildLevelOrder(sc, n);
+              if (root == null) {
+                  System.out.println("EMPTY");
+                  return;
+              }
+              StringBuilder sb = new StringBuilder();
+              inorder(root, sb);
+              System.out.println(sb.toString());
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '5
+
+      1 null 2 3 4
+
+      '
+    expected_stdout: '1 3 2 4
+
+      '
+    is_hidden: false
+  - stdin: '0
+
+      '
+    expected_stdout: 'EMPTY
+
+      '
+    is_hidden: false
+  - stdin: '7
+
+      4 2 6 1 3 5 7
+
+      '
+    expected_stdout: '1 2 3 4 5 6 7
+
+      '
+    is_hidden: true
+- id: binary-trees-q2
+  title: Level-Order Grouped Traversal
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given a binary tree in level-order token format, print one line per depth level containing space-separated node values from left to right (or `EMPTY` if the tree is empty).
+
+    ## Input Format
+    Line 1: integer `N`.
+    Line 2 (if `N > 0`): `N` space-separated tokens (`int` or `null`).
+
+    ## Output Format
+    One line per tree depth level, or `EMPTY`.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: BFS level-order grouped output
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      int main(void) {
+          /* TODO: BFS level-order grouped output */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <string>
+      int main() {
+          // TODO: BFS level-order grouped output
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: BFS level-order grouped output
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+      from collections import deque
+
+      class Node:
+          def __init__(self, val):
+              self.val = val
+              self.left = None
+              self.right = None
+
+      def build_level_order(tokens):
+          if not tokens or tokens[0] == "null":
+              return None
+          root = Node(int(tokens[0]))
+          q = deque([root])
+          i = 1
+          n = len(tokens)
+          while q and i < n:
+              cur = q.popleft()
+              if i < n:
+                  if tokens[i] != "null":
+                      cur.left = Node(int(tokens[i]))
+                      q.append(cur.left)
+                  i += 1
+              if i < n:
+                  if tokens[i] != "null":
+                      cur.right = Node(int(tokens[i]))
+                      q.append(cur.right)
+                  i += 1
+          return root
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          root = build_level_order(data[1:1 + n])
+          if not root:
+              print("EMPTY")
+              return
+          q = deque([root])
+          lines = []
+          while q:
+              sz = len(q)
+              lvl = []
+              for _ in range(sz):
+                  cur = q.popleft()
+                  lvl.append(str(cur.val))
+                  if cur.left: q.append(cur.left)
+                  if cur.right: q.append(cur.right)
+              lines.append(" ".join(lvl))
+          print("\n".join(lines))
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      typedef struct Node {
+          int val;
+          struct Node *left;
+          struct Node *right;
+      } Node;
+
+      static Node *make_node(int v) {
+          Node *n = (Node *)malloc(sizeof(Node));
+          n->val = v;
+          n->left = NULL;
+          n->right = NULL;
+          return n;
+      }
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          free(root);
+      }
+
+      static Node *build_level_order(int n) {
+          if (n <= 0) return NULL;
+          char tok[64];
+          if (scanf("%63s", tok) != 1 || strcmp(tok, "null") == 0) {
+              for (int i = 1; i < n; i++) scanf("%63s", tok);
+              return NULL;
+          }
+          Node *root = make_node(atoi(tok));
+          Node **q = (Node **)malloc((size_t)(n + 2) * sizeof(Node *));
+          int head = 0, tail = 0;
+          q[tail++] = root;
+          int read = 1;
+          while (head < tail && read < n) {
+              Node *cur = q[head++];
+              if (read < n) {
+                  scanf("%63s", tok);
+                  read++;
+                  if (strcmp(tok, "null") != 0) {
+                      cur->left = make_node(atoi(tok));
+                      q[tail++] = cur->left;
+                  }
+              }
+              if (read < n) {
+                  scanf("%63s", tok);
+                  read++;
+                  if (strcmp(tok, "null") != 0) {
+                      cur->right = make_node(atoi(tok));
+                      q[tail++] = cur->right;
+                  }
+              }
+          }
+          free(q);
+          return root;
+      }
+
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          Node *root = build_level_order(n);
+          if (!root) {
+              printf("EMPTY\n");
+              return 0;
+          }
+          Node **q = (Node **)malloc((size_t)(n + 2) * sizeof(Node *));
+          int head = 0, tail = 0;
+          q[tail++] = root;
+          while (head < tail) {
+              int sz = tail - head;
+              for (int i = 0; i < sz; i++) {
+                  Node *cur = q[head++];
+                  if (i) printf(" ");
+                  printf("%d", cur->val);
+                  if (cur->left) q[tail++] = cur->left;
+                  if (cur->right) q[tail++] = cur->right;
+              }
+              printf("\n");
+          }
+          free(q);
+          free_tree(root);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <string>
+      struct Node {
+          int val;
+          Node *left = nullptr;
+          Node *right = nullptr;
+          explicit Node(int v) : val(v) {}
+      };
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          delete root;
+      }
+
+      static Node *build_level_order(int n) {
+          if (n <= 0) return nullptr;
+          std::string tok;
+          if (!(std::cin >> tok) || tok == "null") {
+              for (int i = 1; i < n; i++) std::cin >> tok;
+              return nullptr;
+          }
+          Node *root = new Node(std::stoi(tok));
+          std::queue<Node *> q;
+          q.push(root);
+          int read = 1;
+          while (!q.empty() && read < n) {
+              Node *cur = q.front();
+              q.pop();
+              if (read < n && (std::cin >> tok)) {
+                  read++;
+                  if (tok != "null") {
+                      cur->left = new Node(std::stoi(tok));
+                      q.push(cur->left);
+                  }
+              }
+              if (read < n && (std::cin >> tok)) {
+                  read++;
+                  if (tok != "null") {
+                      cur->right = new Node(std::stoi(tok));
+                      q.push(cur->right);
+                  }
+              }
+          }
+          return root;
+      }
+
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          Node *root = build_level_order(n);
+          if (!root) {
+              std::cout << "EMPTY\n";
+              return 0;
+          }
+          std::queue<Node *> q;
+          q.push(root);
+          while (!q.empty()) {
+              int sz = (int)q.size();
+              for (int i = 0; i < sz; i++) {
+                  Node *cur = q.front();
+                  q.pop();
+                  if (i) std::cout << " ";
+                  std::cout << cur->val;
+                  if (cur->left) q.push(cur->left);
+                  if (cur->right) q.push(cur->right);
+              }
+              std::cout << "\n";
+          }
+          free_tree(root);
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          static class Node {
+              int val;
+              Node left, right;
+              Node(int v) { this.val = v; }
+          }
+
+          static Node buildLevelOrder(Scanner sc, int n) {
+              if (n <= 0 || !sc.hasNext()) return null;
+              String tok = sc.next();
+              if (tok.equals("null")) {
+                  for (int i = 1; i < n && sc.hasNext(); i++) sc.next();
+                  return null;
+              }
+              Node root = new Node(Integer.parseInt(tok));
+              Deque<Node> q = new ArrayDeque<>();
+              q.addLast(root);
+              int read = 1;
+              while (!q.isEmpty() && read < n) {
+                  Node cur = q.removeFirst();
+                  if (read < n && sc.hasNext()) {
+                      tok = sc.next(); read++;
+                      if (!tok.equals("null")) {
+                          cur.left = new Node(Integer.parseInt(tok));
+                          q.addLast(cur.left);
+                      }
+                  }
+                  if (read < n && sc.hasNext()) {
+                      tok = sc.next(); read++;
+                      if (!tok.equals("null")) {
+                          cur.right = new Node(Integer.parseInt(tok));
+                          q.addLast(cur.right);
+                      }
+                  }
+              }
+              return root;
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              Node root = buildLevelOrder(sc, n);
+              if (root == null) {
+                  System.out.println("EMPTY");
+                  return;
+              }
+              Deque<Node> q = new ArrayDeque<>();
+              q.addLast(root);
+              StringBuilder sb = new StringBuilder();
+              while (!q.isEmpty()) {
+                  int sz = q.size();
+                  for (int i = 0; i < sz; i++) {
+                      Node cur = q.removeFirst();
+                      if (i > 0) sb.append(' ');
+                      sb.append(cur.val);
+                      if (cur.left != null) q.addLast(cur.left);
+                      if (cur.right != null) q.addLast(cur.right);
+                  }
+                  sb.append('\n');
+              }
+              System.out.print(sb.toString());
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '7
+
+      3 9 20 null null 15 7
+
+      '
+    expected_stdout: '3
+
+      9 20
+
+      15 7
+
+      '
+    is_hidden: false
+  - stdin: '1
+
+      42
+
+      '
+    expected_stdout: '42
+
+      '
+    is_hidden: false
+  - stdin: '6
+
+      1 2 null 3 null 4
+
+      '
+    expected_stdout: '1
+
+      2
+
+      3
+
+      4
+
+      '
+    is_hidden: true
+- id: binary-trees-q3
+  title: Max Depth & Diameter
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given a binary tree in level-order token format, compute its **max depth** (number of nodes on the longest root-to-leaf path) and its **diameter** (number of edges on the longest path between any two nodes).
+
+    ## Input Format
+    Line 1: integer `N`.
+    Line 2 (if `N > 0`): `N` space-separated tokens (`int` or `null`).
+
+    ## Output Format
+    Two space-separated integers: `max_depth diameter`.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: compute max_depth and diameter in O(n)
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      int main(void) {
+          /* TODO: compute max_depth and diameter */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <string>
+      int main() {
+          // TODO: compute max_depth and diameter
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: compute max_depth and diameter
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+      sys.setrecursionlimit(20000)
+      from collections import deque
+
+      class Node:
+          def __init__(self, val):
+              self.val = val
+              self.left = None
+              self.right = None
+
+      def build_level_order(tokens):
+          if not tokens or tokens[0] == "null":
+              return None
+          root = Node(int(tokens[0]))
+          q = deque([root])
+          i = 1
+          n = len(tokens)
+          while q and i < n:
+              cur = q.popleft()
+              if i < n:
+                  if tokens[i] != "null":
+                      cur.left = Node(int(tokens[i]))
+                      q.append(cur.left)
+                  i += 1
+              if i < n:
+                  if tokens[i] != "null":
+                      cur.right = Node(int(tokens[i]))
+                      q.append(cur.right)
+                  i += 1
+          return root
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n = int(data[0])
+          root = build_level_order(data[1:1 + n])
+          diam = 0
+          def height(node):
+              nonlocal diam
+              if not node:
+                  return 0
+              lh = height(node.left)
+              rh = height(node.right)
+              if lh + rh > diam:
+                  diam = lh + rh
+              return 1 + (lh if lh > rh else rh)
+          depth = height(root)
+          print(f"{depth} {diam}")
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      typedef struct Node {
+          int val;
+          struct Node *left;
+          struct Node *right;
+      } Node;
+
+      static Node *make_node(int v) {
+          Node *n = (Node *)malloc(sizeof(Node));
+          n->val = v;
+          n->left = NULL;
+          n->right = NULL;
+          return n;
+      }
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          free(root);
+      }
+
+      static Node *build_level_order(int n) {
+          if (n <= 0) return NULL;
+          char tok[64];
+          if (scanf("%63s", tok) != 1 || strcmp(tok, "null") == 0) {
+              for (int i = 1; i < n; i++) scanf("%63s", tok);
+              return NULL;
+          }
+          Node *root = make_node(atoi(tok));
+          Node **q = (Node **)malloc((size_t)(n + 2) * sizeof(Node *));
+          int head = 0, tail = 0;
+          q[tail++] = root;
+          int read = 1;
+          while (head < tail && read < n) {
+              Node *cur = q[head++];
+              if (read < n) {
+                  scanf("%63s", tok);
+                  read++;
+                  if (strcmp(tok, "null") != 0) {
+                      cur->left = make_node(atoi(tok));
+                      q[tail++] = cur->left;
+                  }
+              }
+              if (read < n) {
+                  scanf("%63s", tok);
+                  read++;
+                  if (strcmp(tok, "null") != 0) {
+                      cur->right = make_node(atoi(tok));
+                      q[tail++] = cur->right;
+                  }
+              }
+          }
+          free(q);
+          return root;
+      }
+
+      static int height(Node *root, int *diam) {
+          if (!root) return 0;
+          int lh = height(root->left, diam);
+          int rh = height(root->right, diam);
+          if (lh + rh > *diam) *diam = lh + rh;
+          return 1 + (lh > rh ? lh : rh);
+      }
+
+      int main(void) {
+          int n = 0;
+          if (scanf("%d", &n) != 1) return 0;
+          Node *root = build_level_order(n);
+          int diam = 0;
+          int depth = height(root, &diam);
+          printf("%d %d\n", depth, diam);
+          free_tree(root);
+          return 0;
+      }
+    cpp: |
+      #include <algorithm>
+      #include <iostream>
+      #include <queue>
+      #include <string>
+      struct Node {
+          int val;
+          Node *left = nullptr;
+          Node *right = nullptr;
+          explicit Node(int v) : val(v) {}
+      };
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          delete root;
+      }
+
+      static Node *build_level_order(int n) {
+          if (n <= 0) return nullptr;
+          std::string tok;
+          if (!(std::cin >> tok) || tok == "null") {
+              for (int i = 1; i < n; i++) std::cin >> tok;
+              return nullptr;
+          }
+          Node *root = new Node(std::stoi(tok));
+          std::queue<Node *> q;
+          q.push(root);
+          int read = 1;
+          while (!q.empty() && read < n) {
+              Node *cur = q.front();
+              q.pop();
+              if (read < n && (std::cin >> tok)) {
+                  read++;
+                  if (tok != "null") {
+                      cur->left = new Node(std::stoi(tok));
+                      q.push(cur->left);
+                  }
+              }
+              if (read < n && (std::cin >> tok)) {
+                  read++;
+                  if (tok != "null") {
+                      cur->right = new Node(std::stoi(tok));
+                      q.push(cur->right);
+                  }
+              }
+          }
+          return root;
+      }
+
+      static int height(Node *root, int &diam) {
+          if (!root) return 0;
+          int lh = height(root->left, diam);
+          int rh = height(root->right, diam);
+          diam = std::max(diam, lh + rh);
+          return 1 + std::max(lh, rh);
+      }
+
+      int main() {
+          int n = 0;
+          if (!(std::cin >> n)) return 0;
+          Node *root = build_level_order(n);
+          int diam = 0;
+          int depth = height(root, diam);
+          std::cout << depth << " " << diam << "\n";
+          free_tree(root);
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          static class Node {
+              int val;
+              Node left, right;
+              Node(int v) { this.val = v; }
+          }
+
+          static Node buildLevelOrder(Scanner sc, int n) {
+              if (n <= 0 || !sc.hasNext()) return null;
+              String tok = sc.next();
+              if (tok.equals("null")) {
+                  for (int i = 1; i < n && sc.hasNext(); i++) sc.next();
+                  return null;
+              }
+              Node root = new Node(Integer.parseInt(tok));
+              Deque<Node> q = new ArrayDeque<>();
+              q.addLast(root);
+              int read = 1;
+              while (!q.isEmpty() && read < n) {
+                  Node cur = q.removeFirst();
+                  if (read < n && sc.hasNext()) {
+                      tok = sc.next(); read++;
+                      if (!tok.equals("null")) {
+                          cur.left = new Node(Integer.parseInt(tok));
+                          q.addLast(cur.left);
+                      }
+                  }
+                  if (read < n && sc.hasNext()) {
+                      tok = sc.next(); read++;
+                      if (!tok.equals("null")) {
+                          cur.right = new Node(Integer.parseInt(tok));
+                          q.addLast(cur.right);
+                      }
+                  }
+              }
+              return root;
+          }
+
+          static int diam = 0;
+          static int height(Node root) {
+              if (root == null) return 0;
+              int lh = height(root.left);
+              int rh = height(root.right);
+              if (lh + rh > diam) diam = lh + rh;
+              return 1 + Math.max(lh, rh);
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt();
+              Node root = buildLevelOrder(sc, n);
+              diam = 0;
+              int depth = height(root);
+              System.out.println(depth + " " + diam);
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '5
+
+      1 2 3 4 5
+
+      '
+    expected_stdout: '3 3
+
+      '
+    is_hidden: false
+  - stdin: '1
+
+      10
+
+      '
+    expected_stdout: '1 0
+
+      '
+    is_hidden: false
+  - stdin: '11
+
+      1 2 null 3 4 5 null null 6 7 8
+
+      '
+    expected_stdout: '5 5
+
+      '
+    is_hidden: true
+- id: binary-trees-q4
+  title: Lowest Common Ancestor (LCA)
+  difficulty: 3
+  supported_languages:
+  - python
+  - c
+  - cpp
+  - java
+  prompt_markdown: |
+    ## Problem
+    Given a binary tree with distinct integer node values and two target values `p` and `q` guaranteed to exist in the tree, find the value of their Lowest Common Ancestor (LCA).
+
+    ## Input Format
+    Line 1: integers `N p q`.
+    Line 2: `N` space-separated level-order tokens (`int` or `null`).
+
+    ## Output Format
+    Single integer: the value of the LCA node.
+  starter_code_json:
+    python: |
+      import sys
+      # TODO: recursive LCA
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      int main(void) {
+          /* TODO: recursive LCA */
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <string>
+      int main() {
+          // TODO: recursive LCA
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          public static void main(String[] args) {
+              // TODO: recursive LCA
+          }
+      }
+  reference_solution_json:
+    python: |
+      import sys
+      sys.setrecursionlimit(20000)
+      from collections import deque
+
+      class Node:
+          def __init__(self, val):
+              self.val = val
+              self.left = None
+              self.right = None
+
+      def build_level_order(tokens):
+          if not tokens or tokens[0] == "null":
+              return None
+          root = Node(int(tokens[0]))
+          q = deque([root])
+          i = 1
+          n = len(tokens)
+          while q and i < n:
+              cur = q.popleft()
+              if i < n:
+                  if tokens[i] != "null":
+                      cur.left = Node(int(tokens[i]))
+                      q.append(cur.left)
+                  i += 1
+              if i < n:
+                  if tokens[i] != "null":
+                      cur.right = Node(int(tokens[i]))
+                      q.append(cur.right)
+                  i += 1
+          return root
+
+      def lca(node, p, q):
+          if not node or node.val == p or node.val == q:
+              return node
+          left = lca(node.left, p, q)
+          right = lca(node.right, p, q)
+          if left and right:
+              return node
+          return left if left else right
+
+      def solve():
+          data = sys.stdin.read().split()
+          if not data:
+              return
+          n, p, q = int(data[0]), int(data[1]), int(data[2])
+          root = build_level_order(data[3:3 + n])
+          ans = lca(root, p, q)
+          print(ans.val)
+
+      if __name__ == "__main__":
+          solve()
+    c: |
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      typedef struct Node {
+          int val;
+          struct Node *left;
+          struct Node *right;
+      } Node;
+
+      static Node *make_node(int v) {
+          Node *n = (Node *)malloc(sizeof(Node));
+          n->val = v;
+          n->left = NULL;
+          n->right = NULL;
+          return n;
+      }
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          free(root);
+      }
+
+      static Node *build_level_order(int n) {
+          if (n <= 0) return NULL;
+          char tok[64];
+          if (scanf("%63s", tok) != 1 || strcmp(tok, "null") == 0) {
+              for (int i = 1; i < n; i++) scanf("%63s", tok);
+              return NULL;
+          }
+          Node *root = make_node(atoi(tok));
+          Node **q = (Node **)malloc((size_t)(n + 2) * sizeof(Node *));
+          int head = 0, tail = 0;
+          q[tail++] = root;
+          int read = 1;
+          while (head < tail && read < n) {
+              Node *cur = q[head++];
+              if (read < n) {
+                  scanf("%63s", tok);
+                  read++;
+                  if (strcmp(tok, "null") != 0) {
+                      cur->left = make_node(atoi(tok));
+                      q[tail++] = cur->left;
+                  }
+              }
+              if (read < n) {
+                  scanf("%63s", tok);
+                  read++;
+                  if (strcmp(tok, "null") != 0) {
+                      cur->right = make_node(atoi(tok));
+                      q[tail++] = cur->right;
+                  }
+              }
+          }
+          free(q);
+          return root;
+      }
+
+      static Node *lca(Node *root, int p, int q) {
+          if (!root || root->val == p || root->val == q) return root;
+          Node *l = lca(root->left, p, q);
+          Node *r = lca(root->right, p, q);
+          if (l && r) return root;
+          return l ? l : r;
+      }
+
+      int main(void) {
+          int n = 0, p = 0, q = 0;
+          if (scanf("%d %d %d", &n, &p, &q) != 3) return 0;
+          Node *root = build_level_order(n);
+          Node *ans = lca(root, p, q);
+          printf("%d\n", ans->val);
+          free_tree(root);
+          return 0;
+      }
+    cpp: |
+      #include <iostream>
+      #include <queue>
+      #include <string>
+      struct Node {
+          int val;
+          Node *left = nullptr;
+          Node *right = nullptr;
+          explicit Node(int v) : val(v) {}
+      };
+
+      static void free_tree(Node *root) {
+          if (!root) return;
+          free_tree(root->left);
+          free_tree(root->right);
+          delete root;
+      }
+
+      static Node *build_level_order(int n) {
+          if (n <= 0) return nullptr;
+          std::string tok;
+          if (!(std::cin >> tok) || tok == "null") {
+              for (int i = 1; i < n; i++) std::cin >> tok;
+              return nullptr;
+          }
+          Node *root = new Node(std::stoi(tok));
+          std::queue<Node *> q;
+          q.push(root);
+          int read = 1;
+          while (!q.empty() && read < n) {
+              Node *cur = q.front();
+              q.pop();
+              if (read < n && (std::cin >> tok)) {
+                  read++;
+                  if (tok != "null") {
+                      cur->left = new Node(std::stoi(tok));
+                      q.push(cur->left);
+                  }
+              }
+              if (read < n && (std::cin >> tok)) {
+                  read++;
+                  if (tok != "null") {
+                      cur->right = new Node(std::stoi(tok));
+                      q.push(cur->right);
+                  }
+              }
+          }
+          return root;
+      }
+
+      static Node *lca(Node *root, int p, int q) {
+          if (!root || root->val == p || root->val == q) return root;
+          Node *l = lca(root->left, p, q);
+          Node *r = lca(root->right, p, q);
+          if (l && r) return root;
+          return l ? l : r;
+      }
+
+      int main() {
+          int n = 0, p = 0, q = 0;
+          if (!(std::cin >> n >> p >> q)) return 0;
+          Node *root = build_level_order(n);
+          Node *ans = lca(root, p, q);
+          std::cout << ans->val << "\n";
+          free_tree(root);
+          return 0;
+      }
+    java: |
+      import java.util.*;
+      public class Main {
+          static class Node {
+              int val;
+              Node left, right;
+              Node(int v) { this.val = v; }
+          }
+
+          static Node buildLevelOrder(Scanner sc, int n) {
+              if (n <= 0 || !sc.hasNext()) return null;
+              String tok = sc.next();
+              if (tok.equals("null")) {
+                  for (int i = 1; i < n && sc.hasNext(); i++) sc.next();
+                  return null;
+              }
+              Node root = new Node(Integer.parseInt(tok));
+              Deque<Node> q = new ArrayDeque<>();
+              q.addLast(root);
+              int read = 1;
+              while (!q.isEmpty() && read < n) {
+                  Node cur = q.removeFirst();
+                  if (read < n && sc.hasNext()) {
+                      tok = sc.next(); read++;
+                      if (!tok.equals("null")) {
+                          cur.left = new Node(Integer.parseInt(tok));
+                          q.addLast(cur.left);
+                      }
+                  }
+                  if (read < n && sc.hasNext()) {
+                      tok = sc.next(); read++;
+                      if (!tok.equals("null")) {
+                          cur.right = new Node(Integer.parseInt(tok));
+                          q.addLast(cur.right);
+                      }
+                  }
+              }
+              return root;
+          }
+
+          static Node lca(Node root, int p, int q) {
+              if (root == null || root.val == p || root.val == q) return root;
+              Node l = lca(root.left, p, q);
+              Node r = lca(root.right, p, q);
+              if (l != null && r != null) return root;
+              return l != null ? l : r;
+          }
+
+          public static void main(String[] args) {
+              Scanner sc = new Scanner(System.in);
+              if (!sc.hasNextInt()) return;
+              int n = sc.nextInt(), p = sc.nextInt(), q = sc.nextInt();
+              Node root = buildLevelOrder(sc, n);
+              System.out.println(lca(root, p, q).val);
+          }
+      }
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '9 5 1
+
+      3 5 1 6 2 0 8 null null
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '11 5 4
+
+      3 5 1 6 2 0 8 null null 7 4
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '11 7 8
+
+      3 5 1 6 2 0 8 null null 7 4
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: true
+arena_challenges:
+- challenge_id: bt-free-order-uaf
+  title: Fix Post-Order freeTree Use-After-Free
+  prompt: This C17 tree teardown frees `root` BEFORE recursing into `root->left` and `root->right` (heap-use-after-free
+    under ASan). Fix `free_tree` to free children before freeing `root`.
+  language: c
+  buggy_code: |
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <string.h>
+
+    typedef struct Node {
+        int val;
+        struct Node *left;
+        struct Node *right;
+    } Node;
+
+    static Node *make_node(int v) {
+        Node *n = (Node *)malloc(sizeof(Node));
+        n->val = v; n->left = NULL; n->right = NULL;
+        return n;
+    }
+
+    static void free_tree(Node *root) {
+        if (!root) return;
+        free(root);
+        free_tree(root->left);
+        free_tree(root->right);
+    }
+
+    int main(void) {
+        int a = 0, b = 0, c = 0;
+        if (scanf("%d %d %d", &a, &b, &c) != 3) return 0;
+        Node *root = make_node(a);
+        root->left = make_node(b);
+        root->right = make_node(c);
+        printf("%d\n", root->val + root->left->val + root->right->val);
+        free_tree(root);
+        return 0;
+    }
+  reference_patch: |
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <string.h>
+
+    typedef struct Node {
+        int val;
+        struct Node *left;
+        struct Node *right;
+    } Node;
+
+    static Node *make_node(int v) {
+        Node *n = (Node *)malloc(sizeof(Node));
+        n->val = v; n->left = NULL; n->right = NULL;
+        return n;
+    }
+
+    static void free_tree(Node *root) {
+        if (!root) return;
+        free_tree(root->left);
+        free_tree(root->right);
+        free(root);
+    }
+
+    int main(void) {
+        int a = 0, b = 0, c = 0;
+        if (scanf("%d %d %d", &a, &b, &c) != 3) return 0;
+        Node *root = make_node(a);
+        root->left = make_node(b);
+        root->right = make_node(c);
+        printf("%d\n", root->val + root->left->val + root->right->val);
+        free_tree(root);
+        return 0;
+    }
+  sample_input: '1 2 3
+
+    '
+  expected_output: '6'
+  explanation: Free left and right subtrees in post-order before calling `free(root)` so child pointers
+    are never dereferenced after free.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '1 2 3
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '10 -5 20
+
+      '
+    expected_stdout: '25
+
+      '
+    is_hidden: true
+- challenge_id: bt-null-children-index
+  title: Fix Level-Order Null Node Index Drift
+  prompt: This level-order tree builder uses `2*i+1` and `2*i+2` array indexing even when earlier nodes
+    are `null`, misaligning children in sparse trees. Fix it using a queue of non-null nodes.
+  language: python
+  buggy_code: |
+    import sys
+
+    class Node:
+        def __init__(self, val):
+            self.val = val
+            self.left = None
+            self.right = None
+
+    def inorder(node, out):
+        if not node:
+            return
+        inorder(node.left, out)
+        out.append(str(node.val))
+        inorder(node.right, out)
+
+    def solve():
+        data = sys.stdin.read().split()
+        n = int(data[0])
+        toks = data[1:1 + n]
+        nodes = [None if t == "null" else Node(int(t)) for t in toks]
+        for i, node in enumerate(nodes):
+            if node is not None:
+                if 2 * i + 1 < n: node.left = nodes[2 * i + 1]
+                if 2 * i + 2 < n: node.right = nodes[2 * i + 2]
+        out = []
+        inorder(nodes[0] if nodes else None, out)
+        print(" ".join(out))
+
+    if __name__ == "__main__":
+        solve()
+  reference_patch: |
+    import sys
+    from collections import deque
+
+    class Node:
+        def __init__(self, val):
+            self.val = val
+            self.left = None
+            self.right = None
+
+    def build_level_order(tokens):
+        if not tokens or tokens[0] == "null":
+            return None
+        root = Node(int(tokens[0]))
+        q = deque([root])
+        i = 1
+        n = len(tokens)
+        while q and i < n:
+            cur = q.popleft()
+            if i < n:
+                if tokens[i] != "null":
+                    cur.left = Node(int(tokens[i]))
+                    q.append(cur.left)
+                i += 1
+            if i < n:
+                if tokens[i] != "null":
+                    cur.right = Node(int(tokens[i]))
+                    q.append(cur.right)
+                i += 1
+        return root
+
+    def inorder(node, out):
+        if not node:
+            return
+        inorder(node.left, out)
+        out.append(str(node.val))
+        inorder(node.right, out)
+
+    def solve():
+        data = sys.stdin.read().split()
+        n = int(data[0])
+        root = build_level_order(data[1:1 + n])
+        out = []
+        inorder(root, out)
+        print(" ".join(out))
+
+    if __name__ == "__main__":
+        solve()
+  sample_input: '5
+
+    1 null 2 3 4
+
+    '
+  expected_output: 1 3 2 4
+  explanation: Compact level-order serialization only emits children for non-null nodes; use a FIFO queue
+    instead of 2*i+1 indexing.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '5
+
+      1 null 2 3 4
+
+      '
+    expected_stdout: '1 3 2 4
+
+      '
+    is_hidden: false
+  - stdin: '6
+
+      1 2 null 3 null 4
+
+      '
+    expected_stdout: '4 3 2 1
+
+      '
+    is_hidden: true

@@ -1,0 +1,26 @@
+track_id: core-systems
+version: 1.0.0
+title: Systems & Execution Mental Models (C17 & Python)
+concepts:
+- variables-control-flow
+- functions-call-stack
+- arrays-memory-layout
+- pointers-references
+- recursion-base-cases
+- singly-linked-lists
+- binary-search
+- two-pointers-sliding-window
+- stacks
+- queues-and-deques
+- hash-maps-and-sets
+- sorting-algorithms
+- binary-trees
+- binary-search-trees
+- heaps-and-priority-queues
+- tries-and-prefix-trees
+- graphs-bfs-dfs
+- shortest-paths
+- disjoint-set-union
+- backtracking
+- greedy-algorithms
+- dynamic-programming

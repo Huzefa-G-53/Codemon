@@ -1,0 +1,589 @@
+slug: variables-control-flow
+title: Variables, Types & Control Flow
+description: Conditionals, loops, variable scoping, and primitive type boundaries.
+tier: 1
+concept_type: foundational_logic
+prerequisites: []
+mastery_threshold: 0.8
+bkt_p_l0: 0.25
+bkt_p_t: 0.08
+bkt_p_g: 0.15
+bkt_p_s: 0.1
+youtube_playlist_id: null
+youtube_video_id: null
+video_title: null
+lecture_markdown: Variables bind names to typed storage locations, while control flow (conditionals and
+  loops) directs which statements execute and how state evolves step by step. Mastering explicit initialization,
+  loop invariants, and boundary conditions prevents off-by-one bugs and uninitialized reads before tackling
+  functions or memory manipulation.
+common_pitfalls:
+- Off-by-one loop bounds (`< n` vs `<= n`)
+- Uninitialized local variables in C17
+- Infinite loops when `continue` skips the loop counter increment
+questions:
+- id: variables-control-flow-q1
+  title: Even Sum Accumulator
+  difficulty: 1
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: '## Problem
+
+    Given an integer `N` followed by `N` integers, compute and print the sum of all even integers.
+
+
+    ## Input Format
+
+    Line 1: integer `N` (`N >= 0`). If `N = 0`, no array elements follow.
+
+    Line 2 (when `N > 0`): `N` space-separated integers.
+
+
+    ## Output Format
+
+    Print a single integer: the sum of the even numbers (`0` when `N = 0` or no even numbers exist).'
+  starter_code_json:
+    python: "import sys\n\ndef solve() -> None:\n    data = sys.stdin.read().split()\n    if not data:\n\
+      \        return\n    n = int(data[0])\n    # TODO: sum even integers\n    print(0)\n\nif __name__\
+      \ == '__main__':\n    solve()\n"
+    c: "#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return\
+      \ 0;\n    // TODO: read n integers and sum even values\n    printf(\"0\\n\");\n    return 0;\n}\n"
+  reference_solution_json:
+    python: "import sys\n\ndata = list(map(int, sys.stdin.read().split()))\nif not data or data[0] ==\
+      \ 0:\n    print(0)\nelse:\n    n = data[0]\n    print(sum(x for x in data[1:1 + n] if x % 2 == 0))\n"
+    c: "#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <=\
+      \ 0) {\n        printf(\"0\\n\");\n        return 0;\n    }\n    int total = 0;\n    for (int i\
+      \ = 0; i < n; i++) {\n        int v = 0;\n        if (scanf(\"%d\", &v) == 1 && v % 2 == 0) {\n\
+      \            total += v;\n        }\n    }\n    printf(\"%d\\n\", total);\n    return 0;\n}\n"
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '5
+
+      1 2 3 4 5
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '0
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      -2 3 -4 7
+
+      '
+    expected_stdout: '-6
+
+      '
+    is_hidden: true
+  language_variants:
+    cpp:
+      starter_code: "#include <iostream>\n\nint main() {\n    int n = 0;\n    if (!(std::cin >> n)) return\
+        \ 0;\n    // TODO: read n integers and print the sum of even values\n    std::cout << 0 << \"\\\
+        n\";\n    return 0;\n}\n"
+      reference_solution: "#include <iostream>\n\nint main() {\n    int n = 0;\n    if (!(std::cin >>\
+        \ n) || n <= 0) {\n        std::cout << 0 << \"\\n\";\n        return 0;\n    }\n    int total\
+        \ = 0;\n    for (int i = 0; i < n; ++i) {\n        int v = 0;\n        if (std::cin >> v && v\
+        \ % 2 == 0) {\n            total += v;\n        }\n    }\n    std::cout << total << \"\\n\";\n\
+        \    return 0;\n}\n"
+    java:
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
+        \        int n = sc.nextInt();\n        // TODO: read n integers and print the sum of even values\n\
+        \        System.out.println(0);\n    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) {\n   \
+        \         System.out.println(0);\n            return;\n        }\n        int n = sc.nextInt();\n\
+        \        int total = 0;\n        for (int i = 0; i < n && sc.hasNextInt(); i++) {\n          \
+        \  int v = sc.nextInt();\n            if (v % 2 == 0) total += v;\n        }\n        System.out.println(total);\n\
+        \    }\n}\n"
+- id: variables-control-flow-q2
+  title: Collatz Step Counter
+  difficulty: 2
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: '## Problem
+
+    Given a positive integer `n`, repeatedly apply `n = n / 2` if `n` is even, or `n = 3 * n + 1` if `n`
+    is odd, until `n == 1`. Count the steps.
+
+
+    ## Input Format
+
+    A single positive integer `n` (`n >= 1`).
+
+
+    ## Output Format
+
+    Print a single integer: the number of steps to reach `1` (`0` if `n == 1`).'
+  starter_code_json:
+    python: 'n = int(input().strip())
+
+      # TODO: count steps to reach 1
+
+      print(0)
+
+      '
+    c: "#include <stdio.h>\n\nint main(void) {\n    long long n = 1;\n    if (scanf(\"%lld\", &n) != 1)\
+      \ return 0;\n    // TODO: count steps to reach 1\n    printf(\"0\\n\");\n    return 0;\n}\n"
+  reference_solution_json:
+    python: "n = int(input().strip())\nsteps = 0\nwhile n != 1:\n    n = n // 2 if n % 2 == 0 else 3 *\
+      \ n + 1\n    steps += 1\nprint(steps)\n"
+    c: "#include <stdio.h>\n\nint main(void) {\n    long long n = 1;\n    if (scanf(\"%lld\", &n) != 1)\
+      \ return 0;\n    int steps = 0;\n    while (n != 1) {\n        n = (n % 2 == 0) ? (n / 2) : (3 *\
+      \ n + 1);\n        steps++;\n    }\n    printf(\"%d\\n\", steps);\n    return 0;\n}\n"
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '1
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '6
+
+      '
+    expected_stdout: '8
+
+      '
+    is_hidden: false
+  - stdin: '19
+
+      '
+    expected_stdout: '20
+
+      '
+    is_hidden: true
+  language_variants:
+    cpp:
+      starter_code: "#include <iostream>\n\nint main() {\n    long long n = 1;\n    if (!(std::cin >>\
+        \ n)) return 0;\n    // TODO: count Collatz steps until n == 1\n    std::cout << 0 << \"\\n\"\
+        ;\n    return 0;\n}\n"
+      reference_solution: "#include <iostream>\n\nint main() {\n    long long n = 1;\n    if (!(std::cin\
+        \ >> n)) return 0;\n    int steps = 0;\n    while (n != 1) {\n        n = (n % 2 == 0) ? (n /\
+        \ 2) : (3 * n + 1);\n        ++steps;\n    }\n    std::cout << steps << \"\\n\";\n    return 0;\n\
+        }\n"
+    java:
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextLong()) return;\n\
+        \        long n = sc.nextLong();\n        // TODO: count Collatz steps until n == 1\n        System.out.println(0);\n\
+        \    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextLong()) return;\n\
+        \        long n = sc.nextLong();\n        int steps = 0;\n        while (n != 1) {\n         \
+        \   n = (n % 2 == 0) ? (n / 2) : (3 * n + 1);\n            steps++;\n        }\n        System.out.println(steps);\n\
+        \    }\n}\n"
+- id: variables-control-flow-q3
+  title: Adjacent Sign-Flip Counter
+  difficulty: 3
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: '## Problem
+
+    Given `N` non-zero integers, count how many times adjacent elements `a[i-1]` and `a[i]` have opposite
+    signs.
+
+
+    ## Input Format
+
+    Line 1: integer `N` (`N >= 0`).
+
+    Line 2 (when `N > 0`): `N` non-zero space-separated integers.
+
+
+    ## Output Format
+
+    Print a single integer: the number of sign flips (`0` when `N <= 1`).'
+  starter_code_json:
+    python: "import sys\n\ndef solve() -> None:\n    data = list(map(int, sys.stdin.read().split()))\n\
+      \    # TODO: count adjacent sign flips\n    print(0)\n\nif __name__ == '__main__':\n    solve()\n"
+    c: "#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <=\
+      \ 1) {\n        printf(\"0\\n\");\n        return 0;\n    }\n    // TODO: count adjacent sign flips\n\
+      \    printf(\"0\\n\");\n    return 0;\n}\n"
+  reference_solution_json:
+    python: "import sys\n\ndata = list(map(int, sys.stdin.read().split()))\nif not data or data[0] <=\
+      \ 1:\n    print(0)\nelse:\n    n = data[0]\n    arr = data[1:1 + n]\n    flips = sum(1 for i in\
+      \ range(1, len(arr)) if (arr[i - 1] > 0) != (arr[i] > 0))\n    print(flips)\n"
+    c: "#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <=\
+      \ 1) {\n        printf(\"0\\n\");\n        return 0;\n    }\n    int prev = 0;\n    scanf(\"%d\"\
+      , &prev);\n    int flips = 0;\n    for (int i = 1; i < n; i++) {\n        int cur = 0;\n       \
+      \ if (scanf(\"%d\", &cur) == 1) {\n            if ((prev > 0) != (cur > 0)) flips++;\n         \
+      \   prev = cur;\n        }\n    }\n    printf(\"%d\\n\", flips);\n    return 0;\n}\n"
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '5
+
+      1 -2 -3 4 -5
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '1
+
+      -7
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '6
+
+      -1 2 -3 4 -5 6
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: true
+  language_variants:
+    cpp:
+      starter_code: "#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0;\n    if (!(std::cin\
+        \ >> n)) return 0;\n    // TODO: count adjacent sign flips\n    std::cout << 0 << \"\\n\";\n \
+        \   return 0;\n}\n"
+      reference_solution: "#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0;\n  \
+        \  if (!(std::cin >> n) || n <= 1) {\n        std::cout << 0 << \"\\n\";\n        return 0;\n\
+        \    }\n    std::vector<long long> arr(n);\n    for (int i = 0; i < n; ++i) std::cin >> arr[i];\n\
+        \    int flips = 0;\n    for (int i = 1; i < n; ++i) {\n        if ((arr[i - 1] > 0 && arr[i]\
+        \ < 0) || (arr[i - 1] < 0 && arr[i] > 0)) {\n            ++flips;\n        }\n    }\n    std::cout\
+        \ << flips << \"\\n\";\n    return 0;\n}\n"
+    java:
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
+        \        int n = sc.nextInt();\n        // TODO: count adjacent sign flips\n        System.out.println(0);\n\
+        \    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) {\n   \
+        \         System.out.println(0);\n            return;\n        }\n        int n = sc.nextInt();\n\
+        \        if (n <= 1) {\n            System.out.println(0);\n            return;\n        }\n \
+        \       long prev = sc.nextLong();\n        int flips = 0;\n        for (int i = 1; i < n && sc.hasNextLong();\
+        \ i++) {\n            long cur = sc.nextLong();\n            if ((prev > 0 && cur < 0) || (prev\
+        \ < 0 && cur > 0)) flips++;\n            prev = cur;\n        }\n        System.out.println(flips);\n\
+        \    }\n}\n"
+- id: variables-control-flow-q4
+  title: Stepwise Clamped Balance
+  difficulty: 4
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: '## Problem
+
+    Start with `bal` clamped into `[lo, hi]`. Apply `N` signed deltas one by one, clamping `bal` back
+    into `[lo, hi]` immediately after EACH step.
+
+
+    ## Input Format
+
+    Line 1: four integers `bal lo hi N` (`lo <= hi`, `N >= 0`).
+
+    Line 2 (when `N > 0`): `N` space-separated integers.
+
+
+    ## Output Format
+
+    Print the final clamped integer balance.'
+  starter_code_json:
+    python: "import sys\n\ndef solve() -> None:\n    data = list(map(int, sys.stdin.read().split()))\n\
+      \    # TODO: clamp step-by-step\n    print(0)\n\nif __name__ == '__main__':\n    solve()\n"
+    c: "#include <stdio.h>\n\nint main(void) {\n    long long bal = 0, lo = 0, hi = 0;\n    int n = 0;\n\
+      \    if (scanf(\"%lld %lld %lld %d\", &bal, &lo, &hi, &n) != 4) return 0;\n    // TODO: clamp step-by-step\n\
+      \    printf(\"0\\n\");\n    return 0;\n}\n"
+  reference_solution_json:
+    python: "import sys\n\ndata = list(map(int, sys.stdin.read().split()))\nif len(data) >= 4:\n    bal,\
+      \ lo, hi, n = data[0], data[1], data[2], data[3]\n    bal = max(lo, min(hi, bal))\n    for d in\
+      \ data[4:4 + n]:\n        bal = max(lo, min(hi, bal + d))\n    print(bal)\n"
+    c: "#include <stdio.h>\n\nstatic long long clamp_ll(long long v, long long lo, long long hi) {\n \
+      \   if (v < lo) return lo;\n    if (v > hi) return hi;\n    return v;\n}\n\nint main(void) {\n \
+      \   long long bal = 0, lo = 0, hi = 0;\n    int n = 0;\n    if (scanf(\"%lld %lld %lld %d\", &bal,\
+      \ &lo, &hi, &n) != 4) return 0;\n    bal = clamp_ll(bal, lo, hi);\n    for (int i = 0; i < n; i++)\
+      \ {\n        long long d = 0;\n        if (scanf(\"%lld\", &d) == 1) bal = clamp_ll(bal + d, lo,\
+      \ hi);\n    }\n    printf(\"%lld\\n\", bal);\n    return 0;\n}\n"
+  time_limit_ms: 2000
+  memory_limit_mb: 128
+  test_cases:
+  - stdin: '50 0 100 3
+
+      70 -40 -90
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '10 0 20 2
+
+      15 -5
+
+      '
+    expected_stdout: '15
+
+      '
+    is_hidden: false
+  - stdin: '-5 0 10 0
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: true
+  language_variants:
+    cpp:
+      starter_code: "#include <algorithm>\n#include <iostream>\n\nint main() {\n    int bal = 0, lo =\
+        \ 0, hi = 0, n = 0;\n    if (!(std::cin >> bal >> lo >> hi >> n)) return 0;\n    // TODO: apply\
+        \ n deltas and clamp after each step\n    std::cout << bal << \"\\n\";\n    return 0;\n}\n"
+      reference_solution: "#include <algorithm>\n#include <iostream>\n\nint main() {\n    int bal = 0,\
+        \ lo = 0, hi = 0, n = 0;\n    if (!(std::cin >> bal >> lo >> hi >> n)) return 0;\n    bal = std::clamp(bal,\
+        \ lo, hi);\n    for (int i = 0; i < n; ++i) {\n        int d = 0;\n        if (std::cin >> d)\
+        \ {\n            bal = std::clamp(bal + d, lo, hi);\n        }\n    }\n    std::cout << bal <<\
+        \ \"\\n\";\n    return 0;\n}\n"
+    java:
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
+        \        int bal = sc.nextInt(), lo = sc.nextInt(), hi = sc.nextInt(), n = sc.nextInt();\n   \
+        \     // TODO: apply n deltas and clamp after each step\n        System.out.println(bal);\n  \
+        \  }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
+        \        int bal = sc.nextInt();\n        int lo = sc.nextInt();\n        int hi = sc.nextInt();\n\
+        \        int n = sc.nextInt();\n        bal = Math.max(lo, Math.min(hi, bal));\n        for (int\
+        \ i = 0; i < n && sc.hasNextInt(); i++) {\n            bal = Math.max(lo, Math.min(hi, bal + sc.nextInt()));\n\
+        \        }\n        System.out.println(bal);\n    }\n}\n"
+- id: variables-control-flow-q5
+  title: Short-Circuit Evaluation Guard
+  difficulty: 1
+  question_type: mcq
+  supported_languages:
+  - python
+  - c
+  prompt_markdown: |
+    ## Problem
+    In `if (divisor != 0 && total / divisor > 5)`, why does the expression avoid a divide-by-zero fault when `divisor == 0`?
+  options:
+  - The compiler rewrites division by zero to return 0 automatically.
+  - Logical AND (`&&`) short-circuits and skips evaluating the right operand when the left operand is
+    false.
+  - Logical AND (`&&`) always evaluates the right operand first.
+  - Integer division never faults in C or Python.
+  correct_option_index: 1
+  explanation: Short-circuit evaluation stops evaluating `A && B` as soon as `A` is false, so `total /
+    divisor` is never executed when `divisor == 0`.
+- id: variables-control-flow-q6
+  title: Predict Loop Accumulator Output
+  difficulty: 2
+  question_type: predict
+  supported_languages:
+  - python
+  prompt_markdown: |
+    ## Problem
+    Trace the Python snippet below without running it and predict its exact printed output.
+  starter_code_json:
+    python: |
+      total = 0
+      for i in range(1, 6):
+          if i % 2 == 0:
+              continue
+          total += i * 2
+      print(total)
+  options:
+  - '12'
+  - '18'
+  - '24'
+  - '30'
+  correct_option_index: 1
+  explanation: Odd values in 1..5 are 1, 3, and 5; doubling and summing them gives 2 + 6 + 10 = 18.
+arena_challenges:
+- challenge_id: vcf-1
+  title: Fix Off-By-One Range Sum
+  prompt: Patch the loop so it sums integers from 1 through N inclusive.
+  language: python
+  buggy_code: "n = int(input().strip())\ntotal = 0\nfor i in range(1, n):\n    total += i\nprint(total)\n"
+  reference_patch: "n = int(input().strip())\ntotal = 0\nfor i in range(1, n + 1):\n    total += i\nprint(total)\n"
+  sample_input: '5
+
+    '
+  expected_output: '15
+
+    '
+  explanation: range(1, n) stops at n - 1; use range(1, n + 1) to include n.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '5
+
+      '
+    expected_stdout: '15
+
+      '
+    is_hidden: false
+  - stdin: '1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: true
+  - stdin: '10
+
+      '
+    expected_stdout: '55
+
+      '
+    is_hidden: true
+- challenge_id: vcf-2
+  title: Fix Even Number Counter
+  prompt: Patch the condition so it counts even integers from 1 to N inclusive.
+  language: c
+  buggy_code: "#include <stdio.h>\nint main(void) {\n    int n = 0, count = 0;\n    if (scanf(\"%d\",\
+    \ &n) != 1) return 1;\n    for (int i = 1; i <= n; i++) {\n        if (i % 2 == 1) count++;\n    }\n\
+    \    printf(\"%d\\n\", count);\n    return 0;\n}\n"
+  reference_patch: "#include <stdio.h>\nint main(void) {\n    int n = 0, count = 0;\n    if (scanf(\"\
+    %d\", &n) != 1) return 1;\n    for (int i = 1; i <= n; i++) {\n        if (i % 2 == 0) count++;\n\
+    \    }\n    printf(\"%d\\n\", count);\n    return 0;\n}\n"
+  sample_input: '6
+
+    '
+  expected_output: '3
+
+    '
+  explanation: Even numbers satisfy i % 2 == 0, not i % 2 == 1.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '6
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '1
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: true
+  - stdin: '9
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: true
+- challenge_id: vcf-3
+  title: Fix Stalled While Loop
+  prompt: Patch the loop so it sums 1..N while skipping multiples of 3 without hanging.
+  language: python
+  buggy_code: "n = int(input().strip())\ni = 1\ntotal = 0\nwhile i <= n:\n    if i % 3 == 0:\n       \
+    \ continue\n    total += i\n    i += 1\nprint(total)\n"
+  reference_patch: "n = int(input().strip())\ni = 1\ntotal = 0\nwhile i <= n:\n    if i % 3 == 0:\n  \
+    \      i += 1\n        continue\n    total += i\n    i += 1\nprint(total)\n"
+  sample_input: '5
+
+    '
+  expected_output: '12
+
+    '
+  explanation: Increment i before `continue` so multiples of 3 do not cause an infinite loop.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '5
+
+      '
+    expected_stdout: '12
+
+      '
+    is_hidden: false
+  - stdin: '6
+
+      '
+    expected_stdout: '12
+
+      '
+    is_hidden: true
+  - stdin: '2
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: true
+- challenge_id: vcf-4
+  title: C++20 Off-By-One Odd Sum
+  prompt: Fix the C++20 loop so it sums all odd integers from 1 through N inclusive (currently skips N
+    when N is odd).
+  language: cpp
+  buggy_code: "#include <iostream>\nint main() {\n    int n = 0;\n    std::cin >> n;\n    int sum = 0;\n\
+    \    for (int i = 1; i < n; ++i) {\n        if (i % 2 != 0) sum += i;\n    }\n    std::cout << sum\
+    \ << \"\\n\";\n    return 0;\n}\n"
+  reference_patch: "#include <iostream>\nint main() {\n    int n = 0;\n    std::cin >> n;\n    int sum\
+    \ = 0;\n    for (int i = 1; i <= n; ++i) {\n        if (i % 2 != 0) sum += i;\n    }\n    std::cout\
+    \ << sum << \"\\n\";\n    return 0;\n}\n"
+  sample_input: '5
+
+    '
+  expected_output: '9'
+  explanation: Use `i <= n` so the upper bound N is included when odd.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '5
+
+      '
+    expected_stdout: '9
+
+      '
+    is_hidden: false
+  - stdin: '1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: true
+- challenge_id: vcf-5
+  title: Java Switch Fall-Through Guard
+  prompt: Fix the Java switch statement so grade 'A' prints 4, 'B' prints 3, and 'C' prints 2 without
+    falling through.
+  language: java
+  buggy_code: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args)\
+    \ {\n        Scanner sc = new Scanner(System.in);\n        String g = sc.next();\n        int pts\
+    \ = 0;\n        switch (g) {\n            case \"A\": pts = 4;\n            case \"B\": pts = 3;\n\
+    \            case \"C\": pts = 2; break;\n        }\n        System.out.println(pts);\n    }\n}\n"
+  reference_patch: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[]\
+    \ args) {\n        Scanner sc = new Scanner(System.in);\n        String g = sc.next();\n        int\
+    \ pts = 0;\n        switch (g) {\n            case \"A\": pts = 4; break;\n            case \"B\"\
+    : pts = 3; break;\n            case \"C\": pts = 2; break;\n        }\n        System.out.println(pts);\n\
+    \    }\n}\n"
+  sample_input: 'A
+
+    '
+  expected_output: '4'
+  explanation: Add `break;` after each switch case to prevent fall-through.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: 'A
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: 'B
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: true

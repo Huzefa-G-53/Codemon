@@ -1,7 +1,7 @@
 FROM python:3.11-slim
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends gcc libc6-dev coreutils && \
+    apt-get install -y --no-install-recommends gcc g++ libc6-dev openjdk-17-jdk-headless coreutils && \
     rm -rf /var/lib/apt/lists/*
 
 RUN groupadd -g 1000 runner && \

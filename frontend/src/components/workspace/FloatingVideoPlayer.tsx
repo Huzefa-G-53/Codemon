@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   GripHorizontal,
   Link2,
@@ -37,8 +37,33 @@ function clampPosition(
   };
 }
 
+function readSavedYtTimestamp(
+  storageKey: string | null,
+  videoId: string | null,
+): number {
+  if (!storageKey || !videoId || typeof window === "undefined") return 0;
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as { url?: string; currentTime?: number };
+    if (
+      parsed &&
+      parsed.url === videoId &&
+      typeof parsed.currentTime === "number" &&
+      Number.isFinite(parsed.currentTime)
+    ) {
+      return Math.max(0, Math.floor(parsed.currentTime));
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return 0;
+}
+
 export function FloatingVideoPlayer() {
+  const conceptSlug = useWorkspaceStore((s) => s.conceptSlug);
   const conceptData = useWorkspaceStore((s) => s.conceptData);
+  const isVideoPipOpen = useWorkspaceStore((s) => s.isVideoPipOpen);
   const videoTimestampSec = useWorkspaceStore((s) => s.videoTimestampSec);
   const isUpdatingVideo = useWorkspaceStore((s) => s.isUpdatingVideo);
 
@@ -51,7 +76,9 @@ export function FloatingVideoPlayer() {
   const videoId = conceptData?.youtube_video_id ?? null;
   const localVideoUrl = conceptData?.local_video_url ?? null;
   const hasAnyVideo = Boolean(videoId || localVideoUrl);
+  const ytStorageKey = conceptSlug ? `codemon:yt_state:${conceptSlug}` : null;
 
+  const [hasEverOpened, setHasEverOpened] = useState(isVideoPipOpen);
   const [pos, setPos] = useState<{ x: number; y: number }>(() => {
     if (typeof window === "undefined") return { x: 24, y: 80 };
     return clampPosition(
@@ -75,6 +102,8 @@ export function FloatingVideoPlayer() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const lastSavedSecRef = useRef<number>(-1);
   const dragOriginRef = useRef<{
     mouseX: number;
     mouseY: number;
@@ -87,6 +116,54 @@ export function FloatingVideoPlayer() {
     startW: number;
     startH: number;
   } | null>(null);
+
+  if (isVideoPipOpen && !hasEverOpened) {
+    setHasEverOpened(true);
+  }
+
+  const pausePlayer = useCallback(() => {
+    iframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func: "pauseVideo", args: [] }),
+      "*",
+    );
+    localVideoRef.current?.pause();
+  }, []);
+
+  // Pause playback immediately whenever the floating window is closed or minimized
+  useEffect(() => {
+    if (!isVideoPipOpen || isMinimized) {
+      pausePlayer();
+    }
+  }, [isVideoPipOpen, isMinimized, pausePlayer]);
+
+  // Compute embed URL once per (conceptSlug, videoId) with saved start time for cold reloads
+  const { embedSrc, initialSavedSec } = useMemo(() => {
+    if (!videoId) return { embedSrc: null, initialSavedSec: 0 };
+    const saved = readSavedYtTimestamp(ytStorageKey, videoId);
+    const params = new URLSearchParams({
+      enablejsapi: "1",
+      rel: "0",
+    });
+    if (typeof window !== "undefined" && window.location?.origin) {
+      params.set("origin", window.location.origin);
+    }
+    if (saved > 2) {
+      params.set("start", String(saved));
+    }
+    return {
+      embedSrc: `https://www.youtube-nocookie.com/embed/${videoId}?${params.toString()}`,
+      initialSavedSec: saved,
+    };
+  }, [videoId, ytStorageKey]);
+
+  useEffect(() => {
+    if (initialSavedSec > 2) {
+      setVideoTimestampSec(initialSavedSec);
+      lastSavedSecRef.current = initialSavedSec;
+    } else {
+      lastSavedSecRef.current = -1;
+    }
+  }, [initialSavedSec, setVideoTimestampSec]);
 
   // Clamp inside viewport on window resize
   useEffect(() => {
@@ -151,7 +228,13 @@ export function FloatingVideoPlayer() {
     };
   }, [isDragging, isResizing, size.width, size.height, isMinimized]);
 
-  // YouTube enablejsapi timestamp handshake
+  const sendListeningHandshake = useCallback(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(JSON.stringify({ event: "listening", id: 1 }), "*");
+  }, []);
+
+  // YouTube enablejsapi timestamp listener + localStorage persistence
   useEffect(() => {
     if (!videoId) return;
 
@@ -179,9 +262,22 @@ export function FloatingVideoPlayer() {
         if (
           parsed &&
           parsed.info &&
-          typeof parsed.info.currentTime === "number"
+          typeof parsed.info.currentTime === "number" &&
+          Number.isFinite(parsed.info.currentTime)
         ) {
+          const sec = Math.max(0, Math.floor(parsed.info.currentTime));
           setVideoTimestampSec(parsed.info.currentTime);
+          if (ytStorageKey && sec !== lastSavedSecRef.current) {
+            lastSavedSecRef.current = sec;
+            try {
+              window.localStorage.setItem(
+                ytStorageKey,
+                JSON.stringify({ url: videoId, currentTime: sec }),
+              );
+            } catch {
+              // Ignore storage quota / privacy mode errors
+            }
+          }
         }
       } catch {
         // Ignore unrelated postMessage payloads
@@ -190,25 +286,12 @@ export function FloatingVideoPlayer() {
 
     window.addEventListener("message", handleMessage);
 
-    const sendHandshake = () => {
-      const win = iframeRef.current?.contentWindow;
-      if (!win) return;
-      win.postMessage(
-        JSON.stringify({ event: "listening" }),
-        "https://www.youtube.com",
-      );
-      win.postMessage(
-        JSON.stringify({ event: "command", func: "getCurrentTime", args: [] }),
-        "https://www.youtube.com",
-      );
-    };
-
-    const interval = window.setInterval(sendHandshake, 3000);
+    const interval = window.setInterval(sendListeningHandshake, 3000);
     return () => {
       window.removeEventListener("message", handleMessage);
       window.clearInterval(interval);
     };
-  }, [videoId, setVideoTimestampSec]);
+  }, [videoId, ytStorageKey, setVideoTimestampSec, sendListeningHandshake]);
 
   const startDrag = useCallback(
     (e: React.MouseEvent) => {
@@ -260,15 +343,37 @@ export function FloatingVideoPlayer() {
     }
   };
 
+  const handleClearVideo = async () => {
+    pausePlayer();
+    if (ytStorageKey && typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(ytStorageKey);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    lastSavedSecRef.current = -1;
+    await clearConceptVideo();
+  };
+
+  if (!isVideoPipOpen && (!hasEverOpened || !hasAnyVideo)) {
+    return null;
+  }
+
   return (
     <div
+      aria-hidden={!isVideoPipOpen}
       style={{
         left: `${pos.x}px`,
         top: `${pos.y}px`,
         width: isMinimized ? "270px" : `${size.width}px`,
         height: isMinimized ? "auto" : `${size.height}px`,
       }}
-      className="fixed z-40 flex flex-col overflow-hidden rounded-xl border border-[#2A2D36] bg-[#16181D] shadow-[0_16px_40px_rgba(20,21,24,0.28)]"
+      className={`fixed flex flex-col overflow-hidden rounded-xl border border-[#2A2D36] bg-[#16181D] shadow-[0_16px_40px_rgba(20,21,24,0.28)] ${
+        isVideoPipOpen
+          ? "z-40 opacity-100"
+          : "invisible pointer-events-none opacity-0 -z-10"
+      }`}
     >
       {/* Top Drag Header Bar */}
       <div
@@ -297,7 +402,7 @@ export function FloatingVideoPlayer() {
             <button
               type="button"
               disabled={isUpdatingVideo}
-              onClick={() => void clearConceptVideo()}
+              onClick={() => void handleClearVideo()}
               title="Remove video"
               className="rounded bg-[#272A34] p-1 text-[#8A8D96] transition-colors hover:text-[#FECDD3]"
             >
@@ -306,7 +411,10 @@ export function FloatingVideoPlayer() {
           )}
           <button
             type="button"
-            onClick={() => setIsMinimized((prev) => !prev)}
+            onClick={() => {
+              if (!isMinimized) pausePlayer();
+              setIsMinimized((prev) => !prev);
+            }}
             title={isMinimized ? "Restore video window" : "Minimize to pill"}
             className="rounded bg-[#272A34] p-1 text-white transition-colors hover:bg-[#343846]"
           >
@@ -318,7 +426,10 @@ export function FloatingVideoPlayer() {
           </button>
           <button
             type="button"
-            onClick={() => setVideoPipOpen(false)}
+            onClick={() => {
+              pausePlayer();
+              setVideoPipOpen(false);
+            }}
             title="Close floating video"
             className="rounded bg-[#272A34] p-1 text-white transition-colors hover:bg-[#BE123C]"
           >
@@ -327,9 +438,15 @@ export function FloatingVideoPlayer() {
         </div>
       </div>
 
-      {/* Body (Hidden when minimized) */}
-      {!isMinimized && (
-        <div className="relative flex min-h-0 flex-1 flex-col bg-[#111317]">
+      {/* Body (kept mounted when minimized via CSS visibility so iframe never resets to 0:00) */}
+      <div
+        aria-hidden={isMinimized}
+        className={
+          isMinimized
+            ? "invisible pointer-events-none absolute inset-0 -z-10 flex flex-col bg-[#111317] opacity-0"
+            : "relative flex min-h-0 flex-1 flex-col bg-[#111317]"
+        }
+      >
           {/* Inline URL / Upload Bar */}
           {(showUrlBar || !hasAnyVideo) && (
             <div className="shrink-0 space-y-2 border-b border-[#2A2D36] bg-[#16181D] p-3">
@@ -410,6 +527,7 @@ export function FloatingVideoPlayer() {
             {localVideoUrl ? (
               <video
                 key={localVideoUrl}
+                ref={localVideoRef}
                 src={resolveAssetUrl(localVideoUrl)}
                 controls
                 onTimeUpdate={(e) =>
@@ -417,11 +535,13 @@ export function FloatingVideoPlayer() {
                 }
                 className="h-full w-full bg-[#111317] object-contain"
               />
-            ) : videoId ? (
+            ) : videoId && embedSrc ? (
               <iframe
+                key={videoId}
                 ref={iframeRef}
+                onLoad={sendListeningHandshake}
                 className="h-full w-full"
-                src={`https://www.youtube.com/embed/${videoId}?enablejsapi=1&rel=0`}
+                src={embedSrc}
                 title={conceptData?.video_title ?? "Lecture Video"}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
@@ -451,8 +571,7 @@ export function FloatingVideoPlayer() {
               />
             </svg>
           </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

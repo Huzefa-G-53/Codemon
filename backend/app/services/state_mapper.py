@@ -45,6 +45,8 @@ def to_learner_snapshot(state: LearnerBktState) -> LearnerStateSnapshot:
         last_strategy_used=cast(PedagogyStrategy | None, state.last_strategy_used),
         last_strategy_helped=state.last_strategy_helped,
         last_error_tag=cast(ErrorTag | None, state.last_error_tag),
+        transfer_passes_count=int(getattr(state, "transfer_passes_count", 0) or 0),
+        last_practiced_at=getattr(state, "last_practiced_at", None),
     )
 
 
@@ -100,6 +102,7 @@ async def get_bkt_state_or_default(
         error_taxonomy_counts=default_error_counts(),
         consecutive_failures=0,
         valid_attempts_count=0,
+        transfer_passes_count=0,
         preferred_pedagogy="analogy_first",
         last_strategy_used=None,
         last_strategy_helped=None,

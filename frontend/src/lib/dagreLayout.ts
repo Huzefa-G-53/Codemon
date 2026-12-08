@@ -18,9 +18,11 @@ export function layoutSkillTree(
   graph.setDefaultEdgeLabel(() => ({}));
   graph.setGraph({
     rankdir: direction,
-    nodesep: 60,
-    ranksep: 90,
+    nodesep: 56,
+    ranksep: 110,
   });
+
+  const nodeById = new Map(nodes.map((n) => [n.id, n]));
 
   for (const node of nodes) {
     graph.setNode(node.id, {
@@ -52,16 +54,23 @@ export function layoutSkillTree(
     };
   });
 
-  const flowEdges: Edge[] = edges.map((edge) => ({
-    id: edge.id,
-    source: edge.source,
-    target: edge.target,
-    type: "smoothstep",
-    animated: edge.is_satisfied,
-    style: edge.is_satisfied
-      ? { stroke: "#15803D", strokeWidth: 2 }
-      : { stroke: "#D5D0C3", strokeWidth: 1.5, strokeDasharray: "6 5" },
-  }));
+  const flowEdges: Edge[] = edges.map((edge) => {
+    const targetNode = nodeById.get(edge.target);
+    const isMasteredPath = edge.is_satisfied && targetNode?.status === "MASTERED";
+    const isActivePath = edge.is_satisfied || targetNode?.status === "UNLOCKED";
+    return {
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      type: "default",
+      animated: isActivePath && !isMasteredPath,
+      style: isMasteredPath
+        ? { stroke: "#15803D", strokeWidth: 2.25 }
+        : isActivePath
+          ? { stroke: "#4F46E5", strokeWidth: 2 }
+          : { stroke: "#CBD5E1", strokeWidth: 1.5, strokeDasharray: "6 5" },
+    };
+  });
 
   return { nodes: flowNodes, edges: flowEdges };
 }
