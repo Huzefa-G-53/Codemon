@@ -166,6 +166,10 @@ class AttemptLog(Base):
     is_suspicious_paste: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
+    matched_pitfall_id: Mapped[str | None] = mapped_column(
+        String(128), nullable=True, index=True
+    )
+    defense_passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -194,6 +198,9 @@ class MentorInteractionLog(Base):
         nullable=False,
         index=True,
     )
+    question_id: Mapped[str | None] = mapped_column(
+        String(100), nullable=True, index=True
+    )
     language: Mapped[str] = mapped_column(String(16), nullable=False)
     mode: Mapped[str] = mapped_column(
         String(10), nullable=False, default="coach", server_default="coach"
@@ -210,7 +217,14 @@ class MentorInteractionLog(Base):
         default="socratic_question",
         server_default="socratic_question",
     )
+    context_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
     led_to_unassisted_pass: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    attributed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    comprehension_pending: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     leak_guard_triggered: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
@@ -261,8 +275,11 @@ class LearnerDoubt(Base):
     confidence: Mapped[float] = mapped_column(
         Float, nullable=False, default=0.8, server_default="0.8"
     )
+    skill_tags: Mapped[list[str]] = mapped_column(
+        JSON, nullable=False, default=list, server_default=text("'[]'")
+    )
     status: Mapped[str] = mapped_column(
-        String(16), nullable=False, default="open", server_default="open"
+        String(24), nullable=False, default="open", server_default="open"
     )
     source_log_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
@@ -351,4 +368,200 @@ class WorkspaceProcessEvent(Base):
         server_default=func.now(),
         nullable=False,
         index=True,
+    )
+
+
+class LearnerDiagnosticEvent(Base):
+    """Unified cross-app diagnostic telemetry ledger across Practice, Trace, Arena, and Mentor."""
+
+    __tablename__ = "learner_diagnostic_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    concept_slug: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    skill_tags: Mapped[list[str]] = mapped_column(
+        JSON, nullable=False, default=list, server_default=text("'[]'")
+    )
+    source_mode: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    outcome: Mapped[str] = mapped_column(String(32), nullable=False)
+    error_category: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    misconception_label: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    misconception_evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    item_difficulty: Mapped[float] = mapped_column(
+        Float, nullable=False, default=0.5, server_default="0.5"
+    )
+    time_spent_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    hints_used: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    under_time_pressure: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    strategy_used: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    source_ref_id: Mapped[str | None] = mapped_column(
+        String(160), nullable=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+        nullable=False,
+        index=True,
+    )
+
+
+class UserSkillState(Base):
+    """Per-user, per-micro-skill Multivariate Elo, velocity, and FSRS-6 DSR memory state."""
+
+    __tablename__ = "user_skill_states"
+    __table_args__ = (
+        UniqueConstraint("user_id", "skill_tag", name="uq_user_skill_state"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    concept_slug: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    skill_tag: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    theta: Mapped[float] = mapped_column(
+        Float, nullable=False, default=0.0, server_default="0.0"
+    )
+    attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    clean_passes: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    hint_passes: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    arena_passes: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    arena_failures: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    learning_velocity: Mapped[float] = mapped_column(
+        Float, nullable=False, default=0.0, server_default="0.0"
+    )
+    avg_solve_time_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    classification: Mapped[str] = mapped_column(
+        String(24),
+        nullable=False,
+        default="unassessed",
+        server_default="unassessed",
+    )
+    fsrs_stability: Mapped[float] = mapped_column(
+        Float, nullable=False, default=0.0, server_default="0.0"
+    )
+    fsrs_difficulty: Mapped[float] = mapped_column(
+        Float, nullable=False, default=5.0, server_default="5.0"
+    )
+    fsrs_lapses: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    last_practiced_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    next_review_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    user_override_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+class UserBanditArmState(Base):
+    """Per-user Contextual Thompson Sampling Beta posterior for teaching strategy arms."""
+
+    __tablename__ = "user_bandit_arm_states"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "context_key", "strategy", name="uq_user_bandit_arm"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    context_key: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    strategy: Mapped[str] = mapped_column(String(40), nullable=False)
+    alpha: Mapped[float] = mapped_column(
+        Float, nullable=False, default=1.5, server_default="1.5"
+    )
+    beta: Mapped[float] = mapped_column(
+        Float, nullable=False, default=1.5, server_default="1.5"
+    )
+    pulls: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    last_updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+class MatchDebrief(Base):
+    """Cached dual-channel post-exam teacher debrief per (match_id, user_id, persona_id)."""
+
+    __tablename__ = "match_debriefs"
+    __table_args__ = (
+        UniqueConstraint(
+            "match_id", "user_id", "persona_id", name="uq_match_debrief_user_persona"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    match_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("arena_ranked_matches.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    persona_id: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="study_buddy", server_default="study_buddy"
+    )
+    diagnosis_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    whiteboard_debrief_json: Mapped[dict[str, object]] = mapped_column(
+        JSON, nullable=False, default=dict, server_default=text("'{}'")
+    )
+    spoken_debrief_script: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+        nullable=False,
     )

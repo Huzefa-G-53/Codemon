@@ -2,6 +2,7 @@ import asyncio
 from collections import defaultdict, deque
 from datetime import datetime, timezone
 import json
+import logging
 import time
 from typing import Literal, cast
 from uuid import UUID, uuid4
@@ -20,8 +21,10 @@ from app.core.redis import get_redis
 from app.models.cognitive import (
     AttemptLog,
     LearnerBktState,
+    LearnerDiagnosticEvent,
     LearnerDoubt,
     MentorInteractionLog,
+    UserSkillState,
 )
 from app.models.concept import ConceptNode, PrerequisiteEdge, Question
 from app.models.user import User
@@ -38,6 +41,7 @@ from app.schemas.cognitive import (
     SpeechScriptRequest,
     SpeechScriptResponse,
 )
+from app.services.attempt_evaluator import fetch_cached_suspected_pitfall
 from app.services.bkt_engine import compute_effective_mastery, default_error_counts
 from app.services.domain_types import (
     ConceptType,
@@ -57,7 +61,22 @@ from app.services.learner_profile import (
     select_optimal_strategy,
     to_legacy_pedagogy,
 )
-from app.services.mentor_service import MentorLLMClient, SpokenSentenceStreamSplitter
+from app.services.cognitive_pipeline import process_diagnostic_event
+from app.services.mentor_service import (
+    DualOutputStreamSplitter,
+    MentorLLMClient,
+    SPOKEN_SCRIPT_DELIMITER,
+    SpokenSentenceStreamSplitter,
+)
+from app.services.mistake_classifier import (
+    detect_comprehension_confirmation,
+    detect_confusion_signal,
+    resolve_pending_comprehension,
+)
+from app.services.teaching_bandit import (
+    build_context_key,
+    select_teaching_strategy,
+)
 from app.services.prompt_compiler import (
     compile_spoken_teacher_prompt,
     compile_whiteboard_prompt,
@@ -71,6 +90,7 @@ from app.services.state_mapper import (
 )
 
 mentor_router = APIRouter()
+logger = logging.getLogger(__name__)
 
 _MENTOR_RATE_LIMIT_MAX = 30
 _MENTOR_RATE_LIMIT_WINDOW_SEC = 60.0
@@ -125,6 +145,84 @@ def _extract_problem_summary(prompt_markdown: str) -> str:
     return ""
 
 
+async def _build_bandit_directives(
+    db: AsyncSession,
+    user_id: UUID,
+    concept_slug: str,
+    cross_profile,
+) -> tuple[str, str, dict[str, object]]:
+    """Select bandit strategy (excluding immediately missed modality) and compile Strong-Suit directives."""
+    all_skills = list(
+        (
+            await db.execute(
+                select(UserSkillState).where(UserSkillState.user_id == user_id)
+            )
+        ).scalars().all()
+    )
+    concept_skills = [s for s in all_skills if s.concept_slug == concept_slug]
+    recent_events = list(
+        (
+            await db.execute(
+                select(LearnerDiagnosticEvent)
+                .where(
+                    LearnerDiagnosticEvent.user_id == user_id,
+                    LearnerDiagnosticEvent.concept_slug == concept_slug,
+                )
+                .order_by(LearnerDiagnosticEvent.created_at.desc())
+                .limit(12)
+            )
+        ).scalars().all()
+    )
+
+    context_key = build_context_key(concept_slug, recent_events, concept_skills)
+    exclude_strategy: str | None = None
+    latest_teach = next(
+        (e for e in recent_events if e.source_mode == "mentor_teach"), None
+    )
+    if (
+        latest_teach is not None
+        and latest_teach.outcome == "comprehension_miss"
+        and latest_teach.strategy_used
+    ):
+        exclude_strategy = latest_teach.strategy_used
+
+    chosen_strategy, _, _ = await select_teaching_strategy(
+        db,
+        user_id,
+        context_key,
+        exclude_strategy=exclude_strategy,
+    )
+
+    strong_anchors = [
+        s.skill_tag
+        for s in sorted(
+            (s for s in all_skills if s.classification == "strong_suit"),
+            key=lambda s: (-float(s.theta or 0.0), s.skill_tag),
+        )[:2]
+    ]
+    weak_mistakes: list[str] = []
+    for ev in recent_events:
+        if ev.error_category and len(weak_mistakes) < 2:
+            tag = (ev.skill_tags or [f"{concept_slug}:core"])[0]
+            lbl = ev.misconception_label or ev.error_category
+            weak_mistakes.append(
+                f"{tag} ({ev.error_category}: {lbl} in {ev.source_mode})"
+            )
+    if cross_profile is not None:
+        for d_tag, d_sum in getattr(cross_profile, "open_doubts", []) or []:
+            if d_tag == "prerequisite_doubt" and len(weak_mistakes) < 3:
+                weak_mistakes.append(f"prerequisite_doubt: {d_sum[:80]}")
+
+    directives: dict[str, object] = {
+        "chosen_strategy": chosen_strategy,
+        "context_key": context_key,
+        "exclude_strategy": exclude_strategy,
+        "strong_suit_anchors": strong_anchors,
+        "active_weaknesses_and_mistakes": weak_mistakes,
+    }
+    return chosen_strategy, context_key, directives
+
+
 async def _persist_interaction(
     session_factory: async_sessionmaker[AsyncSession],
     *,
@@ -143,17 +241,33 @@ async def _persist_interaction(
     assistant_response: str,
     p_mastery_snapshot: float,
     leak_guard_triggered: bool = False,
+    question_id: str | None = None,
+    context_key: str | None = None,
 ) -> UUID:
     """Persist MentorInteractionLog and (in coach mode) update last_strategy_used."""
     async with session_factory() as session:
         async with session.begin():
+            if mode == "teach":
+                await session.execute(
+                    update(MentorInteractionLog)
+                    .where(
+                        MentorInteractionLog.user_id == user_id,
+                        MentorInteractionLog.concept_node_id == concept_node_id,
+                        MentorInteractionLog.mode == "teach",
+                        MentorInteractionLog.comprehension_pending.is_(True),
+                    )
+                    .values(comprehension_pending=False)
+                )
             log = MentorInteractionLog(
                 user_id=user_id,
                 concept_node_id=concept_node_id,
+                question_id=question_id,
                 language=language,
                 mode=mode,
                 persona_used=persona_used,
                 strategy_used=strategy_used,
+                context_key=context_key,
+                comprehension_pending=(mode == "teach"),
                 leak_guard_triggered=leak_guard_triggered,
                 user_message=user_message,
                 code_snapshot=code_snapshot,
@@ -234,12 +348,15 @@ async def update_mentor_persona(
     tags=["mentor"],
 )
 async def synthesize_mentor_tts(payload: MentorTtsRequest) -> Response:
-    """Synthesize expressive local Kokoro neural WAV audio for the active mentor persona."""
+    """Synthesize expressive local Pocket TTS neural WAV audio for the active mentor persona."""
     try:
         audio_bytes = await synthesize_speech_wav(
             payload.text, persona=payload.persona
         )
     except Exception as exc:
+        logger.exception(
+            "POST /api/v1/mentor/tts failed for persona=%s", payload.persona
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Neural TTS service unavailable: {exc}",
@@ -315,6 +432,12 @@ async def generate_mentor_speech_script(
                 if ref_code:
                     reference_solutions.append((q_obj.title, ref_code))
 
+    spoken_directives: dict[str, object] | None = None
+    if resolved_user_id is not None:
+        _, _, spoken_directives = await _build_bandit_directives(
+            db, resolved_user_id, concept.slug, cross_profile
+        )
+
     spoken_prompt = compile_spoken_teacher_prompt(
         concept=concept_snapshot,
         state=learner_snapshot,
@@ -328,6 +451,7 @@ async def generate_mentor_speech_script(
         persona=payload.persona,
         assistant_reply=payload.assistant_reply,
         trace_summary=payload.trace_summary,
+        pedagogical_directives=spoken_directives,
     )
 
     mentor_client: MentorLLMClient = request.app.state.mentor_client
@@ -340,10 +464,21 @@ async def generate_mentor_speech_script(
             max_tokens=900,
         )
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Mentor spoken script upstream error: {exc}",
-        ) from exc
+        status_code = getattr(exc, "status_code", None)
+        logger.warning(
+            "POST /api/v1/mentor/speech-script upstream error (status=%s, type=%s): %s",
+            status_code,
+            type(exc).__name__,
+            exc,
+        )
+        # Degrade gracefully instead of crashing the UI with 502 when OmniRoute is unreachable
+        raw_script = (payload.assistant_reply or "").strip()
+        if not raw_script:
+            return SpeechScriptResponse(
+                sentences=[],
+                full_script="",
+                persona=payload.persona,
+            )
 
     guarded_script = raw_script
     if payload.mode == "coach" and reference_solutions:
@@ -378,6 +513,7 @@ async def mentor_chat(
     request: Request,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
+    redis_client: aioredis.Redis = Depends(get_redis),
 ):
     """Compile adaptive XML system prompt and stream or return mentor guidance."""
     user = (
@@ -405,6 +541,31 @@ async def mentor_chat(
     if payload.persona is not None and payload.persona != user.mentor_persona:
         user.mentor_persona = payload.persona
         await db.commit()
+
+    # Check if learner's message resolves a pending mentor_teach comprehension check
+    if detect_confusion_signal(payload.message):
+        comp_event = await resolve_pending_comprehension(
+            db,
+            user_id=user.id,
+            concept_node_id=concept.id,
+            concept_slug=concept.slug,
+            passed=False,
+            evidence=payload.message[:200],
+        )
+        if comp_event is not None:
+            await process_diagnostic_event(db, comp_event)
+            await db.commit()
+    elif detect_comprehension_confirmation(payload.message):
+        comp_event = await resolve_pending_comprehension(
+            db,
+            user_id=user.id,
+            concept_node_id=concept.id,
+            concept_slug=concept.slug,
+            passed=True,
+        )
+        if comp_event is not None:
+            await process_diagnostic_event(db, comp_event)
+            await db.commit()
 
     state = await get_bkt_state_or_default(db, user.id, concept)
     p_mastery_snapshot = float(state.p_mastery)
@@ -489,6 +650,18 @@ async def mentor_chat(
         else None
     )
 
+    suspected_pitfall = await fetch_cached_suspected_pitfall(
+        redis_client, payload.user_id, concept.slug
+    )
+    if suspected_pitfall is not None:
+        cross_profile.suspected_pitfall = suspected_pitfall
+
+    bandit_strategy, bandit_context_key, pedagogical_directives = (
+        await _build_bandit_directives(db, user.id, concept.slug, cross_profile)
+    )
+    if payload.mode == "teach":
+        strategy_used = bandit_strategy
+
     compiled_system_prompt = compile_whiteboard_prompt(
         concept=concept_snapshot,
         state=learner_snapshot,
@@ -504,6 +677,9 @@ async def mentor_chat(
         recommended_strategy=strategy_used if payload.mode == "coach" else None,
         persona=active_persona,
         spoken_context=payload.spoken_context,
+        suspected_pitfall=suspected_pitfall,
+        pedagogical_directives=pedagogical_directives,
+        include_spoken_script=payload.include_spoken_script,
     )
 
     mentor_client: MentorLLMClient = request.app.state.mentor_client
@@ -550,6 +726,8 @@ async def mentor_chat(
                 detail=f"Mentor LLM upstream error: {exc}",
             ) from exc
 
+        if payload.include_spoken_script and SPOKEN_SCRIPT_DELIMITER in raw_response:
+            raw_response = raw_response.split(SPOKEN_SCRIPT_DELIMITER, 1)[0].rstrip()
         assistant_response, leak_guard_triggered = _apply_solution_guard(raw_response)
 
         log_id = await _persist_interaction(
@@ -569,6 +747,8 @@ async def mentor_chat(
             assistant_response=assistant_response,
             p_mastery_snapshot=p_mastery_snapshot,
             leak_guard_triggered=leak_guard_triggered,
+            question_id=payload.question_id,
+            context_key=bandit_context_key,
         )
         background_tasks.add_task(
             extract_and_store_doubt,
@@ -578,6 +758,7 @@ async def mentor_chat(
             payload.message,
             log_id,
             concept_title=concept_title,
+            concept_slug=concept_slug,
             active_error_tag=active_error_tag,
             llm_client=mentor_client,
         )
@@ -603,6 +784,7 @@ async def mentor_chat(
                 payload.message,
                 persisted_ref["log_id"],
                 concept_title=concept_title,
+                concept_slug=concept_slug,
                 active_error_tag=active_error_tag,
                 llm_client=mentor_client,
             )
@@ -612,6 +794,8 @@ async def mentor_chat(
     async def event_generator():
         screen_parts: list[str] = []
         completed = False
+        dual_splitter = DualOutputStreamSplitter() if payload.include_spoken_script else None
+        raw_spoken = ""
         try:
             async for chunk in mentor_client.stream_chat(
                 system_prompt=compiled_system_prompt,
@@ -622,12 +806,31 @@ async def mentor_chat(
                 history=history_turns,
                 max_tokens=max_tokens,
             ):
-                screen_parts.append(chunk)
-                yield (
-                    "data: "
-                    + json.dumps({"type": "token", "content": chunk, "delta": chunk})
-                    + "\n\n"
-                )
+                if dual_splitter is not None:
+                    for visual_chunk in dual_splitter.feed(chunk):
+                        screen_parts.append(visual_chunk)
+                        yield (
+                            "data: "
+                            + json.dumps({"type": "token", "content": visual_chunk, "delta": visual_chunk})
+                            + "\n\n"
+                        )
+                else:
+                    screen_parts.append(chunk)
+                    yield (
+                        "data: "
+                        + json.dumps({"type": "token", "content": chunk, "delta": chunk})
+                        + "\n\n"
+                    )
+
+            if dual_splitter is not None:
+                rem_visual, raw_spoken = dual_splitter.flush()
+                for visual_chunk in rem_visual:
+                    screen_parts.append(visual_chunk)
+                    yield (
+                        "data: "
+                        + json.dumps({"type": "token", "content": visual_chunk, "delta": visual_chunk})
+                        + "\n\n"
+                    )
 
             raw_screen = "".join(screen_parts)
             assistant_response, leak_guard_triggered = _apply_solution_guard(
@@ -664,9 +867,28 @@ async def mentor_chat(
                     assistant_response=assistant_response,
                     p_mastery_snapshot=p_mastery_snapshot,
                     leak_guard_triggered=leak_guard_triggered,
+                    question_id=payload.question_id,
+                    context_key=bandit_context_key,
                 )
             )
             persisted_ref["log_id"] = log_id
+            if payload.include_spoken_script and raw_spoken.strip():
+                guarded_spoken, _ = _apply_solution_guard(raw_spoken)
+                spoken_splitter = SpokenSentenceStreamSplitter()
+                spoken_sentences = spoken_splitter.feed(guarded_spoken) + spoken_splitter.flush()
+                cleaned_script = " ".join(spoken_sentences).strip()
+                if cleaned_script:
+                    yield (
+                        "data: "
+                        + json.dumps(
+                            {
+                                "type": "speech_script",
+                                "script": cleaned_script,
+                                "sentences": spoken_sentences,
+                            }
+                        )
+                        + "\n\n"
+                    )
             completed = True
             yield "data: [DONE]\n\n"
         except Exception as exc:

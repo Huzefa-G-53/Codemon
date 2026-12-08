@@ -30,6 +30,7 @@ import {
   LeagueBadge,
 } from "@/components/cards/CardLeagueFrame";
 import { CardStatGrowthBars } from "@/components/cards/CardStatGrowthBars";
+import { MatchDebriefDrawer } from "@/components/arena/MatchDebriefDrawer";
 import {
   cancelRankedMatchmaking,
   enqueueRankedMatchmaking,
@@ -78,6 +79,14 @@ export function RankedDuelArena({
   const [queueWaitSec, setQueueWaitSec] = useState(0);
   const [enqueueBusy, setEnqueueBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [focusConceptSlug, setFocusConceptSlug] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return new URLSearchParams(window.location.search).get("focus_concept");
+  });
+  const [focusSkillTag, setFocusSkillTag] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return new URLSearchParams(window.location.search).get("focus_skill");
+  });
 
   // Active / completed match state
   const [activeMatchId, setActiveMatchId] = useState<string | null>(null);
@@ -288,7 +297,10 @@ export function RankedDuelArena({
     return () => window.clearInterval(id);
   }, [matchState]);
 
-  const handleEnqueue = async (preferBot: boolean) => {
+  const handleEnqueue = async (
+    preferBot: boolean,
+    opts?: { focusConcept?: string | null; focusSkill?: string | null },
+  ) => {
     if (!userId) return;
     setErrorMsg(null);
     setEnqueueBusy(true);
@@ -296,6 +308,12 @@ export function RankedDuelArena({
       const res = await enqueueRankedMatchmaking({
         user_id: userId,
         prefer_bot: preferBot,
+        ...(preferBot && (opts?.focusConcept || focusConceptSlug)
+          ? { focus_concept_slug: opts?.focusConcept ?? focusConceptSlug }
+          : {}),
+        ...(preferBot && (opts?.focusSkill || focusSkillTag)
+          ? { focus_skill_tag: opts?.focusSkill ?? focusSkillTag }
+          : {}),
       });
       setQueueStatus(res);
       setQueueWaitSec(Math.floor(res.queue_wait_seconds));
@@ -568,6 +586,9 @@ export function RankedDuelArena({
             </div>
           )}
 
+          {/* Post-Exam Teacher Debrief (Kokoro Voice + Whiteboard Breakdown) */}
+          <MatchDebriefDrawer matchId={matchState.match_id} />
+
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button
               type="button"
@@ -724,6 +745,13 @@ export function RankedDuelArena({
                   </strong>
                 </span>
               </div>
+
+              {matchState.is_bot_match && activeRound.calibration_reason && (
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/35 bg-indigo-500/15 px-3 py-1 font-mono text-[10px] font-semibold text-indigo-200">
+                  <Sparkles className="h-3 w-3 text-indigo-300" />
+                  {activeRound.calibration_reason}
+                </div>
+              )}
 
               <h3 className="text-xl font-extrabold text-white">
                 {activeRound.title}
@@ -883,6 +911,54 @@ export function RankedDuelArena({
           >
             <X className="h-4 w-4" />
           </button>
+        </div>
+      )}
+
+      {/* Targeted Bot Drill Banner when deep-linked from Teacher Prescription */}
+      {!isQueued && (focusConceptSlug || focusSkillTag) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-400/50 bg-indigo-950/50 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <Bot className="h-5 w-5 shrink-0 text-indigo-300" />
+            <div>
+              <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-indigo-300">
+                Targeted Bot Drill Calibrated
+              </div>
+              <p className="text-sm font-bold text-white">
+                Round 1 locked to{" "}
+                <span className="font-mono text-indigo-200">
+                  {focusSkillTag ?? focusConceptSlug}
+                </span>{" "}
+                under 90s Arena pressure.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={neededForRanked > 0 || enqueueBusy || !userId}
+              onClick={() =>
+                void handleEnqueue(true, {
+                  focusConcept: focusConceptSlug,
+                  focusSkill: focusSkillTag,
+                })
+              }
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-500 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-400 disabled:opacity-45"
+            >
+              <Swords className="h-3.5 w-3.5" />
+              Launch Calibrated Bot Drill
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFocusConceptSlug(null);
+                setFocusSkillTag(null);
+              }}
+              aria-label="Clear targeted bot drill"
+              className="cursor-pointer rounded-lg border border-indigo-400/30 p-1.5 text-indigo-200 hover:bg-indigo-500/20"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       )}
 

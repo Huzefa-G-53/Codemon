@@ -45,6 +45,23 @@ def validate_pack_structure(pack: CurriculumPackSpec) -> list[str]:
                     errors.append(
                         f"{concept.slug}/{q.id}: {q.question_type} must have 0 <= correct_option_index < 4"
                     )
+            if any(not str(t).strip() for t in q.skill_tags):
+                errors.append(
+                    f"{concept.slug}/{q.id}: skill_tags cannot contain blank strings"
+                )
+            if q.difficulty_beta is not None and not (-2.0 <= q.difficulty_beta <= 2.0):
+                errors.append(
+                    f"{concept.slug}/{q.id}: difficulty_beta must be in [-2.0, 2.0]"
+                )
+        for ch in concept.arena_challenges:
+            if any(not str(t).strip() for t in ch.skill_tags):
+                errors.append(
+                    f"{concept.slug}/{ch.challenge_id}: skill_tags cannot contain blank strings"
+                )
+            if ch.difficulty_beta is not None and not (-2.0 <= ch.difficulty_beta <= 2.0):
+                errors.append(
+                    f"{concept.slug}/{ch.challenge_id}: difficulty_beta must be in [-2.0, 2.0]"
+                )
     return errors
 
 
@@ -145,6 +162,46 @@ async def run_sandbox_checks(
             )
         return None
 
+    async def _check_pitfall(concept, pitfall) -> str | None:
+        if not pitfall.buggy_code or pitfall.question_index is None:
+            return None
+        if not (1 <= pitfall.question_index <= len(concept.questions)):
+            return (
+                f"Pitfall {concept.slug}/{pitfall.id}: question_index "
+                f"{pitfall.question_index} out of range"
+            )
+        target_q = concept.questions[pitfall.question_index - 1]
+        specs = [
+            TestCaseSpec(
+                stdin=tc.stdin,
+                expected_stdout=tc.expected_stdout,
+                is_hidden=tc.is_hidden,
+            )
+            for tc in target_q.test_cases_for_language(pitfall.buggy_language)
+        ]
+        async with sem:
+            res = await execute_code(
+                language=pitfall.buggy_language,
+                source_code=pitfall.buggy_code,
+                test_cases=specs,
+                time_limit_ms=target_q.time_limit_ms,
+                memory_limit_mb=target_q.memory_limit_mb,
+            )
+        failed_indices = [r.index for r in res.test_results if not r.passed]
+        if not failed_indices:
+            return (
+                f"Pitfall {concept.slug}/{pitfall.id}: buggy_code unexpectedly PASSED all tests "
+                f"on {target_q.id}"
+            )
+        if pitfall.failing_test_indices and set(failed_indices) != set(
+            pitfall.failing_test_indices
+        ):
+            return (
+                f"Pitfall {concept.slug}/{pitfall.id}: expected failing_test_indices "
+                f"{sorted(pitfall.failing_test_indices)}, got {sorted(failed_indices)}"
+            )
+        return None
+
     async def _check_concept(concept) -> list[str]:
         q_tasks = [
             _check_question(q, lang)
@@ -158,12 +215,18 @@ async def run_sandbox_checks(
             if q.question_type == "predict"
         ]
         a_tasks = [_check_arena(ch) for ch in concept.arena_challenges]
-        q_results, p_results, a_results = await asyncio.gather(
+        f_tasks = [
+            _check_pitfall(concept, pitfall)
+            for pitfall in concept.common_pitfalls
+            if pitfall.buggy_code
+        ]
+        q_results, p_results, a_results, f_results = await asyncio.gather(
             asyncio.gather(*q_tasks),
             asyncio.gather(*p_tasks),
             asyncio.gather(*a_tasks),
+            asyncio.gather(*f_tasks),
         )
-        c_errors = [err for err in (*q_results, *p_results) if err is not None]
+        c_errors = [err for err in (*q_results, *p_results, *f_results) if err is not None]
         for errs in a_results:
             c_errors.extend(errs)
         status = "OK" if not c_errors else f"{len(c_errors)} FAIL(s)"

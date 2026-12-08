@@ -12,7 +12,7 @@ from app.services.domain_types import (
 )
 
 BASE_P_INIT: float = 0.15
-BASE_P_TRANSIT: float = 0.22
+BASE_P_TRANSIT: float = 0.08
 
 DIFFICULTY_GUESS: dict[int, float] = {1: 0.28, 2: 0.22, 3: 0.15, 4: 0.10}
 DIFFICULTY_SLIP: dict[int, float] = {1: 0.08, 2: 0.10, 3: 0.12, 4: 0.14}
@@ -24,6 +24,8 @@ _ALL_ERROR_TAGS: tuple[ErrorTag, ...] = (
     "memory_corruption",
     "integer_overflow",
     "zero_division",
+    "infinite_loop",
+    "recursion_overflow",
     "recursion_or_loop",
     "type_or_symbol",
     "logic_mismatch",
@@ -35,6 +37,8 @@ _NON_SYNTAX_PRIORITY: tuple[ErrorTag, ...] = (
     "memory_corruption",
     "integer_overflow",
     "zero_division",
+    "infinite_loop",
+    "recursion_overflow",
     "recursion_or_loop",
     "type_or_symbol",
     "logic_mismatch",
@@ -147,6 +151,7 @@ def evaluate_learner_transition(
     paste_burst_ratio: float = 0.0,
     keystroke_count: int = 0,
     question_type: str = "code",
+    code_length: int = 0,
 ) -> BktUpdateResult:
     """Evaluate a verified submission with difficulty-modulated BKT and anti-paste gating."""
     is_option_question = question_type in ("mcq", "predict")
@@ -154,12 +159,15 @@ def evaluate_learner_transition(
     if passed and is_repeat_question:
         evidence_weight = 0.0
     elif passed:
+        min_genuine_keystrokes = max(20, code_length // 4) if code_length > 0 else 20
+        has_genuine_editing = (
+            keystroke_count >= min_genuine_keystrokes
+            or compile_iterations >= 2
+        )
         is_suspicious_paste = (
             not is_option_question
             and paste_burst_ratio >= 0.70
-            and compile_iterations == 0
-            and trace_runs_before_pass == 0
-            and keystroke_count < 15
+            and not has_genuine_editing
         )
         evidence_weight = 1.0
         if hint_assisted:
@@ -187,10 +195,15 @@ def evaluate_learner_transition(
         and state.transfer_passes_count >= 1
     )
 
+    concept_p_t = (
+        float(concept.bkt_p_t)
+        if getattr(concept, "bkt_p_t", None) is not None and float(concept.bkt_p_t) > 0.0
+        else BASE_P_TRANSIT
+    )
     p_after = compute_bkt_step(
         p_l=state.p_mastery,
         is_correct=passed,
-        p_t=BASE_P_TRANSIT,
+        p_t=concept_p_t,
         p_g=p_g,
         p_s=p_s,
         error_tag=error_tag,

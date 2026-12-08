@@ -17,12 +17,32 @@ lecture_markdown: Arrays store elements contiguously in memory so index `i` maps
   + i * element_size` in O(1) time. Valid indices always span `0` through `N - 1`; guarding empty inputs
   (`N = 0`) and loop bounds prevents out-of-bounds reads and buffer overflows.
 common_pitfalls:
-- Reading or writing at index `N` (past valid `0..N-1` bounds)
-- Failing to guard empty arrays (`N = 0`)
-- Swapping the full range `0..N-1` during in-place reversal instead of `0..N/2`
+- id: reverse-swaps-full-length
+  label: In-place reverse swaps across full array instead of half
+  question_index: 1
+  failing_test_indices:
+  - 0
+  diagnostic_hint: Swapping i with n-1-i for all i in 0..n-1 reverses the array twice, undoing the swap.
+  buggy_code: "import sys\ndata = sys.stdin.read().split()\nn = int(data[0]) if data else 0\na = [int(x)\
+    \ for x in data[1:1+n]]\nfor i in range(n):\n    a[i], a[n - 1 - i] = a[n - 1 - i], a[i]\nprint('\
+    \ '.join(map(str, a)))\n"
+- id: prefix-sum-off-by-one-last
+  label: Prefix-sum loop stops at n - 1 and drops the final element
+  question_index: 2
+  failing_test_indices:
+  - 0
+  - 2
+  diagnostic_hint: Check your loop bound; the final prefix sum entry is omitted.
+  buggy_code: "import sys\ndata = sys.stdin.read().split()\nn = int(data[0]) if data else 0\na = [int(x)\
+    \ for x in data[1:1+n]]\nout = []\ns = 0\nfor i in range(max(0, n - 1)):\n    s += a[i]\n    out.append(str(s))\n\
+    print(' '.join(out))\n"
 questions:
 - id: arrays-memory-layout-q1
   title: Reverse Array In-Place
+  difficulty_beta: -1.6
+  skill_tags:
+  - in-place-mutation
+  - index-bounds
   difficulty: 1
   supported_languages:
   - python
@@ -126,8 +146,29 @@ questions:
         \ new StringBuilder();\n        for (int i = 0; i < n; i++) {\n            if (i > 0) sb.append('\
         \ ');\n            sb.append(arr[i]);\n        }\n        System.out.println(sb.toString());\n\
         \    }\n}\n"
+  counterexample_spec:
+    input_kind: int_list
+    comparison_mode: exact
+    candidate_inputs:
+    - '0
+
+      '
+    - '5
+
+      1 2 3 2 1
+
+      '
+    - '4
+
+      10 20 30 40
+
+      '
 - id: arrays-memory-layout-q2
   title: Running Prefix Sums
+  difficulty_beta: -1.0
+  skill_tags:
+  - prefix-accumulation
+  - contiguous-traversal
   difficulty: 2
   supported_languages:
   - python
@@ -223,8 +264,29 @@ questions:
         \   StringBuilder sb = new StringBuilder();\n        for (int i = 0; i < n && sc.hasNextInt();\
         \ i++) {\n            running += sc.nextInt();\n            if (i > 0) sb.append(' ');\n     \
         \       sb.append(running);\n        }\n        System.out.println(sb.toString());\n    }\n}\n"
+  counterexample_spec:
+    input_kind: int_list
+    comparison_mode: exact
+    candidate_inputs:
+    - '0
+
+      '
+    - '3
+
+      5 -2 7
+
+      '
+    - '4
+
+      1 2 3 4
+
+      '
 - id: arrays-memory-layout-q3
   title: Strict Prefix-Maximum Counter
+  difficulty_beta: -0.4
+  skill_tags:
+  - prefix-accumulation
+  - contiguous-traversal
   difficulty: 3
   supported_languages:
   - python
@@ -321,8 +383,30 @@ questions:
         \ i++) {\n            int cur = sc.nextInt();\n            if (cur > best) {\n               \
         \ best = cur;\n                count++;\n            }\n        }\n        System.out.println(count);\n\
         \    }\n}\n"
+  counterexample_spec:
+    input_kind: int_list
+    comparison_mode: exact
+    candidate_inputs:
+    - '0
+
+      '
+    - '5
+
+      3 1 4 4 6
+
+      '
+    - '4
+
+      -10 -5 -5 0
+
+      '
 - id: arrays-memory-layout-q4
   title: Circular Right-Rotate by K
+  difficulty_beta: 0.2
+  skill_tags:
+  - in-place-mutation
+  - index-bounds
+  - contiguous-traversal
   difficulty: 4
   supported_languages:
   - python
@@ -419,16 +503,39 @@ questions:
         \ % n) + n) % n;\n        StringBuilder sb = new StringBuilder();\n        for (int i = 0; i <\
         \ n; i++) {\n            if (i > 0) sb.append(' ');\n            sb.append(arr[(i - shift + n)\
         \ % n]);\n        }\n        System.out.println(sb.toString());\n    }\n}\n"
+  counterexample_spec:
+    input_kind: custom_cases
+    comparison_mode: exact
+    candidate_inputs:
+    - '0 7
+
+      '
+    - '5 2
+
+      1 2 3 4 5
+
+      '
+    - '4 6
+
+      10 20 30 40
+
+      '
 - id: arrays-memory-layout-q5
   title: Contiguous Array Indexing Complexity
+  difficulty_beta: -1.6
+  skill_tags:
+  - contiguous-traversal
+  - string-termination
   difficulty: 1
   question_type: mcq
   supported_languages:
   - python
   - c
-  prompt_markdown: |
-    ## Problem
+  prompt_markdown: '## Problem
+
     Why is random access `arr[i]` an `O(1)` operation on a contiguous C array `int arr[N]`?
+
+    '
   options:
   - The CPU runs binary search over the indices.
   - The element address is computed directly as `base_address + i * sizeof(int)`.
@@ -439,19 +546,21 @@ questions:
     in a single arithmetic step.
 - id: arrays-memory-layout-q6
   title: Predict In-Place Slice Mutation
+  difficulty_beta: -1.0
+  skill_tags:
+  - in-place-mutation
+  - string-termination
   difficulty: 2
   question_type: predict
   supported_languages:
   - python
-  prompt_markdown: |
-    ## Problem
+  prompt_markdown: '## Problem
+
     Trace the array loop below and predict the exact printed output.
+
+    '
   starter_code_json:
-    python: |
-      arr = [2, 4, 6, 8]
-      for i in range(1, len(arr)):
-          arr[i] += arr[i - 1]
-      print(arr[-1])
+    python: "arr = [2, 4, 6, 8]\nfor i in range(1, len(arr)):\n    arr[i] += arr[i - 1]\nprint(arr[-1])\n"
   options:
   - '12'
   - '14'
@@ -462,6 +571,10 @@ questions:
 arena_challenges:
 - challenge_id: aml-1
   title: Fix Array Out-Of-Bounds Loop
+  difficulty_beta: -0.3
+  skill_tags:
+  - index-bounds
+  - contiguous-traversal
   prompt: Patch the loop bound so it sums the N input integers without reading past the array.
   language: c
   buggy_code: "#include <stdio.h>\nint main(void) {\n    int n = 0, arr[16] = {0};\n    if (scanf(\"%d\"\
@@ -503,6 +616,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: aml-2
   title: Fix Half-Open Slice Bounds
+  difficulty_beta: 0.3
+  skill_tags:
+  - index-bounds
+  - string-termination
   prompt: Patch the slice so it prints the last 3 elements of the list.
   language: python
   buggy_code: 'nums = list(map(int, input().split()))
@@ -544,6 +661,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: aml-3
   title: Fix Double-Swap Array Reversal
+  difficulty_beta: 0.0
+  skill_tags:
+  - in-place-mutation
+  - index-bounds
   prompt: Patch the reversal loop so it reverses the array instead of swapping back to the original.
   language: c
   buggy_code: "#include <stdio.h>\nint main(void) {\n    int n = 0, a[16] = {0};\n    if (scanf(\"%d\"\
@@ -587,6 +708,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: aml-4
   title: C++20 Vector Out-of-Bounds Loop
+  difficulty_beta: 0.2
+  skill_tags:
+  - index-bounds
+  - contiguous-traversal
   prompt: Fix the C++20 vector loop so it sums all elements without reading past `nums.size()`.
   language: cpp
   buggy_code: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0;\n    std::cin >> n;\n\
@@ -626,6 +751,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: aml-5
   title: Java ArrayIndexOutOfBounds Fix
+  difficulty_beta: 0.3
+  skill_tags:
+  - index-bounds
+  - contiguous-traversal
   prompt: Fix the Java loop so it finds the maximum element without throwing `ArrayIndexOutOfBoundsException`.
   language: java
   buggy_code: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args)\

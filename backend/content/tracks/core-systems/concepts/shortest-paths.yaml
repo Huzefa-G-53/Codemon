@@ -15,13 +15,23 @@ bkt_p_s: 0.1
 youtube_playlist_id: PL_CODEMON_DSA_SHORTEST_PATHS
 youtube_video_id: dQw4w9WgXcQ
 video_title: Dijkstra, Kahn's Topological Sort, and Bellman-Ford
-lecture_markdown: |
-  # Shortest Paths & Topological Ordering
+lecture_markdown: '# Shortest Paths & Topological Ordering
+
 
   Weighted graphs and DAG dependencies require specialized relaxation algorithms:
-  - **Kahn's Algorithm (Min-Heap):** Maintain in-degrees and always pop the smallest zero-indegree vertex for the lexicographically smallest topological ordering; if fewer than `V` nodes are emitted, the graph has a `CYCLE`.
-  - **Dijkstra's Algorithm (`w >= 0`):** Pop `(d, u)` from a min-heap and immediately skip stale entries (`if (d > dist[u]) continue;`) before relaxing outgoing edges.
-  - **Bellman-Ford (Negative Weights Allowed):** Relax all edges `V - 1` times from reachable vertices (`dist[u] != INF`). If any edge still relaxes on the `V`-th pass, a negative cycle is reachable from `src`.
+
+  - **Kahn''s Algorithm (Min-Heap):** Maintain in-degrees and always pop the smallest zero-indegree vertex
+  for the lexicographically smallest topological ordering; if fewer than `V` nodes are emitted, the graph
+  has a `CYCLE`.
+
+  - **Dijkstra''s Algorithm (`w >= 0`):** Pop `(d, u)` from a min-heap and immediately skip stale entries
+  (`if (d > dist[u]) continue;`) before relaxing outgoing edges.
+
+  - **Bellman-Ford (Negative Weights Allowed):** Relax all edges `V - 1` times from reachable vertices
+  (`dist[u] != INF`). If any edge still relaxes on the `V`-th pass, a negative cycle is reachable from
+  `src`.
+
+  '
 common_pitfalls:
 - Omitting `if (d > dist[u]) continue;` in Dijkstra, causing redundant edge relaxations on stale heap
   entries.
@@ -31,229 +41,103 @@ common_pitfalls:
 questions:
 - id: shortest-paths-q1
   title: Lexicographical Topological Sort (Kahn's Algorithm)
+  difficulty_beta: -0.2
+  skill_tags:
+  - kahns-topo-sort
+  - dijkstra-edge-relaxation
   difficulty: 1
   supported_languages:
   - python
   - c
   - cpp
   - java
-  prompt_markdown: |
-    ## Problem
-    Given a directed graph with `V` vertices (`0..V-1`) and `E` directed edges `u -> v`, output the **lexicographically smallest** topological ordering using Kahn's algorithm with a min-heap, or `CYCLE` if the graph is not a DAG.
+  prompt_markdown: '## Problem
+
+    Given a directed graph with `V` vertices (`0..V-1`) and `E` directed edges `u -> v`, output the **lexicographically
+    smallest** topological ordering using Kahn''s algorithm with a min-heap, or `CYCLE` if the graph is
+    not a DAG.
+
 
     ## Input Format
+
     Line 1: integers `V E`.
+
     Next `E` lines: directed edges `u v`.
 
+
     ## Output Format
+
     Space-separated vertex order, or `CYCLE`.
+
+    '
   starter_code_json:
-    python: |
-      import sys
-      # TODO: Kahn's algorithm with min-heap
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-      int main(void) {
-          /* TODO: Kahn's algorithm with min-heap */
-          return 0;
-      }
-    cpp: |
-      #include <iostream>
-      #include <queue>
-      #include <vector>
-      int main() {
-          // TODO: Kahn's algorithm with min-heap
-          return 0;
-      }
-    java: |
-      import java.util.*;
-      public class Main {
-          public static void main(String[] args) {
-              // TODO: Kahn's algorithm with min-heap
-          }
-      }
+    python: 'import sys
+
+      # TODO: Kahn''s algorithm with min-heap
+
+      '
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: Kahn's algorithm with\
+      \ min-heap */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <queue>\n#include <vector>\nint main() {\n    // TODO: Kahn's\
+      \ algorithm with min-heap\n    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
+      \      // TODO: Kahn's algorithm with min-heap\n    }\n}\n"
   reference_solution_json:
-    python: |
-      import heapq
-      import sys
-
-      def solve():
-          data = sys.stdin.read().split()
-          if not data:
-              return
-          v, e = int(data[0]), int(data[1])
-          adj = [[] for _ in range(v)]
-          indeg = [0] * v
-          idx = 2
-          for _ in range(e):
-              u, w = int(data[idx]), int(data[idx + 1]); idx += 2
-              adj[u].append(w)
-              indeg[w] += 1
-          h = [i for i in range(v) if indeg[i] == 0]
-          heapq.heapify(h)
-          order = []
-          while h:
-              u = heapq.heappop(h)
-              order.append(str(u))
-              for nxt in adj[u]:
-                  indeg[nxt] -= 1
-                  if indeg[nxt] == 0:
-                      heapq.heappush(h, nxt)
-          print(" ".join(order) if len(order) == v else "CYCLE")
-
-      if __name__ == "__main__":
-          solve()
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-
-      typedef struct Edge {
-          int to;
-          struct Edge *next;
-      } Edge;
-
-      static void sift_up(int *h, int i) {
-          while (i > 0) {
-              int p = (i - 1) / 2;
-              if (h[p] <= h[i]) break;
-              int t = h[p]; h[p] = h[i]; h[i] = t;
-              i = p;
-          }
-      }
-
-      static void sift_down(int *h, int sz, int i) {
-          while (1) {
-              int l = 2 * i + 1, r = 2 * i + 2, best = i;
-              if (l < sz && h[l] < h[best]) best = l;
-              if (r < sz && h[r] < h[best]) best = r;
-              if (best == i) break;
-              int t = h[i]; h[i] = h[best]; h[best] = t;
-              i = best;
-          }
-      }
-
-      int main(void) {
-          int v = 0, e = 0;
-          if (scanf("%d %d", &v, &e) != 2) return 0;
-          Edge **adj = (Edge **)calloc((size_t)(v > 0 ? v : 1), sizeof(Edge *));
-          int *indeg = (int *)calloc((size_t)(v > 0 ? v : 1), sizeof(int));
-          for (int i = 0; i < e; i++) {
-              int u = 0, w = 0; scanf("%d %d", &u, &w);
-              Edge *ed = (Edge *)malloc(sizeof(Edge));
-              ed->to = w; ed->next = adj[u]; adj[u] = ed;
-              indeg[w]++;
-          }
-          int *h = (int *)malloc((size_t)(v > 0 ? v : 1) * sizeof(int));
-          int *order = (int *)malloc((size_t)(v > 0 ? v : 1) * sizeof(int));
-          int hsz = 0, osz = 0;
-          for (int i = 0; i < v; i++) {
-              if (indeg[i] == 0) { h[hsz] = i; sift_up(h, hsz++); }
-          }
-          while (hsz > 0) {
-              int u = h[0];
-              h[0] = h[--hsz];
-              if (hsz > 0) sift_down(h, hsz, 0);
-              order[osz++] = u;
-              for (Edge *ed = adj[u]; ed; ed = ed->next) {
-                  if (--indeg[ed->to] == 0) { h[hsz] = ed->to; sift_up(h, hsz++); }
-              }
-          }
-          if (osz != v) {
-              printf("CYCLE\n");
-          } else {
-              for (int i = 0; i < osz; i++) {
-                  if (i) printf(" ");
-                  printf("%d", order[i]);
-              }
-              printf("\n");
-          }
-          for (int i = 0; i < v; i++) {
-              Edge *cur = adj[i];
-              while (cur) { Edge *nxt = cur->next; free(cur); cur = nxt; }
-          }
-          free(adj); free(indeg); free(h); free(order);
-          return 0;
-      }
-    cpp: |
-      #include <iostream>
-      #include <queue>
-      #include <vector>
-
-      struct MinInt {
-          int v;
-          bool operator<(const MinInt &o) const { return v > o.v; }
-      };
-
-      int main() {
-          int v = 0, e = 0;
-          if (!(std::cin >> v >> e)) return 0;
-          std::vector<std::vector<int>> adj(v);
-          std::vector<int> indeg(v, 0);
-          for (int i = 0; i < e; i++) {
-              int u = 0, w = 0; std::cin >> u >> w;
-              adj[u].push_back(w);
-              indeg[w]++;
-          }
-          std::priority_queue<MinInt> pq;
-          for (int i = 0; i < v; i++) if (indeg[i] == 0) pq.push(MinInt{i});
-          std::vector<int> order;
-          while (!pq.empty()) {
-              int u = pq.top().v; pq.pop();
-              order.push_back(u);
-              for (int nxt : adj[u]) {
-                  if (--indeg[nxt] == 0) pq.push(MinInt{nxt});
-              }
-          }
-          if ((int)order.size() != v) {
-              std::cout << "CYCLE\n";
-          } else {
-              for (int i = 0; i < v; i++) {
-                  if (i) std::cout << " ";
-                  std::cout << order[i];
-              }
-              std::cout << "\n";
-          }
-          return 0;
-      }
-    java: |
-      import java.util.*;
-
-      public class Main {
-          public static void main(String[] args) {
-              Scanner sc = new Scanner(System.in);
-              if (!sc.hasNextInt()) return;
-              int v = sc.nextInt(), e = sc.nextInt();
-              List<List<Integer>> adj = new ArrayList<>();
-              for (int i = 0; i < v; i++) adj.add(new ArrayList<>());
-              int[] indeg = new int[v];
-              for (int i = 0; i < e; i++) {
-                  int u = sc.nextInt(), w = sc.nextInt();
-                  adj.get(u).add(w);
-                  indeg[w]++;
-              }
-              PriorityQueue<Integer> pq = new PriorityQueue<>();
-              for (int i = 0; i < v; i++) if (indeg[i] == 0) pq.offer(i);
-              List<Integer> order = new ArrayList<>();
-              while (!pq.isEmpty()) {
-                  int u = pq.poll();
-                  order.add(u);
-                  for (int nxt : adj.get(u)) {
-                      if (--indeg[nxt] == 0) pq.offer(nxt);
-                  }
-              }
-              if (order.size() != v) {
-                  System.out.println("CYCLE");
-              } else {
-                  StringBuilder sb = new StringBuilder();
-                  for (int i = 0; i < order.size(); i++) {
-                      if (i > 0) sb.append(' ');
-                      sb.append(order.get(i));
-                  }
-                  System.out.println(sb.toString());
-              }
-          }
-      }
+    python: "import heapq\nimport sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not\
+      \ data:\n        return\n    v, e = int(data[0]), int(data[1])\n    adj = [[] for _ in range(v)]\n\
+      \    indeg = [0] * v\n    idx = 2\n    for _ in range(e):\n        u, w = int(data[idx]), int(data[idx\
+      \ + 1]); idx += 2\n        adj[u].append(w)\n        indeg[w] += 1\n    h = [i for i in range(v)\
+      \ if indeg[i] == 0]\n    heapq.heapify(h)\n    order = []\n    while h:\n        u = heapq.heappop(h)\n\
+      \        order.append(str(u))\n        for nxt in adj[u]:\n            indeg[nxt] -= 1\n       \
+      \     if indeg[nxt] == 0:\n                heapq.heappush(h, nxt)\n    print(\" \".join(order) if\
+      \ len(order) == v else \"CYCLE\")\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Edge {\n    int to;\n    struct Edge\
+      \ *next;\n} Edge;\n\nstatic void sift_up(int *h, int i) {\n    while (i > 0) {\n        int p =\
+      \ (i - 1) / 2;\n        if (h[p] <= h[i]) break;\n        int t = h[p]; h[p] = h[i]; h[i] = t;\n\
+      \        i = p;\n    }\n}\n\nstatic void sift_down(int *h, int sz, int i) {\n    while (1) {\n \
+      \       int l = 2 * i + 1, r = 2 * i + 2, best = i;\n        if (l < sz && h[l] < h[best]) best\
+      \ = l;\n        if (r < sz && h[r] < h[best]) best = r;\n        if (best == i) break;\n       \
+      \ int t = h[i]; h[i] = h[best]; h[best] = t;\n        i = best;\n    }\n}\n\nint main(void) {\n\
+      \    int v = 0, e = 0;\n    if (scanf(\"%d %d\", &v, &e) != 2) return 0;\n    Edge **adj = (Edge\
+      \ **)calloc((size_t)(v > 0 ? v : 1), sizeof(Edge *));\n    int *indeg = (int *)calloc((size_t)(v\
+      \ > 0 ? v : 1), sizeof(int));\n    for (int i = 0; i < e; i++) {\n        int u = 0, w = 0; scanf(\"\
+      %d %d\", &u, &w);\n        Edge *ed = (Edge *)malloc(sizeof(Edge));\n        ed->to = w; ed->next\
+      \ = adj[u]; adj[u] = ed;\n        indeg[w]++;\n    }\n    int *h = (int *)malloc((size_t)(v > 0\
+      \ ? v : 1) * sizeof(int));\n    int *order = (int *)malloc((size_t)(v > 0 ? v : 1) * sizeof(int));\n\
+      \    int hsz = 0, osz = 0;\n    for (int i = 0; i < v; i++) {\n        if (indeg[i] == 0) { h[hsz]\
+      \ = i; sift_up(h, hsz++); }\n    }\n    while (hsz > 0) {\n        int u = h[0];\n        h[0] =\
+      \ h[--hsz];\n        if (hsz > 0) sift_down(h, hsz, 0);\n        order[osz++] = u;\n        for\
+      \ (Edge *ed = adj[u]; ed; ed = ed->next) {\n            if (--indeg[ed->to] == 0) { h[hsz] = ed->to;\
+      \ sift_up(h, hsz++); }\n        }\n    }\n    if (osz != v) {\n        printf(\"CYCLE\\n\");\n \
+      \   } else {\n        for (int i = 0; i < osz; i++) {\n            if (i) printf(\" \");\n     \
+      \       printf(\"%d\", order[i]);\n        }\n        printf(\"\\n\");\n    }\n    for (int i =\
+      \ 0; i < v; i++) {\n        Edge *cur = adj[i];\n        while (cur) { Edge *nxt = cur->next; free(cur);\
+      \ cur = nxt; }\n    }\n    free(adj); free(indeg); free(h); free(order);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <queue>\n#include <vector>\n\nstruct MinInt {\n    int v;\n  \
+      \  bool operator<(const MinInt &o) const { return v > o.v; }\n};\n\nint main() {\n    int v = 0,\
+      \ e = 0;\n    if (!(std::cin >> v >> e)) return 0;\n    std::vector<std::vector<int>> adj(v);\n\
+      \    std::vector<int> indeg(v, 0);\n    for (int i = 0; i < e; i++) {\n        int u = 0, w = 0;\
+      \ std::cin >> u >> w;\n        adj[u].push_back(w);\n        indeg[w]++;\n    }\n    std::priority_queue<MinInt>\
+      \ pq;\n    for (int i = 0; i < v; i++) if (indeg[i] == 0) pq.push(MinInt{i});\n    std::vector<int>\
+      \ order;\n    while (!pq.empty()) {\n        int u = pq.top().v; pq.pop();\n        order.push_back(u);\n\
+      \        for (int nxt : adj[u]) {\n            if (--indeg[nxt] == 0) pq.push(MinInt{nxt});\n  \
+      \      }\n    }\n    if ((int)order.size() != v) {\n        std::cout << \"CYCLE\\n\";\n    } else\
+      \ {\n        for (int i = 0; i < v; i++) {\n            if (i) std::cout << \" \";\n           \
+      \ std::cout << order[i];\n        }\n        std::cout << \"\\n\";\n    }\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
+      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
+      \ v = sc.nextInt(), e = sc.nextInt();\n        List<List<Integer>> adj = new ArrayList<>();\n  \
+      \      for (int i = 0; i < v; i++) adj.add(new ArrayList<>());\n        int[] indeg = new int[v];\n\
+      \        for (int i = 0; i < e; i++) {\n            int u = sc.nextInt(), w = sc.nextInt();\n  \
+      \          adj.get(u).add(w);\n            indeg[w]++;\n        }\n        PriorityQueue<Integer>\
+      \ pq = new PriorityQueue<>();\n        for (int i = 0; i < v; i++) if (indeg[i] == 0) pq.offer(i);\n\
+      \        List<Integer> order = new ArrayList<>();\n        while (!pq.isEmpty()) {\n           \
+      \ int u = pq.poll();\n            order.add(u);\n            for (int nxt : adj.get(u)) {\n    \
+      \            if (--indeg[nxt] == 0) pq.offer(nxt);\n            }\n        }\n        if (order.size()\
+      \ != v) {\n            System.out.println(\"CYCLE\");\n        } else {\n            StringBuilder\
+      \ sb = new StringBuilder();\n            for (int i = 0; i < order.size(); i++) {\n            \
+      \    if (i > 0) sb.append(' ');\n                sb.append(order.get(i));\n            }\n     \
+      \       System.out.println(sb.toString());\n        }\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -294,253 +178,142 @@ questions:
 
       '
     is_hidden: true
+  counterexample_spec:
+    input_kind: custom_cases
+    comparison_mode: exact
+    candidate_inputs:
+    - '4 2
+
+      3 1
+
+      2 0
+
+      '
+    - '3 3
+
+      0 1
+
+      1 2
+
+      2 0
+
+      '
+    - '4 3
+
+      2 0
+
+      2 1
+
+      1 3
+
+      '
 - id: shortest-paths-q2
   title: Dijkstra's Single-Source Shortest Path
+  difficulty_beta: 0.5
+  skill_tags:
+  - dijkstra-edge-relaxation
+  - stale-heap-skip
   difficulty: 2
   supported_languages:
   - python
   - c
   - cpp
   - java
-  prompt_markdown: |
-    ## Problem
-    Given a directed weighted graph with `V` vertices (`0..V-1`), `E` non-negative edges `u v w`, and source `src`, print the `V` space-separated shortest distances from `src` (`-1` if unreachable).
+  prompt_markdown: '## Problem
+
+    Given a directed weighted graph with `V` vertices (`0..V-1`), `E` non-negative edges `u v w`, and
+    source `src`, print the `V` space-separated shortest distances from `src` (`-1` if unreachable).
+
 
     ## Input Format
+
     Line 1: integers `V E src`.
+
     Next `E` lines: directed edges `u v w` (`w >= 0`).
 
+
     ## Output Format
+
     `V` space-separated integers (`-1` if unreachable).
+
+    '
   starter_code_json:
-    python: |
-      import sys
+    python: 'import sys
+
       # TODO: Dijkstra single-source shortest path
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-      int main(void) {
-          /* TODO: Dijkstra */
-          return 0;
-      }
-    cpp: |
-      #include <iostream>
-      #include <queue>
-      #include <vector>
-      int main() {
-          // TODO: Dijkstra
-          return 0;
-      }
-    java: |
-      import java.util.*;
-      public class Main {
-          public static void main(String[] args) {
-              // TODO: Dijkstra
-          }
-      }
+
+      '
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: Dijkstra */\n    return\
+      \ 0;\n}\n"
+    cpp: "#include <iostream>\n#include <queue>\n#include <vector>\nint main() {\n    // TODO: Dijkstra\n\
+      \    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
+      \      // TODO: Dijkstra\n    }\n}\n"
   reference_solution_json:
-    python: |
-      import heapq
-      import sys
-
-      def solve():
-          data = sys.stdin.read().split()
-          if not data:
-              return
-          v, e, src = int(data[0]), int(data[1]), int(data[2])
-          adj = [[] for _ in range(v)]
-          idx = 3
-          for _ in range(e):
-              u, to, w = int(data[idx]), int(data[idx + 1]), int(data[idx + 2]); idx += 3
-              adj[u].append((to, w))
-          INF = 10**18
-          dist = [INF] * v
-          dist[src] = 0
-          h = [(0, src)]
-          while h:
-              d, u = heapq.heappop(h)
-              if d > dist[u]:
-                  continue
-              for nxt, w in adj[u]:
-                  nd = d + w
-                  if nd < dist[nxt]:
-                      dist[nxt] = nd
-                      heapq.heappush(h, (nd, nxt))
-          print(" ".join(str(-1 if x == INF else x) for x in dist))
-
-      if __name__ == "__main__":
-          solve()
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-
-      typedef struct Edge {
-          int to;
-          long long w;
-          struct Edge *next;
-      } Edge;
-
-      typedef struct {
-          long long d;
-          int u;
-      } Item;
-
-      static void push(Item **h, int *sz, int *cap, Item it) {
-          if (*sz == *cap) {
-              *cap = (*cap == 0) ? 16 : (*cap * 2);
-              *h = (Item *)realloc(*h, (size_t)(*cap) * sizeof(Item));
-          }
-          int i = (*sz)++;
-          (*h)[i] = it;
-          while (i > 0) {
-              int p = (i - 1) / 2;
-              if ((*h)[p].d <= (*h)[i].d) break;
-              Item t = (*h)[p]; (*h)[p] = (*h)[i]; (*h)[i] = t;
-              i = p;
-          }
-      }
-
-      static Item pop(Item *h, int *sz) {
-          Item top = h[0];
-          h[0] = h[--(*sz)];
-          int i = 0;
-          while (1) {
-              int l = 2 * i + 1, r = 2 * i + 2, best = i;
-              if (l < *sz && h[l].d < h[best].d) best = l;
-              if (r < *sz && h[r].d < h[best].d) best = r;
-              if (best == i) break;
-              Item t = h[i]; h[i] = h[best]; h[best] = t;
-              i = best;
-          }
-          return top;
-      }
-
-      int main(void) {
-          int v = 0, e = 0, src = 0;
-          if (scanf("%d %d %d", &v, &e, &src) != 3) return 0;
-          Edge **adj = (Edge **)calloc((size_t)(v > 0 ? v : 1), sizeof(Edge *));
-          for (int i = 0; i < e; i++) {
-              int u = 0, to = 0; long long w = 0;
-              scanf("%d %d %lld", &u, &to, &w);
-              Edge *ed = (Edge *)malloc(sizeof(Edge));
-              ed->to = to; ed->w = w; ed->next = adj[u]; adj[u] = ed;
-          }
-          const long long INF = (1LL << 60);
-          long long *dist = (long long *)malloc((size_t)(v > 0 ? v : 1) * sizeof(long long));
-          for (int i = 0; i < v; i++) dist[i] = INF;
-          dist[src] = 0;
-          Item *h = NULL;
-          int hsz = 0, hcap = 0;
-          push(&h, &hsz, &hcap, (Item){0, src});
-          while (hsz > 0) {
-              Item cur = pop(h, &hsz);
-              if (cur.d > dist[cur.u]) continue;
-              for (Edge *ed = adj[cur.u]; ed; ed = ed->next) {
-                  long long nd = cur.d + ed->w;
-                  if (nd < dist[ed->to]) {
-                      dist[ed->to] = nd;
-                      push(&h, &hsz, &hcap, (Item){nd, ed->to});
-                  }
-              }
-          }
-          for (int i = 0; i < v; i++) {
-              if (i) printf(" ");
-              printf("%lld", dist[i] == INF ? -1LL : dist[i]);
-          }
-          printf("\n");
-          for (int i = 0; i < v; i++) {
-              Edge *cur = adj[i];
-              while (cur) { Edge *nxt = cur->next; free(cur); cur = nxt; }
-          }
-          free(adj); free(dist); free(h);
-          return 0;
-      }
-    cpp: |
-      #include <iostream>
-      #include <queue>
-      #include <vector>
-
-      struct State {
-          long long d;
-          int u;
-          bool operator<(const State &o) const { return d > o.d; }
-      };
-
-      int main() {
-          int v = 0, e = 0, src = 0;
-          if (!(std::cin >> v >> e >> src)) return 0;
-          std::vector<std::vector<std::pair<int, long long>>> adj(v);
-          for (int i = 0; i < e; i++) {
-              int u = 0, to = 0; long long w = 0;
-              std::cin >> u >> to >> w;
-              adj[u].push_back({to, w});
-          }
-          const long long INF = (1LL << 60);
-          std::vector<long long> dist(v, INF);
-          dist[src] = 0;
-          std::priority_queue<State> pq;
-          pq.push(State{0, src});
-          while (!pq.empty()) {
-              State cur = pq.top(); pq.pop();
-              if (cur.d > dist[cur.u]) continue;
-              for (auto [nxt, w] : adj[cur.u]) {
-                  long long nd = cur.d + w;
-                  if (nd < dist[nxt]) {
-                      dist[nxt] = nd;
-                      pq.push(State{nd, nxt});
-                  }
-              }
-          }
-          for (int i = 0; i < v; i++) {
-              if (i) std::cout << " ";
-              std::cout << (dist[i] == INF ? -1LL : dist[i]);
-          }
-          std::cout << "\n";
-          return 0;
-      }
-    java: |
-      import java.util.*;
-
-      public class Main {
-          public static void main(String[] args) {
-              Scanner sc = new Scanner(System.in);
-              if (!sc.hasNextInt()) return;
-              int v = sc.nextInt(), e = sc.nextInt(), src = sc.nextInt();
-              List<List<long[]>> adj = new ArrayList<>();
-              for (int i = 0; i < v; i++) adj.add(new ArrayList<>());
-              for (int i = 0; i < e; i++) {
-                  int u = sc.nextInt(), to = sc.nextInt();
-                  long w = sc.nextLong();
-                  adj.get(u).add(new long[]{to, w});
-              }
-              long INF = 1L << 60;
-              long[] dist = new long[v];
-              Arrays.fill(dist, INF);
-              dist[src] = 0;
-              PriorityQueue<long[]> pq = new PriorityQueue<>(Comparator.comparingLong(a -> a[0]));
-              pq.offer(new long[]{0, src});
-              while (!pq.isEmpty()) {
-                  long[] cur = pq.poll();
-                  long d = cur[0];
-                  int u = (int) cur[1];
-                  if (d > dist[u]) continue;
-                  for (long[] ed : adj.get(u)) {
-                      int nxt = (int) ed[0];
-                      long nd = d + ed[1];
-                      if (nd < dist[nxt]) {
-                          dist[nxt] = nd;
-                          pq.offer(new long[]{nd, nxt});
-                      }
-                  }
-              }
-              StringBuilder sb = new StringBuilder();
-              for (int i = 0; i < v; i++) {
-                  if (i > 0) sb.append(' ');
-                  sb.append(dist[i] == INF ? -1 : dist[i]);
-              }
-              System.out.println(sb.toString());
-          }
-      }
+    python: "import heapq\nimport sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not\
+      \ data:\n        return\n    v, e, src = int(data[0]), int(data[1]), int(data[2])\n    adj = [[]\
+      \ for _ in range(v)]\n    idx = 3\n    for _ in range(e):\n        u, to, w = int(data[idx]), int(data[idx\
+      \ + 1]), int(data[idx + 2]); idx += 3\n        adj[u].append((to, w))\n    INF = 10**18\n    dist\
+      \ = [INF] * v\n    dist[src] = 0\n    h = [(0, src)]\n    while h:\n        d, u = heapq.heappop(h)\n\
+      \        if d > dist[u]:\n            continue\n        for nxt, w in adj[u]:\n            nd =\
+      \ d + w\n            if nd < dist[nxt]:\n                dist[nxt] = nd\n                heapq.heappush(h,\
+      \ (nd, nxt))\n    print(\" \".join(str(-1 if x == INF else x) for x in dist))\n\nif __name__ ==\
+      \ \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Edge {\n    int to;\n    long long w;\n\
+      \    struct Edge *next;\n} Edge;\n\ntypedef struct {\n    long long d;\n    int u;\n} Item;\n\n\
+      static void push(Item **h, int *sz, int *cap, Item it) {\n    if (*sz == *cap) {\n        *cap =\
+      \ (*cap == 0) ? 16 : (*cap * 2);\n        *h = (Item *)realloc(*h, (size_t)(*cap) * sizeof(Item));\n\
+      \    }\n    int i = (*sz)++;\n    (*h)[i] = it;\n    while (i > 0) {\n        int p = (i - 1) /\
+      \ 2;\n        if ((*h)[p].d <= (*h)[i].d) break;\n        Item t = (*h)[p]; (*h)[p] = (*h)[i]; (*h)[i]\
+      \ = t;\n        i = p;\n    }\n}\n\nstatic Item pop(Item *h, int *sz) {\n    Item top = h[0];\n\
+      \    h[0] = h[--(*sz)];\n    int i = 0;\n    while (1) {\n        int l = 2 * i + 1, r = 2 * i +\
+      \ 2, best = i;\n        if (l < *sz && h[l].d < h[best].d) best = l;\n        if (r < *sz && h[r].d\
+      \ < h[best].d) best = r;\n        if (best == i) break;\n        Item t = h[i]; h[i] = h[best];\
+      \ h[best] = t;\n        i = best;\n    }\n    return top;\n}\n\nint main(void) {\n    int v = 0,\
+      \ e = 0, src = 0;\n    if (scanf(\"%d %d %d\", &v, &e, &src) != 3) return 0;\n    Edge **adj = (Edge\
+      \ **)calloc((size_t)(v > 0 ? v : 1), sizeof(Edge *));\n    for (int i = 0; i < e; i++) {\n     \
+      \   int u = 0, to = 0; long long w = 0;\n        scanf(\"%d %d %lld\", &u, &to, &w);\n        Edge\
+      \ *ed = (Edge *)malloc(sizeof(Edge));\n        ed->to = to; ed->w = w; ed->next = adj[u]; adj[u]\
+      \ = ed;\n    }\n    const long long INF = (1LL << 60);\n    long long *dist = (long long *)malloc((size_t)(v\
+      \ > 0 ? v : 1) * sizeof(long long));\n    for (int i = 0; i < v; i++) dist[i] = INF;\n    dist[src]\
+      \ = 0;\n    Item *h = NULL;\n    int hsz = 0, hcap = 0;\n    push(&h, &hsz, &hcap, (Item){0, src});\n\
+      \    while (hsz > 0) {\n        Item cur = pop(h, &hsz);\n        if (cur.d > dist[cur.u]) continue;\n\
+      \        for (Edge *ed = adj[cur.u]; ed; ed = ed->next) {\n            long long nd = cur.d + ed->w;\n\
+      \            if (nd < dist[ed->to]) {\n                dist[ed->to] = nd;\n                push(&h,\
+      \ &hsz, &hcap, (Item){nd, ed->to});\n            }\n        }\n    }\n    for (int i = 0; i < v;\
+      \ i++) {\n        if (i) printf(\" \");\n        printf(\"%lld\", dist[i] == INF ? -1LL : dist[i]);\n\
+      \    }\n    printf(\"\\n\");\n    for (int i = 0; i < v; i++) {\n        Edge *cur = adj[i];\n \
+      \       while (cur) { Edge *nxt = cur->next; free(cur); cur = nxt; }\n    }\n    free(adj); free(dist);\
+      \ free(h);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <queue>\n#include <vector>\n\nstruct State {\n    long long d;\n\
+      \    int u;\n    bool operator<(const State &o) const { return d > o.d; }\n};\n\nint main() {\n\
+      \    int v = 0, e = 0, src = 0;\n    if (!(std::cin >> v >> e >> src)) return 0;\n    std::vector<std::vector<std::pair<int,\
+      \ long long>>> adj(v);\n    for (int i = 0; i < e; i++) {\n        int u = 0, to = 0; long long\
+      \ w = 0;\n        std::cin >> u >> to >> w;\n        adj[u].push_back({to, w});\n    }\n    const\
+      \ long long INF = (1LL << 60);\n    std::vector<long long> dist(v, INF);\n    dist[src] = 0;\n \
+      \   std::priority_queue<State> pq;\n    pq.push(State{0, src});\n    while (!pq.empty()) {\n   \
+      \     State cur = pq.top(); pq.pop();\n        if (cur.d > dist[cur.u]) continue;\n        for (auto\
+      \ [nxt, w] : adj[cur.u]) {\n            long long nd = cur.d + w;\n            if (nd < dist[nxt])\
+      \ {\n                dist[nxt] = nd;\n                pq.push(State{nd, nxt});\n            }\n\
+      \        }\n    }\n    for (int i = 0; i < v; i++) {\n        if (i) std::cout << \" \";\n     \
+      \   std::cout << (dist[i] == INF ? -1LL : dist[i]);\n    }\n    std::cout << \"\\n\";\n    return\
+      \ 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
+      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
+      \ v = sc.nextInt(), e = sc.nextInt(), src = sc.nextInt();\n        List<List<long[]>> adj = new\
+      \ ArrayList<>();\n        for (int i = 0; i < v; i++) adj.add(new ArrayList<>());\n        for (int\
+      \ i = 0; i < e; i++) {\n            int u = sc.nextInt(), to = sc.nextInt();\n            long w\
+      \ = sc.nextLong();\n            adj.get(u).add(new long[]{to, w});\n        }\n        long INF\
+      \ = 1L << 60;\n        long[] dist = new long[v];\n        Arrays.fill(dist, INF);\n        dist[src]\
+      \ = 0;\n        PriorityQueue<long[]> pq = new PriorityQueue<>(Comparator.comparingLong(a -> a[0]));\n\
+      \        pq.offer(new long[]{0, src});\n        while (!pq.isEmpty()) {\n            long[] cur\
+      \ = pq.poll();\n            long d = cur[0];\n            int u = (int) cur[1];\n            if\
+      \ (d > dist[u]) continue;\n            for (long[] ed : adj.get(u)) {\n                int nxt =\
+      \ (int) ed[0];\n                long nd = d + ed[1];\n                if (nd < dist[nxt]) {\n  \
+      \                  dist[nxt] = nd;\n                    pq.offer(new long[]{nd, nxt});\n       \
+      \         }\n            }\n        }\n        StringBuilder sb = new StringBuilder();\n       \
+      \ for (int i = 0; i < v; i++) {\n            if (i > 0) sb.append(' ');\n            sb.append(dist[i]\
+      \ == INF ? -1 : dist[i]);\n        }\n        System.out.println(sb.toString());\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -585,252 +358,147 @@ questions:
 
       '
     is_hidden: true
+  counterexample_spec:
+    input_kind: custom_cases
+    comparison_mode: exact
+    candidate_inputs:
+    - '4 2 0
+
+      0 1 5
+
+      2 3 1
+
+      '
+    - '3 3 0
+
+      0 1 10
+
+      0 2 2
+
+      2 1 3
+
+      '
+    - '4 5 0
+
+      0 1 4
+
+      0 2 1
+
+      2 1 2
+
+      1 3 1
+
+      2 3 5
+
+      '
 - id: shortest-paths-q3
   title: Network Delay Time
+  difficulty_beta: 1.1
+  skill_tags:
+  - dijkstra-edge-relaxation
+  - kahns-topo-sort
   difficulty: 2
   supported_languages:
   - python
   - c
   - cpp
   - java
-  prompt_markdown: |
-    ## Problem
-    Given a directed weighted network of `V` nodes (`0..V-1`), `E` directed links `u v w` (`w >= 0`), and a signal origin `src`, return the minimum time for the signal to reach **all** `V` nodes, or `-1` if any node is unreachable.
+  prompt_markdown: '## Problem
+
+    Given a directed weighted network of `V` nodes (`0..V-1`), `E` directed links `u v w` (`w >= 0`),
+    and a signal origin `src`, return the minimum time for the signal to reach **all** `V` nodes, or `-1`
+    if any node is unreachable.
+
 
     ## Input Format
+
     Line 1: integers `V E src`.
+
     Next `E` lines: directed edges `u v w`.
 
+
     ## Output Format
+
     Single integer: maximum shortest distance across all `V` nodes, or `-1`.
+
+    '
   starter_code_json:
-    python: |
-      import sys
+    python: 'import sys
+
       # TODO: Network Delay Time via Dijkstra
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-      int main(void) {
-          /* TODO: Network Delay Time */
-          return 0;
-      }
-    cpp: |
-      #include <iostream>
-      #include <queue>
-      #include <vector>
-      int main() {
-          // TODO: Network Delay Time
-          return 0;
-      }
-    java: |
-      import java.util.*;
-      public class Main {
-          public static void main(String[] args) {
-              // TODO: Network Delay Time
-          }
-      }
+
+      '
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: Network Delay Time */\n\
+      \    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <queue>\n#include <vector>\nint main() {\n    // TODO: Network\
+      \ Delay Time\n    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
+      \      // TODO: Network Delay Time\n    }\n}\n"
   reference_solution_json:
-    python: |
-      import heapq
-      import sys
-
-      def solve():
-          data = sys.stdin.read().split()
-          if not data:
-              return
-          v, e, src = int(data[0]), int(data[1]), int(data[2])
-          adj = [[] for _ in range(v)]
-          idx = 3
-          for _ in range(e):
-              u, to, w = int(data[idx]), int(data[idx + 1]), int(data[idx + 2]); idx += 3
-              adj[u].append((to, w))
-          INF = 10**18
-          dist = [INF] * v
-          dist[src] = 0
-          h = [(0, src)]
-          while h:
-              d, u = heapq.heappop(h)
-              if d > dist[u]:
-                  continue
-              for nxt, w in adj[u]:
-                  nd = d + w
-                  if nd < dist[nxt]:
-                      dist[nxt] = nd
-                      heapq.heappush(h, (nd, nxt))
-          mx = max(dist) if dist else 0
-          print(-1 if mx == INF else mx)
-
-      if __name__ == "__main__":
-          solve()
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-
-      typedef struct Edge {
-          int to;
-          long long w;
-          struct Edge *next;
-      } Edge;
-
-      typedef struct { long long d; int u; } Item;
-
-      static void push(Item **h, int *sz, int *cap, Item it) {
-          if (*sz == *cap) {
-              *cap = (*cap == 0) ? 16 : (*cap * 2);
-              *h = (Item *)realloc(*h, (size_t)(*cap) * sizeof(Item));
-          }
-          int i = (*sz)++;
-          (*h)[i] = it;
-          while (i > 0) {
-              int p = (i - 1) / 2;
-              if ((*h)[p].d <= (*h)[i].d) break;
-              Item t = (*h)[p]; (*h)[p] = (*h)[i]; (*h)[i] = t;
-              i = p;
-          }
-      }
-
-      static Item pop(Item *h, int *sz) {
-          Item top = h[0];
-          h[0] = h[--(*sz)];
-          int i = 0;
-          while (1) {
-              int l = 2 * i + 1, r = 2 * i + 2, best = i;
-              if (l < *sz && h[l].d < h[best].d) best = l;
-              if (r < *sz && h[r].d < h[best].d) best = r;
-              if (best == i) break;
-              Item t = h[i]; h[i] = h[best]; h[best] = t;
-              i = best;
-          }
-          return top;
-      }
-
-      int main(void) {
-          int v = 0, e = 0, src = 0;
-          if (scanf("%d %d %d", &v, &e, &src) != 3) return 0;
-          Edge **adj = (Edge **)calloc((size_t)(v > 0 ? v : 1), sizeof(Edge *));
-          for (int i = 0; i < e; i++) {
-              int u = 0, to = 0; long long w = 0;
-              scanf("%d %d %lld", &u, &to, &w);
-              Edge *ed = (Edge *)malloc(sizeof(Edge));
-              ed->to = to; ed->w = w; ed->next = adj[u]; adj[u] = ed;
-          }
-          const long long INF = (1LL << 60);
-          long long *dist = (long long *)malloc((size_t)(v > 0 ? v : 1) * sizeof(long long));
-          for (int i = 0; i < v; i++) dist[i] = INF;
-          dist[src] = 0;
-          Item *h = NULL; int hsz = 0, hcap = 0;
-          push(&h, &hsz, &hcap, (Item){0, src});
-          while (hsz > 0) {
-              Item cur = pop(h, &hsz);
-              if (cur.d > dist[cur.u]) continue;
-              for (Edge *ed = adj[cur.u]; ed; ed = ed->next) {
-                  long long nd = cur.d + ed->w;
-                  if (nd < dist[ed->to]) {
-                      dist[ed->to] = nd;
-                      push(&h, &hsz, &hcap, (Item){nd, ed->to});
-                  }
-              }
-          }
-          long long ans = 0;
-          for (int i = 0; i < v; i++) {
-              if (dist[i] == INF) { ans = -1; break; }
-              if (dist[i] > ans) ans = dist[i];
-          }
-          printf("%lld\n", ans);
-          for (int i = 0; i < v; i++) {
-              Edge *cur = adj[i];
-              while (cur) { Edge *nxt = cur->next; free(cur); cur = nxt; }
-          }
-          free(adj); free(dist); free(h);
-          return 0;
-      }
-    cpp: |
-      #include <iostream>
-      #include <queue>
-      #include <vector>
-
-      struct State {
-          long long d;
-          int u;
-          bool operator<(const State &o) const { return d > o.d; }
-      };
-
-      int main() {
-          int v = 0, e = 0, src = 0;
-          if (!(std::cin >> v >> e >> src)) return 0;
-          std::vector<std::vector<std::pair<int, long long>>> adj(v);
-          for (int i = 0; i < e; i++) {
-              int u = 0, to = 0; long long w = 0;
-              std::cin >> u >> to >> w;
-              adj[u].push_back({to, w});
-          }
-          const long long INF = (1LL << 60);
-          std::vector<long long> dist(v, INF);
-          dist[src] = 0;
-          std::priority_queue<State> pq;
-          pq.push(State{0, src});
-          while (!pq.empty()) {
-              State cur = pq.top(); pq.pop();
-              if (cur.d > dist[cur.u]) continue;
-              for (auto [nxt, w] : adj[cur.u]) {
-                  long long nd = cur.d + w;
-                  if (nd < dist[nxt]) {
-                      dist[nxt] = nd;
-                      pq.push(State{nd, nxt});
-                  }
-              }
-          }
-          long long ans = 0;
-          for (long long d : dist) {
-              if (d == INF) { ans = -1; break; }
-              if (d > ans) ans = d;
-          }
-          std::cout << ans << "\n";
-          return 0;
-      }
-    java: |
-      import java.util.*;
-
-      public class Main {
-          public static void main(String[] args) {
-              Scanner sc = new Scanner(System.in);
-              if (!sc.hasNextInt()) return;
-              int v = sc.nextInt(), e = sc.nextInt(), src = sc.nextInt();
-              List<List<long[]>> adj = new ArrayList<>();
-              for (int i = 0; i < v; i++) adj.add(new ArrayList<>());
-              for (int i = 0; i < e; i++) {
-                  int u = sc.nextInt(), to = sc.nextInt();
-                  long w = sc.nextLong();
-                  adj.get(u).add(new long[]{to, w});
-              }
-              long INF = 1L << 60;
-              long[] dist = new long[v];
-              Arrays.fill(dist, INF);
-              dist[src] = 0;
-              PriorityQueue<long[]> pq = new PriorityQueue<>(Comparator.comparingLong(a -> a[0]));
-              pq.offer(new long[]{0, src});
-              while (!pq.isEmpty()) {
-                  long[] cur = pq.poll();
-                  long d = cur[0];
-                  int u = (int) cur[1];
-                  if (d > dist[u]) continue;
-                  for (long[] ed : adj.get(u)) {
-                      int nxt = (int) ed[0];
-                      long nd = d + ed[1];
-                      if (nd < dist[nxt]) {
-                          dist[nxt] = nd;
-                          pq.offer(new long[]{nd, nxt});
-                      }
-                  }
-              }
-              long ans = 0;
-              for (long d : dist) {
-                  if (d == INF) { ans = -1; break; }
-                  if (d > ans) ans = d;
-              }
-              System.out.println(ans);
-          }
-      }
+    python: "import heapq\nimport sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not\
+      \ data:\n        return\n    v, e, src = int(data[0]), int(data[1]), int(data[2])\n    adj = [[]\
+      \ for _ in range(v)]\n    idx = 3\n    for _ in range(e):\n        u, to, w = int(data[idx]), int(data[idx\
+      \ + 1]), int(data[idx + 2]); idx += 3\n        adj[u].append((to, w))\n    INF = 10**18\n    dist\
+      \ = [INF] * v\n    dist[src] = 0\n    h = [(0, src)]\n    while h:\n        d, u = heapq.heappop(h)\n\
+      \        if d > dist[u]:\n            continue\n        for nxt, w in adj[u]:\n            nd =\
+      \ d + w\n            if nd < dist[nxt]:\n                dist[nxt] = nd\n                heapq.heappush(h,\
+      \ (nd, nxt))\n    mx = max(dist) if dist else 0\n    print(-1 if mx == INF else mx)\n\nif __name__\
+      \ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Edge {\n    int to;\n    long long w;\n\
+      \    struct Edge *next;\n} Edge;\n\ntypedef struct { long long d; int u; } Item;\n\nstatic void\
+      \ push(Item **h, int *sz, int *cap, Item it) {\n    if (*sz == *cap) {\n        *cap = (*cap ==\
+      \ 0) ? 16 : (*cap * 2);\n        *h = (Item *)realloc(*h, (size_t)(*cap) * sizeof(Item));\n    }\n\
+      \    int i = (*sz)++;\n    (*h)[i] = it;\n    while (i > 0) {\n        int p = (i - 1) / 2;\n  \
+      \      if ((*h)[p].d <= (*h)[i].d) break;\n        Item t = (*h)[p]; (*h)[p] = (*h)[i]; (*h)[i]\
+      \ = t;\n        i = p;\n    }\n}\n\nstatic Item pop(Item *h, int *sz) {\n    Item top = h[0];\n\
+      \    h[0] = h[--(*sz)];\n    int i = 0;\n    while (1) {\n        int l = 2 * i + 1, r = 2 * i +\
+      \ 2, best = i;\n        if (l < *sz && h[l].d < h[best].d) best = l;\n        if (r < *sz && h[r].d\
+      \ < h[best].d) best = r;\n        if (best == i) break;\n        Item t = h[i]; h[i] = h[best];\
+      \ h[best] = t;\n        i = best;\n    }\n    return top;\n}\n\nint main(void) {\n    int v = 0,\
+      \ e = 0, src = 0;\n    if (scanf(\"%d %d %d\", &v, &e, &src) != 3) return 0;\n    Edge **adj = (Edge\
+      \ **)calloc((size_t)(v > 0 ? v : 1), sizeof(Edge *));\n    for (int i = 0; i < e; i++) {\n     \
+      \   int u = 0, to = 0; long long w = 0;\n        scanf(\"%d %d %lld\", &u, &to, &w);\n        Edge\
+      \ *ed = (Edge *)malloc(sizeof(Edge));\n        ed->to = to; ed->w = w; ed->next = adj[u]; adj[u]\
+      \ = ed;\n    }\n    const long long INF = (1LL << 60);\n    long long *dist = (long long *)malloc((size_t)(v\
+      \ > 0 ? v : 1) * sizeof(long long));\n    for (int i = 0; i < v; i++) dist[i] = INF;\n    dist[src]\
+      \ = 0;\n    Item *h = NULL; int hsz = 0, hcap = 0;\n    push(&h, &hsz, &hcap, (Item){0, src});\n\
+      \    while (hsz > 0) {\n        Item cur = pop(h, &hsz);\n        if (cur.d > dist[cur.u]) continue;\n\
+      \        for (Edge *ed = adj[cur.u]; ed; ed = ed->next) {\n            long long nd = cur.d + ed->w;\n\
+      \            if (nd < dist[ed->to]) {\n                dist[ed->to] = nd;\n                push(&h,\
+      \ &hsz, &hcap, (Item){nd, ed->to});\n            }\n        }\n    }\n    long long ans = 0;\n \
+      \   for (int i = 0; i < v; i++) {\n        if (dist[i] == INF) { ans = -1; break; }\n        if\
+      \ (dist[i] > ans) ans = dist[i];\n    }\n    printf(\"%lld\\n\", ans);\n    for (int i = 0; i <\
+      \ v; i++) {\n        Edge *cur = adj[i];\n        while (cur) { Edge *nxt = cur->next; free(cur);\
+      \ cur = nxt; }\n    }\n    free(adj); free(dist); free(h);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <queue>\n#include <vector>\n\nstruct State {\n    long long d;\n\
+      \    int u;\n    bool operator<(const State &o) const { return d > o.d; }\n};\n\nint main() {\n\
+      \    int v = 0, e = 0, src = 0;\n    if (!(std::cin >> v >> e >> src)) return 0;\n    std::vector<std::vector<std::pair<int,\
+      \ long long>>> adj(v);\n    for (int i = 0; i < e; i++) {\n        int u = 0, to = 0; long long\
+      \ w = 0;\n        std::cin >> u >> to >> w;\n        adj[u].push_back({to, w});\n    }\n    const\
+      \ long long INF = (1LL << 60);\n    std::vector<long long> dist(v, INF);\n    dist[src] = 0;\n \
+      \   std::priority_queue<State> pq;\n    pq.push(State{0, src});\n    while (!pq.empty()) {\n   \
+      \     State cur = pq.top(); pq.pop();\n        if (cur.d > dist[cur.u]) continue;\n        for (auto\
+      \ [nxt, w] : adj[cur.u]) {\n            long long nd = cur.d + w;\n            if (nd < dist[nxt])\
+      \ {\n                dist[nxt] = nd;\n                pq.push(State{nd, nxt});\n            }\n\
+      \        }\n    }\n    long long ans = 0;\n    for (long long d : dist) {\n        if (d == INF)\
+      \ { ans = -1; break; }\n        if (d > ans) ans = d;\n    }\n    std::cout << ans << \"\\n\";\n\
+      \    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
+      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
+      \ v = sc.nextInt(), e = sc.nextInt(), src = sc.nextInt();\n        List<List<long[]>> adj = new\
+      \ ArrayList<>();\n        for (int i = 0; i < v; i++) adj.add(new ArrayList<>());\n        for (int\
+      \ i = 0; i < e; i++) {\n            int u = sc.nextInt(), to = sc.nextInt();\n            long w\
+      \ = sc.nextLong();\n            adj.get(u).add(new long[]{to, w});\n        }\n        long INF\
+      \ = 1L << 60;\n        long[] dist = new long[v];\n        Arrays.fill(dist, INF);\n        dist[src]\
+      \ = 0;\n        PriorityQueue<long[]> pq = new PriorityQueue<>(Comparator.comparingLong(a -> a[0]));\n\
+      \        pq.offer(new long[]{0, src});\n        while (!pq.isEmpty()) {\n            long[] cur\
+      \ = pq.poll();\n            long d = cur[0];\n            int u = (int) cur[1];\n            if\
+      \ (d > dist[u]) continue;\n            for (long[] ed : adj.get(u)) {\n                int nxt =\
+      \ (int) ed[0];\n                long nd = d + ed[1];\n                if (nd < dist[nxt]) {\n  \
+      \                  dist[nxt] = nd;\n                    pq.offer(new long[]{nd, nxt});\n       \
+      \         }\n            }\n        }\n        long ans = 0;\n        for (long d : dist) {\n  \
+      \          if (d == INF) { ans = -1; break; }\n            if (d > ans) ans = d;\n        }\n  \
+      \      System.out.println(ans);\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -863,205 +531,125 @@ questions:
 
       '
     is_hidden: true
+  counterexample_spec:
+    input_kind: custom_cases
+    comparison_mode: exact
+    candidate_inputs:
+    - '1 0 0
+
+      '
+    - '3 1 0
+
+      0 1 4
+
+      '
+    - '4 3 1
+
+      1 0 1
+
+      1 2 1
+
+      2 3 1
+
+      '
 - id: shortest-paths-q4
   title: Bellman-Ford & Reachable Negative Cycle
+  difficulty_beta: 1.6
+  skill_tags:
+  - bellman-ford-passes
+  - negative-cycle-detection
   difficulty: 3
   supported_languages:
   - python
   - c
   - cpp
   - java
-  prompt_markdown: |
-    ## Problem
-    Given a directed weighted graph with `V` vertices (`0..V-1`), `E` edges `u v w` (negative weights allowed), and source `src`, run Bellman-Ford. Print `NEGATIVE_CYCLE` if a negative-weight cycle is reachable from `src`; otherwise print `V` space-separated shortest distances (`INF` if unreachable).
+  prompt_markdown: '## Problem
+
+    Given a directed weighted graph with `V` vertices (`0..V-1`), `E` edges `u v w` (negative weights
+    allowed), and source `src`, run Bellman-Ford. Print `NEGATIVE_CYCLE` if a negative-weight cycle is
+    reachable from `src`; otherwise print `V` space-separated shortest distances (`INF` if unreachable).
+
 
     ## Input Format
+
     Line 1: integers `V E src`.
+
     Next `E` lines: directed edges `u v w`.
 
+
     ## Output Format
+
     `NEGATIVE_CYCLE` or `V` space-separated distances (`INF` if unreachable).
+
+    '
   starter_code_json:
-    python: |
-      import sys
+    python: 'import sys
+
       # TODO: Bellman-Ford with reachable negative cycle check
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-      int main(void) {
-          /* TODO: Bellman-Ford */
-          return 0;
-      }
-    cpp: |
-      #include <iostream>
-      #include <vector>
-      int main() {
-          // TODO: Bellman-Ford
-          return 0;
-      }
-    java: |
-      import java.util.*;
-      public class Main {
-          public static void main(String[] args) {
-              // TODO: Bellman-Ford
-          }
-      }
+
+      '
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: Bellman-Ford */\n    return\
+      \ 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: Bellman-Ford\n    return\
+      \ 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
+      \      // TODO: Bellman-Ford\n    }\n}\n"
   reference_solution_json:
-    python: |
-      import sys
-
-      def solve():
-          data = sys.stdin.read().split()
-          if not data:
-              return
-          v, e, src = int(data[0]), int(data[1]), int(data[2])
-          edges = []
-          idx = 3
-          for _ in range(e):
-              edges.append((int(data[idx]), int(data[idx + 1]), int(data[idx + 2])))
-              idx += 3
-          INF = 10**18
-          dist = [INF] * v
-          dist[src] = 0
-          for _ in range(v - 1):
-              changed = False
-              for u, to, w in edges:
-                  if dist[u] != INF and dist[u] + w < dist[to]:
-                      dist[to] = dist[u] + w
-                      changed = True
-              if not changed:
-                  break
-          for u, to, w in edges:
-              if dist[u] != INF and dist[u] + w < dist[to]:
-                  print("NEGATIVE_CYCLE")
-                  return
-          print(" ".join("INF" if x == INF else str(x) for x in dist))
-
-      if __name__ == "__main__":
-          solve()
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-
-      typedef struct { int u, to; long long w; } Edge;
-
-      int main(void) {
-          int v = 0, e = 0, src = 0;
-          if (scanf("%d %d %d", &v, &e, &src) != 3) return 0;
-          Edge *edges = (Edge *)malloc((size_t)(e > 0 ? e : 1) * sizeof(Edge));
-          for (int i = 0; i < e; i++) scanf("%d %d %lld", &edges[i].u, &edges[i].to, &edges[i].w);
-          const long long INF = (1LL << 60);
-          long long *dist = (long long *)malloc((size_t)(v > 0 ? v : 1) * sizeof(long long));
-          for (int i = 0; i < v; i++) dist[i] = INF;
-          dist[src] = 0;
-          for (int it = 0; it < v - 1; it++) {
-              int changed = 0;
-              for (int i = 0; i < e; i++) {
-                  int u = edges[i].u, to = edges[i].to;
-                  if (dist[u] != INF && dist[u] + edges[i].w < dist[to]) {
-                      dist[to] = dist[u] + edges[i].w;
-                      changed = 1;
-                  }
-              }
-              if (!changed) break;
-          }
-          int neg = 0;
-          for (int i = 0; i < e; i++) {
-              int u = edges[i].u, to = edges[i].to;
-              if (dist[u] != INF && dist[u] + edges[i].w < dist[to]) { neg = 1; break; }
-          }
-          if (neg) {
-              printf("NEGATIVE_CYCLE\n");
-          } else {
-              for (int i = 0; i < v; i++) {
-                  if (i) printf(" ");
-                  if (dist[i] == INF) printf("INF");
-                  else printf("%lld", dist[i]);
-              }
-              printf("\n");
-          }
-          free(edges); free(dist);
-          return 0;
-      }
-    cpp: |
-      #include <iostream>
-      #include <vector>
-
-      struct Edge { int u, to; long long w; };
-
-      int main() {
-          int v = 0, e = 0, src = 0;
-          if (!(std::cin >> v >> e >> src)) return 0;
-          std::vector<Edge> edges(e);
-          for (int i = 0; i < e; i++) std::cin >> edges[i].u >> edges[i].to >> edges[i].w;
-          const long long INF = (1LL << 60);
-          std::vector<long long> dist(v, INF);
-          dist[src] = 0;
-          for (int it = 0; it < v - 1; it++) {
-              bool changed = false;
-              for (const Edge &ed : edges) {
-                  if (dist[ed.u] != INF && dist[ed.u] + ed.w < dist[ed.to]) {
-                      dist[ed.to] = dist[ed.u] + ed.w;
-                      changed = true;
-                  }
-              }
-              if (!changed) break;
-          }
-          for (const Edge &ed : edges) {
-              if (dist[ed.u] != INF && dist[ed.u] + ed.w < dist[ed.to]) {
-                  std::cout << "NEGATIVE_CYCLE\n";
-                  return 0;
-              }
-          }
-          for (int i = 0; i < v; i++) {
-              if (i) std::cout << " ";
-              if (dist[i] == INF) std::cout << "INF";
-              else std::cout << dist[i];
-          }
-          std::cout << "\n";
-          return 0;
-      }
-    java: |
-      import java.util.*;
-
-      public class Main {
-          public static void main(String[] args) {
-              Scanner sc = new Scanner(System.in);
-              if (!sc.hasNextInt()) return;
-              int v = sc.nextInt(), e = sc.nextInt(), src = sc.nextInt();
-              int[] eu = new int[e], ev = new int[e];
-              long[] ew = new long[e];
-              for (int i = 0; i < e; i++) {
-                  eu[i] = sc.nextInt(); ev[i] = sc.nextInt(); ew[i] = sc.nextLong();
-              }
-              long INF = 1L << 60;
-              long[] dist = new long[v];
-              Arrays.fill(dist, INF);
-              dist[src] = 0;
-              for (int it = 0; it < v - 1; it++) {
-                  boolean changed = false;
-                  for (int i = 0; i < e; i++) {
-                      if (dist[eu[i]] != INF && dist[eu[i]] + ew[i] < dist[ev[i]]) {
-                          dist[ev[i]] = dist[eu[i]] + ew[i];
-                          changed = true;
-                      }
-                  }
-                  if (!changed) break;
-              }
-              for (int i = 0; i < e; i++) {
-                  if (dist[eu[i]] != INF && dist[eu[i]] + ew[i] < dist[ev[i]]) {
-                      System.out.println("NEGATIVE_CYCLE");
-                      return;
-                  }
-              }
-              StringBuilder sb = new StringBuilder();
-              for (int i = 0; i < v; i++) {
-                  if (i > 0) sb.append(' ');
-                  sb.append(dist[i] == INF ? "INF" : String.valueOf(dist[i]));
-              }
-              System.out.println(sb.toString());
-          }
-      }
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
+      \   return\n    v, e, src = int(data[0]), int(data[1]), int(data[2])\n    edges = []\n    idx =\
+      \ 3\n    for _ in range(e):\n        edges.append((int(data[idx]), int(data[idx + 1]), int(data[idx\
+      \ + 2])))\n        idx += 3\n    INF = 10**18\n    dist = [INF] * v\n    dist[src] = 0\n    for\
+      \ _ in range(v - 1):\n        changed = False\n        for u, to, w in edges:\n            if dist[u]\
+      \ != INF and dist[u] + w < dist[to]:\n                dist[to] = dist[u] + w\n                changed\
+      \ = True\n        if not changed:\n            break\n    for u, to, w in edges:\n        if dist[u]\
+      \ != INF and dist[u] + w < dist[to]:\n            print(\"NEGATIVE_CYCLE\")\n            return\n\
+      \    print(\" \".join(\"INF\" if x == INF else str(x) for x in dist))\n\nif __name__ == \"__main__\"\
+      :\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct { int u, to; long long w; } Edge;\n\n\
+      int main(void) {\n    int v = 0, e = 0, src = 0;\n    if (scanf(\"%d %d %d\", &v, &e, &src) != 3)\
+      \ return 0;\n    Edge *edges = (Edge *)malloc((size_t)(e > 0 ? e : 1) * sizeof(Edge));\n    for\
+      \ (int i = 0; i < e; i++) scanf(\"%d %d %lld\", &edges[i].u, &edges[i].to, &edges[i].w);\n    const\
+      \ long long INF = (1LL << 60);\n    long long *dist = (long long *)malloc((size_t)(v > 0 ? v : 1)\
+      \ * sizeof(long long));\n    for (int i = 0; i < v; i++) dist[i] = INF;\n    dist[src] = 0;\n  \
+      \  for (int it = 0; it < v - 1; it++) {\n        int changed = 0;\n        for (int i = 0; i < e;\
+      \ i++) {\n            int u = edges[i].u, to = edges[i].to;\n            if (dist[u] != INF && dist[u]\
+      \ + edges[i].w < dist[to]) {\n                dist[to] = dist[u] + edges[i].w;\n               \
+      \ changed = 1;\n            }\n        }\n        if (!changed) break;\n    }\n    int neg = 0;\n\
+      \    for (int i = 0; i < e; i++) {\n        int u = edges[i].u, to = edges[i].to;\n        if (dist[u]\
+      \ != INF && dist[u] + edges[i].w < dist[to]) { neg = 1; break; }\n    }\n    if (neg) {\n      \
+      \  printf(\"NEGATIVE_CYCLE\\n\");\n    } else {\n        for (int i = 0; i < v; i++) {\n       \
+      \     if (i) printf(\" \");\n            if (dist[i] == INF) printf(\"INF\");\n            else\
+      \ printf(\"%lld\", dist[i]);\n        }\n        printf(\"\\n\");\n    }\n    free(edges); free(dist);\n\
+      \    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\n\nstruct Edge { int u, to; long long w; };\n\nint main()\
+      \ {\n    int v = 0, e = 0, src = 0;\n    if (!(std::cin >> v >> e >> src)) return 0;\n    std::vector<Edge>\
+      \ edges(e);\n    for (int i = 0; i < e; i++) std::cin >> edges[i].u >> edges[i].to >> edges[i].w;\n\
+      \    const long long INF = (1LL << 60);\n    std::vector<long long> dist(v, INF);\n    dist[src]\
+      \ = 0;\n    for (int it = 0; it < v - 1; it++) {\n        bool changed = false;\n        for (const\
+      \ Edge &ed : edges) {\n            if (dist[ed.u] != INF && dist[ed.u] + ed.w < dist[ed.to]) {\n\
+      \                dist[ed.to] = dist[ed.u] + ed.w;\n                changed = true;\n           \
+      \ }\n        }\n        if (!changed) break;\n    }\n    for (const Edge &ed : edges) {\n      \
+      \  if (dist[ed.u] != INF && dist[ed.u] + ed.w < dist[ed.to]) {\n            std::cout << \"NEGATIVE_CYCLE\\\
+      n\";\n            return 0;\n        }\n    }\n    for (int i = 0; i < v; i++) {\n        if (i)\
+      \ std::cout << \" \";\n        if (dist[i] == INF) std::cout << \"INF\";\n        else std::cout\
+      \ << dist[i];\n    }\n    std::cout << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
+      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
+      \ v = sc.nextInt(), e = sc.nextInt(), src = sc.nextInt();\n        int[] eu = new int[e], ev = new\
+      \ int[e];\n        long[] ew = new long[e];\n        for (int i = 0; i < e; i++) {\n           \
+      \ eu[i] = sc.nextInt(); ev[i] = sc.nextInt(); ew[i] = sc.nextLong();\n        }\n        long INF\
+      \ = 1L << 60;\n        long[] dist = new long[v];\n        Arrays.fill(dist, INF);\n        dist[src]\
+      \ = 0;\n        for (int it = 0; it < v - 1; it++) {\n            boolean changed = false;\n   \
+      \         for (int i = 0; i < e; i++) {\n                if (dist[eu[i]] != INF && dist[eu[i]] +\
+      \ ew[i] < dist[ev[i]]) {\n                    dist[ev[i]] = dist[eu[i]] + ew[i];\n             \
+      \       changed = true;\n                }\n            }\n            if (!changed) break;\n  \
+      \      }\n        for (int i = 0; i < e; i++) {\n            if (dist[eu[i]] != INF && dist[eu[i]]\
+      \ + ew[i] < dist[ev[i]]) {\n                System.out.println(\"NEGATIVE_CYCLE\");\n          \
+      \      return;\n            }\n        }\n        StringBuilder sb = new StringBuilder();\n    \
+      \    for (int i = 0; i < v; i++) {\n            if (i > 0) sb.append(' ');\n            sb.append(dist[i]\
+      \ == INF ? \"INF\" : String.valueOf(dist[i]));\n        }\n        System.out.println(sb.toString());\n\
+      \    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -1106,94 +694,73 @@ questions:
 
       '
     is_hidden: true
+  counterexample_spec:
+    input_kind: custom_cases
+    comparison_mode: exact
+    candidate_inputs:
+    - '3 3 0
+
+      0 1 1
+
+      1 2 -2
+
+      2 0 -1
+
+      '
+    - '4 3 0
+
+      0 1 2
+
+      2 3 -5
+
+      3 2 -5
+
+      '
+    - '4 4 0
+
+      0 1 4
+
+      0 2 5
+
+      1 2 -3
+
+      2 3 2
+
+      '
 arena_challenges:
 - challenge_id: sp-dijkstra-stale-pop
   title: Fix Stale Heap Entry Expansion in Dijkstra
+  difficulty_beta: 0.9
+  skill_tags:
+  - stale-heap-skip
+  - dijkstra-edge-relaxation
   prompt: This C++20 Dijkstra omits `if (cur.d > dist[cur.u]) continue;`, causing stale priority-queue
     entries to redundantly expand vertices. Add the stale-entry guard so `expanded` equals the exact count
     of settled vertices.
   language: cpp
-  buggy_code: |
-    #include <iostream>
-    #include <queue>
-    #include <vector>
-
-    struct State {
-        long long d;
-        int u;
-        bool operator<(const State &o) const { return d > o.d; }
-    };
-
-    int main() {
-        int v = 0, e = 0;
-        if (!(std::cin >> v >> e)) return 0;
-        std::vector<std::vector<std::pair<int, long long>>> adj(v);
-        for (int i = 0; i < e; i++) {
-            int u = 0, to = 0; long long w = 0;
-            std::cin >> u >> to >> w;
-            adj[u].push_back({to, w});
-        }
-        const long long INF = (1LL << 60);
-        std::vector<long long> dist(v, INF);
-        dist[0] = 0;
-        std::priority_queue<State> pq;
-        pq.push(State{0, 0});
-        int expanded = 0;
-        while (!pq.empty()) {
-            State cur = pq.top(); pq.pop();
-            expanded++;
-            for (auto [nxt, w] : adj[cur.u]) {
-                long long nd = cur.d + w;
-                if (nd < dist[nxt]) {
-                    dist[nxt] = nd;
-                    pq.push(State{nd, nxt});
-                }
-            }
-        }
-        std::cout << dist[v - 1] << " " << expanded << "\n";
-        return 0;
-    }
-  reference_patch: |
-    #include <iostream>
-    #include <queue>
-    #include <vector>
-
-    struct State {
-        long long d;
-        int u;
-        bool operator<(const State &o) const { return d > o.d; }
-    };
-
-    int main() {
-        int v = 0, e = 0;
-        if (!(std::cin >> v >> e)) return 0;
-        std::vector<std::vector<std::pair<int, long long>>> adj(v);
-        for (int i = 0; i < e; i++) {
-            int u = 0, to = 0; long long w = 0;
-            std::cin >> u >> to >> w;
-            adj[u].push_back({to, w});
-        }
-        const long long INF = (1LL << 60);
-        std::vector<long long> dist(v, INF);
-        dist[0] = 0;
-        std::priority_queue<State> pq;
-        pq.push(State{0, 0});
-        int expanded = 0;
-        while (!pq.empty()) {
-            State cur = pq.top(); pq.pop();
-            if (cur.d > dist[cur.u]) continue;
-            expanded++;
-            for (auto [nxt, w] : adj[cur.u]) {
-                long long nd = cur.d + w;
-                if (nd < dist[nxt]) {
-                    dist[nxt] = nd;
-                    pq.push(State{nd, nxt});
-                }
-            }
-        }
-        std::cout << dist[v - 1] << " " << expanded << "\n";
-        return 0;
-    }
+  buggy_code: "#include <iostream>\n#include <queue>\n#include <vector>\n\nstruct State {\n    long long\
+    \ d;\n    int u;\n    bool operator<(const State &o) const { return d > o.d; }\n};\n\nint main() {\n\
+    \    int v = 0, e = 0;\n    if (!(std::cin >> v >> e)) return 0;\n    std::vector<std::vector<std::pair<int,\
+    \ long long>>> adj(v);\n    for (int i = 0; i < e; i++) {\n        int u = 0, to = 0; long long w\
+    \ = 0;\n        std::cin >> u >> to >> w;\n        adj[u].push_back({to, w});\n    }\n    const long\
+    \ long INF = (1LL << 60);\n    std::vector<long long> dist(v, INF);\n    dist[0] = 0;\n    std::priority_queue<State>\
+    \ pq;\n    pq.push(State{0, 0});\n    int expanded = 0;\n    while (!pq.empty()) {\n        State\
+    \ cur = pq.top(); pq.pop();\n        expanded++;\n        for (auto [nxt, w] : adj[cur.u]) {\n   \
+    \         long long nd = cur.d + w;\n            if (nd < dist[nxt]) {\n                dist[nxt]\
+    \ = nd;\n                pq.push(State{nd, nxt});\n            }\n        }\n    }\n    std::cout\
+    \ << dist[v - 1] << \" \" << expanded << \"\\n\";\n    return 0;\n}\n"
+  reference_patch: "#include <iostream>\n#include <queue>\n#include <vector>\n\nstruct State {\n    long\
+    \ long d;\n    int u;\n    bool operator<(const State &o) const { return d > o.d; }\n};\n\nint main()\
+    \ {\n    int v = 0, e = 0;\n    if (!(std::cin >> v >> e)) return 0;\n    std::vector<std::vector<std::pair<int,\
+    \ long long>>> adj(v);\n    for (int i = 0; i < e; i++) {\n        int u = 0, to = 0; long long w\
+    \ = 0;\n        std::cin >> u >> to >> w;\n        adj[u].push_back({to, w});\n    }\n    const long\
+    \ long INF = (1LL << 60);\n    std::vector<long long> dist(v, INF);\n    dist[0] = 0;\n    std::priority_queue<State>\
+    \ pq;\n    pq.push(State{0, 0});\n    int expanded = 0;\n    while (!pq.empty()) {\n        State\
+    \ cur = pq.top(); pq.pop();\n        if (cur.d > dist[cur.u]) continue;\n        expanded++;\n   \
+    \     for (auto [nxt, w] : adj[cur.u]) {\n            long long nd = cur.d + w;\n            if (nd\
+    \ < dist[nxt]) {\n                dist[nxt] = nd;\n                pq.push(State{nd, nxt});\n    \
+    \        }\n        }\n    }\n    std::cout << dist[v - 1] << \" \" << expanded << \"\\n\";\n    return\
+    \ 0;\n}\n"
   sample_input: '3 3
 
     0 2 10
@@ -1239,49 +806,26 @@ arena_challenges:
     is_hidden: true
 - challenge_id: sp-bellman-ford-pass-count
   title: Fix Bellman-Ford Missing Negative-Cycle Check
+  difficulty_beta: 1.5
+  skill_tags:
+  - bellman-ford-passes
+  - negative-cycle-detection
   prompt: This Python Bellman-Ford runs `V` blind relaxation passes without separating the `V - 1` shortest-path
     passes from the `V`-th negative-cycle detection pass, failing to report `NEGATIVE_CYCLE`.
   language: python
-  buggy_code: |
-    import sys
-
-    def solve():
-        data = sys.stdin.read().split()
-        v, e, src = int(data[0]), int(data[1]), int(data[2])
-        edges = [(int(data[3 + 3*i]), int(data[4 + 3*i]), int(data[5 + 3*i])) for i in range(e)]
-        INF = 10**18
-        dist = [INF] * v
-        dist[src] = 0
-        for _ in range(v):
-            for u, to, w in edges:
-                if dist[u] != INF and dist[u] + w < dist[to]:
-                    dist[to] = dist[u] + w
-        print(" ".join("INF" if x == INF else str(x) for x in dist))
-
-    if __name__ == "__main__":
-        solve()
-  reference_patch: |
-    import sys
-
-    def solve():
-        data = sys.stdin.read().split()
-        v, e, src = int(data[0]), int(data[1]), int(data[2])
-        edges = [(int(data[3 + 3*i]), int(data[4 + 3*i]), int(data[5 + 3*i])) for i in range(e)]
-        INF = 10**18
-        dist = [INF] * v
-        dist[src] = 0
-        for _ in range(v - 1):
-            for u, to, w in edges:
-                if dist[u] != INF and dist[u] + w < dist[to]:
-                    dist[to] = dist[u] + w
-        for u, to, w in edges:
-            if dist[u] != INF and dist[u] + w < dist[to]:
-                print("NEGATIVE_CYCLE")
-                return
-        print(" ".join("INF" if x == INF else str(x) for x in dist))
-
-    if __name__ == "__main__":
-        solve()
+  buggy_code: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    v, e, src = int(data[0]),\
+    \ int(data[1]), int(data[2])\n    edges = [(int(data[3 + 3*i]), int(data[4 + 3*i]), int(data[5 + 3*i]))\
+    \ for i in range(e)]\n    INF = 10**18\n    dist = [INF] * v\n    dist[src] = 0\n    for _ in range(v):\n\
+    \        for u, to, w in edges:\n            if dist[u] != INF and dist[u] + w < dist[to]:\n     \
+    \           dist[to] = dist[u] + w\n    print(\" \".join(\"INF\" if x == INF else str(x) for x in\
+    \ dist))\n\nif __name__ == \"__main__\":\n    solve()\n"
+  reference_patch: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    v, e, src = int(data[0]),\
+    \ int(data[1]), int(data[2])\n    edges = [(int(data[3 + 3*i]), int(data[4 + 3*i]), int(data[5 + 3*i]))\
+    \ for i in range(e)]\n    INF = 10**18\n    dist = [INF] * v\n    dist[src] = 0\n    for _ in range(v\
+    \ - 1):\n        for u, to, w in edges:\n            if dist[u] != INF and dist[u] + w < dist[to]:\n\
+    \                dist[to] = dist[u] + w\n    for u, to, w in edges:\n        if dist[u] != INF and\
+    \ dist[u] + w < dist[to]:\n            print(\"NEGATIVE_CYCLE\")\n            return\n    print(\"\
+    \ \".join(\"INF\" if x == INF else str(x) for x in dist))\n\nif __name__ == \"__main__\":\n    solve()\n"
   sample_input: '3 3 0
 
     0 1 1

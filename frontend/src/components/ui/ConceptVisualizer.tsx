@@ -411,7 +411,7 @@ export function ConceptVisualizer({
           </span>
           {traceResult.truncated && (
             <span className="rounded-md border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#B45309]">
-              Truncated
+              Trace capped at {steps.length} steps
             </span>
           )}
           {isStale && (
@@ -783,12 +783,14 @@ export function ConceptVisualizer({
                 ) : (
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {frame.variables.map((v) => {
+                      const isUnsupported = Boolean(v.unsupported);
                       const targetName =
-                        v.points_to && v.points_to !== "NULL"
+                        !isUnsupported && v.points_to && v.points_to !== "NULL"
                           ? addressToName.get(v.points_to)
                           : undefined;
-                      const arrayEls = parseArrayElements(v.value);
+                      const arrayEls = isUnsupported ? null : parseArrayElements(v.value);
                       const isTargetHighlighted =
+                        !isUnsupported &&
                         v.address !== null &&
                         hoveredPointerTarget === v.address;
 
@@ -796,7 +798,7 @@ export function ConceptVisualizer({
                         <div
                           key={v.name}
                           ref={(el) => {
-                            if (v.address && v.address !== "NULL") {
+                            if (!isUnsupported && v.address && v.address !== "NULL") {
                               if (el) {
                                 targetAnchorsRef.current.set(v.address, {
                                   el,
@@ -809,7 +811,7 @@ export function ConceptVisualizer({
                             }
                           }}
                           onMouseEnter={() => {
-                            if (v.points_to && v.points_to !== "NULL") {
+                            if (!isUnsupported && v.points_to && v.points_to !== "NULL") {
                               setHoveredPointerTarget(v.points_to);
                             }
                           }}
@@ -838,7 +840,7 @@ export function ConceptVisualizer({
                                   changed
                                 </span>
                               )}
-                              {v.address && (
+                              {!isUnsupported && v.address && (
                                 <span
                                   title={v.address}
                                   className="text-[10px] text-[#94A3B8]"
@@ -849,7 +851,13 @@ export function ConceptVisualizer({
                             </div>
                           </div>
 
-                          {arrayEls ? (
+                          {isUnsupported ? (
+                            <div className="mt-1.5">
+                              <span className="inline-flex items-center rounded-md border border-[#334155] bg-[#1E293B]/70 px-2 py-0.5 text-[10px] font-medium text-[#94A3B8]">
+                                not visualized yet
+                              </span>
+                            </div>
+                          ) : arrayEls ? (
                             <div className="mt-2 flex flex-wrap gap-1">
                               {arrayEls.map((elVal, idx) => (
                                 <div

@@ -314,6 +314,29 @@ async def classify_learner_doubt(
     )
 
 
+def infer_doubt_skill_tags(
+    concept_slug: str,
+    message: str,
+    category: DoubtCategory,
+    doubt_tag: DoubtTag,
+) -> list[str]:
+    """Deterministically infer skill_tags for a LearnerDoubt from its concept and text."""
+    slug = (concept_slug or "").strip()
+    if not slug:
+        return []
+    low = (message or "").lower()
+    tags: list[str] = []
+    if any(kw in low for kw in ("rewir", "relink", "head->next", "->next", ".next", "prev", "pointer")):
+        tags.append(f"{slug}:pointer-rewiring")
+    if category == "memory_safety":
+        tags.append(f"{slug}:memory-safety")
+    if doubt_tag == "edge_case":
+        tags.append(f"{slug}:edge-cases")
+    if not tags:
+        tags.append(f"{slug}:core")
+    return list(dict.fromkeys(tags))
+
+
 async def extract_and_store_doubt(
     session_factory: async_sessionmaker[AsyncSession],
     user_id: UUID,
@@ -322,6 +345,7 @@ async def extract_and_store_doubt(
     source_log_id: UUID | None,
     *,
     concept_title: str = "",
+    concept_slug: str = "",
     active_error_tag: str | None = None,
     llm_client: MentorLLMClient | None = None,
 ) -> None:
@@ -369,6 +393,9 @@ async def extract_and_store_doubt(
                     category=classified.category,
                     linked_error_tag=classified.linked_error_tag,
                     confidence=classified.confidence,
+                    skill_tags=infer_doubt_skill_tags(
+                        concept_slug, message, classified.category, doubt_tag
+                    ),
                     status="open",
                     source_log_id=source_log_id,
                     created_at=datetime.now(timezone.utc),

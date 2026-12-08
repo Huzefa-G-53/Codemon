@@ -195,6 +195,38 @@ class WorkspaceSubmitRequest(BaseModel):
     elapsed_seconds: int | None = Field(default=None, ge=0, le=86400)
 
 
+class MinimalCounterexampleDTO(BaseModel):
+    stdin: str
+    expected_output: str
+    actual_output: str
+    input_size_label: str
+
+
+class SuspectedPitfallDTO(BaseModel):
+    pitfall_id: str
+    label: str
+    diagnostic_hint: str | None = None
+    confidence: float
+
+
+class DefenseChallengeDTO(BaseModel):
+    defense_token: str
+    question_id: str
+    stdin: str
+    prompt: str = "Predict the exact output your code will produce on this input:"
+
+
+class WorkspaceDefendRequest(BaseModel):
+    defense_token: str = Field(..., min_length=1, max_length=128)
+    predicted_output: str = Field(..., max_length=8000)
+
+
+class WorkspaceDefendResponse(BaseModel):
+    defended: bool
+    expected_output: str
+    mastery_delta: float = 0.0
+
+
 class WorkspaceSubmitResponse(BaseModel):
     execution: PublicExecutionResponse
     cognitive: EvaluateAttemptResponse
@@ -203,6 +235,9 @@ class WorkspaceSubmitResponse(BaseModel):
     output_truncated: bool = False
     correct_option_index: int | None = None
     explanation: str | None = None
+    minimal_counterexample: MinimalCounterexampleDTO | None = None
+    suspected_pitfall: SuspectedPitfallDTO | None = None
+    defense_challenge: DefenseChallengeDTO | None = None
 
 
 class UpdateConceptVideoRequest(BaseModel):
@@ -222,7 +257,7 @@ class WorkspaceTraceRequest(BaseModel):
     language: Language
     code: str = Field(..., min_length=1, max_length=16000)
     stdin: str = Field(default="", max_length=4000)
-    max_steps: int = Field(default=30, ge=1, le=50)
+    max_steps: int = Field(default=120, ge=1, le=250)
     user_id: UUID | None = None
     question_id: str | None = Field(default=None, max_length=100)
 
@@ -241,6 +276,7 @@ class TraceVariable(BaseModel):
     address: str | None = None
     points_to: str | None = None
     changed: bool = False
+    unsupported: bool = False
     fields: list[TraceStructField] = Field(default_factory=list)
 
 
@@ -282,6 +318,7 @@ class TraceCheckpointPublic(BaseModel):
 class WorkspaceTraceResponse(BaseModel):
     status: Literal["ok", "compile_error", "runtime_error", "timeout"]
     error_message: str | None = None
+    error_line: int | None = None
     classified_error_tag: str | None = None
     truncated: bool = False
     steps: list[TraceStep] = Field(default_factory=list)

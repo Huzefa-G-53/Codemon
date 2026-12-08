@@ -9,7 +9,9 @@ from openai import AsyncOpenAI
 
 from app.core.config import Settings
 from app.services.domain_types import MentorMode
-from app.services.tts_service import sanitize_tts_text
+from app.services.tts_service import normalize_code_for_speech, sanitize_tts_text
+
+SPOKEN_SCRIPT_DELIMITER = "---SPOKEN_SCRIPT---"
 
 _OPEN_SCREEN = "<screen>"
 _CLOSE_SCREEN = "</screen>"
@@ -25,16 +27,62 @@ _EMOJI_RE = re.compile(
 
 
 def _clean_voice_chunk(text: str) -> str:
-    """Strip any stray code blocks, hex addresses, emojis, XML tags, or markdown symbols from spoken text."""
-    cleaned = re.sub(r"```[\s\S]*?```", " ", text)
-    cleaned = re.sub(r"</?(?:screen|voice)\b[^>]*>", " ", cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r"`([^`]+)`", r"\1", cleaned)
-    cleaned = re.sub(r"\b0x[0-9a-fA-F]+\b", "that memory address", cleaned)
-    cleaned = _EMOJI_RE.sub(" ", cleaned)
-    cleaned = re.sub(r"^\s*[-*+#>]+\s*", "", cleaned, flags=re.MULTILINE)
-    cleaned = re.sub(r"[*_~#|]+", "", cleaned)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
-    return cleaned
+    """Normalize C/C++/Python symbols to spoken English and strip stray markdown/code/emojis/XML."""
+    return normalize_code_for_speech(text)
+
+
+class DualOutputStreamSplitter:
+    """Buffers a 24-char tail while streaming visual tokens to split out ---SPOKEN_SCRIPT--- cleanly."""
+
+    _HOLD_CHARS = 24
+
+    def __init__(self, delimiter: str = SPOKEN_SCRIPT_DELIMITER) -> None:
+        self._delimiter = delimiter
+        self._buf = ""
+        self._in_spoken = False
+        self._spoken_parts: list[str] = []
+
+    def feed(self, chunk: str) -> list[str]:
+        if not chunk:
+            return []
+        if self._in_spoken:
+            self._spoken_parts.append(chunk)
+            return []
+
+        self._buf += chunk
+        idx = self._buf.find(self._delimiter)
+        if idx != -1:
+            visual_before = self._buf[:idx].rstrip("\r\n")
+            after = self._buf[idx + len(self._delimiter) :].lstrip("\r\n")
+            self._buf = ""
+            self._in_spoken = True
+            if after:
+                self._spoken_parts.append(after)
+            return [visual_before] if visual_before else []
+
+        safe_end = len(self._buf) - self._HOLD_CHARS
+        if safe_end > 0:
+            emit = self._buf[:safe_end]
+            self._buf = self._buf[safe_end:]
+            return [emit]
+        return []
+
+    def flush(self) -> tuple[list[str], str]:
+        if self._in_spoken:
+            return [], "".join(self._spoken_parts).strip()
+        tail = self._buf
+        self._buf = ""
+        if not tail:
+            return [], ""
+        idx = tail.find(self._delimiter)
+        if idx != -1:
+            visual_before = tail[:idx].rstrip("\r\n")
+            after = tail[idx + len(self._delimiter) :].strip()
+            self._in_spoken = True
+            if after:
+                self._spoken_parts.append(after)
+            return ([visual_before] if visual_before else []), "".join(self._spoken_parts).strip()
+        return [tail], ""
 
 
 class SpokenSentenceStreamSplitter:
@@ -256,16 +304,19 @@ class MentorLLMClient:
             or self._settings.OMNIROUTE_MODEL
         )
         conv_model = (self._settings.MENTOR_CONVERSATIONAL_MODEL or "").strip()
+        if conv_model == "speech":
+            conv_model = "Basic"
         if mode == "teach" and conv_model:
             fallback = base_model if conv_model != base_model else None
             return conv_model, fallback
         return base_model, None
 
-    async def _create_completion(self, **kwargs):
+    async def _create_completion(self, *, client: AsyncOpenAI | None = None, **kwargs):
         """Call OmniRoute chat.completions.create with reasoning_effort='low', retrying without if unsupported."""
-        assert self._client is not None
+        target = client or self._client
+        assert target is not None
         try:
-            return await self._client.chat.completions.create(
+            return await target.chat.completions.create(
                 reasoning_effort="low",
                 **kwargs,
             )
@@ -274,7 +325,7 @@ class MentorLLMClient:
             if isinstance(exc, TypeError) or (
                 "reasoning_effort" in msg and ("unknown" in msg or "unsupported" in msg or "invalid" in msg or "400" in msg)
             ):
-                return await self._client.chat.completions.create(**kwargs)
+                return await target.chat.completions.create(**kwargs)
             raise
 
     async def stream_chat(
@@ -318,6 +369,19 @@ class MentorLLMClient:
                 )
             for chunk in chunks:
                 yield chunk
+            if SPOKEN_SCRIPT_DELIMITER in system_prompt:
+                yield f"\n{SPOKEN_SCRIPT_DELIMITER}\n"
+                if mode == "teach":
+                    yield (
+                        f"Let's walk through {concept_title} together. "
+                        "Look at the worked example on your screen and trace how state changes step by step. "
+                        "What happens on that line if the input is empty?"
+                    )
+                else:
+                    yield (
+                        f"Take a close look at {concept_title} on your screen. "
+                        "What happens on that line if the input is empty?"
+                    )
             return
 
         if self._client is None:
@@ -398,6 +462,19 @@ class MentorLLMClient:
                 )
             for chunk in chunks:
                 yield chunk
+            if SPOKEN_SCRIPT_DELIMITER in system_prompt:
+                yield f"\n{SPOKEN_SCRIPT_DELIMITER}\n"
+                if mode == "teach":
+                    yield (
+                        f"Let's walk through {concept_title} together. "
+                        "Look at the worked example on your screen and trace how state changes step by step. "
+                        "What happens on that line if the input is empty?"
+                    )
+                else:
+                    yield (
+                        f"Take a close look at {concept_title} on your screen. "
+                        "What happens on that line if the input is empty?"
+                    )
             return
 
         if self._client is None:
@@ -635,6 +712,11 @@ class MentorLLMClient:
 
         primary_model, fallback_model = self._resolve_models("teach")
         models_to_try = [primary_model] + ([fallback_model] if fallback_model else [])
+        speech_client = (
+            self._client.with_options(max_retries=0, timeout=15.0)
+            if hasattr(self._client, "with_options")
+            else self._client
+        )
         messages = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_message},
@@ -643,10 +725,12 @@ class MentorLLMClient:
         for idx, target_model in enumerate(models_to_try):
             try:
                 response = await self._create_completion(
+                    client=speech_client,
                     model=target_model,
                     max_tokens=max_tokens,
                     temperature=0.55,
                     stream=False,
+                    timeout=15.0,
                     messages=messages,  # type: ignore[arg-type]
                 )
                 return response.choices[0].message.content or ""
@@ -665,14 +749,16 @@ class MentorLLMClient:
         *,
         max_tokens: int = 180,
         timeout: float = 4.0,
+        model: str | None = None,
     ) -> str | None:
         """Run a lightweight low-temperature JSON completion with strict timeout."""
         if self._settings.MENTOR_MODE != "live" or self._client is None:
             return None
         base_model, _ = self._resolve_models("coach")
+        target_model = (model or "").strip() or base_model
         try:
             response = await self._client.chat.completions.create(
-                model=base_model,
+                model=target_model,
                 max_tokens=max_tokens,
                 temperature=0.0,
                 stream=False,

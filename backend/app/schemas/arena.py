@@ -11,6 +11,8 @@ from app.services.league_engine import CardLeague, StatName
 class MatchmakingEnqueueRequest(BaseModel):
     user_id: UUID | None = None
     prefer_bot: bool = False
+    focus_concept_slug: str | None = None
+    focus_skill_tag: str | None = None
 
 
 class MatchmakingStatusResponse(BaseModel):
@@ -53,6 +55,7 @@ class RankedRoundChallengeDTO(BaseModel):
     player2_passed: bool | None = None
     player2_time_ms: int | None = None
     round_winner_id: UUID | None = None
+    calibration_reason: str | None = None
 
 
 class RankedMatchStateResponse(BaseModel):

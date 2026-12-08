@@ -83,6 +83,14 @@ from app.services.league_engine import (
     normalize_league,
     primary_stat_for_concept_type,
 )
+from app.services.cognitive_pipeline import process_diagnostic_event
+from app.services.mistake_classifier import (
+    SourceMode,
+    build_diagnostic_event,
+    classify_mistake_deterministic,
+    resolve_scoped_doubts,
+)
+from app.services.pack_loader import get_item_difficulty_beta
 from app.services.sandbox_runner import _scrub_trace_error, execute_code
 from app.services.skill_tree_engine import compute_skill_tree
 
@@ -166,6 +174,12 @@ async def _record_arena_cognitive_outcome(
     elapsed_ms: int,
     classified_error_tag: str | None,
     opponent_elo: int = 1100,
+    source_mode: SourceMode = "arena_boss",
+    challenge: CodePatchChallenge | None = None,
+    source_code: str = "",
+    under_time_pressure: bool = True,
+    source_ref_id: str | None = None,
+    stderr_text: str = "",
 ) -> str | None:
     """Write Arena patch outcomes back into LearnerBktState; return remediation URL on failure."""
     concept = (
@@ -245,6 +259,49 @@ async def _record_arena_cognitive_outcome(
     bkt.bonus_efficiency = delta.bonus_efficiency
     bkt.bonus_memory = delta.bonus_memory
     bkt.bonus_debugging = delta.bonus_debugging
+
+    diag_cls = classify_mistake_deterministic(
+        language=challenge.language if challenge is not None else "python",
+        phase="compile" if classified_error_tag == "syntax_error" else "run",
+        exit_code=0 if won else 1,
+        stderr=stderr_text,
+        passed=won,
+        timed_out=timed_out,
+        under_time_pressure=under_time_pressure,
+        source_code=source_code,
+    )
+    diag_event = build_diagnostic_event(
+        user_id=user_id,
+        concept_slug=concept_slug,
+        source_mode=source_mode,
+        outcome="timeout" if timed_out else ("pass" if won else "fail"),
+        item_id=challenge.challenge_id if challenge is not None else None,
+        error_category=diag_cls.error_category,
+        error_tag=classified_error_tag,
+        misconception_label=diag_cls.misconception_label,
+        misconception_evidence=diag_cls.misconception_evidence,
+        item_difficulty=0.75,
+        time_spent_ms=max(0, int(elapsed_ms)),
+        under_time_pressure=under_time_pressure,
+        source_ref_id=source_ref_id,
+    )
+    db.add(diag_event)
+    await process_diagnostic_event(
+        db,
+        diag_event,
+        difficulty_beta=get_item_difficulty_beta(
+            challenge.challenge_id if challenge is not None else None,
+            fallback_difficulty=3,
+        ),
+    )
+    if won:
+        await resolve_scoped_doubts(
+            db,
+            user_id=user_id,
+            concept_node_id=concept.id,
+            passed_skill_tags=diag_event.skill_tags,
+            is_high_proof=True,
+        )
 
     return remediation_url
 
@@ -846,6 +903,12 @@ async def resolve_turn(
         timed_out=combat.timed_out,
         elapsed_ms=int(elapsed_seconds * 1000),
         classified_error_tag=error_tag,
+        source_mode="arena_boss",
+        challenge=challenge,
+        source_code=payload.submitted_code,
+        under_time_pressure=not bool(pending.get("untimed", False)),
+        source_ref_id=f"boss:{battle_id}:t{state['turn']}",
+        stderr_text=feedback or "",
     )
 
     state["boss"]["hp"] = max(0, int(state["boss"]["hp"]) - combat.damage_to_boss)

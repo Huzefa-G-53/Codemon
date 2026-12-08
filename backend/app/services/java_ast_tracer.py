@@ -164,6 +164,11 @@ final class __CmTracer {
     }
 
     private static String formatArrayPreview(Object arr) {
+        return formatArrayPreview(arr, 0);
+    }
+
+    private static String formatArrayPreview(Object arr, int depth) {
+        if (depth >= 4) return "[...]";
         int len = java.lang.reflect.Array.getLength(arr);
         int show = Math.min(len, 8);
         StringBuilder sb = new StringBuilder("[");
@@ -171,6 +176,7 @@ final class __CmTracer {
             if (i > 0) sb.append(", ");
             Object elem = java.lang.reflect.Array.get(arr, i);
             if (elem == null) sb.append("NULL");
+            else if (elem.getClass().isArray()) sb.append(formatArrayPreview(elem, depth + 1));
             else if (elem instanceof String) sb.append('"').append(elem).append('"');
             else if (elem instanceof Character) sb.append('\'').append(elem).append('\'');
             else if (isUserObject(elem)) sb.append(hexAddr(elem));
@@ -423,9 +429,9 @@ def _collect_assigned_var_names(node: Node, src: bytes) -> list[str]:
     return names
 
 
-def instrument_java_trace(code: str, max_steps: int = 30) -> str:
+def instrument_java_trace(code: str, max_steps: int = 120) -> str:
     """Parse Java source with tree-sitter-java and inject __CmTracer frame & heap tracing."""
-    bounded_steps = max(1, min(int(max_steps), 120))
+    bounded_steps = max(1, min(int(max_steps), 250))
     src = code.encode("utf-8")
     tree = _PARSER.parse(src)
     root = tree.root_node

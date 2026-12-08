@@ -6,8 +6,9 @@ import asyncio
 import json
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 import redis.asyncio as aioredis
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +24,8 @@ from app.schemas.arena import (
     RoundSubmitRequest,
     RoundSubmitResponse,
 )
+from app.services.debrief_service import generate_or_fetch_match_debrief
+from app.services.domain_types import PersonaId
 from app.services.matchmaking_service import (
     cancel_matchmaking,
     enqueue_player,
@@ -58,7 +61,12 @@ async def enqueue_ranked_matchmaking(
 ) -> MatchmakingStatusResponse:
     uid = _resolve_user_id(payload.user_id, current_user)
     return await enqueue_player(
-        db, redis_client, uid, prefer_bot=payload.prefer_bot
+        db,
+        redis_client,
+        uid,
+        prefer_bot=payload.prefer_bot,
+        focus_concept_slug=payload.focus_concept_slug,
+        focus_skill_tag=payload.focus_skill_tag,
     )
 
 
@@ -192,6 +200,8 @@ async def submit_ranked_match_round(
     match_id: UUID,
     round_number: int,
     payload: RoundSubmitRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
     current_user: User | None = Depends(get_current_user),
@@ -206,4 +216,36 @@ async def submit_ranked_match_round(
         source_code=payload.source_code,
         language=payload.language,
         elapsed_ms=payload.elapsed_ms,
+        background_tasks=background_tasks,
+        session_factory=getattr(request.app.state, "session_factory", None),
+        llm_client=getattr(request.app.state, "mentor_client", None),
+    )
+
+
+class MatchDebriefRequest(BaseModel):
+    user_id: UUID | None = None
+    persona_id: PersonaId | None = None
+    force_refresh: bool = False
+
+
+@arena_router.post("/matches/{match_id}/debrief")
+async def create_or_get_match_debrief(
+    match_id: UUID,
+    request: Request,
+    payload: MatchDebriefRequest = Body(default_factory=MatchDebriefRequest),
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user),
+) -> dict[str, object]:
+    """Generate or return cached dual-channel post-exam teacher debrief for a ranked/bot match."""
+    uid = _resolve_user_id(payload.user_id, current_user)
+    persona = payload.persona_id or (
+        getattr(current_user, "mentor_persona", None) if current_user else None
+    ) or "study_buddy"
+    return await generate_or_fetch_match_debrief(
+        db,
+        match_id=match_id,
+        user_id=uid,
+        persona_id=str(persona),
+        force_refresh=payload.force_refresh,
+        llm_client=getattr(request.app.state, "mentor_client", None),
     )

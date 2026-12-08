@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections import deque
 from functools import lru_cache
 from pathlib import Path
+import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 import yaml
 
 from app.services.domain_types import ConceptType, Language, TestCaseSpec
@@ -15,10 +16,33 @@ from app.services.domain_types import ConceptType, Language, TestCaseSpec
 DEFAULT_TRACKS_DIR = Path(__file__).resolve().parents[2] / "content" / "tracks"
 
 
+DEFAULT_DIFFICULTY_BETA_MAP: dict[int, float] = {
+    1: -1.0,
+    2: -0.2,
+    3: 0.6,
+    4: 1.3,
+    5: 1.8,
+}
+
+
+def default_difficulty_beta(difficulty: int) -> float:
+    """Map integer question difficulty (1..4) to default IRT/Elo beta in [-2.0, 2.0]."""
+    clamped = max(1, min(5, int(difficulty)))
+    return DEFAULT_DIFFICULTY_BETA_MAP[clamped]
+
+
 class PackTestCaseSpec(BaseModel):
     stdin: str = ""
     expected_stdout: str
     is_hidden: bool = False
+
+
+class CounterexampleSpec(BaseModel):
+    input_kind: Literal[
+        "int_list", "int_pair", "single_int", "string", "matrix_2d", "custom_cases"
+    ] = "custom_cases"
+    comparison_mode: Literal["exact", "float_tol", "unordered_lines"] = "exact"
+    candidate_inputs: list[str] = Field(default_factory=list)
 
 
 class QuestionLanguageVariantSpec(BaseModel):
@@ -45,6 +69,15 @@ class PackQuestionSpec(BaseModel):
     options: list[str] | None = None
     correct_option_index: int | None = None
     explanation: str | None = None
+    counterexample_spec: CounterexampleSpec | None = None
+    skill_tags: list[str] = Field(default_factory=list)
+    difficulty_beta: float | None = Field(default=None, ge=-2.0, le=2.0)
+
+    @property
+    def resolved_difficulty_beta(self) -> float:
+        if self.difficulty_beta is not None:
+            return float(self.difficulty_beta)
+        return default_difficulty_beta(self.difficulty)
 
     @model_validator(mode="after")
     def _validate_languages_and_hidden(self) -> "PackQuestionSpec":
@@ -111,6 +144,14 @@ class PackArenaChallengeSpec(BaseModel):
     explanation: str = Field(..., min_length=1)
     time_limit_seconds: int = Field(default=45, ge=5, le=300)
     test_cases: list[PackTestCaseSpec] = Field(..., min_length=1)
+    skill_tags: list[str] = Field(default_factory=list)
+    difficulty_beta: float | None = Field(default=None, ge=-2.0, le=2.0)
+
+    @property
+    def resolved_difficulty_beta(self) -> float:
+        if self.difficulty_beta is not None:
+            return float(self.difficulty_beta)
+        return 0.6
 
     @model_validator(mode="after")
     def _validate_hidden_cases(self) -> "PackArenaChallengeSpec":
@@ -118,6 +159,23 @@ class PackArenaChallengeSpec(BaseModel):
             raise ValueError(
                 f"Arena challenge {self.challenge_id}: must include at least one hidden test case"
             )
+        return self
+
+
+class CommonPitfallSpec(BaseModel):
+    id: str = ""
+    label: str = Field(..., min_length=1)
+    buggy_code: str | None = None
+    buggy_language: Language = "python"
+    question_index: int | None = Field(default=None, ge=1)
+    failing_test_indices: list[int] = Field(default_factory=list)
+    diagnostic_hint: str | None = None
+
+    @model_validator(mode="after")
+    def _ensure_id(self) -> "CommonPitfallSpec":
+        if not self.id.strip():
+            slug = re.sub(r"[^a-z0-9]+", "-", self.label.lower()).strip("-")
+            self.id = slug[:64] or "pitfall"
         return self
 
 
@@ -137,9 +195,22 @@ class PackConceptSpec(BaseModel):
     youtube_video_id: str | None = None
     video_title: str | None = None
     lecture_markdown: str = Field(..., min_length=1)
-    common_pitfalls: list[str] = Field(default_factory=list)
+    common_pitfalls: list[CommonPitfallSpec] = Field(default_factory=list)
     questions: list[PackQuestionSpec] = Field(..., min_length=1)
     arena_challenges: list[PackArenaChallengeSpec] = Field(default_factory=list)
+
+    @field_validator("common_pitfalls", mode="before")
+    @classmethod
+    def _coerce_pitfalls(cls, value: Any) -> Any:
+        if not isinstance(value, list):
+            return value
+        coerced: list[Any] = []
+        for item in value:
+            if isinstance(item, str):
+                coerced.append({"label": item})
+            else:
+                coerced.append(item)
+        return coerced
 
 
 class TrackManifestSpec(BaseModel):
@@ -286,3 +357,98 @@ def get_question_variant_test_cases(
 ) -> list[TestCaseSpec] | None:
     """Return custom per-language test cases for a question variant if defined in YAML packs."""
     return _variant_test_cases_index().get((question_id, language))
+
+
+@lru_cache(maxsize=1)
+def _question_counterexample_spec_index() -> dict[str, CounterexampleSpec]:
+    index: dict[str, CounterexampleSpec] = {}
+    try:
+        packs = load_all_tracks()
+    except Exception:
+        return index
+    for pack in packs:
+        for concept in pack.concepts:
+            for q in concept.questions:
+                if q.counterexample_spec is not None:
+                    index[q.id] = q.counterexample_spec
+    return index
+
+
+def get_question_counterexample_spec(question_id: str) -> CounterexampleSpec | None:
+    """Return declarative CounterexampleSpec for a question if defined in YAML packs."""
+    return _question_counterexample_spec_index().get(question_id)
+
+
+@lru_cache(maxsize=1)
+def _question_pitfalls_index() -> dict[str, list[CommonPitfallSpec]]:
+    index: dict[str, list[CommonPitfallSpec]] = {}
+    try:
+        packs = load_all_tracks()
+    except Exception:
+        return index
+    for pack in packs:
+        for concept in pack.concepts:
+            for pitfall in concept.common_pitfalls:
+                if (
+                    pitfall.question_index is not None
+                    and 1 <= pitfall.question_index <= len(concept.questions)
+                    and pitfall.failing_test_indices
+                ):
+                    target_q = concept.questions[pitfall.question_index - 1]
+                    index.setdefault(target_q.id, []).append(pitfall)
+    return index
+
+
+def get_question_pitfalls(question_id: str) -> list[CommonPitfallSpec]:
+    """Return configured misconception pitfalls targeting a specific question."""
+    return _question_pitfalls_index().get(question_id, [])
+
+
+@lru_cache(maxsize=1)
+def _item_skill_tags_index() -> dict[str, list[str]]:
+    index: dict[str, list[str]] = {}
+    try:
+        packs = load_all_tracks()
+    except Exception:
+        return index
+    for pack in packs:
+        for concept in pack.concepts:
+            for q in concept.questions:
+                if q.skill_tags:
+                    index[q.id] = list(q.skill_tags)
+            for ch in concept.arena_challenges:
+                if ch.skill_tags:
+                    index[ch.challenge_id] = list(ch.skill_tags)
+    return index
+
+
+def get_item_skill_tags(item_id: str) -> list[str]:
+    """Return explicit YAML skill_tags for a question or arena challenge, if configured."""
+    return list(_item_skill_tags_index().get(item_id, []))
+
+
+@lru_cache(maxsize=1)
+def _item_difficulty_beta_index() -> dict[str, float]:
+    index: dict[str, float] = {}
+    try:
+        packs = load_all_tracks()
+    except Exception:
+        return index
+    for pack in packs:
+        for concept in pack.concepts:
+            for q in concept.questions:
+                index[q.id] = q.resolved_difficulty_beta
+            for ch in concept.arena_challenges:
+                index[ch.challenge_id] = ch.resolved_difficulty_beta
+    return index
+
+
+def get_item_difficulty_beta(
+    item_id: str | None, *, fallback_difficulty: int = 2
+) -> float:
+    """Return calibrated difficulty_beta in [-2.0, 2.0] for a question or arena challenge."""
+    if item_id:
+        beta = _item_difficulty_beta_index().get(item_id)
+        if beta is not None:
+            return beta
+    return default_difficulty_beta(fallback_difficulty)

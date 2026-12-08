@@ -14,15 +14,25 @@ bkt_p_s: 0.1
 youtube_playlist_id: PL_CODEMON_DSA_DSU
 youtube_video_id: dQw4w9WgXcQ
 video_title: Union-Find with Path Compression and Kruskal's MST
-lecture_markdown: |
-  # Disjoint Set Union (Union-Find) & Kruskal MST
+lecture_markdown: '# Disjoint Set Union (Union-Find) & Kruskal MST
 
-  **Disjoint Set Union (DSU)** maintains dynamic connected components in near-constant `O(alpha(N))` amortized time per operation using **path compression** and **union by size**.
+
+  **Disjoint Set Union (DSU)** maintains dynamic connected components in near-constant `O(alpha(N))` amortized
+  time per operation using **path compression** and **union by size**.
+
 
   ## Key Invariants
-  1. **Always Link Roots:** `union(u, v)` must compute `ru = find(u)` and `rv = find(v)` and attach `parent[rv] = ru` — NEVER `parent[u] = v`, which detaches `u` from its existing tree.
-  2. **Track Component Count & Sizes:** Decrement `components` and add `sz[ru] += sz[rv]` only when `ru != rv`.
-  3. **Kruskal Connectivity Check:** Sort edges by weight ascending and merge distinct components; a spanning tree exists iff `edges_used == V - 1`.
+
+  1. **Always Link Roots:** `union(u, v)` must compute `ru = find(u)` and `rv = find(v)` and attach `parent[rv]
+  = ru` — NEVER `parent[u] = v`, which detaches `u` from its existing tree.
+
+  2. **Track Component Count & Sizes:** Decrement `components` and add `sz[ru] += sz[rv]` only when `ru
+  != rv`.
+
+  3. **Kruskal Connectivity Check:** Sort edges by weight ascending and merge distinct components; a spanning
+  tree exists iff `edges_used == V - 1`.
+
+  '
 common_pitfalls:
 - Setting `parent[u] = v` instead of `parent[find(u)] = find(v)`, corrupting existing component trees.
 - Returning Kruskal's accumulated weight without verifying `edges_used == V - 1` on disconnected graphs.
@@ -30,189 +40,89 @@ common_pitfalls:
 questions:
 - id: disjoint-set-union-q1
   title: Dynamic Connectivity Queries
+  difficulty_beta: -0.2
+  skill_tags:
+  - path-compression-find
+  - root-union-by-rank
   difficulty: 1
   supported_languages:
   - python
   - c
   - cpp
   - java
-  prompt_markdown: |
-    ## Problem
-    Maintain `N` elements (`0..N-1`) under `Q` operations: `UNION u v` and `CONNECTED u v` (print `YES` if `u` and `v` are in the same set, else `NO`).
+  prompt_markdown: '## Problem
+
+    Maintain `N` elements (`0..N-1`) under `Q` operations: `UNION u v` and `CONNECTED u v` (print `YES`
+    if `u` and `v` are in the same set, else `NO`).
+
 
     ## Input Format
+
     Line 1: integers `N Q`.
+
     Next `Q` lines: `UNION u v` or `CONNECTED u v`.
 
+
     ## Output Format
+
     `YES` or `NO` for each `CONNECTED` query.
+
+    '
   starter_code_json:
-    python: |
-      import sys
+    python: 'import sys
+
       # TODO: DSU UNION and CONNECTED
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-      #include <string.h>
-      int main(void) {
-          /* TODO: DSU */
-          return 0;
-      }
-    cpp: |
-      #include <iostream>
-      #include <string>
-      #include <vector>
-      int main() {
-          // TODO: DSU
-          return 0;
-      }
-    java: |
-      import java.util.*;
-      public class Main {
-          public static void main(String[] args) {
-              // TODO: DSU
-          }
-      }
+
+      '
+    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nint main(void) {\n    /* TODO: DSU\
+      \ */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <string>\n#include <vector>\nint main() {\n    // TODO: DSU\n\
+      \    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
+      \      // TODO: DSU\n    }\n}\n"
   reference_solution_json:
-    python: |
-      import sys
-
-      def solve():
-          data = sys.stdin.read().split()
-          if not data:
-              return
-          n, q = int(data[0]), int(data[1])
-          par = list(range(n))
-          sz = [1] * n
-          def find(x):
-              while par[x] != x:
-                  par[x] = par[par[x]]
-                  x = par[x]
-              return x
-          idx = 2
-          out = []
-          for _ in range(q):
-              op = data[idx]; u = int(data[idx + 1]); v = int(data[idx + 2]); idx += 3
-              ru, rv = find(u), find(v)
-              if op == "UNION":
-                  if ru != rv:
-                      if sz[ru] < sz[rv]: ru, rv = rv, ru
-                      par[rv] = ru
-                      sz[ru] += sz[rv]
-              else:
-                  out.append("YES" if ru == rv else "NO")
-          print("\n".join(out))
-
-      if __name__ == "__main__":
-          solve()
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-      #include <string.h>
-
-      static int find_root(int *par, int x) {
-          while (par[x] != x) {
-              par[x] = par[par[x]];
-              x = par[x];
-          }
-          return x;
-      }
-
-      int main(void) {
-          int n = 0, q = 0;
-          if (scanf("%d %d", &n, &q) != 2) return 0;
-          int *par = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));
-          int *sz = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));
-          for (int i = 0; i < n; i++) { par[i] = i; sz[i] = 1; }
-          char op[16];
-          for (int i = 0; i < q; i++) {
-              int u = 0, v = 0;
-              scanf("%15s %d %d", op, &u, &v);
-              int ru = find_root(par, u), rv = find_root(par, v);
-              if (strcmp(op, "UNION") == 0) {
-                  if (ru != rv) {
-                      if (sz[ru] < sz[rv]) { int t = ru; ru = rv; rv = t; }
-                      par[rv] = ru;
-                      sz[ru] += sz[rv];
-                  }
-              } else {
-                  printf("%s\n", ru == rv ? "YES" : "NO");
-              }
-          }
-          free(par); free(sz);
-          return 0;
-      }
-    cpp: |
-      #include <iostream>
-      #include <string>
-      #include <utility>
-      #include <vector>
-
-      static int find_root(std::vector<int> &par, int x) {
-          while (par[x] != x) {
-              par[x] = par[par[x]];
-              x = par[x];
-          }
-          return x;
-      }
-
-      int main() {
-          int n = 0, q = 0;
-          if (!(std::cin >> n >> q)) return 0;
-          std::vector<int> par(n), sz(n, 1);
-          for (int i = 0; i < n; i++) par[i] = i;
-          std::string op;
-          for (int i = 0; i < q; i++) {
-              int u = 0, v = 0; std::cin >> op >> u >> v;
-              int ru = find_root(par, u), rv = find_root(par, v);
-              if (op == "UNION") {
-                  if (ru != rv) {
-                      if (sz[ru] < sz[rv]) std::swap(ru, rv);
-                      par[rv] = ru;
-                      sz[ru] += sz[rv];
-                  }
-              } else {
-                  std::cout << (ru == rv ? "YES" : "NO") << "\n";
-              }
-          }
-          return 0;
-      }
-    java: |
-      import java.util.*;
-
-      public class Main {
-          static int find(int[] par, int x) {
-              while (par[x] != x) {
-                  par[x] = par[par[x]];
-                  x = par[x];
-              }
-              return x;
-          }
-
-          public static void main(String[] args) {
-              Scanner sc = new Scanner(System.in);
-              if (!sc.hasNextInt()) return;
-              int n = sc.nextInt(), q = sc.nextInt();
-              int[] par = new int[n], sz = new int[n];
-              for (int i = 0; i < n; i++) { par[i] = i; sz[i] = 1; }
-              StringBuilder sb = new StringBuilder();
-              for (int i = 0; i < q; i++) {
-                  String op = sc.next();
-                  int u = sc.nextInt(), v = sc.nextInt();
-                  int ru = find(par, u), rv = find(par, v);
-                  if (op.equals("UNION")) {
-                      if (ru != rv) {
-                          if (sz[ru] < sz[rv]) { int t = ru; ru = rv; rv = t; }
-                          par[rv] = ru;
-                          sz[ru] += sz[rv];
-                      }
-                  } else {
-                      sb.append(ru == rv ? "YES" : "NO").append('\n');
-                  }
-              }
-              System.out.print(sb.toString());
-          }
-      }
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
+      \   return\n    n, q = int(data[0]), int(data[1])\n    par = list(range(n))\n    sz = [1] * n\n\
+      \    def find(x):\n        while par[x] != x:\n            par[x] = par[par[x]]\n            x =\
+      \ par[x]\n        return x\n    idx = 2\n    out = []\n    for _ in range(q):\n        op = data[idx];\
+      \ u = int(data[idx + 1]); v = int(data[idx + 2]); idx += 3\n        ru, rv = find(u), find(v)\n\
+      \        if op == \"UNION\":\n            if ru != rv:\n                if sz[ru] < sz[rv]: ru,\
+      \ rv = rv, ru\n                par[rv] = ru\n                sz[ru] += sz[rv]\n        else:\n \
+      \           out.append(\"YES\" if ru == rv else \"NO\")\n    print(\"\\n\".join(out))\n\nif __name__\
+      \ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic int find_root(int *par,\
+      \ int x) {\n    while (par[x] != x) {\n        par[x] = par[par[x]];\n        x = par[x];\n    }\n\
+      \    return x;\n}\n\nint main(void) {\n    int n = 0, q = 0;\n    if (scanf(\"%d %d\", &n, &q) !=\
+      \ 2) return 0;\n    int *par = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));\n    int *sz\
+      \ = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));\n    for (int i = 0; i < n; i++) { par[i]\
+      \ = i; sz[i] = 1; }\n    char op[16];\n    for (int i = 0; i < q; i++) {\n        int u = 0, v =\
+      \ 0;\n        scanf(\"%15s %d %d\", op, &u, &v);\n        int ru = find_root(par, u), rv = find_root(par,\
+      \ v);\n        if (strcmp(op, \"UNION\") == 0) {\n            if (ru != rv) {\n                if\
+      \ (sz[ru] < sz[rv]) { int t = ru; ru = rv; rv = t; }\n                par[rv] = ru;\n          \
+      \      sz[ru] += sz[rv];\n            }\n        } else {\n            printf(\"%s\\n\", ru == rv\
+      \ ? \"YES\" : \"NO\");\n        }\n    }\n    free(par); free(sz);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <string>\n#include <utility>\n#include <vector>\n\nstatic int\
+      \ find_root(std::vector<int> &par, int x) {\n    while (par[x] != x) {\n        par[x] = par[par[x]];\n\
+      \        x = par[x];\n    }\n    return x;\n}\n\nint main() {\n    int n = 0, q = 0;\n    if (!(std::cin\
+      \ >> n >> q)) return 0;\n    std::vector<int> par(n), sz(n, 1);\n    for (int i = 0; i < n; i++)\
+      \ par[i] = i;\n    std::string op;\n    for (int i = 0; i < q; i++) {\n        int u = 0, v = 0;\
+      \ std::cin >> op >> u >> v;\n        int ru = find_root(par, u), rv = find_root(par, v);\n     \
+      \   if (op == \"UNION\") {\n            if (ru != rv) {\n                if (sz[ru] < sz[rv]) std::swap(ru,\
+      \ rv);\n                par[rv] = ru;\n                sz[ru] += sz[rv];\n            }\n      \
+      \  } else {\n            std::cout << (ru == rv ? \"YES\" : \"NO\") << \"\\n\";\n        }\n   \
+      \ }\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    static int find(int[] par, int x) {\n     \
+      \   while (par[x] != x) {\n            par[x] = par[par[x]];\n            x = par[x];\n        }\n\
+      \        return x;\n    }\n\n    public static void main(String[] args) {\n        Scanner sc =\
+      \ new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(),\
+      \ q = sc.nextInt();\n        int[] par = new int[n], sz = new int[n];\n        for (int i = 0; i\
+      \ < n; i++) { par[i] = i; sz[i] = 1; }\n        StringBuilder sb = new StringBuilder();\n      \
+      \  for (int i = 0; i < q; i++) {\n            String op = sc.next();\n            int u = sc.nextInt(),\
+      \ v = sc.nextInt();\n            int ru = find(par, u), rv = find(par, v);\n            if (op.equals(\"\
+      UNION\")) {\n                if (ru != rv) {\n                    if (sz[ru] < sz[rv]) { int t =\
+      \ ru; ru = rv; rv = t; }\n                    par[rv] = ru;\n                    sz[ru] += sz[rv];\n\
+      \                }\n            } else {\n                sb.append(ru == rv ? \"YES\" : \"NO\"\
+      ).append('\\n');\n            }\n        }\n        System.out.print(sb.toString());\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -269,170 +179,126 @@ questions:
 
       '
     is_hidden: true
+  counterexample_spec:
+    input_kind: custom_cases
+    comparison_mode: exact
+    candidate_inputs:
+    - '3 3
+
+      CONNECTED 0 1
+
+      UNION 0 2
+
+      CONNECTED 2 0
+
+      '
+    - '4 5
+
+      UNION 0 1
+
+      UNION 2 3
+
+      UNION 1 3
+
+      CONNECTED 0 2
+
+      CONNECTED 1 2
+
+      '
+    - '5 5
+
+      UNION 0 1
+
+      UNION 1 2
+
+      CONNECTED 0 2
+
+      CONNECTED 0 3
+
+      UNION 3 4
+
+      '
 - id: disjoint-set-union-q2
   title: Component Count & Largest Set Size
+  difficulty_beta: 0.5
+  skill_tags:
+  - component-size-tracking
+  - root-union-by-rank
   difficulty: 2
   supported_languages:
   - python
   - c
   - cpp
   - java
-  prompt_markdown: |
-    ## Problem
-    Given `N` vertices (`0..N-1`) and `M` undirected edges `u v`, output `num_components max_component_size` after processing all edges.
+  prompt_markdown: '## Problem
+
+    Given `N` vertices (`0..N-1`) and `M` undirected edges `u v`, output `num_components max_component_size`
+    after processing all edges.
+
 
     ## Input Format
+
     Line 1: integers `N M`.
+
     Next `M` lines: undirected edges `u v`.
 
+
     ## Output Format
+
     Two space-separated integers: `num_components max_component_size`.
+
+    '
   starter_code_json:
-    python: |
-      import sys
+    python: 'import sys
+
       # TODO: track component count and max set size
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-      int main(void) {
-          /* TODO: component count & max size */
-          return 0;
-      }
-    cpp: |
-      #include <iostream>
-      #include <vector>
-      int main() {
-          // TODO: component count & max size
-          return 0;
-      }
-    java: |
-      import java.util.*;
-      public class Main {
-          public static void main(String[] args) {
-              // TODO: component count & max size
-          }
-      }
+
+      '
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: component count & max\
+      \ size */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: component count & max size\n\
+      \    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
+      \      // TODO: component count & max size\n    }\n}\n"
   reference_solution_json:
-    python: |
-      import sys
-
-      def solve():
-          data = sys.stdin.read().split()
-          if not data:
-              return
-          n, m = int(data[0]), int(data[1])
-          par = list(range(n))
-          sz = [1] * n
-          comps = n
-          best = 1 if n > 0 else 0
-          def find(x):
-              while par[x] != x:
-                  par[x] = par[par[x]]
-                  x = par[x]
-              return x
-          idx = 2
-          for _ in range(m):
-              ru, rv = find(int(data[idx])), find(int(data[idx + 1])); idx += 2
-              if ru != rv:
-                  if sz[ru] < sz[rv]: ru, rv = rv, ru
-                  par[rv] = ru
-                  sz[ru] += sz[rv]
-                  comps -= 1
-                  if sz[ru] > best: best = sz[ru]
-          print(f"{comps} {best}")
-
-      if __name__ == "__main__":
-          solve()
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-
-      static int find_root(int *par, int x) {
-          while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }
-          return x;
-      }
-
-      int main(void) {
-          int n = 0, m = 0;
-          if (scanf("%d %d", &n, &m) != 2) return 0;
-          int *par = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));
-          int *sz = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));
-          for (int i = 0; i < n; i++) { par[i] = i; sz[i] = 1; }
-          int comps = n, best = n > 0 ? 1 : 0;
-          for (int i = 0; i < m; i++) {
-              int u = 0, v = 0; scanf("%d %d", &u, &v);
-              int ru = find_root(par, u), rv = find_root(par, v);
-              if (ru != rv) {
-                  if (sz[ru] < sz[rv]) { int t = ru; ru = rv; rv = t; }
-                  par[rv] = ru;
-                  sz[ru] += sz[rv];
-                  comps--;
-                  if (sz[ru] > best) best = sz[ru];
-              }
-          }
-          printf("%d %d\n", comps, best);
-          free(par); free(sz);
-          return 0;
-      }
-    cpp: |
-      #include <iostream>
-      #include <utility>
-      #include <vector>
-
-      static int find_root(std::vector<int> &par, int x) {
-          while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }
-          return x;
-      }
-
-      int main() {
-          int n = 0, m = 0;
-          if (!(std::cin >> n >> m)) return 0;
-          std::vector<int> par(n), sz(n, 1);
-          for (int i = 0; i < n; i++) par[i] = i;
-          int comps = n, best = n > 0 ? 1 : 0;
-          for (int i = 0; i < m; i++) {
-              int u = 0, v = 0; std::cin >> u >> v;
-              int ru = find_root(par, u), rv = find_root(par, v);
-              if (ru != rv) {
-                  if (sz[ru] < sz[rv]) std::swap(ru, rv);
-                  par[rv] = ru;
-                  sz[ru] += sz[rv];
-                  comps--;
-                  if (sz[ru] > best) best = sz[ru];
-              }
-          }
-          std::cout << comps << " " << best << "\n";
-          return 0;
-      }
-    java: |
-      import java.util.*;
-
-      public class Main {
-          static int find(int[] par, int x) {
-              while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }
-              return x;
-          }
-
-          public static void main(String[] args) {
-              Scanner sc = new Scanner(System.in);
-              if (!sc.hasNextInt()) return;
-              int n = sc.nextInt(), m = sc.nextInt();
-              int[] par = new int[n], sz = new int[n];
-              for (int i = 0; i < n; i++) { par[i] = i; sz[i] = 1; }
-              int comps = n, best = n > 0 ? 1 : 0;
-              for (int i = 0; i < m; i++) {
-                  int ru = find(par, sc.nextInt()), rv = find(par, sc.nextInt());
-                  if (ru != rv) {
-                      if (sz[ru] < sz[rv]) { int t = ru; ru = rv; rv = t; }
-                      par[rv] = ru;
-                      sz[ru] += sz[rv];
-                      comps--;
-                      if (sz[ru] > best) best = sz[ru];
-                  }
-              }
-              System.out.println(comps + " " + best);
-          }
-      }
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
+      \   return\n    n, m = int(data[0]), int(data[1])\n    par = list(range(n))\n    sz = [1] * n\n\
+      \    comps = n\n    best = 1 if n > 0 else 0\n    def find(x):\n        while par[x] != x:\n   \
+      \         par[x] = par[par[x]]\n            x = par[x]\n        return x\n    idx = 2\n    for _\
+      \ in range(m):\n        ru, rv = find(int(data[idx])), find(int(data[idx + 1])); idx += 2\n    \
+      \    if ru != rv:\n            if sz[ru] < sz[rv]: ru, rv = rv, ru\n            par[rv] = ru\n \
+      \           sz[ru] += sz[rv]\n            comps -= 1\n            if sz[ru] > best: best = sz[ru]\n\
+      \    print(f\"{comps} {best}\")\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nstatic int find_root(int *par, int x) {\n    while\
+      \ (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }\n    return x;\n}\n\nint main(void) {\n  \
+      \  int n = 0, m = 0;\n    if (scanf(\"%d %d\", &n, &m) != 2) return 0;\n    int *par = (int *)malloc((size_t)(n\
+      \ > 0 ? n : 1) * sizeof(int));\n    int *sz = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));\n\
+      \    for (int i = 0; i < n; i++) { par[i] = i; sz[i] = 1; }\n    int comps = n, best = n > 0 ? 1\
+      \ : 0;\n    for (int i = 0; i < m; i++) {\n        int u = 0, v = 0; scanf(\"%d %d\", &u, &v);\n\
+      \        int ru = find_root(par, u), rv = find_root(par, v);\n        if (ru != rv) {\n        \
+      \    if (sz[ru] < sz[rv]) { int t = ru; ru = rv; rv = t; }\n            par[rv] = ru;\n        \
+      \    sz[ru] += sz[rv];\n            comps--;\n            if (sz[ru] > best) best = sz[ru];\n  \
+      \      }\n    }\n    printf(\"%d %d\\n\", comps, best);\n    free(par); free(sz);\n    return 0;\n\
+      }\n"
+    cpp: "#include <iostream>\n#include <utility>\n#include <vector>\n\nstatic int find_root(std::vector<int>\
+      \ &par, int x) {\n    while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }\n    return x;\n\
+      }\n\nint main() {\n    int n = 0, m = 0;\n    if (!(std::cin >> n >> m)) return 0;\n    std::vector<int>\
+      \ par(n), sz(n, 1);\n    for (int i = 0; i < n; i++) par[i] = i;\n    int comps = n, best = n >\
+      \ 0 ? 1 : 0;\n    for (int i = 0; i < m; i++) {\n        int u = 0, v = 0; std::cin >> u >> v;\n\
+      \        int ru = find_root(par, u), rv = find_root(par, v);\n        if (ru != rv) {\n        \
+      \    if (sz[ru] < sz[rv]) std::swap(ru, rv);\n            par[rv] = ru;\n            sz[ru] += sz[rv];\n\
+      \            comps--;\n            if (sz[ru] > best) best = sz[ru];\n        }\n    }\n    std::cout\
+      \ << comps << \" \" << best << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    static int find(int[] par, int x) {\n     \
+      \   while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }\n        return x;\n    }\n\n    public\
+      \ static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt(), m = sc.nextInt();\n        int[] par = new int[n], sz =\
+      \ new int[n];\n        for (int i = 0; i < n; i++) { par[i] = i; sz[i] = 1; }\n        int comps\
+      \ = n, best = n > 0 ? 1 : 0;\n        for (int i = 0; i < m; i++) {\n            int ru = find(par,\
+      \ sc.nextInt()), rv = find(par, sc.nextInt());\n            if (ru != rv) {\n                if\
+      \ (sz[ru] < sz[rv]) { int t = ru; ru = rv; rv = t; }\n                par[rv] = ru;\n          \
+      \      sz[ru] += sz[rv];\n                comps--;\n                if (sz[ru] > best) best = sz[ru];\n\
+      \            }\n        }\n        System.out.println(comps + \" \" + best);\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -471,152 +337,105 @@ questions:
 
       '
     is_hidden: true
+  counterexample_spec:
+    input_kind: custom_cases
+    comparison_mode: exact
+    candidate_inputs:
+    - '5 0
+
+      '
+    - '4 3
+
+      0 1
+
+      1 2
+
+      2 3
+
+      '
+    - '6 4
+
+      0 1
+
+      1 2
+
+      3 4
+
+      0 2
+
+      '
 - id: disjoint-set-union-q3
   title: First Redundant Cycle Edge
+  difficulty_beta: 1.1
+  skill_tags:
+  - redundant-edge-cycle
+  - component-size-tracking
   difficulty: 2
   supported_languages:
   - python
   - c
   - cpp
   - java
-  prompt_markdown: |
-    ## Problem
-    Given `N` vertices (`1..N`) and `N` undirected edges `u v` (a tree plus one extra edge), print the first edge `u v` that connects two already-connected vertices.
+  prompt_markdown: '## Problem
+
+    Given `N` vertices (`1..N`) and `N` undirected edges `u v` (a tree plus one extra edge), print the
+    first edge `u v` that connects two already-connected vertices.
+
 
     ## Input Format
+
     Line 1: integer `N`.
+
     Next `N` lines: undirected edges `u v` (`1 <= u, v <= N`).
 
+
     ## Output Format
+
     `u v` of the first redundant edge.
+
+    '
   starter_code_json:
-    python: |
-      import sys
+    python: 'import sys
+
       # TODO: first redundant edge via DSU
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-      int main(void) {
-          /* TODO: first redundant edge */
-          return 0;
-      }
-    cpp: |
-      #include <iostream>
-      #include <vector>
-      int main() {
-          // TODO: first redundant edge
-          return 0;
-      }
-    java: |
-      import java.util.*;
-      public class Main {
-          public static void main(String[] args) {
-              // TODO: first redundant edge
-          }
-      }
+
+      '
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: first redundant edge */\n\
+      \    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: first redundant edge\n  \
+      \  return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
+      \      // TODO: first redundant edge\n    }\n}\n"
   reference_solution_json:
-    python: |
-      import sys
-
-      def solve():
-          data = sys.stdin.read().split()
-          if not data:
-              return
-          n = int(data[0])
-          par = list(range(n + 1))
-          def find(x):
-              while par[x] != x:
-                  par[x] = par[par[x]]
-                  x = par[x]
-              return x
-          idx = 1
-          for _ in range(n):
-              u, v = int(data[idx]), int(data[idx + 1]); idx += 2
-              ru, rv = find(u), find(v)
-              if ru == rv:
-                  print(f"{u} {v}")
-                  return
-              par[rv] = ru
-
-      if __name__ == "__main__":
-          solve()
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-
-      static int find_root(int *par, int x) {
-          while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }
-          return x;
-      }
-
-      int main(void) {
-          int n = 0;
-          if (scanf("%d", &n) != 1) return 0;
-          int *par = (int *)malloc((size_t)(n + 1) * sizeof(int));
-          for (int i = 0; i <= n; i++) par[i] = i;
-          int ans_u = 0, ans_v = 0, found = 0;
-          for (int i = 0; i < n; i++) {
-              int u = 0, v = 0; scanf("%d %d", &u, &v);
-              if (found) continue;
-              int ru = find_root(par, u), rv = find_root(par, v);
-              if (ru == rv) { ans_u = u; ans_v = v; found = 1; }
-              else par[rv] = ru;
-          }
-          printf("%d %d\n", ans_u, ans_v);
-          free(par);
-          return 0;
-      }
-    cpp: |
-      #include <iostream>
-      #include <vector>
-
-      static int find_root(std::vector<int> &par, int x) {
-          while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }
-          return x;
-      }
-
-      int main() {
-          int n = 0;
-          if (!(std::cin >> n)) return 0;
-          std::vector<int> par(n + 1);
-          for (int i = 0; i <= n; i++) par[i] = i;
-          for (int i = 0; i < n; i++) {
-              int u = 0, v = 0; std::cin >> u >> v;
-              int ru = find_root(par, u), rv = find_root(par, v);
-              if (ru == rv) {
-                  std::cout << u << " " << v << "\n";
-                  return 0;
-              }
-              par[rv] = ru;
-          }
-          return 0;
-      }
-    java: |
-      import java.util.*;
-
-      public class Main {
-          static int find(int[] par, int x) {
-              while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }
-              return x;
-          }
-
-          public static void main(String[] args) {
-              Scanner sc = new Scanner(System.in);
-              if (!sc.hasNextInt()) return;
-              int n = sc.nextInt();
-              int[] par = new int[n + 1];
-              for (int i = 0; i <= n; i++) par[i] = i;
-              for (int i = 0; i < n; i++) {
-                  int u = sc.nextInt(), v = sc.nextInt();
-                  int ru = find(par, u), rv = find(par, v);
-                  if (ru == rv) {
-                      System.out.println(u + " " + v);
-                      return;
-                  }
-                  par[rv] = ru;
-              }
-          }
-      }
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
+      \   return\n    n = int(data[0])\n    par = list(range(n + 1))\n    def find(x):\n        while\
+      \ par[x] != x:\n            par[x] = par[par[x]]\n            x = par[x]\n        return x\n   \
+      \ idx = 1\n    for _ in range(n):\n        u, v = int(data[idx]), int(data[idx + 1]); idx += 2\n\
+      \        ru, rv = find(u), find(v)\n        if ru == rv:\n            print(f\"{u} {v}\")\n    \
+      \        return\n        par[rv] = ru\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nstatic int find_root(int *par, int x) {\n    while\
+      \ (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }\n    return x;\n}\n\nint main(void) {\n  \
+      \  int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    int *par = (int *)malloc((size_t)(n\
+      \ + 1) * sizeof(int));\n    for (int i = 0; i <= n; i++) par[i] = i;\n    int ans_u = 0, ans_v =\
+      \ 0, found = 0;\n    for (int i = 0; i < n; i++) {\n        int u = 0, v = 0; scanf(\"%d %d\", &u,\
+      \ &v);\n        if (found) continue;\n        int ru = find_root(par, u), rv = find_root(par, v);\n\
+      \        if (ru == rv) { ans_u = u; ans_v = v; found = 1; }\n        else par[rv] = ru;\n    }\n\
+      \    printf(\"%d %d\\n\", ans_u, ans_v);\n    free(par);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\n\nstatic int find_root(std::vector<int> &par, int x)\
+      \ {\n    while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }\n    return x;\n}\n\nint main()\
+      \ {\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    std::vector<int> par(n + 1);\n   \
+      \ for (int i = 0; i <= n; i++) par[i] = i;\n    for (int i = 0; i < n; i++) {\n        int u = 0,\
+      \ v = 0; std::cin >> u >> v;\n        int ru = find_root(par, u), rv = find_root(par, v);\n    \
+      \    if (ru == rv) {\n            std::cout << u << \" \" << v << \"\\n\";\n            return 0;\n\
+      \        }\n        par[rv] = ru;\n    }\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    static int find(int[] par, int x) {\n     \
+      \   while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }\n        return x;\n    }\n\n    public\
+      \ static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt();\n        int[] par = new int[n + 1];\n        for (int\
+      \ i = 0; i <= n; i++) par[i] = i;\n        for (int i = 0; i < n; i++) {\n            int u = sc.nextInt(),\
+      \ v = sc.nextInt();\n            int ru = find(par, u), rv = find(par, v);\n            if (ru ==\
+      \ rv) {\n                System.out.println(u + \" \" + v);\n                return;\n         \
+      \   }\n            par[rv] = ru;\n        }\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -665,205 +484,138 @@ questions:
 
       '
     is_hidden: true
+  counterexample_spec:
+    input_kind: custom_cases
+    comparison_mode: exact
+    candidate_inputs:
+    - '3
+
+      1 2
+
+      1 3
+
+      2 3
+
+      '
+    - '4
+
+      1 2
+
+      3 4
+
+      2 3
+
+      4 1
+
+      '
+    - '5
+
+      1 2
+
+      2 3
+
+      3 4
+
+      1 4
+
+      1 5
+
+      '
 - id: disjoint-set-union-q4
   title: Kruskal's Minimum Spanning Tree (MST)
+  difficulty_beta: 1.6
+  skill_tags:
+  - kruskal-mst-completeness
+  - redundant-edge-cycle
   difficulty: 3
   supported_languages:
   - python
   - c
   - cpp
   - java
-  prompt_markdown: |
-    ## Problem
-    Given an undirected weighted graph with `V` vertices (`0..V-1`) and `E` edges `u v w`, compute the total weight of its Minimum Spanning Tree using Kruskal's algorithm, or print `DISCONNECTED` if fewer than `V - 1` edges connect all vertices.
+  prompt_markdown: '## Problem
+
+    Given an undirected weighted graph with `V` vertices (`0..V-1`) and `E` edges `u v w`, compute the
+    total weight of its Minimum Spanning Tree using Kruskal''s algorithm, or print `DISCONNECTED` if fewer
+    than `V - 1` edges connect all vertices.
+
 
     ## Input Format
+
     Line 1: integers `V E`.
+
     Next `E` lines: undirected weighted edges `u v w`.
 
+
     ## Output Format
+
     Total MST weight (64-bit integer), or `DISCONNECTED`.
+
+    '
   starter_code_json:
-    python: |
-      import sys
-      # TODO: Kruskal's MST
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-      int main(void) {
-          /* TODO: Kruskal's MST */
-          return 0;
-      }
-    cpp: |
-      #include <algorithm>
-      #include <iostream>
-      #include <vector>
-      int main() {
-          // TODO: Kruskal's MST
-          return 0;
-      }
-    java: |
-      import java.util.*;
-      public class Main {
-          public static void main(String[] args) {
-              // TODO: Kruskal's MST
-          }
-      }
+    python: 'import sys
+
+      # TODO: Kruskal''s MST
+
+      '
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: Kruskal's MST */\n   \
+      \ return 0;\n}\n"
+    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\nint main() {\n    // TODO: Kruskal's\
+      \ MST\n    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
+      \      // TODO: Kruskal's MST\n    }\n}\n"
   reference_solution_json:
-    python: |
-      import sys
-
-      def solve():
-          data = sys.stdin.read().split()
-          if not data:
-              return
-          v, e = int(data[0]), int(data[1])
-          edges = []
-          idx = 2
-          for _ in range(e):
-              u, to, w = int(data[idx]), int(data[idx + 1]), int(data[idx + 2]); idx += 3
-              edges.append((w, u, to))
-          edges.sort()
-          par = list(range(v))
-          sz = [1] * v
-          def find(x):
-              while par[x] != x:
-                  par[x] = par[par[x]]
-                  x = par[x]
-              return x
-          used = 0
-          total = 0
-          for w, u, to in edges:
-              ru, rv = find(u), find(to)
-              if ru != rv:
-                  if sz[ru] < sz[rv]: ru, rv = rv, ru
-                  par[rv] = ru
-                  sz[ru] += sz[rv]
-                  total += w
-                  used += 1
-                  if used == v - 1:
-                      break
-          print(total if (v <= 1 or used == v - 1) else "DISCONNECTED")
-
-      if __name__ == "__main__":
-          solve()
-    c: |
-      #include <stdio.h>
-      #include <stdlib.h>
-
-      typedef struct { int u, v; long long w; } Edge;
-
-      static int cmp_edge(const void *a, const void *b) {
-          long long wa = ((const Edge *)a)->w;
-          long long wb = ((const Edge *)b)->w;
-          return (wa > wb) - (wa < wb);
-      }
-
-      static int find_root(int *par, int x) {
-          while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }
-          return x;
-      }
-
-      int main(void) {
-          int v = 0, e = 0;
-          if (scanf("%d %d", &v, &e) != 2) return 0;
-          Edge *edges = (Edge *)malloc((size_t)(e > 0 ? e : 1) * sizeof(Edge));
-          for (int i = 0; i < e; i++) scanf("%d %d %lld", &edges[i].u, &edges[i].v, &edges[i].w);
-          if (e > 1) qsort(edges, (size_t)e, sizeof(Edge), cmp_edge);
-          int *par = (int *)malloc((size_t)(v > 0 ? v : 1) * sizeof(int));
-          int *sz = (int *)malloc((size_t)(v > 0 ? v : 1) * sizeof(int));
-          for (int i = 0; i < v; i++) { par[i] = i; sz[i] = 1; }
-          int used = 0;
-          long long total = 0;
-          for (int i = 0; i < e && used < v - 1; i++) {
-              int ru = find_root(par, edges[i].u), rv = find_root(par, edges[i].v);
-              if (ru != rv) {
-                  if (sz[ru] < sz[rv]) { int t = ru; ru = rv; rv = t; }
-                  par[rv] = ru;
-                  sz[ru] += sz[rv];
-                  total += edges[i].w;
-                  used++;
-              }
-          }
-          if (v <= 1 || used == v - 1) printf("%lld\n", total);
-          else printf("DISCONNECTED\n");
-          free(edges); free(par); free(sz);
-          return 0;
-      }
-    cpp: |
-      #include <algorithm>
-      #include <iostream>
-      #include <utility>
-      #include <vector>
-
-      struct Edge { int u, v; long long w; };
-
-      static int find_root(std::vector<int> &par, int x) {
-          while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }
-          return x;
-      }
-
-      int main() {
-          int v = 0, e = 0;
-          if (!(std::cin >> v >> e)) return 0;
-          std::vector<Edge> edges(e);
-          for (int i = 0; i < e; i++) std::cin >> edges[i].u >> edges[i].v >> edges[i].w;
-          std::sort(edges.begin(), edges.end(), [](const Edge &a, const Edge &b) { return a.w < b.w; });
-          std::vector<int> par(v), sz(v, 1);
-          for (int i = 0; i < v; i++) par[i] = i;
-          int used = 0;
-          long long total = 0;
-          for (const Edge &ed : edges) {
-              int ru = find_root(par, ed.u), rv = find_root(par, ed.v);
-              if (ru != rv) {
-                  if (sz[ru] < sz[rv]) std::swap(ru, rv);
-                  par[rv] = ru;
-                  sz[ru] += sz[rv];
-                  total += ed.w;
-                  if (++used == v - 1) break;
-              }
-          }
-          if (v <= 1 || used == v - 1) std::cout << total << "\n";
-          else std::cout << "DISCONNECTED\n";
-          return 0;
-      }
-    java: |
-      import java.util.*;
-
-      public class Main {
-          static int find(int[] par, int x) {
-              while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }
-              return x;
-          }
-
-          public static void main(String[] args) {
-              Scanner sc = new Scanner(System.in);
-              if (!sc.hasNextInt()) return;
-              int v = sc.nextInt(), e = sc.nextInt();
-              long[][] edges = new long[e][3];
-              for (int i = 0; i < e; i++) {
-                  edges[i][0] = sc.nextInt();
-                  edges[i][1] = sc.nextInt();
-                  edges[i][2] = sc.nextLong();
-              }
-              Arrays.sort(edges, Comparator.comparingLong(a -> a[2]));
-              int[] par = new int[v], sz = new int[v];
-              for (int i = 0; i < v; i++) { par[i] = i; sz[i] = 1; }
-              int used = 0;
-              long total = 0;
-              for (long[] ed : edges) {
-                  int ru = find(par, (int) ed[0]), rv = find(par, (int) ed[1]);
-                  if (ru != rv) {
-                      if (sz[ru] < sz[rv]) { int t = ru; ru = rv; rv = t; }
-                      par[rv] = ru;
-                      sz[ru] += sz[rv];
-                      total += ed[2];
-                      if (++used == v - 1) break;
-                  }
-              }
-              System.out.println((v <= 1 || used == v - 1) ? String.valueOf(total) : "DISCONNECTED");
-          }
-      }
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
+      \   return\n    v, e = int(data[0]), int(data[1])\n    edges = []\n    idx = 2\n    for _ in range(e):\n\
+      \        u, to, w = int(data[idx]), int(data[idx + 1]), int(data[idx + 2]); idx += 3\n        edges.append((w,\
+      \ u, to))\n    edges.sort()\n    par = list(range(v))\n    sz = [1] * v\n    def find(x):\n    \
+      \    while par[x] != x:\n            par[x] = par[par[x]]\n            x = par[x]\n        return\
+      \ x\n    used = 0\n    total = 0\n    for w, u, to in edges:\n        ru, rv = find(u), find(to)\n\
+      \        if ru != rv:\n            if sz[ru] < sz[rv]: ru, rv = rv, ru\n            par[rv] = ru\n\
+      \            sz[ru] += sz[rv]\n            total += w\n            used += 1\n            if used\
+      \ == v - 1:\n                break\n    print(total if (v <= 1 or used == v - 1) else \"DISCONNECTED\"\
+      )\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct { int u, v; long long w; } Edge;\n\n\
+      static int cmp_edge(const void *a, const void *b) {\n    long long wa = ((const Edge *)a)->w;\n\
+      \    long long wb = ((const Edge *)b)->w;\n    return (wa > wb) - (wa < wb);\n}\n\nstatic int find_root(int\
+      \ *par, int x) {\n    while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }\n    return x;\n\
+      }\n\nint main(void) {\n    int v = 0, e = 0;\n    if (scanf(\"%d %d\", &v, &e) != 2) return 0;\n\
+      \    Edge *edges = (Edge *)malloc((size_t)(e > 0 ? e : 1) * sizeof(Edge));\n    for (int i = 0;\
+      \ i < e; i++) scanf(\"%d %d %lld\", &edges[i].u, &edges[i].v, &edges[i].w);\n    if (e > 1) qsort(edges,\
+      \ (size_t)e, sizeof(Edge), cmp_edge);\n    int *par = (int *)malloc((size_t)(v > 0 ? v : 1) * sizeof(int));\n\
+      \    int *sz = (int *)malloc((size_t)(v > 0 ? v : 1) * sizeof(int));\n    for (int i = 0; i < v;\
+      \ i++) { par[i] = i; sz[i] = 1; }\n    int used = 0;\n    long long total = 0;\n    for (int i =\
+      \ 0; i < e && used < v - 1; i++) {\n        int ru = find_root(par, edges[i].u), rv = find_root(par,\
+      \ edges[i].v);\n        if (ru != rv) {\n            if (sz[ru] < sz[rv]) { int t = ru; ru = rv;\
+      \ rv = t; }\n            par[rv] = ru;\n            sz[ru] += sz[rv];\n            total += edges[i].w;\n\
+      \            used++;\n        }\n    }\n    if (v <= 1 || used == v - 1) printf(\"%lld\\n\", total);\n\
+      \    else printf(\"DISCONNECTED\\n\");\n    free(edges); free(par); free(sz);\n    return 0;\n}\n"
+    cpp: "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\n\nstruct Edge\
+      \ { int u, v; long long w; };\n\nstatic int find_root(std::vector<int> &par, int x) {\n    while\
+      \ (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }\n    return x;\n}\n\nint main() {\n    int\
+      \ v = 0, e = 0;\n    if (!(std::cin >> v >> e)) return 0;\n    std::vector<Edge> edges(e);\n   \
+      \ for (int i = 0; i < e; i++) std::cin >> edges[i].u >> edges[i].v >> edges[i].w;\n    std::sort(edges.begin(),\
+      \ edges.end(), [](const Edge &a, const Edge &b) { return a.w < b.w; });\n    std::vector<int> par(v),\
+      \ sz(v, 1);\n    for (int i = 0; i < v; i++) par[i] = i;\n    int used = 0;\n    long long total\
+      \ = 0;\n    for (const Edge &ed : edges) {\n        int ru = find_root(par, ed.u), rv = find_root(par,\
+      \ ed.v);\n        if (ru != rv) {\n            if (sz[ru] < sz[rv]) std::swap(ru, rv);\n       \
+      \     par[rv] = ru;\n            sz[ru] += sz[rv];\n            total += ed.w;\n            if (++used\
+      \ == v - 1) break;\n        }\n    }\n    if (v <= 1 || used == v - 1) std::cout << total << \"\\\
+      n\";\n    else std::cout << \"DISCONNECTED\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    static int find(int[] par, int x) {\n     \
+      \   while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }\n        return x;\n    }\n\n    public\
+      \ static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int v = sc.nextInt(), e = sc.nextInt();\n        long[][] edges = new long[e][3];\n\
+      \        for (int i = 0; i < e; i++) {\n            edges[i][0] = sc.nextInt();\n            edges[i][1]\
+      \ = sc.nextInt();\n            edges[i][2] = sc.nextLong();\n        }\n        Arrays.sort(edges,\
+      \ Comparator.comparingLong(a -> a[2]));\n        int[] par = new int[v], sz = new int[v];\n    \
+      \    for (int i = 0; i < v; i++) { par[i] = i; sz[i] = 1; }\n        int used = 0;\n        long\
+      \ total = 0;\n        for (long[] ed : edges) {\n            int ru = find(par, (int) ed[0]), rv\
+      \ = find(par, (int) ed[1]);\n            if (ru != rv) {\n                if (sz[ru] < sz[rv]) {\
+      \ int t = ru; ru = rv; rv = t; }\n                par[rv] = ru;\n                sz[ru] += sz[rv];\n\
+      \                total += ed[2];\n                if (++used == v - 1) break;\n            }\n \
+      \       }\n        System.out.println((v <= 1 || used == v - 1) ? String.valueOf(total) : \"DISCONNECTED\"\
+      );\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -908,61 +660,62 @@ questions:
 
       '
     is_hidden: true
+  counterexample_spec:
+    input_kind: custom_cases
+    comparison_mode: exact
+    candidate_inputs:
+    - '4 2
+
+      0 1 3
+
+      2 3 4
+
+      '
+    - '4 5
+
+      0 1 10
+
+      0 2 6
+
+      0 3 5
+
+      1 3 15
+
+      2 3 4
+
+      '
+    - '3 3
+
+      0 1 1000000000
+
+      1 2 2000000000
+
+      0 2 5000000000
+
+      '
 arena_challenges:
 - challenge_id: dsu-direct-parent-link
   title: Fix Direct parent[u] = v Corruption in DSU
+  difficulty_beta: 0.9
+  skill_tags:
+  - root-union-by-rank
+  - path-compression-find
   prompt: This Python DSU links `par[u] = v` directly instead of linking roots `par[find(u)] = find(v)`,
     detaching `u` from its existing component. Fix `union` to merge roots.
   language: python
-  buggy_code: |
-    import sys
-
-    def solve():
-        data = sys.stdin.read().split()
-        n, q = int(data[0]), int(data[1])
-        par = list(range(n))
-        def find(x):
-            while par[x] != x:
-                x = par[x]
-            return x
-        idx = 2
-        out = []
-        for _ in range(q):
-            op = data[idx]; u = int(data[idx + 1]); v = int(data[idx + 2]); idx += 3
-            if op == "UNION":
-                par[u] = v
-            else:
-                out.append("YES" if find(u) == find(v) else "NO")
-        print("\n".join(out))
-
-    if __name__ == "__main__":
-        solve()
-  reference_patch: |
-    import sys
-
-    def solve():
-        data = sys.stdin.read().split()
-        n, q = int(data[0]), int(data[1])
-        par = list(range(n))
-        def find(x):
-            while par[x] != x:
-                par[x] = par[par[x]]
-                x = par[x]
-            return x
-        idx = 2
-        out = []
-        for _ in range(q):
-            op = data[idx]; u = int(data[idx + 1]); v = int(data[idx + 2]); idx += 3
-            if op == "UNION":
-                ru, rv = find(u), find(v)
-                if ru != rv:
-                    par[ru] = rv
-            else:
-                out.append("YES" if find(u) == find(v) else "NO")
-        print("\n".join(out))
-
-    if __name__ == "__main__":
-        solve()
+  buggy_code: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    n, q = int(data[0]),\
+    \ int(data[1])\n    par = list(range(n))\n    def find(x):\n        while par[x] != x:\n         \
+    \   x = par[x]\n        return x\n    idx = 2\n    out = []\n    for _ in range(q):\n        op =\
+    \ data[idx]; u = int(data[idx + 1]); v = int(data[idx + 2]); idx += 3\n        if op == \"UNION\"\
+    :\n            par[u] = v\n        else:\n            out.append(\"YES\" if find(u) == find(v) else\
+    \ \"NO\")\n    print(\"\\n\".join(out))\n\nif __name__ == \"__main__\":\n    solve()\n"
+  reference_patch: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    n, q = int(data[0]),\
+    \ int(data[1])\n    par = list(range(n))\n    def find(x):\n        while par[x] != x:\n         \
+    \   par[x] = par[par[x]]\n            x = par[x]\n        return x\n    idx = 2\n    out = []\n  \
+    \  for _ in range(q):\n        op = data[idx]; u = int(data[idx + 1]); v = int(data[idx + 2]); idx\
+    \ += 3\n        if op == \"UNION\":\n            ru, rv = find(u), find(v)\n            if ru != rv:\n\
+    \                par[ru] = rv\n        else:\n            out.append(\"YES\" if find(u) == find(v)\
+    \ else \"NO\")\n    print(\"\\n\".join(out))\n\nif __name__ == \"__main__\":\n    solve()\n"
   sample_input: '4 4
 
     UNION 0 1
@@ -1018,64 +771,34 @@ arena_challenges:
     is_hidden: true
 - challenge_id: dsu-kruskal-disconnected-check
   title: Fix Kruskal Returning Partial Weight on Disconnected Graph
+  difficulty_beta: 1.5
+  skill_tags:
+  - kruskal-mst-completeness
+  - path-compression-find
   prompt: This Java Kruskal MST prints `total` without checking `used == v - 1`, returning a bogus weight
     for disconnected graphs instead of `DISCONNECTED`.
   language: java
-  buggy_code: |
-    import java.util.*;
-
-    public class Main {
-        static int find(int[] par, int x) {
-            while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }
-            return x;
-        }
-
-        public static void main(String[] args) {
-            Scanner sc = new Scanner(System.in);
-            int v = sc.nextInt(), e = sc.nextInt();
-            long[][] edges = new long[e][3];
-            for (int i = 0; i < e; i++) {
-                edges[i][0] = sc.nextInt(); edges[i][1] = sc.nextInt(); edges[i][2] = sc.nextLong();
-            }
-            Arrays.sort(edges, Comparator.comparingLong(a -> a[2]));
-            int[] par = new int[v];
-            for (int i = 0; i < v; i++) par[i] = i;
-            long total = 0;
-            for (long[] ed : edges) {
-                int ru = find(par, (int) ed[0]), rv = find(par, (int) ed[1]);
-                if (ru != rv) { par[rv] = ru; total += ed[2]; }
-            }
-            System.out.println(total);
-        }
-    }
-  reference_patch: |
-    import java.util.*;
-
-    public class Main {
-        static int find(int[] par, int x) {
-            while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }
-            return x;
-        }
-
-        public static void main(String[] args) {
-            Scanner sc = new Scanner(System.in);
-            int v = sc.nextInt(), e = sc.nextInt();
-            long[][] edges = new long[e][3];
-            for (int i = 0; i < e; i++) {
-                edges[i][0] = sc.nextInt(); edges[i][1] = sc.nextInt(); edges[i][2] = sc.nextLong();
-            }
-            Arrays.sort(edges, Comparator.comparingLong(a -> a[2]));
-            int[] par = new int[v];
-            for (int i = 0; i < v; i++) par[i] = i;
-            int used = 0;
-            long total = 0;
-            for (long[] ed : edges) {
-                int ru = find(par, (int) ed[0]), rv = find(par, (int) ed[1]);
-                if (ru != rv) { par[rv] = ru; total += ed[2]; used++; }
-            }
-            System.out.println((v <= 1 || used == v - 1) ? String.valueOf(total) : "DISCONNECTED");
-        }
-    }
+  buggy_code: "import java.util.*;\n\npublic class Main {\n    static int find(int[] par, int x) {\n \
+    \       while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }\n        return x;\n    }\n\n  \
+    \  public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n      \
+    \  int v = sc.nextInt(), e = sc.nextInt();\n        long[][] edges = new long[e][3];\n        for\
+    \ (int i = 0; i < e; i++) {\n            edges[i][0] = sc.nextInt(); edges[i][1] = sc.nextInt(); edges[i][2]\
+    \ = sc.nextLong();\n        }\n        Arrays.sort(edges, Comparator.comparingLong(a -> a[2]));\n\
+    \        int[] par = new int[v];\n        for (int i = 0; i < v; i++) par[i] = i;\n        long total\
+    \ = 0;\n        for (long[] ed : edges) {\n            int ru = find(par, (int) ed[0]), rv = find(par,\
+    \ (int) ed[1]);\n            if (ru != rv) { par[rv] = ru; total += ed[2]; }\n        }\n        System.out.println(total);\n\
+    \    }\n}\n"
+  reference_patch: "import java.util.*;\n\npublic class Main {\n    static int find(int[] par, int x)\
+    \ {\n        while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; }\n        return x;\n    }\n\
+    \n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n   \
+    \     int v = sc.nextInt(), e = sc.nextInt();\n        long[][] edges = new long[e][3];\n        for\
+    \ (int i = 0; i < e; i++) {\n            edges[i][0] = sc.nextInt(); edges[i][1] = sc.nextInt(); edges[i][2]\
+    \ = sc.nextLong();\n        }\n        Arrays.sort(edges, Comparator.comparingLong(a -> a[2]));\n\
+    \        int[] par = new int[v];\n        for (int i = 0; i < v; i++) par[i] = i;\n        int used\
+    \ = 0;\n        long total = 0;\n        for (long[] ed : edges) {\n            int ru = find(par,\
+    \ (int) ed[0]), rv = find(par, (int) ed[1]);\n            if (ru != rv) { par[rv] = ru; total += ed[2];\
+    \ used++; }\n        }\n        System.out.println((v <= 1 || used == v - 1) ? String.valueOf(total)\
+    \ : \"DISCONNECTED\");\n    }\n}\n"
   sample_input: '4 2
 
     0 1 3

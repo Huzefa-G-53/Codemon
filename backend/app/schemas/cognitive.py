@@ -81,6 +81,7 @@ class MentorChatRequest(BaseModel):
     mode: MentorMode = "coach"
     persona: PersonaId | None = None
     spoken_context: str | None = Field(default=None, max_length=2000)
+    include_spoken_script: bool = False
     stream: bool = True
 
 
@@ -94,7 +95,7 @@ class MentorPersonaResponse(BaseModel):
 
 class MentorTtsRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=1200)
-    persona: PersonaId = "study_buddy"
+    persona: str | None = None
 
 
 class SpeechScriptRequest(BaseModel):

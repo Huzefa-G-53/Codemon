@@ -37,6 +37,7 @@ ErrorTag = Literal[
     "integer_overflow",
     "zero_division",
     "infinite_loop",
+    "recursion_overflow",
     "recursion_or_loop",
     "type_or_symbol",
     "logic_mismatch",
@@ -136,6 +137,7 @@ class CrossConceptProfile:
     open_doubts: list[tuple[str, str]]
     recommended_strategy: str = "socratic_question"
     strategy_win_rates: dict[str, float] = field(default_factory=dict)
+    suspected_pitfall: dict[str, object] | None = None
 
 
 @dataclass

@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Depends,
     File,
     Form,
@@ -42,17 +43,33 @@ from app.schemas.workspace import (
     TracePredictRequest,
     TracePredictResponse,
     UpdateConceptVideoRequest,
+    WorkspaceDefendRequest,
+    WorkspaceDefendResponse,
     WorkspaceRunRequest,
     WorkspaceSubmitRequest,
     WorkspaceSubmitResponse,
     WorkspaceTraceRequest,
     WorkspaceTraceResponse,
 )
-from app.services.attempt_evaluator import record_evaluated_attempt
+from app.services.attempt_evaluator import (
+    cache_suspected_pitfall,
+    create_defense_challenge,
+    grade_defense_challenge,
+    match_suspected_pitfall,
+    record_evaluated_attempt,
+)
 from app.services.bkt_engine import compute_effective_mastery
+from app.services.counterexample_finder import find_minimal_counterexample
 from app.services.domain_types import Language, SandboxInfraError, TestCaseSpec
 from app.services.error_classifier import classify_error
 from app.services.league_engine import evaluate_card_league
+from app.services.cognitive_pipeline import process_diagnostic_event
+from app.services.mistake_classifier import (
+    build_diagnostic_event,
+    enrich_misconception_async,
+    resolve_pending_comprehension,
+    resolve_scoped_doubts,
+)
 from app.services.pack_loader import get_question_variant_test_cases
 from app.services.sandbox_runner import execute_code, trace_code
 from app.services.skill_tree_engine import compute_remediation_targets
@@ -615,6 +632,47 @@ async def verify_trace_prediction(
             code_hash=_hash_normalized_code(payload.checkpoint_id),
         )
     )
+    raw_tags = secret.get("skill_tags")
+    explicit_ckpt_tags = [str(t) for t in raw_tags] if isinstance(raw_tags, list) else None
+    diag_event = build_diagnostic_event(
+        user_id=resolved_user_id,
+        concept_slug=concept.slug,
+        source_mode="trace_checkpoint",
+        outcome="pass" if correct else "fail",
+        skill_tags=explicit_ckpt_tags,
+        error_category=None if correct else "conceptual_gap",
+        misconception_label=None if correct else "trace_state_prediction_miss",
+        misconception_evidence=(
+            None
+            if correct
+            else f"Predicted {payload.selected_answer.strip()!r} for '{target_var}' at line {line_no}, expected {expected.strip()!r}."
+        ),
+        item_difficulty=0.4,
+        source_ref_id=f"trace:{payload.checkpoint_id}",
+        created_at=now,
+    )
+    db.add(diag_event)
+    await process_diagnostic_event(db, diag_event, difficulty_beta=-0.2, now=now)
+    if correct:
+        await resolve_scoped_doubts(
+            db,
+            user_id=resolved_user_id,
+            concept_node_id=concept.id,
+            passed_skill_tags=diag_event.skill_tags,
+            is_high_proof=False,
+            now=now,
+        )
+    comp_ev = await resolve_pending_comprehension(
+        db,
+        user_id=resolved_user_id,
+        concept_node_id=concept.id,
+        concept_slug=concept.slug,
+        passed=correct,
+        evidence=None if correct else diag_event.misconception_evidence,
+        now=now,
+    )
+    if comp_ev is not None:
+        await process_diagnostic_event(db, comp_ev, now=now)
     await db.commit()
 
     effective = compute_effective_mastery(state.p_mastery, now, now=now)
@@ -635,7 +693,10 @@ async def verify_trace_prediction(
 )
 async def submit_workspace_solution(
     payload: WorkspaceSubmitRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
+    redis_client: aioredis.Redis = Depends(get_redis),
     current_user: User | None = Depends(get_current_user),
 ) -> WorkspaceSubmitResponse:
     """Grade submission in sandbox (zero DB locks held), mask hidden tests, and update BKT."""
@@ -779,7 +840,17 @@ async def submit_workspace_solution(
             detail="Code execution sandbox unavailable",
         ) from exc
 
+    suspected_pitfall = None
+    if (
+        not execution.passed
+        and execution.phase == "run"
+        and not execution.timed_out
+    ):
+        failed_indices = [tc.index for tc in execution.test_results if not tc.passed]
+        suspected_pitfall = match_suspected_pitfall(question.id, failed_indices)
+
     public_execution = PublicExecutionResponse.from_execution_result(execution)
+    diag_meta: dict[str, object] = {}
     cognitive = await record_evaluated_attempt(
         db=db,
         user_id=user.id,
@@ -795,7 +866,92 @@ async def submit_workspace_solution(
         paste_burst_ratio=payload.paste_burst_ratio,
         keystroke_count=payload.keystroke_count,
         elapsed_seconds=payload.elapsed_seconds,
+        matched_pitfall_id=(
+            suspected_pitfall.pitfall_id
+            if suspected_pitfall is not None
+            else None
+        ),
+        test_results=execution.test_results,
+        suspected_pitfall=suspected_pitfall,
+        diagnostic_event_out=diag_meta,
     )
+
+    if (
+        diag_meta.get("error_category") in ("logic_boundary", "logic_state_mutation")
+        and isinstance(diag_meta.get("event_id"), UUID)
+    ):
+        session_factory = getattr(request.app.state, "session_factory", None)
+        mentor_client = getattr(request.app.state, "mentor_client", None)
+        if session_factory is not None and mentor_client is not None:
+            failed_tests = [tc for tc in execution.test_results if not tc.passed]
+            failing_summary = "; ".join(
+                f"test#{tc.index + 1}: expected={tc.expected_stdout.strip()!r}, got={tc.actual_stdout.strip()!r}"
+                for tc in failed_tests[:3]
+                if not tc.is_hidden
+            ) or f"{len(failed_tests)}/{len(execution.test_results)} test cases failed"
+            background_tasks.add_task(
+                enrich_misconception_async,
+                session_factory,
+                diag_meta["event_id"],
+                problem_statement=question.prompt_markdown,
+                source_code=effective_code,
+                failing_test_summary=failing_summary,
+                llm_client=mentor_client,
+            )
+
+    minimal_counterexample = None
+    defense_challenge = None
+
+    if (
+        not execution.passed
+        and execution.phase == "run"
+        and not execution.timed_out
+        and cognitive.classified_error_tag == "logic_mismatch"
+    ):
+        if suspected_pitfall is not None:
+            await cache_suspected_pitfall(
+                redis_client, user.id, concept.slug, suspected_pitfall
+            )
+        ref_code = (question.reference_solution_json or {}).get(payload.language)
+        if ref_code:
+            try:
+                minimal_counterexample = await find_minimal_counterexample(
+                    learner_code=effective_code,
+                    reference_solution=ref_code,
+                    language=payload.language,
+                    question=question,
+                    existing_test_cases=test_cases,
+                    failed_test_results=execution.test_results,
+                )
+            except Exception:
+                minimal_counterexample = None
+    elif execution.passed and (
+        int(question.difficulty) >= 2 or bool(cognitive.is_suspicious_paste)
+    ):
+        earned_transfer = (
+            int(question.difficulty) >= 3
+            and not cognitive.is_repeat_question
+            and not cognitive.hint_assisted
+            and not bool(cognitive.is_suspicious_paste)
+        )
+        defense_challenge = await create_defense_challenge(
+            redis_client,
+            user_id=user.id,
+            concept_slug=concept.slug,
+            question=question,
+            language=payload.language,
+            learner_code=effective_code,
+            existing_test_cases=test_cases,
+            grant_transfer_credit=earned_transfer,
+            attempt_id=cognitive.attempt_id,
+        )
+        if defense_challenge is not None and earned_transfer:
+            state = await get_or_create_bkt_state(db, user.id, concept, for_update=True)
+            state.transfer_passes_count = max(
+                0, int(state.transfer_passes_count or 0) - 1
+            )
+            await db.commit()
+            cognitive.transfer_passes_count = int(state.transfer_passes_count)
 
     return WorkspaceSubmitResponse(
         execution=public_execution,
@@ -803,4 +959,31 @@ async def submit_workspace_solution(
         sanitizer_triggered=public_execution.sanitizer_triggered,
         sanitizer_summary=public_execution.sanitizer_summary,
         output_truncated=public_execution.output_truncated,
+        minimal_counterexample=minimal_counterexample,
+        suspected_pitfall=suspected_pitfall,
+        defense_challenge=defense_challenge,
     )
+
+
+@workspace_router.post(
+    "/defend",
+    response_model=WorkspaceDefendResponse,
+)
+async def defend_workspace_solution(
+    payload: WorkspaceDefendRequest,
+    db: AsyncSession = Depends(get_db),
+    redis_client: aioredis.Redis = Depends(get_redis),
+) -> WorkspaceDefendResponse:
+    """Verify learner output prediction for a single-use post-pass defense challenge."""
+    result = await grade_defense_challenge(
+        db=db,
+        redis_client=redis_client,
+        defense_token=payload.defense_token,
+        predicted_output=payload.predicted_output,
+    )
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Defense challenge not found, expired, or already used",
+        )
+    return result

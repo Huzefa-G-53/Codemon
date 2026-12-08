@@ -6,10 +6,10 @@ import { useWorkspaceStore } from "@/store/useWorkspaceStore";
 import { PERSONA_META } from "@/types/workspace";
 
 const ORB_POS_KEY = "codemon:mentor_orb_pos";
-const ORB_SIZE = 108;
+const ORB_SIZE = 42;
 const DRAG_THRESHOLD_PX = 6;
-const RADIAL_BAR_COUNT = 64;
-const INNER_EQ_BASE = [0.32, 0.56, 0.78, 1.0, 0.78, 0.56, 0.32];
+const RADIAL_BAR_COUNT = 48;
+const INNER_EQ_BASE = [0.45, 0.78, 1.0, 0.78, 0.45];
 
 interface OrbPos {
   x: number;
@@ -181,7 +181,7 @@ export function FloatingMentorOrb() {
       }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className="fixed top-0 left-0 z-40 h-[108px] w-[108px] select-none"
+      className="fixed top-0 left-0 z-40 h-[42px] w-[42px] select-none"
     >
       {/* Draggable / Clickable 108x108 Acoustic Halo + 64x64 Obsidian Core */}
       <div
@@ -282,9 +282,9 @@ export function FloatingMentorOrb() {
           })}
         </svg>
 
-        {/* 64x64 Brushed Cobalt Metallic Bezel + Glossy Obsidian Glass Core */}
+        {/* 28x28 Brushed Cobalt Metallic Bezel + Glossy Obsidian Glass Core */}
         <div
-          className="relative flex h-16 w-16 items-center justify-center rounded-full p-[3.5px] shadow-[0_8px_22px_rgba(15,23,42,0.5)] transition-transform duration-150 hover:scale-[1.03]"
+          className="relative flex h-[28px] w-[28px] items-center justify-center rounded-full p-[2px] shadow-[0_4px_12px_rgba(15,23,42,0.5)] transition-transform duration-150 hover:scale-[1.06]"
           style={{
             background: isPaused
               ? "linear-gradient(135deg, #F59E0B 0%, #B45309 45%, #78350F 75%, #FBBF24 100%)"
@@ -302,29 +302,20 @@ export function FloatingMentorOrb() {
             {/* Top-left curved specular glass reflection */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute top-[3px] left-[5px] h-[22px] w-[34px] -rotate-[26deg] rounded-full opacity-55"
+              className="pointer-events-none absolute top-[2px] left-[3px] h-[9px] w-[14px] -rotate-[26deg] rounded-full opacity-55"
               style={{
                 background:
                   "linear-gradient(180deg, rgba(255,255,255,0.62) 0%, rgba(255,255,255,0.06) 75%, transparent 100%)",
               }}
             />
-            {/* Bottom-right subtle glass bounce */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute right-[6px] bottom-[3px] h-[10px] w-[26px] -rotate-[22deg] rounded-full opacity-30"
-              style={{
-                background:
-                  "linear-gradient(0deg, rgba(56,189,248,0.65) 0%, transparent 100%)",
-              }}
-            />
 
-            {/* 7 Glowing Vertical Cyan-to-Cobalt Equalizer Bars */}
+            {/* 5 Glowing Vertical Cyan-to-Cobalt Equalizer Bars */}
             <div
-              className="relative z-10 flex items-center justify-center gap-[2.5px]"
+              className="relative z-10 flex items-center justify-center gap-[1.5px]"
               style={{
                 filter: isPaused
-                  ? "drop-shadow(0 0 4px rgba(245,158,11,0.75))"
-                  : "drop-shadow(0 0 5px rgba(56,189,248,0.9))",
+                  ? "drop-shadow(0 0 3px rgba(245,158,11,0.75))"
+                  : "drop-shadow(0 0 3px rgba(56,189,248,0.9))",
               }}
             >
               {INNER_EQ_BASE.map((base, idx) => {
@@ -335,11 +326,11 @@ export function FloatingMentorOrb() {
                   : isPaused
                     ? 0.48
                     : 0.62 + 0.1 * Math.sin(phase + idx * 0.7);
-                const h = Math.max(5, Math.round(24 * base * mod));
+                const h = Math.max(3, Math.round(11 * base * mod));
                 return (
                   <span
                     key={idx}
-                    className="w-[2.5px] rounded-full transition-[height] duration-75"
+                    className="w-[1.5px] rounded-full transition-[height] duration-75"
                     style={{
                       height: `${h}px`,
                       background: isPaused
@@ -356,10 +347,10 @@ export function FloatingMentorOrb() {
           {speechStatus === "idle" && hasUnreadCrashAlert && (
             <span
               title="New runtime/compiler fault detected — click to open Mentor"
-              className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5"
+              className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5"
             >
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#E04F33] opacity-75" />
-              <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-[#16181D] bg-[#E04F33]" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full border border-[#16181D] bg-[#E04F33]" />
             </span>
           )}
         </div>
@@ -368,8 +359,8 @@ export function FloatingMentorOrb() {
       {/* Hover Quick-Action Pill (Auto-flips left/right so it never clips off-screen) */}
       {hovered && !dragging && (
         <div
-          className={`absolute top-1/2 z-50 flex -translate-y-1/2 items-center gap-1 rounded-full border border-[#334155]/80 bg-[#16181D]/95 px-2.5 py-1.5 text-white shadow-2xl backdrop-blur-md ${
-            isOnRightHalf ? "right-[104px]" : "left-[104px]"
+          className={`absolute top-1/2 z-50 flex -translate-y-1/2 items-center gap-1 rounded-full border border-[#334155]/80 bg-[#16181D]/95 px-2 py-1 text-white shadow-2xl backdrop-blur-md ${
+            isOnRightHalf ? "right-[48px]" : "left-[48px]"
           }`}
         >
           <span className="whitespace-nowrap border-r border-[#334155] pr-2 font-mono text-[10px] font-semibold text-[#CBD5E1]">

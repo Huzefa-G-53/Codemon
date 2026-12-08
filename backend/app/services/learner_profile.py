@@ -46,6 +46,7 @@ class DoubtRow:
     concept_node_id: UUID
     doubt_tag: str
     summary: str
+    origin_concept_slug: str | None = None
 
 
 EMPIRICAL_STRATEGIES: tuple[str, ...] = (
@@ -121,7 +122,14 @@ def select_optimal_strategy(
             dominant_tag = tag
 
     priors: dict[str, float] = {s: 1.0 for s in EMPIRICAL_STRATEGIES}
-    if dominant_tag in ("null_deref", "out_of_bounds", "memory_corruption"):
+    if dominant_tag in (
+        "null_deref",
+        "out_of_bounds",
+        "memory_corruption",
+        "infinite_loop",
+        "recursion_overflow",
+        "recursion_or_loop",
+    ):
         priors["visual_trace"] += 0.15
     elif dominant_tag in ("logic_mismatch", "off_by_one"):
         priors["minimal_counterexample"] += 0.15
@@ -155,9 +163,17 @@ def select_optimal_strategy(
     )
 
 
-def normalize_doubt_status(raw_status: str) -> Literal["open", "resolved"]:
+def normalize_doubt_status(
+    raw_status: str,
+) -> Literal["open", "resolved", "resolved_by_proof", "dismissed_by_user"]:
     """Normalize legacy or mixed-case LearnerDoubt status strings to canonical lowercase."""
-    return "resolved" if raw_status.strip().lower() == "resolved" else "open"
+    norm = raw_status.strip().lower()
+    if norm in ("resolved", "resolved_by_proof", "dismissed_by_user"):
+        return cast(
+            Literal["open", "resolved", "resolved_by_proof", "dismissed_by_user"],
+            norm,
+        )
+    return "open"
 
 
 def aggregate_profile(
@@ -258,7 +274,17 @@ def aggregate_profile(
         key=lambda d: 0 if d.concept_node_id == current_concept_id else 1,
     )
     open_doubts = [
-        (d.doubt_tag, d.summary) for d in prioritized_doubts[:3]
+        (
+            "prerequisite_doubt"
+            if d.concept_node_id != current_concept_id
+            else d.doubt_tag,
+            (
+                f"[{d.origin_concept_slug}] {d.summary}"
+                if d.concept_node_id != current_concept_id and d.origin_concept_slug
+                else d.summary
+            ),
+        )
+        for d in prioritized_doubts[:4]
     ]
 
     total_valid_attempts = sum(r.valid_attempts_count for r in concept_rows)
@@ -356,6 +382,14 @@ async def fetch_cross_concept_profile(
 
     coach_outcomes: list[CoachOutcomeRow] = []
     for clog in coach_logs:
+        if getattr(clog, "attributed", False) and clog.led_to_unassisted_pass is not None:
+            coach_outcomes.append(
+                CoachOutcomeRow(
+                    strategy_used=cast(PedagogyStrategy, clog.strategy_used),
+                    helped=bool(clog.led_to_unassisted_pass),
+                )
+            )
+            continue
         concept_attempts = attempts_by_concept.get(clog.concept_node_id, [])
         next_attempt = next(
             (a for a in concept_attempts if a.created_at > clog.created_at),
@@ -375,12 +409,24 @@ async def fetch_cross_concept_profile(
         .values(status="resolved")
     )
 
+    bkt_by_concept = {s.concept_node_id: s for s in bkt_states}
+    prereq_parent_ids = list(
+        (
+            await db.execute(
+                select(PrerequisiteEdge.parent_node_id).where(
+                    PrerequisiteEdge.child_node_id == current_concept.id
+                )
+            )
+        ).scalars().all()
+    )
+
+    doubt_concept_ids = [current_concept.id, *prereq_parent_ids]
     open_doubt_models = (
         await db.execute(
             select(LearnerDoubt)
             .where(
                 LearnerDoubt.user_id == user_id,
-                LearnerDoubt.concept_node_id == current_concept.id,
+                LearnerDoubt.concept_node_id.in_(doubt_concept_ids),
                 func.lower(LearnerDoubt.status) == "open",
             )
             .order_by(LearnerDoubt.created_at.desc())
@@ -392,18 +438,15 @@ async def fetch_cross_concept_profile(
             concept_node_id=d.concept_node_id,
             doubt_tag=d.doubt_tag,
             summary=d.summary,
+            origin_concept_slug=(
+                concept_map[d.concept_node_id].slug
+                if d.concept_node_id != current_concept.id
+                and d.concept_node_id in concept_map
+                else None
+            ),
         )
         for d in open_doubt_models
     ]
-
-    bkt_by_concept = {s.concept_node_id: s for s in bkt_states}
-    prereq_parent_ids = (
-        await db.execute(
-            select(PrerequisiteEdge.parent_node_id).where(
-                PrerequisiteEdge.child_node_id == current_concept.id
-            )
-        )
-    ).scalars().all()
 
     direct_prior_status: list[tuple[str, float]] = []
     for parent_id in prereq_parent_ids:

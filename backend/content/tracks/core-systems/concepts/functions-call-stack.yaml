@@ -18,12 +18,34 @@ lecture_markdown: Every function call pushes an isolated stack frame holding its
   references clarifies why local reassignments stay scoped and prepares you for recursion and pointer
   parameters.
 common_pitfalls:
-- Assuming C primitive arguments mutate caller variables without pointers
-- Shared mutable default list/dict arguments in Python
-- Shadowing outer variables or returning uninitialized branches
+- id: clamp-missing-lower-bound
+  label: Clamp only enforces upper bound and forgets lower bound
+  question_index: 1
+  failing_test_indices:
+  - 1
+  diagnostic_hint: Values below lo are not clamped up; verify both lo and hi boundary checks.
+  buggy_code: 'import sys
+
+    x, lo, hi = map(int, sys.stdin.read().split())
+
+    print(hi if x > hi else x)
+
+    '
+- id: gcd-misses-zero-first-arg
+  label: Euclidean GCD mishandles a == 0 base case
+  question_index: 2
+  failing_test_indices:
+  - 2
+  diagnostic_hint: Check what your GCD returns when the first argument is 0 (gcd(0, b) should be b).
+  buggy_code: "import sys\na, b = map(int, sys.stdin.read().split())\nif a == 0:\n    print(0)\nelse:\n\
+    \    while b:\n        a, b = b, a % b\n    print(a)\n"
 questions:
 - id: functions-call-stack-q1
   title: Clamp Value Helper
+  difficulty_beta: -1.6
+  skill_tags:
+  - parameter-passing
+  - return-contracts
   difficulty: 1
   supported_languages:
   - python
@@ -101,8 +123,25 @@ questions:
         \        return val;\n    }\n\n    public static void main(String[] args) {\n        Scanner sc\
         \ = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        System.out.println(clamp(sc.nextInt(),\
         \ sc.nextInt(), sc.nextInt()));\n    }\n}\n"
+  counterexample_spec:
+    input_kind: custom_cases
+    comparison_mode: exact
+    candidate_inputs:
+    - '7 0 10
+
+      '
+    - '-5 0 10
+
+      '
+    - '15 0 10
+
+      '
 - id: functions-call-stack-q2
   title: GCD via Euclidean Function
+  difficulty_beta: -1.0
+  skill_tags:
+  - return-contracts
+  - helper-decomposition
   difficulty: 2
   supported_languages:
   - python
@@ -178,8 +217,25 @@ questions:
         \     b = r;\n        }\n        return a;\n    }\n\n    public static void main(String[] args)\
         \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n   \
         \     System.out.println(gcd(sc.nextInt(), sc.nextInt()));\n    }\n}\n"
+  counterexample_spec:
+    input_kind: int_pair
+    comparison_mode: exact
+    candidate_inputs:
+    - '0 25
+
+      '
+    - '17 13
+
+      '
+    - '48 18
+
+      '
 - id: functions-call-stack-q3
   title: Pairwise GCD Accumulator
+  difficulty_beta: -0.4
+  skill_tags:
+  - helper-decomposition
+  - return-contracts
   difficulty: 3
   supported_languages:
   - python
@@ -278,8 +334,36 @@ questions:
         \      long total = 0;\n        for (int i = 0; i < k && sc.hasNextInt(); i++) {\n           \
         \ int a = sc.nextInt();\n            int b = sc.nextInt();\n            total += gcdPair(a, b);\n\
         \        }\n        System.out.println(total);\n    }\n}\n"
+  counterexample_spec:
+    input_kind: custom_cases
+    comparison_mode: exact
+    candidate_inputs:
+    - '0
+
+      '
+    - '2
+
+      12 18
+
+      7 13
+
+      '
+    - '3
+
+      24 36
+
+      15 25
+
+      9 27
+
+      '
 - id: functions-call-stack-q4
   title: Non-Commutative Call Order Delta
+  difficulty_beta: 0.2
+  skill_tags:
+  - side-effect-isolation
+  - stack-frame-scope
+  - helper-decomposition
   difficulty: 4
   supported_languages:
   - python
@@ -362,16 +446,36 @@ questions:
         \        long x = sc.nextLong(), a1 = sc.nextLong(), b1 = sc.nextLong(), a2 = sc.nextLong(), b2\
         \ = sc.nextLong();\n        long left = affine(affine(x, a1, b1), a2, b2);\n        long right\
         \ = affine(affine(x, a2, b2), a1, b1);\n        System.out.println(left - right);\n    }\n}\n"
+  counterexample_spec:
+    input_kind: custom_cases
+    comparison_mode: exact
+    candidate_inputs:
+    - '3 2 1 3 4
+
+      '
+    - '0 4 3 2 -1
+
+      '
+    - '10 1 5 1 -5
+
+      '
 - id: functions-call-stack-q5
   title: Stack Frame Lifetime
+  difficulty_beta: -1.6
+  skill_tags:
+  - stack-frame-scope
+  - return-contracts
   difficulty: 1
   question_type: mcq
   supported_languages:
   - python
   - c
-  prompt_markdown: |
-    ## Problem
-    What happens to a function's local stack variables immediately after that function returns to its caller?
+  prompt_markdown: '## Problem
+
+    What happens to a function''s local stack variables immediately after that function returns to its
+    caller?
+
+    '
   options:
   - They persist on the heap until `free()` is called.
   - Their stack frame is popped, invalidating any pointers to those local variables.
@@ -382,22 +486,21 @@ questions:
     to a local stack variable creates a dangling pointer.
 - id: functions-call-stack-q6
   title: Predict Pass-by-Value vs Return Output
+  difficulty_beta: -1.0
+  skill_tags:
+  - parameter-passing
+  - side-effect-isolation
   difficulty: 2
   question_type: predict
   supported_languages:
   - python
-  prompt_markdown: |
-    ## Problem
-    Trace the function calls below and predict the exact printed output.
-  starter_code_json:
-    python: |
-      def bump(x):
-          x = x + 5
-          return x * 2
+  prompt_markdown: '## Problem
 
-      a = 3
-      b = bump(a)
-      print(a, b)
+    Trace the function calls below and predict the exact printed output.
+
+    '
+  starter_code_json:
+    python: "def bump(x):\n    x = x + 5\n    return x * 2\n\na = 3\nb = bump(a)\nprint(a, b)\n"
   options:
   - 8 16
   - 3 16
@@ -409,6 +512,10 @@ questions:
 arena_challenges:
 - challenge_id: fcs-1
   title: Fix Pass-By-Value Mutation
+  difficulty_beta: -0.3
+  skill_tags:
+  - parameter-passing
+  - side-effect-isolation
   prompt: Patch `triple` and its call site so `x` in `main` is tripled in place.
   language: c
   buggy_code: "#include <stdio.h>\nvoid triple(int v) {\n    v = v * 3;\n}\nint main(void) {\n    int\
@@ -442,6 +549,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: fcs-2
   title: Fix Shared Mutable Default
+  difficulty_beta: 0.3
+  skill_tags:
+  - side-effect-isolation
+  - stack-frame-scope
   prompt: Patch `make_pair` so consecutive calls do not share the same default list.
   language: python
   buggy_code: "def make_pair(val, bucket=[]):\n    bucket.append(val)\n    return bucket\n\na, b = map(int,\
@@ -474,6 +585,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: fcs-3
   title: Fix Inverted Max Helper
+  difficulty_beta: 0.0
+  skill_tags:
+  - return-contracts
+  - helper-decomposition
   prompt: Patch `max_two` so it returns the larger of two integers.
   language: c
   buggy_code: "#include <stdio.h>\nint max_two(int a, int b) {\n    if (a < b) return a;\n    return b;\n\
@@ -507,6 +622,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: fcs-4
   title: C++20 Pass-By-Value Mutation Bug
+  difficulty_beta: 0.2
+  skill_tags:
+  - parameter-passing
+  - stack-frame-scope
   prompt: Fix `triple` so it modifies the caller's variable by reference (`int&`) instead of a local copy.
   language: cpp
   buggy_code: "#include <iostream>\nvoid triple(int x) {\n    x *= 3;\n}\nint main() {\n    int v = 0;\n\
@@ -536,6 +655,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: fcs-5
   title: Java Shadowed Field Setter
+  difficulty_beta: 0.3
+  skill_tags:
+  - stack-frame-scope
+  - side-effect-isolation
   prompt: Fix `Counter.add(int delta)` so it updates the instance field `this.total` instead of shadowing
     the parameter.
   language: java

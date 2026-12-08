@@ -403,7 +403,7 @@ export async function traceWorkspaceCode(
       language: payload.language,
       code: payload.code,
       stdin: payload.stdin ?? "",
-      max_steps: payload.max_steps ?? 35,
+      max_steps: payload.max_steps ?? 150,
       user_id: payload.user_id ?? null,
       question_id: payload.question_id ?? null,
     }),
@@ -442,6 +442,24 @@ export async function submitWorkspaceSolution(
   return (await response.json()) as WorkspaceSubmitResponse;
 }
 
+export async function submitDefensePrediction(
+  defenseToken: string,
+  predictedOutput: string,
+): Promise<import("@/types/workspace").WorkspaceDefendResponse> {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/workspace/defend`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      defense_token: defenseToken,
+      predicted_output: predictedOutput,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as import("@/types/workspace").WorkspaceDefendResponse;
+}
+
 export interface StreamMentorChatPayload {
   user_id: string;
   concept_slug: string;
@@ -457,6 +475,7 @@ export interface StreamMentorChatPayload {
   mode: MentorMode;
   persona?: import("@/types/workspace").MentorPersonaId;
   spoken_context?: string | null;
+  include_spoken_script?: boolean;
   stream?: boolean;
 }
 
@@ -521,7 +540,7 @@ export async function updateMentorPersona(
 
 export async function fetchMentorTtsAudio(
   text: string,
-  persona: import("@/types/workspace").MentorPersonaId,
+  persona?: import("@/types/workspace").MentorPersonaId | null,
   signal?: AbortSignal,
 ): Promise<Blob | null> {
   const trimmed = text.trim();
@@ -532,7 +551,7 @@ export async function fetchMentorTtsAudio(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         text: trimmed.slice(0, 1200),
-        persona,
+        persona: persona ?? "study_buddy",
       }),
       signal,
     });
@@ -550,6 +569,7 @@ export interface StreamMentorCallbacks {
     sentence: string,
     persona: import("@/types/workspace").MentorPersonaId,
   ) => void;
+  onSpeechScript?: (script: string, sentences: string[]) => void;
   onGuardrail?: (sanitizedContent: string, leakGuardTriggered: boolean) => void;
   onDone: () => void;
   onError: (msg: string) => void;
@@ -628,6 +648,8 @@ export async function streamMentorChat(
         delta?: string;
         content?: string;
         sentence?: string;
+        script?: string;
+        sentences?: string[];
         persona?: import("@/types/workspace").MentorPersonaId;
         type?: string;
         leak_guard_triggered?: boolean;
@@ -639,6 +661,12 @@ export async function streamMentorChat(
         typeof parsed.sanitized_content === "string"
       ) {
         callbacks.onGuardrail?.(parsed.sanitized_content, true);
+      } else if (parsed.type === "speech_script") {
+        const script = typeof parsed.script === "string" ? parsed.script : "";
+        const sentences = Array.isArray(parsed.sentences)
+          ? parsed.sentences.filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+          : [];
+        callbacks.onSpeechScript?.(script, sentences);
       } else if (
         parsed.type === "voice_sentence" &&
         typeof parsed.sentence === "string"
@@ -980,6 +1008,8 @@ export async function fetchAnalyticsOverview(): Promise<
 export async function enqueueRankedMatchmaking(payload: {
   user_id?: string | null;
   prefer_bot?: boolean;
+  focus_concept_slug?: string | null;
+  focus_skill_tag?: string | null;
 }): Promise<import("@/types/battle").MatchmakingStatusResponse> {
   const response = await apiFetch(`${API_BASE_URL}/api/v1/arena/matchmaking/enqueue`, {
     method: "POST",
@@ -1097,4 +1127,344 @@ export function subscribeRankedMatchEvents(
     es.removeEventListener("match_state", handleMatchState as EventListener);
     es.close();
   };
+}
+
+// ---------------------------------------------------------------------------
+// Phase D3 — Daily 3-Question Decay Review & Cohort Misconceptions
+// ---------------------------------------------------------------------------
+
+export interface DailyReviewItemPublic {
+  review_id: string;
+  slot_index: number;
+  concept_slug: string;
+  concept_title: string;
+  variant_kind: "fresh_input_predict" | "pitfall_trap_predict";
+  language: Language;
+  code: string;
+  stdin: string;
+  prompt: string;
+  completed: boolean;
+}
+
+export interface DailyReviewResponse {
+  date_utc: string;
+  completed_count: number;
+  total_count: number;
+  items: DailyReviewItemPublic[];
+}
+
+export interface DailyReviewSubmitResponse {
+  passed: boolean;
+  expected_stdout: string;
+  explanation: string;
+  updated_effective_mastery: number;
+  completed_count: number;
+  total_count: number;
+}
+
+export interface CohortMisconceptionItem {
+  pitfall_id: string;
+  concept_slug: string;
+  concept_title: string;
+  label: string;
+  diagnostic_hint: string;
+  hit_count: number;
+  affected_learners: number;
+  subsequent_mastery_rate: number;
+}
+
+export interface ConceptFrictionItem {
+  concept_slug: string;
+  concept_title: string;
+  avg_attempts_before_pass: number;
+  dominant_error_tag: string | null;
+  top_pitfall_label: string | null;
+  defense_pass_rate: number;
+}
+
+export interface CohortMisconceptionOverview {
+  active_learners_count: number;
+  total_diagnosed_attempts: number;
+  overall_defense_pass_rate: number;
+  top_misconceptions: CohortMisconceptionItem[];
+  concept_friction: ConceptFrictionItem[];
+}
+
+export async function fetchDailyReview(): Promise<DailyReviewResponse> {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/review/daily`, {
+    method: "GET",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as DailyReviewResponse;
+}
+
+export async function submitDailyReview(
+  reviewId: string,
+  predictedOutput: string,
+): Promise<DailyReviewSubmitResponse> {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/review/submit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      review_id: reviewId,
+      predicted_output: predictedOutput,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as DailyReviewSubmitResponse;
+}
+
+export async function fetchCohortMisconceptions(): Promise<CohortMisconceptionOverview> {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/analytics/misconceptions`, {
+    method: "GET",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as CohortMisconceptionOverview;
+}
+
+// ---------------------------------------------------------------------------
+// Cognitive Engine Upgrade Step 3/4 — Action Router, Debriefs & Open Learner Model
+// ---------------------------------------------------------------------------
+
+export type PrescribedActionType =
+  | "guided_trace_remediation"
+  | "targeted_trace_checkpoint"
+  | "unassisted_isomorphic_drill"
+  | "timed_bot_drill"
+  | "spaced_retention_warmup"
+  | "advance_curriculum";
+
+export interface PrescribedAction {
+  action_type: PrescribedActionType;
+  priority: number;
+  concept_slug: string;
+  target_skill_tag: string;
+  headline: string;
+  rationale_evidence: string;
+  cta_label: string;
+  target_route: string;
+  metadata: Record<string, string | number | boolean | null | undefined>;
+}
+
+export interface DiagnosticEvidenceItem {
+  source_mode: string;
+  outcome: string;
+  error_category: string | null;
+  misconception_evidence: string | null;
+  created_at: string | null;
+}
+
+export type SkillClassification =
+  | "unassessed"
+  | "strong_suit"
+  | "proficient"
+  | "developing"
+  | "weak_area"
+  | "pressure_fragile";
+
+export interface UserSkillEvidenceItem {
+  skill_tag: string;
+  concept_slug: string;
+  theta: number;
+  learning_velocity: number;
+  attempts: number;
+  clean_passes: number;
+  hint_passes: number;
+  arena_passes: number;
+  arena_failures: number;
+  classification: SkillClassification;
+  retrievability: number;
+  user_override_status: "disputed" | "marked_understood" | null;
+  recent_evidence: DiagnosticEvidenceItem[];
+}
+
+export interface SummaryBucket {
+  count: number;
+  skills: string[];
+}
+
+export interface MistakeBreakdown {
+  practice: Record<string, number>;
+  arena: Record<string, number>;
+}
+
+export interface ProfileOpenDoubtItem {
+  doubt_id: string;
+  concept_slug: string;
+  doubt_tag: string;
+  summary: string;
+  category: string;
+  skill_tags: string[];
+  is_prerequisite_inherited: boolean;
+  status: string;
+}
+
+export interface LearningStyleArm {
+  strategy: string;
+  posterior_mean: number;
+  total_pulls: number;
+}
+
+export interface CognitiveOverview {
+  recommended_action: PrescribedAction;
+  skills: UserSkillEvidenceItem[];
+  summary_buckets: {
+    strong_suits: SummaryBucket;
+    weak_areas: SummaryBucket;
+    pressure_fragile: SummaryBucket;
+    fading_skills: SummaryBucket;
+  };
+  mistake_breakdown: MistakeBreakdown;
+  open_doubts: ProfileOpenDoubtItem[];
+  learning_style_profile: LearningStyleArm[];
+}
+
+export interface SkillOverrideRequest {
+  action: "mark_understood" | "dispute" | "request_recheck";
+  note?: string;
+}
+
+export interface SkillOverrideResponse {
+  skill_tag: string;
+  concept_slug: string;
+  classification: SkillClassification;
+  user_override_status: string;
+  recheck_recommended: boolean;
+  verification_target: {
+    concept_slug: string;
+    skill_tag: string;
+    question_id: string | null;
+    target_route: string;
+  } | null;
+}
+
+export type DiagnosisType =
+  | "pressure_fragile"
+  | "conceptual_gap"
+  | "edge_case_trap"
+  | "clean_mastery";
+
+export interface DebriefRoundBreakdown {
+  round_number: number;
+  concept_slug: string;
+  skill_tags: string[];
+  passed: boolean;
+  time_ms: number | null;
+  error_category: string | null;
+  misconception_summary: string;
+  fix_tip: string;
+}
+
+export interface WhiteboardDebrief {
+  headline: string;
+  diagnosis_type: DiagnosisType;
+  round_breakdowns: DebriefRoundBreakdown[];
+  key_takeaway: string;
+  prescribed_next_action: PrescribedAction;
+}
+
+export interface MatchDebriefResponse {
+  match_id: string;
+  user_id: string;
+  persona_id: import("@/types/workspace").MentorPersonaId;
+  diagnosis_type: DiagnosisType;
+  cached: boolean;
+  whiteboard_debrief: WhiteboardDebrief;
+  spoken_debrief_script: string;
+  created_at: string | null;
+}
+
+export async function fetchNextAction(
+  conceptSlug?: string,
+): Promise<PrescribedAction> {
+  const qs = conceptSlug
+    ? `?concept_slug=${encodeURIComponent(conceptSlug)}`
+    : "";
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/profile/next-action${qs}`,
+    {
+      method: "GET",
+      cache: "no-store",
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as PrescribedAction;
+}
+
+export async function fetchProfileCognitiveOverview(): Promise<CognitiveOverview> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/profile/cognitive-overview`,
+    {
+      method: "GET",
+      cache: "no-store",
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as CognitiveOverview;
+}
+
+export async function overrideSkillState(
+  skillTag: string,
+  payload: SkillOverrideRequest,
+): Promise<SkillOverrideResponse> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/profile/skills/${encodeURIComponent(skillTag)}/override`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as SkillOverrideResponse;
+}
+
+export async function resolveLearnerDoubt(
+  doubtId: string | number,
+): Promise<void> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/profile/doubts/${encodeURIComponent(String(doubtId))}/resolve`,
+    {
+      method: "POST",
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+}
+
+export async function fetchMatchDebrief(
+  matchId: string,
+  personaId?: string,
+  forceRefresh = false,
+): Promise<MatchDebriefResponse> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/arena/matches/${encodeURIComponent(matchId)}/debrief`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        persona_id: personaId ?? null,
+        force_refresh: forceRefresh,
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as MatchDebriefResponse;
 }

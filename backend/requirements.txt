@@ -15,5 +15,4 @@ tree-sitter-c
 tree-sitter-cpp
 tree-sitter-java
 pyyaml
-pykokoro[cpu]
-soundfile
+pocket-tts

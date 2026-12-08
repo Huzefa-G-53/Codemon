@@ -45,7 +45,7 @@ export const PERSONA_META: Record<MentorPersonaId, PersonaMeta> = {
   storyteller_prof: {
     id: "storyteller_prof",
     label: "Storyteller Prof",
-    tagline: "Analogy-first mental models from scratch",
+    tagline: "Warm, narrative big-picture guide",
     rate: 0.96,
     pitch: 0.95,
   },
@@ -163,6 +163,33 @@ export interface PublicTestCaseResult {
   runtime_ms: number;
 }
 
+export interface MinimalCounterexample {
+  stdin: string;
+  expected_output: string;
+  actual_output: string;
+  input_size_label: string;
+}
+
+export interface SuspectedPitfall {
+  pitfall_id: string;
+  label: string;
+  diagnostic_hint?: string | null;
+  confidence: number;
+}
+
+export interface DefenseChallenge {
+  defense_token: string;
+  question_id: string;
+  stdin: string;
+  prompt: string;
+}
+
+export interface WorkspaceDefendResponse {
+  defended: boolean;
+  expected_output: string;
+  mastery_delta: number;
+}
+
 export interface PublicExecutionResponse {
   phase: Phase;
   exit_code: number;
@@ -175,6 +202,9 @@ export interface PublicExecutionResponse {
   sanitizer_triggered?: boolean;
   sanitizer_summary?: string | null;
   output_truncated?: boolean;
+  minimal_counterexample?: MinimalCounterexample | null;
+  suspected_pitfall?: SuspectedPitfall | null;
+  defense_challenge?: DefenseChallenge | null;
 }
 
 export type WorkspaceRunResponse = PublicExecutionResponse;
@@ -233,6 +263,9 @@ export interface WorkspaceSubmitResponse {
   output_truncated?: boolean;
   correct_option_index?: number | null;
   explanation?: string | null;
+  minimal_counterexample?: MinimalCounterexample | null;
+  suspected_pitfall?: SuspectedPitfall | null;
+  defense_challenge?: DefenseChallenge | null;
 }
 
 export interface CognitiveStateResponse {
@@ -340,6 +373,7 @@ export interface TraceVariable {
   address: string | null;
   points_to: string | null;
   changed: boolean;
+  unsupported?: boolean;
   fields?: TraceStructField[];
 }
 
@@ -391,6 +425,7 @@ export interface WorkspaceTraceRequest {
 export interface WorkspaceTraceResponse {
   status: "ok" | "compile_error" | "runtime_error" | "timeout";
   error_message: string | null;
+  error_line?: number | null;
   classified_error_tag: ErrorTag | null;
   truncated: boolean;
   steps: TraceStep[];

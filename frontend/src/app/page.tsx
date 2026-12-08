@@ -18,8 +18,10 @@ import {
   Trophy,
 } from "lucide-react";
 import { LeagueBadge } from "@/components/cards/CardLeagueFrame";
+import { TeacherPrescriptionCard } from "@/components/cognitive/TeacherPrescriptionCard";
 import { InViewReveal } from "@/components/primitives/InViewReveal";
 import { NumberTicker } from "@/components/primitives/NumberTicker";
+import { DailyReviewDeck } from "@/components/review/DailyReviewDeck";
 import { AppNavbar } from "@/components/ui/AppNavbar";
 import { ConceptArtwork } from "@/components/ui/ConceptArtwork";
 import {
@@ -160,6 +162,11 @@ export default function CognitiveStudioPage() {
             </button>
           </div>
         )}
+
+        {/* ================================================================
+            0. TEACHER'S PLAN PRESCRIPTION BANNER
+            ================================================================ */}
+        <TeacherPrescriptionCard className="mb-6" />
 
         {/* ================================================================
             1. COGNITIVE STUDIO LAUNCHPAD HERO + LIVE TELEMETRY
@@ -323,6 +330,9 @@ export default function CognitiveStudioPage() {
             </div>
           </InViewReveal>
         </section>
+
+        {/* Daily 3-Question Memory Calibration Deck */}
+        <DailyReviewDeck />
 
         {/* ================================================================
             2. OPEN CONCEPTUAL DOUBTS & COMPILER FRICTION LEDGER

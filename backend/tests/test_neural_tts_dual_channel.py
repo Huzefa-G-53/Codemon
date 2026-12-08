@@ -250,24 +250,25 @@ async def test_speech_script_endpoint_is_ephemeral_and_enforces_coach_guardrail(
 async def test_mentor_tts_endpoint_returns_wav_for_locked_kokoro_voices(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """POST /api/v1/mentor/tts returns valid RIFF audio/wav bytes for all 4 locked persona voices."""
+    """POST /api/v1/mentor/tts returns valid RIFF audio/wav bytes for all 4 Pocket TTS persona voices."""
     assert sanitize_tts_text("   ... --- *** 🚀 ") == ""
-    assert PERSONA_NEURAL_VOICES["systems_architect"].voice == "bm_george"
-    assert PERSONA_NEURAL_VOICES["systems_architect"].speed == pytest.approx(1.02)
-    assert PERSONA_NEURAL_VOICES["study_buddy"].voice == "am_adam"
-    assert PERSONA_NEURAL_VOICES["study_buddy"].speed == pytest.approx(1.05)
-    assert PERSONA_NEURAL_VOICES["storyteller_prof"].voice == "af_heart"
-    assert PERSONA_NEURAL_VOICES["storyteller_prof"].speed == pytest.approx(0.98)
-    assert PERSONA_NEURAL_VOICES["oversmart_rival"].voice == "am_fenrir"
-    assert PERSONA_NEURAL_VOICES["oversmart_rival"].speed == pytest.approx(1.10)
-    assert "...s" in preprocess_kokoro_text("Wait... look — here", use_pause_markers=True)
+    assert PERSONA_NEURAL_VOICES["systems_architect"].voice == "marius"
+    assert PERSONA_NEURAL_VOICES["study_buddy"].voice == "cosette"
+    assert PERSONA_NEURAL_VOICES["storyteller_prof"].voice == "fantine"
+    assert PERSONA_NEURAL_VOICES["oversmart_rival"].voice == "javert"
 
-    class _FakeKokoroPipeline:
-        def synthesize(self, text: str, profile):
+    class _FakePocketModel:
+        sample_rate = 24000
+
+        def get_state_for_audio_prompt(self, voice_name: str):
+            return {"voice": voice_name}
+
+        def generate_audio(self, voice_state, text: str):
             t = np.linspace(0, 0.1, 2400, endpoint=False, dtype=np.float32)
-            return np.sin(2 * np.pi * 440.0 * t).astype(np.float32), 24000
+            return np.sin(2 * np.pi * 440.0 * t).astype(np.float32)
 
-    monkeypatch.setattr("app.services.tts_service.get_kokoro_pipeline", lambda: _FakeKokoroPipeline())
+    monkeypatch.setattr("app.services.tts_service._TTS_MODEL", _FakePocketModel())
+    monkeypatch.setattr("app.services.tts_service._VOICE_STATES", {})
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         for persona in ("systems_architect", "study_buddy", "storyteller_prof", "oversmart_rival"):

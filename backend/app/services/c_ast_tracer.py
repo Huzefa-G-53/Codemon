@@ -59,7 +59,9 @@ typedef enum {
     CM_ARR_INT = 13,
     CM_ARR_CHAR = 14,
     CM_STRUCT = 15,
-    CM_PTR_STRUCT = 16
+    CM_PTR_STRUCT = 16,
+    CM_ARR2D_INT = 17,
+    CM_UNSUPPORTED = 18
 } __cm_kind_t;
 
 typedef void (*__cm_struct_ser_fn)(FILE *fp, const void *ptr);
@@ -70,6 +72,7 @@ typedef struct {
     __cm_kind_t kind;
     const void *addr;
     int count;
+    int count2;
     int scope_lvl;
     __cm_struct_ser_fn ser;
 } __cm_var_t;
@@ -171,6 +174,7 @@ static void __cm_json_str(FILE *fp, const char *s) {
 
 static size_t __cm_var_span_bytes(const __cm_var_t *v) {
     if (v->kind == CM_ARR_INT) return (size_t)(v->count > 0 ? v->count : 1) * sizeof(int);
+    if (v->kind == CM_ARR2D_INT) return (size_t)(v->count > 0 ? v->count : 1) * (size_t)(v->count2 > 0 ? v->count2 : 1) * sizeof(int);
     if (v->kind == CM_ARR_CHAR) return (size_t)(v->count > 0 ? v->count : 1) * sizeof(char);
     if (v->kind == CM_STRUCT) return (size_t)(v->count > 0 ? v->count : 1);
     if (v->kind == CM_INT) return sizeof(int);
@@ -368,8 +372,28 @@ static void __cm_reg_var(
     v->kind = kind;
     v->addr = addr;
     v->count = count;
+    v->count2 = 0;
     v->scope_lvl = scope_lvl;
     v->ser = NULL;
+}
+
+static void __cm_reg_arr2d(
+    const char *name,
+    const char *type_name,
+    const void *addr,
+    int rows,
+    int cols,
+    int scope_lvl
+) {
+    __cm_reg_var(name, type_name, CM_ARR2D_INT, addr, rows, scope_lvl);
+    if (__cm_depth <= 0 || __cm_depth > __CM_MAX_FRAMES) return;
+    __cm_frame_t *fr = &__cm_frames[__cm_depth - 1];
+    for (int i = fr->nvars - 1; i >= 0; --i) {
+        if (fr->vars[i].scope_lvl == scope_lvl && strcmp(fr->vars[i].name, name) == 0) {
+            fr->vars[i].count2 = cols;
+            return;
+        }
+    }
 }
 
 static void __cm_reg_struct_var(
@@ -490,6 +514,33 @@ static void __cm_format_var(const __cm_var_t *v, char *val_buf, size_t val_cap, 
             snprintf(val_buf + pos, val_cap - pos, "]");
             break;
         }
+        case CM_ARR2D_INT: {
+            int rows = v->count;
+            int cols = v->count2;
+            int show_r = rows > 6 ? 6 : rows;
+            int show_c = cols > 6 ? 6 : cols;
+            const int *flat = (const int *)v->addr;
+            size_t pos = (size_t)snprintf(val_buf, val_cap, "[");
+            for (int r = 0; r < show_r && pos + 16 < val_cap; ++r) {
+                pos += (size_t)snprintf(val_buf + pos, val_cap - pos, "%s[", r > 0 ? ", " : "");
+                for (int c = 0; c < show_c && pos + 16 < val_cap; ++c) {
+                    pos += (size_t)snprintf(val_buf + pos, val_cap - pos, "%s%d", c > 0 ? ", " : "", flat[r * cols + c]);
+                }
+                if (cols > show_c && pos + 8 < val_cap) {
+                    pos += (size_t)snprintf(val_buf + pos, val_cap - pos, ", ...");
+                }
+                pos += (size_t)snprintf(val_buf + pos, val_cap - pos, "]");
+            }
+            if (rows > show_r && pos + 8 < val_cap) {
+                pos += (size_t)snprintf(val_buf + pos, val_cap - pos, ", ...");
+            }
+            snprintf(val_buf + pos, val_cap - pos, "]");
+            break;
+        }
+        case CM_UNSUPPORTED: {
+            snprintf(val_buf, val_cap, "not visualized yet");
+            break;
+        }
         case CM_ARR_CHAR: {
             int cap = v->count > 32 ? 32 : v->count;
             const char *s = (const char *)v->addr;
@@ -588,7 +639,7 @@ static void __cm_step(int line) {
         fputs(",\"variables\":[", __cm_fp);
         for (int i = 0; i < __cm_frames[f].nvars; ++i) {
             const __cm_var_t *v = &__cm_frames[f].vars[i];
-            char val_buf[160];
+            char val_buf[512];
             char pts_buf[32];
             char addr_buf[32];
             __cm_format_var(v, val_buf, sizeof(val_buf), pts_buf, sizeof(pts_buf));
@@ -601,10 +652,12 @@ static void __cm_step(int line) {
             fputs(",\"value\":", __cm_fp);
             __cm_json_str(__cm_fp, val_buf);
             fputs(",\"address\":", __cm_fp);
-            __cm_json_str(__cm_fp, addr_buf);
+            if (v->kind == CM_UNSUPPORTED) fputs("null", __cm_fp);
+            else __cm_json_str(__cm_fp, addr_buf);
             fputs(",\"points_to\":", __cm_fp);
-            if (pts_buf[0] != '\0') __cm_json_str(__cm_fp, pts_buf);
+            if (v->kind != CM_UNSUPPORTED && pts_buf[0] != '\0') __cm_json_str(__cm_fp, pts_buf);
             else fputs("null", __cm_fp);
+            fprintf(__cm_fp, ",\"unsupported\":%s", v->kind == CM_UNSUPPORTED ? "true" : "false");
             fputs(",\"fields\":", __cm_fp);
             if (v->kind == CM_STRUCT && v->ser != NULL && v->addr != NULL) {
                 v->ser(__cm_fp, v->addr);
@@ -684,9 +737,11 @@ def _classify_scalar_or_ptr(
         if ptr_depth == 0:
             if norm == "int" and len(array_dims) == 1:
                 return f"int{dim_str}", "CM_ARR_INT", None
+            if norm == "int" and len(array_dims) == 2:
+                return f"int{dim_str}", "CM_ARR2D_INT", None
             if norm == "char" and len(array_dims) == 1:
                 return f"char{dim_str}", "CM_ARR_CHAR", None
-        return f"{norm}{'*' * ptr_depth}{dim_str}", "CM_PTR_VOID", None
+        return f"{norm}{'*' * ptr_depth}{dim_str}", "CM_UNSUPPORTED", None
 
     if ptr_depth > 0:
         disp = f"{norm}{'*' * ptr_depth}"
@@ -721,7 +776,7 @@ def _classify_scalar_or_ptr(
         return "double", "CM_DOUBLE", None
     if norm == "char":
         return "char", "CM_CHAR", None
-    return norm or "int", "CM_INT", None
+    return norm or "unknown", "CM_UNSUPPORTED", None
 
 
 def _unwrap_declarator(node: Node, src: bytes) -> tuple[str | None, int, list[str], bool]:
@@ -743,11 +798,14 @@ def _unwrap_declarator(node: Node, src: bytes) -> tuple[str | None, int, list[st
             inner = next((c for c in cur.named_children), None)
             cur = inner
         elif cur.type == "function_declarator":
+            array_dims.reverse()
             return None, ptr_depth, array_dims, True
         elif cur.type in ("identifier", "field_identifier", "type_identifier"):
+            array_dims.reverse()
             return _text(cur, src), ptr_depth, array_dims, False
         else:
             break
+    array_dims.reverse()
     return None, ptr_depth, array_dims, False
 
 
@@ -962,6 +1020,13 @@ def _make_reg_call(
             f'__cm_reg_struct_var("{name}", "{disp}", {kind}, '
             f"(const void *)&{name}, {sz_expr}, {scope_lvl}, __cm_ser_{sdef.safe_id});"
         )
+    if kind == "CM_ARR2D_INT" and not is_param:
+        rows_expr = f"(int)(sizeof({name})/sizeof({name}[0]))"
+        cols_expr = f"(int)(sizeof({name}[0])/sizeof({name}[0][0]))"
+        return (
+            f'__cm_reg_arr2d("{name}", "{disp}", '
+            f"(const void *)&{name}[0][0], {rows_expr}, {cols_expr}, {scope_lvl});"
+        )
     if kind in ("CM_ARR_INT", "CM_ARR_CHAR") and not is_param:
         count_expr = f"(int)(sizeof({name})/sizeof({name}[0]))"
         return (
@@ -1002,6 +1067,31 @@ def instrument_c_trace(code: str, max_steps: int = 30) -> str:
 
     # Map var_name -> (base_type, StructDefInfo | None) inside current function
     var_types: dict[str, tuple[str, StructDefInfo | None]] = {}
+
+    def _resolve_lhs_type(lhs_node: Node) -> tuple[str, StructDefInfo | None] | None:
+        if lhs_node.type == "identifier":
+            return var_types.get(_text(lhs_node, src).strip())
+        if lhs_node.type == "parenthesized_expression":
+            inner = next((c for c in lhs_node.named_children), None)
+            return _resolve_lhs_type(inner) if inner is not None else None
+        if lhs_node.type == "field_expression":
+            arg_n = lhs_node.child_by_field_name("argument")
+            fld_n = lhs_node.child_by_field_name("field")
+            if arg_n is None or fld_n is None:
+                return None
+            parent_info = _resolve_lhs_type(arg_n)
+            if parent_info is None or parent_info[1] is None:
+                return None
+            fld_name = _text(fld_n, src).strip()
+            for f in parent_info[1].fields:
+                if f.name == fld_name:
+                    if f.target_struct:
+                        target_sdef = structs.get(f.target_struct)
+                        if target_sdef is None and f.target_struct.startswith("struct "):
+                            target_sdef = structs.get(f.target_struct[7:].strip())
+                        return (f.target_struct, target_sdef)
+                    return (f.type_name.rstrip("*").strip(), None)
+        return None
 
     def _emit_stmt_as_block(stmt: Node, scope_lvl: int, is_void_fn: bool) -> str:
         if stmt.type == "compound_statement":
@@ -1055,9 +1145,10 @@ def instrument_c_trace(code: str, max_steps: int = 30) -> str:
                 rhs = expr.child_by_field_name("right")
                 if lhs is not None and rhs is not None and _contains_heap_alloc(rhs, src):
                     lhs_text = _text(lhs, src).strip()
-                    if lhs_text in var_types:
-                        bt, sdef = var_types[lhs_text]
-                        extra.append(_heap_tag_call(lhs_text, bt, sdef))
+                    resolved = _resolve_lhs_type(lhs)
+                    if resolved is not None:
+                        bt, sdef = resolved
+                        extra.append(_heap_tag_call(f"({lhs_text})", bt, sdef))
             return "\n".join([rewritten, *extra, f"__cm_step({end_line});"])
 
         if stype == "return_statement":

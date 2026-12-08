@@ -9,6 +9,8 @@ from app.api.v1.auth import auth_router
 from app.api.v1.battle import battle_router
 from app.api.v1.cognitive import cognitive_router
 from app.api.v1.mentor import mentor_router
+from app.api.v1.profile import profile_router
+from app.api.v1.review import review_router
 from app.api.v1.skill_tree import skill_tree_router
 from app.api.v1.workspace import workspace_router
 from app.core.database import get_db
@@ -23,6 +25,8 @@ api_router.include_router(workspace_router)
 api_router.include_router(skill_tree_router)
 api_router.include_router(battle_router)
 api_router.include_router(arena_router)
+api_router.include_router(review_router)
+api_router.include_router(profile_router)
 
 
 @api_router.get("/health", tags=["health"])

@@ -17,13 +17,59 @@ lecture_markdown: A singly linked list chains heap-allocated nodes where each no
   a `next` pointer. Unlike arrays, nodes need not be contiguous, making pointer rewiring O(1) once positioned—provided
   you save `cur->next` before mutating links and check for `NULL` before dereferencing.
 common_pitfalls:
-- Overwriting `*head` before linking `node->next = *head` (creating a self-loop)
-- Stopping traversal at `cur->next != NULL` and skipping the tail node
-- Dereferencing `cur->next->val` when `cur->next` is `NULL`
+- id: traversal-stops-at-next-null
+  label: Linked list traversal stops at curr.next != None and drops tail node
+  question_index: 1
+  failing_test_indices:
+  - 0
+  - 2
+  diagnostic_hint: Loop while curr is not None (not curr.next is not None) so the tail node is included
+    in the sum.
+  buggy_code: 'import sys
+
+    data = sys.stdin.read().split()
+
+    n = int(data[0]) if data else 0
+
+    vals = [int(x) for x in data[1:1+n]]
+
+    print(sum(vals[:-1]) if vals else 0)
+
+    '
+- id: reverse-missing-empty-guard
+  label: Linked list reversal forgets EMPTY output for empty list
+  question_index: 2
+  failing_test_indices:
+  - 1
+  diagnostic_hint: Check for head == NULL (n == 0) and print EMPTY.
+  buggy_code: 'import sys
+
+    data = sys.stdin.read().split()
+
+    n = int(data[0]) if data else 0
+
+    vals = [int(x) for x in data[1:1+n]]
+
+    print('' ''.join(map(str, reversed(vals))))
+
+    '
+- id: reverse-returns-old-head
+  label: Linked list reversal returns original head instead of new head (prev)
+  question_index: 2
+  failing_test_indices:
+  - 0
+  diagnostic_hint: After reversing next pointers, the original head is now the tail; return prev as the
+    new head.
+  buggy_code: "import sys\ndata = sys.stdin.read().split()\nn = int(data[0]) if data else 0\nif n == 0:\n\
+    \    print('EMPTY')\nelse:\n    vals = [int(x) for x in data[1:1+n]]\n    print(vals[0])\n"
 questions:
 - id: singly-linked-lists-q1
   title: Build & Sum Singly Linked List
   difficulty: 1
+  difficulty_beta: -1.0
+  skill_tags:
+  - node-traversal
+  - null-guard
   supported_languages:
   - c
   prompt_markdown: '## Problem
@@ -127,9 +173,31 @@ questions:
         \ (int i = 0; i < n; i++) {\n            Node node = new Node(sc.nextInt());\n            if (head\
         \ == null) { head = tail = node; }\n            else { tail.next = node; tail = node; }\n    \
         \    }\n        System.out.println(sumList(head));\n    }\n}\n"
+  counterexample_spec:
+    input_kind: int_list
+    comparison_mode: exact
+    candidate_inputs:
+    - '0
+
+      '
+    - '3
+
+      10 20 30
+
+      '
+    - '4
+
+      -5 5 -10 20
+
+      '
 - id: singly-linked-lists-q2
   title: Reverse a Singly Linked List
   difficulty: 2
+  difficulty_beta: -0.2
+  skill_tags:
+  - pointer-rewiring
+  - head-mutation
+  - null-guard
   supported_languages:
   - c
   prompt_markdown: '## Problem
@@ -250,9 +318,31 @@ questions:
         \    for (Node cur = head; cur != null; cur = cur.next) {\n            if (cur != head) sb.append('\
         \ ');\n            sb.append(cur.val);\n        }\n        System.out.println(sb.toString());\n\
         \    }\n}\n"
+  counterexample_spec:
+    input_kind: int_list
+    comparison_mode: exact
+    candidate_inputs:
+    - '0
+
+      '
+    - '1
+
+      99
+
+      '
+    - '4
+
+      1 2 3 4
+
+      '
 - id: singly-linked-lists-q3
   title: Remove All Matching Nodes
   difficulty: 3
+  difficulty_beta: 0.6
+  skill_tags:
+  - head-mutation
+  - pointer-rewiring
+  - null-guard
   supported_languages:
   - c
   prompt_markdown: '## Problem
@@ -384,9 +474,33 @@ questions:
         \ sb = new StringBuilder();\n        for (Node cur = head; cur != null; cur = cur.next) {\n  \
         \          if (cur != head) sb.append(' ');\n            sb.append(cur.val);\n        }\n    \
         \    System.out.println(sb.toString());\n    }\n}\n"
+  counterexample_spec:
+    input_kind: custom_cases
+    comparison_mode: exact
+    candidate_inputs:
+    - '3 5
+
+      5 5 5
+
+      '
+    - '4 9
+
+      1 2 3 9
+
+      '
+    - '5 7
+
+      7 7 1 7 2
+
+      '
 - id: singly-linked-lists-q4
   title: Fast-Slow Middle Node
   difficulty: 4
+  difficulty_beta: 1.3
+  skill_tags:
+  - two-pointer-cycle
+  - node-traversal
+  - null-guard
   supported_languages:
   - c
   prompt_markdown: '## Problem
@@ -501,17 +615,41 @@ questions:
         \      Node node = new Node(sc.nextInt());\n            if (head == null) { head = tail = node;\
         \ }\n            else { tail.next = node; tail = node; }\n        }\n        Node mid = findMiddle(head);\n\
         \        System.out.println(mid != null ? mid.val : \"EMPTY\");\n    }\n}\n"
+  counterexample_spec:
+    input_kind: int_list
+    comparison_mode: exact
+    candidate_inputs:
+    - '0
+
+      '
+    - '4
+
+      10 20 30 40
+
+      '
+    - '5
+
+      10 20 30 40 50
+
+      '
 - id: singly-linked-lists-q5
   title: Head Insertion Pointer Order
   difficulty: 1
+  difficulty_beta: -1.0
+  skill_tags:
+  - head-mutation
+  - pointer-rewiring
   question_type: mcq
   supported_languages:
   - c
   - cpp
   - java
-  prompt_markdown: |
-    ## Problem
-    When prepending a newly allocated node `n` to the front of a singly linked list `head`, which pointer assignment order preserves the existing list?
+  prompt_markdown: '## Problem
+
+    When prepending a newly allocated node `n` to the front of a singly linked list `head`, which pointer
+    assignment order preserves the existing list?
+
+    '
   options:
   - '`head = n; n->next = head;`'
   - '`n->next = head; head = n;`'
@@ -523,28 +661,23 @@ questions:
 - id: singly-linked-lists-q6
   title: Predict Linked List Pointer Traversal
   difficulty: 2
+  difficulty_beta: -0.2
+  skill_tags:
+  - node-traversal
+  - pointer-rewiring
   question_type: predict
   supported_languages:
   - c
-  prompt_markdown: |
-    ## Problem
+  prompt_markdown: '## Problem
+
     Trace the C17 singly linked list snippet below and predict its exact printed output.
+
+    '
   starter_code_json:
-    c: |
-      #include <stdio.h>
-      struct Node { int val; struct Node *next; };
-      int main(void) {
-          struct Node c = {30, NULL};
-          struct Node b = {20, &c};
-          struct Node a = {10, &b};
-          a.next = b.next;
-          int sum = 0;
-          for (struct Node *cur = &a; cur != NULL; cur = cur->next) {
-              sum += cur->val;
-          }
-          printf("%d\n", sum);
-          return 0;
-      }
+    c: "#include <stdio.h>\nstruct Node { int val; struct Node *next; };\nint main(void) {\n    struct\
+      \ Node c = {30, NULL};\n    struct Node b = {20, &c};\n    struct Node a = {10, &b};\n    a.next\
+      \ = b.next;\n    int sum = 0;\n    for (struct Node *cur = &a; cur != NULL; cur = cur->next) {\n\
+      \        sum += cur->val;\n    }\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n"
   options:
   - '30'
   - '40'
@@ -556,6 +689,10 @@ questions:
 arena_challenges:
 - challenge_id: sll-1
   title: Fix push_front Pointer Order
+  difficulty_beta: 0.3
+  skill_tags:
+  - head-mutation
+  - pointer-rewiring
   prompt: Patch `push_front` so inserting at head links to the old head instead of creating a self-loop.
   language: c
   buggy_code: "#include <stdio.h>\ntypedef struct Node { int val; struct Node *next; } Node;\nvoid push_front(Node\
@@ -595,6 +732,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: sll-2
   title: Fix Linked-List Length Traversal
+  difficulty_beta: 0.2
+  skill_tags:
+  - node-traversal
+  - null-guard
   prompt: Patch `list_len` so it counts all nodes including the tail (and handles empty lists).
   language: c
   buggy_code: "#include <stdio.h>\ntypedef struct Node { int val; struct Node *next; } Node;\nint list_len(const\
@@ -643,6 +784,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: sll-3
   title: Fix Linked-List Sum NULL Crash
+  difficulty_beta: 0.4
+  skill_tags:
+  - node-traversal
+  - null-guard
   prompt: Patch `list_sum` so it sums every node's `val` without dereferencing `cur->next` when NULL.
   language: c
   buggy_code: "#include <stdio.h>\ntypedef struct Node { int val; struct Node *next; } Node;\nint list_sum(const\
@@ -689,6 +834,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: sll-4
   title: C++20 Linked List Tail Pointer Crash
+  difficulty_beta: 0.4
+  skill_tags:
+  - node-traversal
+  - null-guard
   prompt: Fix `count_nodes` so it stops when `cur == nullptr` instead of dereferencing `cur->next` on
     a null pointer.
   language: cpp
@@ -731,6 +880,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: sll-5
   title: Java Linked List Reversal Link Fix
+  difficulty_beta: 0.6
+  skill_tags:
+  - pointer-rewiring
+  - head-mutation
   prompt: Fix `reverse` so it saves `cur.next` before overwriting `cur.next = prev` (currently loses the
     rest of the list).
   language: java

@@ -281,6 +281,7 @@ export interface RankedRoundChallenge {
   player2_passed?: boolean | null;
   player2_time_ms?: number | null;
   round_winner_id?: string | null;
+  calibration_reason?: string | null;
 }
 
 export interface RoundProgressionDelta {

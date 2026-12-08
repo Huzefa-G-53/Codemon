@@ -335,3 +335,213 @@ async def compute_analytics_overview(
             cohort_median_debug_sec=cohort_median_debug,
         ),
     )
+
+
+class CohortMisconceptionItemDTO(BaseModel):
+    pitfall_id: str
+    concept_slug: str
+    concept_title: str
+    label: str
+    diagnostic_hint: str
+    hit_count: int
+    affected_learners: int
+    subsequent_mastery_rate: float
+
+
+class ConceptFrictionItemDTO(BaseModel):
+    concept_slug: str
+    concept_title: str
+    avg_attempts_before_pass: float
+    dominant_error_tag: str | None = None
+    top_pitfall_label: str | None = None
+    defense_pass_rate: float = 0.0
+
+
+class CohortMisconceptionOverviewDTO(BaseModel):
+    active_learners_count: int
+    total_diagnosed_attempts: int
+    overall_defense_pass_rate: float
+    top_misconceptions: list[CohortMisconceptionItemDTO] = Field(default_factory=list)
+    concept_friction: list[ConceptFrictionItemDTO] = Field(default_factory=list)
+
+
+def _pitfall_catalog_index() -> dict[str, tuple[str, str]]:
+    """Map pitfall_id -> (label, diagnostic_hint) across all YAML packs."""
+    from app.services.pack_loader import load_all_tracks
+
+    catalog: dict[str, tuple[str, str]] = {}
+    try:
+        for pack in load_all_tracks():
+            for concept in pack.concepts:
+                for p in concept.common_pitfalls:
+                    catalog[p.id] = (p.label, p.diagnostic_hint or "")
+    except Exception:
+        pass
+    return catalog
+
+
+async def compute_cohort_misconceptions(
+    db: AsyncSession,
+) -> CohortMisconceptionOverviewDTO:
+    """Aggregate misconception fingerprints, defense pass rates, and concept friction across non-guest users."""
+    concepts = list(
+        (
+            await db.execute(
+                select(ConceptNode).order_by(
+                    ConceptNode.difficulty_tier.asc(), ConceptNode.slug.asc()
+                )
+            )
+        ).scalars().all()
+    )
+    concept_by_id = {c.id: c for c in concepts}
+
+    cohort_user_ids = list(
+        (
+            await db.execute(select(User.id).where(User.is_guest.is_(False)))
+        ).scalars().all()
+    )
+    if not cohort_user_ids:
+        return CohortMisconceptionOverviewDTO(
+            active_learners_count=0,
+            total_diagnosed_attempts=0,
+            overall_defense_pass_rate=0.0,
+            top_misconceptions=[],
+            concept_friction=[],
+        )
+
+    attempts = list(
+        (
+            await db.execute(
+                select(AttemptLog)
+                .where(AttemptLog.user_id.in_(cohort_user_ids))
+                .order_by(AttemptLog.created_at.asc())
+            )
+        ).scalars().all()
+    )
+    active_learners = {a.user_id for a in attempts}
+    catalog = _pitfall_catalog_index()
+
+    # Defense pass rate overall & per concept
+    graded_defenses = [
+        a for a in attempts if getattr(a, "defense_passed", None) is not None
+    ]
+    overall_defense_rate = (
+        round(
+            sum(1 for a in graded_defenses if a.defense_passed is True)
+            / len(graded_defenses),
+            4,
+        )
+        if graded_defenses
+        else 0.0
+    )
+
+    # Track per-(pitfall_id, concept_node_id) hits and first hit timestamp per (user_id, question_id)
+    pitfall_hits: dict[tuple[str, UUID], int] = {}
+    pitfall_first_hit: dict[tuple[str, UUID], dict[tuple[UUID, str], datetime]] = {}
+    latest_pass_ts: dict[tuple[UUID, str], datetime] = {}
+
+    # Per-concept friction accumulators
+    attempts_before_pass: dict[UUID, list[int]] = {}
+    running_fail_counts: dict[tuple[UUID, str], int] = {}
+    first_pass_recorded: set[tuple[UUID, str]] = set()
+    err_counts_by_cid: dict[UUID, dict[str, int]] = {}
+    pitfall_counts_by_cid: dict[UUID, dict[str, int]] = {}
+    defense_by_cid: dict[UUID, list[bool]] = {}
+
+    for att in attempts:
+        ts = _as_utc(att.created_at)
+        uq_key = (att.user_id, att.question_id)
+        cid = att.concept_node_id
+
+        if getattr(att, "defense_passed", None) is not None:
+            defense_by_cid.setdefault(cid, []).append(bool(att.defense_passed))
+
+        if att.passed:
+            prev_latest = latest_pass_ts.get(uq_key)
+            if prev_latest is None or ts > prev_latest:
+                latest_pass_ts[uq_key] = ts
+            if uq_key not in first_pass_recorded:
+                first_pass_recorded.add(uq_key)
+                attempts_before_pass.setdefault(cid, []).append(
+                    running_fail_counts.get(uq_key, 0) + 1
+                )
+        else:
+            if uq_key not in first_pass_recorded:
+                running_fail_counts[uq_key] = running_fail_counts.get(uq_key, 0) + 1
+            if att.classified_error_tag:
+                ec = err_counts_by_cid.setdefault(cid, {})
+                ec[att.classified_error_tag] = ec.get(att.classified_error_tag, 0) + 1
+
+        pid = getattr(att, "matched_pitfall_id", None)
+        if pid:
+            pkey = (pid, cid)
+            pitfall_hits[pkey] = pitfall_hits.get(pkey, 0) + 1
+            pc = pitfall_counts_by_cid.setdefault(cid, {})
+            pc[pid] = pc.get(pid, 0) + 1
+            fmap = pitfall_first_hit.setdefault(pkey, {})
+            if uq_key not in fmap or ts < fmap[uq_key]:
+                fmap[uq_key] = ts
+
+    top_misconceptions: list[CohortMisconceptionItemDTO] = []
+    for (pid, cid), hit_count in sorted(
+        pitfall_hits.items(), key=lambda kv: (-kv[1], kv[0][0])
+    ):
+        concept = concept_by_id.get(cid)
+        if concept is None:
+            continue
+        fmap = pitfall_first_hit.get((pid, cid), {})
+        affected_users = {uid for uid, _ in fmap.keys()}
+        resolved_users: set[UUID] = set()
+        for (uid, qid), hit_ts in fmap.items():
+            pass_ts = latest_pass_ts.get((uid, qid))
+            if pass_ts is not None and pass_ts > hit_ts:
+                resolved_users.add(uid)
+        subseq_rate = (
+            round(len(resolved_users) / len(affected_users), 4)
+            if affected_users
+            else 0.0
+        )
+        label, hint = catalog.get(pid, (pid.replace("-", " ").title(), ""))
+        top_misconceptions.append(
+            CohortMisconceptionItemDTO(
+                pitfall_id=pid,
+                concept_slug=concept.slug,
+                concept_title=concept.title,
+                label=label,
+                diagnostic_hint=hint,
+                hit_count=hit_count,
+                affected_learners=len(affected_users),
+                subsequent_mastery_rate=subseq_rate,
+            )
+        )
+
+    concept_friction: list[ConceptFrictionItemDTO] = []
+    for concept in concepts:
+        cid = concept.id
+        abp_list = attempts_before_pass.get(cid, [])
+        avg_abp = round(sum(abp_list) / len(abp_list), 2) if abp_list else 0.0
+        ec = err_counts_by_cid.get(cid, {})
+        dom_err = max(ec.items(), key=lambda kv: kv[1])[0] if ec else None
+        pc = pitfall_counts_by_cid.get(cid, {})
+        top_pid = max(pc.items(), key=lambda kv: kv[1])[0] if pc else None
+        top_plabel = catalog.get(top_pid, (top_pid, ""))[0] if top_pid else None
+        defs = defense_by_cid.get(cid, [])
+        def_rate = round(sum(1 for d in defs if d) / len(defs), 4) if defs else 0.0
+        concept_friction.append(
+            ConceptFrictionItemDTO(
+                concept_slug=concept.slug,
+                concept_title=concept.title,
+                avg_attempts_before_pass=avg_abp,
+                dominant_error_tag=dom_err,
+                top_pitfall_label=top_plabel,
+                defense_pass_rate=def_rate,
+            )
+        )
+
+    return CohortMisconceptionOverviewDTO(
+        active_learners_count=len(active_learners),
+        total_diagnosed_attempts=sum(pitfall_hits.values()),
+        overall_defense_pass_rate=overall_defense_rate,
+        top_misconceptions=top_misconceptions,
+        concept_friction=concept_friction,
+    )

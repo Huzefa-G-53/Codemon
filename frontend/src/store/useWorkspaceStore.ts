@@ -12,6 +12,7 @@ import {
   fetchMentorTtsAudio,
   runWorkspaceScratchpad,
   streamMentorChat,
+  submitDefensePrediction as submitDefensePredictionApi,
   submitTracePrediction,
   submitWorkspaceSolution,
   traceWorkspaceCode,
@@ -182,7 +183,7 @@ function writeBoolStorage(key: string, value: boolean): void {
   }
 }
 
-// Persistent singleton exclusive Kokoro HTMLAudio sentence queue (survives panel minimize; zero OS speechSynthesis)
+// Persistent singleton exclusive Pocket TTS HTMLAudio sentence queue (survives panel minimize; zero OS speechSynthesis)
 interface ReadyAudioEntry {
   messageId: string;
   blob: Blob;
@@ -190,7 +191,8 @@ interface ReadyAudioEntry {
 
 interface PendingSentenceSlot {
   messageId: string;
-  audioPromise: Promise<Blob | null>;
+  text: string;
+  persona: MentorPersonaId;
 }
 
 const pendingSlots: PendingSentenceSlot[] = [];
@@ -289,7 +291,24 @@ async function drainPendingSlots(currentSession: number): Promise<void> {
     while (pendingSlots.length > 0 && currentSession === speechSessionId) {
       const slot = pendingSlots.shift();
       if (!slot) break;
-      const blob = await slot.audioPromise.catch(() => null);
+      if (!speechAbortController) {
+        speechAbortController = new AbortController();
+      }
+      pendingTtsCount += 1;
+      let blob: Blob | null = null;
+      try {
+        blob = await fetchMentorTtsAudio(
+          slot.text,
+          slot.persona,
+          speechAbortController.signal,
+        );
+      } catch {
+        blob = null;
+      } finally {
+        if (currentSession === speechSessionId) {
+          pendingTtsCount = Math.max(0, pendingTtsCount - 1);
+        }
+      }
       if (currentSession !== speechSessionId) return;
       if (blob && blob.size > 0) {
         readyAudioQueue.push({ messageId: slot.messageId, blob });
@@ -299,6 +318,15 @@ async function drainPendingSlots(currentSession: number): Promise<void> {
         ) {
           playNextReadyAudio(currentSession);
         }
+      } else {
+        // Fail fast on 503 / non-OK TTS response: clear remaining queue instead of storming /mentor/tts
+        cancelSpeechQueue();
+        useWorkspaceStore.setState({
+          isFetchingSpeechScript: false,
+          speechStatus: "idle",
+          activeSpeechMessageId: null,
+        });
+        return;
       }
     }
   } finally {
@@ -323,20 +351,7 @@ function enqueueSpokenChunk(
   if (!cleaned) return;
   const persona = personaOverride ?? useWorkspaceStore.getState().activePersona;
   const currentSession = speechSessionId;
-  if (!speechAbortController) {
-    speechAbortController = new AbortController();
-  }
-  pendingTtsCount += 1;
-  const audioPromise = fetchMentorTtsAudio(
-    cleaned,
-    persona,
-    speechAbortController.signal,
-  ).finally(() => {
-    if (currentSession === speechSessionId) {
-      pendingTtsCount = Math.max(0, pendingTtsCount - 1);
-    }
-  });
-  pendingSlots.push({ messageId, audioPromise });
+  pendingSlots.push({ messageId, text: cleaned, persona });
   if (useWorkspaceStore.getState().speechStatus === "idle") {
     useWorkspaceStore.setState({
       speechStatus: "speaking",
@@ -512,6 +527,11 @@ interface WorkspaceState {
   isProblemSidebarCollapsed: boolean;
   isRunning: boolean;
   isSubmitting: boolean;
+  defenseSubmitting: boolean;
+  defenseResultsByToken: Record<
+    string,
+    import("@/types/workspace").WorkspaceDefendResponse
+  >;
   lastExecution: PublicExecutionResponse | null;
   cognitiveState: CognitiveStateResponse | null;
   lastEvaluation: EvaluateAttemptResponse | null;
@@ -539,6 +559,7 @@ interface WorkspaceState {
   activeSpeechMessageId: string | null;
   isFetchingSpeechScript: boolean;
   lastSpokenScript: string | null;
+  speechScriptsByMessageId: Record<string, string>;
   hasUnreadCrashAlert: boolean;
 
   initWorkspace: (
@@ -578,6 +599,11 @@ interface WorkspaceState {
     selectedAnswer: string,
   ) => Promise<void>;
   runCodeTrace: (conceptSlug?: string) => Promise<void>;
+  inspectCounterexampleInVisualizer: (stdin: string) => Promise<void>;
+  submitDefensePrediction: (
+    defenseToken: string,
+    predictedOutput: string,
+  ) => Promise<import("@/types/workspace").WorkspaceDefendResponse | null>;
   setVideoPipOpen: (open: boolean) => void;
   toggleVideoPip: () => void;
   toggleProblemSidebar: () => void;
@@ -630,6 +656,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   isProblemSidebarCollapsed: false,
   isRunning: false,
   isSubmitting: false,
+  defenseSubmitting: false,
+  defenseResultsByToken: {},
   lastExecution: null,
   cognitiveState: null,
   lastEvaluation: null,
@@ -652,6 +680,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   activeSpeechMessageId: null,
   isFetchingSpeechScript: false,
   lastSpokenScript: null,
+  speechScriptsByMessageId: {},
   hasUnreadCrashAlert: false,
 
   initWorkspace: async (
@@ -662,6 +691,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       activeChatAbort.abort();
       activeChatAbort = null;
     }
+    cancelSpeechQueue();
 
     const initialStage: WorkspaceStage =
       options?.stage === "practice" || options?.stage === "learn"
@@ -682,6 +712,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         isMentorMinimized: readBoolStorage(MENTOR_MINIMIZED_KEY, false),
         isVoiceAutoSpeak: readBoolStorage(MENTOR_AUTOSPEAK_KEY, true),
         activePersona: readStoredPersona(),
+        speechStatus: "idle",
+        activeSpeechMessageId: null,
+        isFetchingSpeechScript: false,
         lastSpokenScript: null,
         errorBanner: null,
         lockedConceptDetail: null,
@@ -811,6 +844,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       activeChatAbort.abort();
       activeChatAbort = null;
     }
+    cancelSpeechQueue();
 
     const nextCodeByKey = { ...codeByKey };
     const storedForStage = readPersistedLanguage(
@@ -983,7 +1017,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       }
 
       set((state) => ({
-        lastExecution: res.execution,
+        lastExecution: {
+          ...res.execution,
+          minimal_counterexample: res.minimal_counterexample ?? null,
+          suspected_pitfall: res.suspected_pitfall ?? null,
+          defense_challenge: res.defense_challenge ?? null,
+        },
         lastEvaluation: res.cognitive,
         cognitiveState: nextCognitive,
         solvedQuestionIds: nextSolved,
@@ -1282,7 +1321,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         language,
         code: sourceCode,
         stdin: effectiveStdin,
-        max_steps: 35,
+        max_steps: 150,
         user_id: user?.id ?? null,
         question_id: stage === "practice" ? activeQuestionId || null : null,
       });
@@ -1316,6 +1355,66 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const message =
         err instanceof Error ? err.message : "Execution trace failed";
       set({ traceLoading: false, errorBanner: message });
+    }
+  },
+
+  inspectCounterexampleInVisualizer: async (stdin: string) => {
+    const { conceptSlug, runCodeTrace } = get();
+    set({
+      customStdin: stdin,
+      isTraceOpen: true,
+      isMemoryTraceOpen: true,
+    });
+    if (conceptSlug) {
+      await runCodeTrace(conceptSlug);
+    }
+  },
+
+  submitDefensePrediction: async (
+    defenseToken: string,
+    predictedOutput: string,
+  ) => {
+    if (get().defenseSubmitting) return null;
+    set({ defenseSubmitting: true, errorBanner: null });
+    try {
+      const res = await submitDefensePredictionApi(defenseToken, predictedOutput);
+      set((state) => {
+        const nextCog =
+          state.cognitiveState && res.defended && res.mastery_delta > 0
+            ? {
+                ...state.cognitiveState,
+                p_mastery: Math.min(
+                  0.99,
+                  Number(
+                    (state.cognitiveState.p_mastery + res.mastery_delta).toFixed(4),
+                  ),
+                ),
+                effective_mastery: Math.min(
+                  0.99,
+                  Number(
+                    (
+                      (state.cognitiveState.effective_mastery ??
+                        state.cognitiveState.p_mastery) + res.mastery_delta
+                    ).toFixed(4),
+                  ),
+                ),
+              }
+            : state.cognitiveState;
+        return {
+          defenseSubmitting: false,
+          defenseResultsByToken: {
+            ...state.defenseResultsByToken,
+            [defenseToken]: res,
+          },
+          cognitiveState: nextCog,
+        };
+      });
+      return res;
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to verify defense output";
+      set({ defenseSubmitting: false, errorBanner: message });
+      return null;
     }
   },
 
@@ -1479,6 +1578,23 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       activeSpeechMessageId: messageId,
     });
 
+    const cachedScript = get().speechScriptsByMessageId[messageId];
+    if (
+      cachedScript &&
+      !cachedScript.startsWith("[fallback:")
+    ) {
+      const { sentences, remainder } = extractCompleteSentences(cachedScript);
+      for (const s of sentences) {
+        enqueueSpokenChunk(messageId, s, activePersona);
+      }
+      if (remainder.trim()) {
+        enqueueSpokenChunk(messageId, remainder, activePersona);
+      }
+      set({ isFetchingSpeechScript: false });
+      syncIdleIfFinished();
+      return;
+    }
+
     if (!conceptSlug) {
       const { sentences, remainder } = extractCompleteSentences(content);
       for (const s of sentences) {
@@ -1515,17 +1631,39 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       .then((res) => {
         if (currentSession !== speechSessionId) return;
         if (res && res.sentences.length > 0) {
-          set({
-            lastSpokenScript: res.full_script || res.sentences.join(" "),
+          const fullScript = res.full_script || res.sentences.join(" ");
+          console.debug("[Mentor Speech Script]", fullScript);
+          set((state) => ({
+            lastSpokenScript: fullScript,
             isFetchingSpeechScript: false,
-          });
+            speechScriptsByMessageId: {
+              ...state.speechScriptsByMessageId,
+              [messageId]: fullScript,
+            },
+          }));
           for (const s of res.sentences) {
             enqueueSpokenChunk(messageId, s, res.persona ?? activePersona);
           }
         } else {
           // Graceful fallback to Kokoro TTS on sanitized message sentences (never OS speechSynthesis)
-          set({ isFetchingSpeechScript: false });
           const { sentences, remainder } = extractCompleteSentences(content);
+          const fallbackScript = [
+            ...sentences,
+            ...(remainder.trim() ? [remainder.trim()] : []),
+          ].join(" ");
+          console.debug(
+            "[Mentor Speech Script]",
+            `[fallback:markdown-strip] ${fallbackScript}`,
+          );
+          set((state) => ({
+            isFetchingSpeechScript: false,
+            speechScriptsByMessageId: fallbackScript
+              ? {
+                  ...state.speechScriptsByMessageId,
+                  [messageId]: `[fallback:markdown-strip] ${fallbackScript}`,
+                }
+              : state.speechScriptsByMessageId,
+          }));
           for (const s of sentences) {
             enqueueSpokenChunk(messageId, s, activePersona);
           }
@@ -1717,7 +1855,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       }
 
       set((state) => ({
-        lastExecution: res.execution,
+        lastExecution: {
+          ...res.execution,
+          minimal_counterexample: res.minimal_counterexample ?? null,
+          suspected_pitfall: res.suspected_pitfall ?? null,
+          defense_challenge: res.defense_challenge ?? null,
+        },
         lastEvaluation: res.cognitive,
         cognitiveState: nextCognitive,
         lastSubmissionIntegrity: {
@@ -1876,59 +2019,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const assistantMsgId = `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     let leakGuardTriggered = false;
 
-    // Rate-Limit Guard: only fire ephemeral /speech-script when Auto-Speak is ON
-    if (get().isVoiceAutoSpeak) {
-      cancelSpeechQueue();
-      const speechSession = speechSessionId;
-      speechAbortController = new AbortController();
-      const speechSignal = speechAbortController.signal;
-      set({
-        isFetchingSpeechScript: true,
-        speechStatus: "speaking",
-        activeSpeechMessageId: assistantMsgId,
-      });
-
-      const traceSummary = traceResult
-        ? `status=${traceResult.status}, steps=${traceResult.steps.length}${traceResult.error_message ? `, error=${traceResult.error_message.slice(0, 180)}` : ""}`
-        : null;
-
-      void fetchMentorSpeechScript(
-        {
-          concept_slug: conceptSlug,
-          stage,
-          mode: activeMode,
-          persona: activePersona,
-          user_message: trimmed,
-          editor_code: codeSnapshot ?? "",
-          language,
-          question_id: stage === "practice" ? activeQuestionId || null : null,
-          trace_summary: traceSummary,
-          user_id: user.id,
-        },
-        speechSignal,
-      )
-        .then((res) => {
-          if (speechSession !== speechSessionId) return;
-          if (res && res.sentences.length > 0) {
-            set({
-              lastSpokenScript: res.full_script || res.sentences.join(" "),
-              isFetchingSpeechScript: false,
-            });
-            for (const s of res.sentences) {
-              enqueueSpokenChunk(assistantMsgId, s, res.persona ?? activePersona);
-            }
-          } else {
-            set({ isFetchingSpeechScript: false });
-          }
-          syncIdleIfFinished();
-        })
-        .catch(() => {
-          if (speechSession !== speechSessionId) return;
-          set({ isFetchingSpeechScript: false });
-          syncIdleIfFinished();
-        });
-    }
-
     await streamMentorChat(
       {
         user_id: user.id,
@@ -1945,6 +2035,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         mode: activeMode,
         persona: activePersona,
         spoken_context: priorSpokenContext,
+        include_spoken_script: true,
         stream: true,
       },
       {
@@ -1956,6 +2047,30 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         onGuardrail: (sanitizedContent: string, triggered: boolean) => {
           leakGuardTriggered = triggered;
           set({ streamingBuffer: sanitizedContent });
+        },
+        onSpeechScript: (script: string, sentences: string[]) => {
+          const fullScript = script || sentences.join(" ");
+          if (!fullScript) return;
+          console.debug("[Mentor Speech Script]", fullScript);
+          set((state) => ({
+            lastSpokenScript: fullScript,
+            speechScriptsByMessageId: {
+              ...state.speechScriptsByMessageId,
+              [assistantMsgId]: fullScript,
+            },
+          }));
+          if (get().isVoiceAutoSpeak && sentences.length > 0) {
+            cancelSpeechQueue();
+            set({
+              isFetchingSpeechScript: false,
+              speechStatus: "speaking",
+              activeSpeechMessageId: assistantMsgId,
+            });
+            for (const s of sentences) {
+              enqueueSpokenChunk(assistantMsgId, s, activePersona);
+            }
+            syncIdleIfFinished();
+          }
         },
         onDone: () => {
           const finalText = get().streamingBuffer.trim();

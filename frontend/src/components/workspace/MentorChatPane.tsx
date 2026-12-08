@@ -48,13 +48,16 @@ const CONCEPT_TYPE_LABELS: Record<ConceptType, string> = {
 };
 
 const STRATEGY_PILL_LABELS: Record<string, string> = {
-  visual_trace: "Visual Trace",
-  step_trace: "Visual Trace",
-  minimal_counterexample: "Counterexample",
+  visual_trace: "Memory Trace",
+  step_trace: "Memory Trace",
+  step_by_step_trace: "Memory Trace",
+  minimal_counterexample: "Minimal Code",
+  minimal_code_example: "Minimal Code",
   analogy: "Analogy",
   analogy_first: "Analogy",
-  socratic_question: "Socratic Probe",
-  socratic_hint: "Socratic Probe",
+  socratic_question: "Socratic",
+  socratic_hint: "Socratic",
+  socratic_guided: "Socratic",
 };
 
 const TEACH_QUICK_PROMPTS = [
@@ -283,6 +286,7 @@ export function MentorChatPane({
   const [isResolvingDoubt, setIsResolvingDoubt] = useState(false);
   const [doubtError, setDoubtError] = useState<string | null>(null);
   const [personaMenuOpen, setPersonaMenuOpen] = useState(false);
+  const [openScriptIds, setOpenScriptIds] = useState<Record<string, boolean>>({});
   const personaMenuRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const searchParams = useSearchParams();
@@ -305,6 +309,9 @@ export function MentorChatPane({
   const speechStatus = useWorkspaceStore((s) => s.speechStatus);
   const activeSpeechMessageId = useWorkspaceStore(
     (s) => s.activeSpeechMessageId,
+  );
+  const speechScriptsByMessageId = useWorkspaceStore(
+    (s) => s.speechScriptsByMessageId,
   );
 
   const toggleTrace = useWorkspaceStore((s) => s.toggleTrace);
@@ -384,7 +391,7 @@ export function MentorChatPane({
       {personaMenuOpen && (
         <div className="absolute top-full left-0 z-50 mt-1.5 w-64 rounded-2xl border border-[#E2DFD7] bg-white p-1.5 shadow-xl">
           <div className="px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#5F626B]">
-            Teaching Persona
+            MENTOR VOICE
           </div>
           {PERSONA_LIST.map((p) => {
             const isSelected = p.id === activePersona;
@@ -743,6 +750,8 @@ export function MentorChatPane({
                 : null;
               const isThisSpeaking =
                 activeSpeechMessageId === msg.id && speechStatus !== "idle";
+              const speechScript = speechScriptsByMessageId[msg.id];
+              const isScriptOpen = Boolean(openScriptIds[msg.id]);
               return (
                 <article
                   key={msg.id}
@@ -761,32 +770,61 @@ export function MentorChatPane({
                         </span>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        isThisSpeaking
-                          ? stopSpeech()
-                          : speakMessage(msg.id, msg.content)
-                      }
-                      className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
-                        isThisSpeaking
-                          ? "border-[#1D4ED8] bg-[#EEF3FE] text-[#1D4ED8]"
-                          : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E] hover:border-[#C7D7FE] hover:text-[#1D4ED8]"
-                      }`}
-                    >
-                      {isThisSpeaking ? (
-                        <>
-                          <Square className="h-2.5 w-2.5 fill-current" />
-                          Stop
-                        </>
-                      ) : (
-                        <>
-                          <Volume2 className="h-3 w-3" />
-                          Listen
-                        </>
+                    <div className="flex items-center gap-1.5">
+                      {speechScript && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenScriptIds((prev) => ({
+                              ...prev,
+                              [msg.id]: !prev[msg.id],
+                            }))
+                          }
+                          title="Inspect generated TTS speech_script"
+                          className={`inline-flex cursor-pointer items-center rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                            isScriptOpen
+                              ? "border-[#1D4ED8] bg-[#EEF3FE] text-[#1D4ED8]"
+                              : "border-[#E2DFD7] bg-[#F7F6F2] text-[#717580] hover:border-[#C7D7FE] hover:text-[#1D4ED8]"
+                          }`}
+                        >
+                          Script
+                        </button>
                       )}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          isThisSpeaking
+                            ? stopSpeech()
+                            : speakMessage(msg.id, msg.content)
+                        }
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                          isThisSpeaking
+                            ? "border-[#1D4ED8] bg-[#EEF3FE] text-[#1D4ED8]"
+                            : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E] hover:border-[#C7D7FE] hover:text-[#1D4ED8]"
+                        }`}
+                      >
+                        {isThisSpeaking ? (
+                          <>
+                            <Square className="h-2.5 w-2.5 fill-current" />
+                            Stop
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="h-3 w-3" />
+                            Listen
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
+                  {isScriptOpen && speechScript && (
+                    <div className="mb-3 rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2 font-mono text-[11px] leading-relaxed text-[#52555E]">
+                      <div className="mb-1 text-[9px] font-bold uppercase tracking-wider text-[#717580]">
+                        Speech Script (Debug)
+                      </div>
+                      <p className="whitespace-pre-wrap">{speechScript}</p>
+                    </div>
+                  )}
                   {renderRichMessage(msg.content, loadExampleIntoEditor)}
                   {msg.leak_guard_triggered && (
                     <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#FDE68A] bg-[#FEF7EC] px-2.5 py-1 font-mono text-[10px] font-bold text-[#B45309]">
@@ -985,6 +1023,8 @@ export function MentorChatPane({
             : null;
           const isThisSpeaking =
             activeSpeechMessageId === msg.id && speechStatus !== "idle";
+          const speechScript = speechScriptsByMessageId[msg.id];
+          const isScriptOpen = Boolean(openScriptIds[msg.id]);
           return (
             <div
               key={msg.id}
@@ -1003,32 +1043,61 @@ export function MentorChatPane({
                     </span>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    isThisSpeaking
-                      ? stopSpeech()
-                      : speakMessage(msg.id, msg.content)
-                  }
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
-                    isThisSpeaking
-                      ? "border-[#15803D] bg-[#ECFDF3] text-[#15803D]"
-                      : "border-[#E2DFD7] bg-white text-[#52555E] hover:border-[#BBF7D0] hover:text-[#15803D]"
-                  }`}
-                >
-                  {isThisSpeaking ? (
-                    <>
-                      <Square className="h-2.5 w-2.5 fill-current" />
-                      Stop
-                    </>
-                  ) : (
-                    <>
-                      <Volume2 className="h-3 w-3" />
-                      Listen
-                    </>
+                <div className="flex items-center gap-1">
+                  {speechScript && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenScriptIds((prev) => ({
+                          ...prev,
+                          [msg.id]: !prev[msg.id],
+                        }))
+                      }
+                      title="Inspect generated TTS speech_script"
+                      className={`inline-flex cursor-pointer items-center rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                        isScriptOpen
+                          ? "border-[#15803D] bg-[#ECFDF3] text-[#15803D]"
+                          : "border-[#E2DFD7] bg-white text-[#717580] hover:border-[#BBF7D0] hover:text-[#15803D]"
+                      }`}
+                    >
+                      Script
+                    </button>
                   )}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      isThisSpeaking
+                        ? stopSpeech()
+                        : speakMessage(msg.id, msg.content)
+                    }
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                      isThisSpeaking
+                        ? "border-[#15803D] bg-[#ECFDF3] text-[#15803D]"
+                        : "border-[#E2DFD7] bg-white text-[#52555E] hover:border-[#BBF7D0] hover:text-[#15803D]"
+                    }`}
+                  >
+                    {isThisSpeaking ? (
+                      <>
+                        <Square className="h-2.5 w-2.5 fill-current" />
+                        Stop
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="h-3 w-3" />
+                        Listen
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
+              {isScriptOpen && speechScript && (
+                <div className="mb-2.5 rounded-lg border border-[#E2DFD7] bg-white px-2.5 py-2 font-mono text-[10px] leading-relaxed text-[#52555E]">
+                  <div className="mb-1 text-[9px] font-bold uppercase tracking-wider text-[#717580]">
+                    Speech Script (Debug)
+                  </div>
+                  <p className="whitespace-pre-wrap">{speechScript}</p>
+                </div>
+              )}
               {renderRichMessage(msg.content, loadExampleIntoEditor)}
               {msg.leak_guard_triggered && (
                 <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-[#C7D7FE] bg-[#EEF3FE] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#1D4ED8]">

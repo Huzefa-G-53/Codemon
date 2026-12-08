@@ -12,14 +12,18 @@ import time
 from typing import Any, AsyncIterator
 from uuid import UUID, uuid4
 
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
 import redis.asyncio as aioredis
 from redis.exceptions import WatchError
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.arena import ArenaMatchRound, ArenaRankedMatch
-from app.models.cognitive import LearnerBktState
+from app.models.cognitive import (
+    LearnerBktState,
+    LearnerDiagnosticEvent,
+    UserSkillState,
+)
 from app.models.concept import ConceptNode
 from app.models.user import User
 from app.schemas.arena import (
@@ -45,6 +49,15 @@ from app.services.league_engine import (
     normalize_league,
     primary_stat_for_concept_type,
 )
+from app.services.cognitive_pipeline import process_diagnostic_event
+from app.services.fsrs_engine import get_fading_skills
+from app.services.mistake_classifier import (
+    build_diagnostic_event,
+    classify_mistake_deterministic,
+    enrich_misconception_async,
+    resolve_scoped_doubts,
+)
+from app.services.pack_loader import get_item_difficulty_beta, get_item_skill_tags
 from app.services.sandbox_runner import execute_code
 
 QUEUE_KEY = "arena:queue:elo"
@@ -201,14 +214,117 @@ def draft_three_concepts(
     return chosen
 
 
+def draft_bot_three_concepts(
+    eligible_slugs: list[str],
+    duel_counts_by_slug: dict[str, int],
+    *,
+    skill_states: list[UserSkillState],
+    fading_skills: list[dict[str, Any]],
+    focus_concept_slug: str | None = None,
+    focus_skill_tag: str | None = None,
+    rng: random.Random | None = None,
+) -> tuple[list[str], dict[str, str]]:
+    """Draft 3 distinct concepts for Bot Drills: guarantee focused Round 1 and 3.0x weight weak/fading skills."""
+    pool = sorted(set(eligible_slugs))
+    if len(pool) < 3:
+        raise ValueError("Need at least 3 Bronze+ concepts to draft a bot drill")
+    generator = rng or random.Random()
+
+    weak_or_fragile_by_slug: dict[str, list[UserSkillState]] = {}
+    skill_to_slug: dict[str, str] = {}
+    for st in skill_states:
+        skill_to_slug[st.skill_tag] = st.concept_slug
+        if st.classification in ("weak_area", "pressure_fragile"):
+            weak_or_fragile_by_slug.setdefault(st.concept_slug, []).append(st)
+
+    fading_by_slug: dict[str, dict[str, Any]] = {}
+    for fs in fading_skills:
+        slug = str(fs.get("concept_slug") or "")
+        if slug and slug not in fading_by_slug:
+            fading_by_slug[slug] = fs
+
+    # Determine Round 1 focus slug if requested and Bronze+ eligible
+    resolved_focus: str | None = None
+    if focus_concept_slug and focus_concept_slug in pool:
+        resolved_focus = focus_concept_slug
+    elif focus_skill_tag:
+        mapped_slug = skill_to_slug.get(focus_skill_tag)
+        if mapped_slug and mapped_slug in pool:
+            resolved_focus = mapped_slug
+        else:
+            for ch in CODE_PATCH_CHALLENGES:
+                if ch.concept_slug in pool and focus_skill_tag in get_item_skill_tags(ch.challenge_id):
+                    resolved_focus = ch.concept_slug
+                    break
+
+    chosen: list[str] = []
+    reasons: dict[str, str] = {}
+    remaining = list(pool)
+
+    if resolved_focus is not None:
+        chosen.append(resolved_focus)
+        remaining.remove(resolved_focus)
+        if focus_skill_tag:
+            reasons[resolved_focus] = f"Targeted drill: focused on {focus_skill_tag}"
+        else:
+            reasons[resolved_focus] = f"Targeted drill: focused on {resolved_focus}"
+
+    while len(chosen) < 3 and remaining:
+        weights: list[float] = []
+        for slug in remaining:
+            base_w = 1.0 / (1.0 + max(0, int(duel_counts_by_slug.get(slug, 0))))
+            if slug in weak_or_fragile_by_slug or slug in fading_by_slug:
+                base_w *= 3.0
+            weights.append(base_w)
+        total = sum(weights)
+        pick = generator.uniform(0.0, total)
+        acc = 0.0
+        selected_idx = len(remaining) - 1
+        for idx, w in enumerate(weights):
+            acc += w
+            if pick <= acc:
+                selected_idx = idx
+                break
+        picked = remaining.pop(selected_idx)
+        chosen.append(picked)
+        if picked in weak_or_fragile_by_slug:
+            st = weak_or_fragile_by_slug[picked][0]
+            if st.classification == "pressure_fragile":
+                reasons[picked] = (
+                    f"Targeted drill: pressure-fragile on {st.skill_tag} "
+                    f"({int(st.arena_failures or 0)} recent Arena misses)"
+                )
+            else:
+                reasons[picked] = f"Targeted drill: weak area on {st.skill_tag}"
+        elif picked in fading_by_slug:
+            fs = fading_by_slug[picked]
+            r_pct = int(round(float(fs.get("retrievability", 0.0)) * 100))
+            reasons[picked] = (
+                f"Retention drill: {fs.get('skill_tag', picked)} recall fading ({r_pct}%)"
+            )
+        else:
+            reasons[picked] = "Calibrated breadth round"
+
+    return chosen, reasons
+
+
 def _pick_challenge_for_concept(
-    concept_slug: str, seed_text: str
+    concept_slug: str,
+    seed_text: str,
+    *,
+    focus_skill_tag: str | None = None,
 ) -> CodePatchChallenge:
     candidates = [
         ch for ch in CODE_PATCH_CHALLENGES if ch.concept_slug == concept_slug
     ]
     if not candidates:
         return FALLBACK_CHALLENGE
+    if focus_skill_tag:
+        skill_matched = [
+            ch for ch in candidates if focus_skill_tag in get_item_skill_tags(ch.challenge_id)
+        ]
+        if skill_matched:
+            candidates = skill_matched
     digest = int(hashlib.sha256(seed_text.encode("utf-8")).hexdigest()[:8], 16)
     return candidates[digest % len(candidates)]
 
@@ -308,6 +424,8 @@ async def _create_ranked_match(
     p2: User | None,
     p2_slugs: list[str],
     is_bot_match: bool,
+    focus_concept_slug: str | None = None,
+    focus_skill_tag: str | None = None,
 ) -> ArenaRankedMatch:
     shared_slugs = sorted(set(p1_slugs) & set(p2_slugs))
     if len(shared_slugs) < MIN_BRONZE_CONCEPTS:
@@ -329,7 +447,27 @@ async def _create_ranked_match(
     for slug, wins, losses in bkt_rows:
         duel_counts[slug] = duel_counts.get(slug, 0) + int(wins or 0) + int(losses or 0)
 
-    drafted_slugs = draft_three_concepts(shared_slugs, duel_counts)
+    calibration_reasons: dict[str, str] = {}
+    if is_bot_match:
+        skill_states = list(
+            (
+                await db.execute(
+                    select(UserSkillState).where(UserSkillState.user_id == p1.id)
+                )
+            ).scalars().all()
+        )
+        fading_skills = await get_fading_skills(db, p1.id, threshold=0.82)
+        drafted_slugs, calibration_reasons = draft_bot_three_concepts(
+            shared_slugs,
+            duel_counts,
+            skill_states=skill_states,
+            fading_skills=fading_skills,
+            focus_concept_slug=focus_concept_slug,
+            focus_skill_tag=focus_skill_tag,
+        )
+    else:
+        # Human PvP strictly ignores focus hints and uses unbiased shared-concept drafting
+        drafted_slugs = draft_three_concepts(shared_slugs, duel_counts)
     match_id = uuid4()
 
     bot_name: str | None = None
@@ -365,6 +503,7 @@ async def _create_ranked_match(
             "drafted_concepts": drafted_slugs,
             "player1_cards": p1_cards,
             "player2_cards": p2_cards,
+            "calibration_reasons": calibration_reasons,
         },
     )
     db.add(match)
@@ -372,7 +511,11 @@ async def _create_ranked_match(
 
     rounds_meta: list[dict[str, Any]] = []
     for r_idx, slug in enumerate(drafted_slugs, start=1):
-        ch = _pick_challenge_for_concept(slug, f"{match_id}:{r_idx}:{slug}")
+        ch = _pick_challenge_for_concept(
+            slug,
+            f"{match_id}:{r_idx}:{slug}",
+            focus_skill_tag=(focus_skill_tag if (is_bot_match and r_idx == 1) else None),
+        )
         db.add(
             ArenaMatchRound(
                 match_id=match_id,
@@ -469,6 +612,8 @@ async def enqueue_player(
     user_id: UUID,
     *,
     prefer_bot: bool = False,
+    focus_concept_slug: str | None = None,
+    focus_skill_tag: str | None = None,
 ) -> MatchmakingStatusResponse:
     """Enqueue player into ±100 Elo shared-concept queue or spawn a calibrated bot."""
     user = (
@@ -504,6 +649,8 @@ async def enqueue_player(
             p2=None,
             p2_slugs=bronze_slugs,
             is_bot_match=True,
+            focus_concept_slug=focus_concept_slug,
+            focus_skill_tag=focus_skill_tag,
         )
         return MatchmakingStatusResponse(
             status="matched",
@@ -743,6 +890,7 @@ def _build_match_state_dto(
             found_open = True
 
         ch = _CHALLENGE_BY_ID.get(rnd.challenge_id, FALLBACK_CHALLENGE)
+        cal_reasons = (match.draft_snapshot_json or {}).get("calibration_reasons") or {}
         round_dtos.append(
             RankedRoundChallengeDTO(
                 round_number=rnd.round_number,
@@ -760,6 +908,11 @@ def _build_match_state_dto(
                 player2_passed=rnd.player2_passed,
                 player2_time_ms=rnd.player2_time_ms,
                 round_winner_id=rnd.round_winner_id,
+                calibration_reason=(
+                    str(cal_reasons.get(rnd.concept_slug))
+                    if isinstance(cal_reasons, dict) and rnd.concept_slug in cal_reasons
+                    else None
+                ),
             )
         )
 
@@ -934,9 +1087,35 @@ async def get_ranked_match_state(
                         None,
                     )
                     if open_rnd is not None:
+                        arena_mode = "arena_bot" if locked.is_bot_match else "arena_pvp"
+                        timeout_ts = datetime.now(timezone.utc)
                         if open_rnd.player1_passed is None:
                             open_rnd.player1_passed = False
                             open_rnd.player1_time_ms = ROUND_DURATION_SECONDS * 1000
+                            p1_timeout_ev = build_diagnostic_event(
+                                user_id=locked.player1_id,
+                                concept_slug=open_rnd.concept_slug,
+                                source_mode=arena_mode,
+                                outcome="timeout",
+                                item_id=open_rnd.challenge_id,
+                                error_category="timeout_pressure",
+                                misconception_label="round_deadline_expired",
+                                misconception_evidence="Arena round timer expired before submission.",
+                                item_difficulty=0.7,
+                                time_spent_ms=ROUND_DURATION_SECONDS * 1000,
+                                under_time_pressure=True,
+                                source_ref_id=f"match:{locked.id}:r{open_rnd.round_number}:{locked.player1_id}:timeout",
+                                created_at=timeout_ts,
+                            )
+                            db.add(p1_timeout_ev)
+                            await process_diagnostic_event(
+                                db,
+                                p1_timeout_ev,
+                                difficulty_beta=get_item_difficulty_beta(
+                                    open_rnd.challenge_id, fallback_difficulty=3
+                                ),
+                                now=timeout_ts,
+                            )
                         if open_rnd.player2_passed is None:
                             if locked.is_bot_match:
                                 bp, bms = simulate_bot_round_outcome(
@@ -949,6 +1128,24 @@ async def get_ranked_match_state(
                             else:
                                 open_rnd.player2_passed = False
                                 open_rnd.player2_time_ms = ROUND_DURATION_SECONDS * 1000
+                                if locked.player2_id is not None:
+                                    db.add(
+                                        build_diagnostic_event(
+                                            user_id=locked.player2_id,
+                                            concept_slug=open_rnd.concept_slug,
+                                            source_mode="arena_pvp",
+                                            outcome="timeout",
+                                            item_id=open_rnd.challenge_id,
+                                            error_category="timeout_pressure",
+                                            misconception_label="round_deadline_expired",
+                                            misconception_evidence="Arena round timer expired before submission.",
+                                            item_difficulty=0.7,
+                                            time_spent_ms=ROUND_DURATION_SECONDS * 1000,
+                                            under_time_pressure=True,
+                                            source_ref_id=f"match:{locked.id}:r{open_rnd.round_number}:{locked.player2_id}:timeout",
+                                            created_at=timeout_ts,
+                                        )
+                                    )
                         open_rnd.round_winner_id = _resolve_round_winner(
                             locked, open_rnd
                         )
@@ -1244,6 +1441,9 @@ async def submit_match_round(
     source_code: str,
     language: Language | None = None,
     elapsed_ms: int | None = None,
+    background_tasks: BackgroundTasks | None = None,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
+    llm_client: object | None = None,
 ) -> RoundSubmitResponse:
     """Execute a player's round submission via sandbox, advance round, or settle after Round 3."""
     if round_number not in (1, 2, 3):
@@ -1372,6 +1572,81 @@ async def submit_match_round(
         else:
             rnd.player2_passed = execution.passed
             rnd.player2_time_ms = server_solve_ms
+
+        arena_source_mode = "arena_bot" if match.is_bot_match else "arena_pvp"
+        arena_cls = classify_mistake_deterministic(
+            language=exec_lang,
+            phase=execution.phase,
+            exit_code=execution.exit_code,
+            stderr=execution.stderr,
+            passed=execution.passed,
+            timed_out=execution.timed_out,
+            test_results=execution.test_results,
+            under_time_pressure=True,
+            source_code=source_code,
+        )
+        arena_outcome = (
+            "timeout"
+            if execution.timed_out
+            else ("pass" if execution.passed else "fail")
+        )
+        arena_diag_event = build_diagnostic_event(
+            user_id=user_id,
+            concept_slug=rnd.concept_slug,
+            source_mode=arena_source_mode,
+            outcome=arena_outcome,
+            item_id=rnd.challenge_id,
+            error_category=arena_cls.error_category,
+            misconception_label=arena_cls.misconception_label,
+            misconception_evidence=arena_cls.misconception_evidence,
+            item_difficulty=0.7,
+            time_spent_ms=server_solve_ms,
+            under_time_pressure=True,
+            source_ref_id=f"match:{match.id}:r{round_number}:{user_id}",
+            created_at=submission_received_at,
+        )
+        db.add(arena_diag_event)
+        await db.flush()
+        await process_diagnostic_event(
+            db,
+            arena_diag_event,
+            difficulty_beta=get_item_difficulty_beta(
+                rnd.challenge_id, fallback_difficulty=3
+            ),
+            now=submission_received_at,
+        )
+        if execution.passed:
+            concept_row = (
+                await db.execute(
+                    select(ConceptNode.id).where(ConceptNode.slug == rnd.concept_slug)
+                )
+            ).scalar_one_or_none()
+            if concept_row is not None:
+                await resolve_scoped_doubts(
+                    db,
+                    user_id=user_id,
+                    concept_node_id=concept_row,
+                    passed_skill_tags=arena_diag_event.skill_tags,
+                    is_high_proof=True,
+                    now=submission_received_at,
+                )
+        if (
+            arena_cls.error_category in ("logic_boundary", "logic_state_mutation")
+            and background_tasks is not None
+            and session_factory is not None
+            and llm_client is not None
+        ):
+            failed_tcs = [tc for tc in execution.test_results if not tc.passed]
+            fail_summary = f"{len(failed_tcs)}/{len(execution.test_results)} arena tests failed"
+            background_tasks.add_task(
+                enrich_misconception_async,
+                session_factory,
+                arena_diag_event.id,
+                problem_statement=ch.prompt,
+                source_code=source_code,
+                failing_test_summary=fail_summary,
+                llm_client=llm_client,  # type: ignore[arg-type]
+            )
 
         if match.is_bot_match and rnd.player2_passed is None:
             bot_passed, bot_ms = simulate_bot_round_outcome(

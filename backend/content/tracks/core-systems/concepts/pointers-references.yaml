@@ -17,13 +17,51 @@ lecture_markdown: 'A pointer holds a memory address rather than a raw value: `&x
   and `*p` dereferences the value stored at `p`. Pointers enable in-place mutation across functions and
   dynamic structures, provided you always guard against `NULL` and invalid pointer arithmetic.'
 common_pitfalls:
-- Dereferencing a `NULL` or uninitialized pointer
-- Overwriting `*a` before saving it in a temporary during pointer swap
-- Forgetting to advance the pointer (`p++`) inside a traversal loop
+- id: swap-overwrites-without-temp
+  label: Swap assigns a = b without saving original value in temp
+  question_index: 1
+  failing_test_indices:
+  - 0
+  - 1
+  diagnostic_hint: Assigning a = b before saving a overwrites the original value; use a temporary variable.
+  buggy_code: 'import sys
+
+    a, b = map(int, sys.stdin.read().split())
+
+    a = b
+
+    b = a
+
+    print(a, b)
+
+    '
+- id: minmax-missing-empty-guard
+  label: Min-max traversal forgets EMPTY guard when n == 0
+  question_index: 2
+  failing_test_indices:
+  - 1
+  diagnostic_hint: Handle n == 0 before dereferencing or reading the first element.
+  buggy_code: "import sys\ndata = sys.stdin.read().split()\nn = int(data[0]) if data else 0\nif n == 0:\n\
+    \    print('0 0')\nelse:\n    a = [int(x) for x in data[1:1+n]]\n    print(min(a), max(a))\n"
+- id: minmax-init-zero-instead-of-first
+  label: Initializing min/max to 0 instead of the first element
+  question_index: 2
+  failing_test_indices:
+  - 2
+  diagnostic_hint: If all elements are positive (like [42]), initializing mn = 0 wrongly keeps 0 as the
+    minimum.
+  buggy_code: "import sys\ndata = sys.stdin.read().split()\nn = int(data[0]) if data else 0\nif n == 0:\n\
+    \    print('EMPTY')\nelse:\n    a = [int(x) for x in data[1:1+n]]\n    mn, mx = 0, 0\n    for x in\
+    \ a:\n        if x < mn: mn = x\n        if x > mx: mx = x\n    print(mn, mx)\n"
 questions:
 - id: pointers-references-q1
   title: Swap Two Integers via Pointers
   difficulty: 1
+  difficulty_beta: -1.0
+  skill_tags:
+  - pointer-dereference
+  - address-aliasing
+  - dangling-pointer-guard
   supported_languages:
   - c
   prompt_markdown: '## Problem
@@ -96,9 +134,26 @@ questions:
         \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
         \ return;\n        IntBox x = new IntBox(sc.nextInt());\n        IntBox y = new IntBox(sc.nextInt());\n\
         \        swapBoxes(x, y);\n        System.out.println(x.val + \" \" + y.val);\n    }\n}\n"
+  counterexample_spec:
+    input_kind: int_pair
+    comparison_mode: exact
+    candidate_inputs:
+    - '0 0
+
+      '
+    - '3 9
+
+      '
+    - '-4 12
+
+      '
 - id: pointers-references-q2
   title: Pointer Traversal Min-Max
   difficulty: 2
+  difficulty_beta: -0.2
+  skill_tags:
+  - pointer-dereference
+  - address-aliasing
   supported_languages:
   - c
   prompt_markdown: '## Problem
@@ -192,9 +247,31 @@ questions:
         EMPTY\");\n            return;\n        }\n        int[] arr = new int[n];\n        for (int i\
         \ = 0; i < n; i++) arr[i] = sc.nextInt();\n        MinMax out = new MinMax();\n        computeMinMax(arr,\
         \ out);\n        System.out.println(out.min + \" \" + out.max);\n    }\n}\n"
+  counterexample_spec:
+    input_kind: int_list
+    comparison_mode: exact
+    candidate_inputs:
+    - '0
+
+      '
+    - '1
+
+      42
+
+      '
+    - '5
+
+      4 -1 9 2 0
+
+      '
 - id: pointers-references-q3
   title: Min-Max via Out-Pointers
   difficulty: 3
+  difficulty_beta: 0.6
+  skill_tags:
+  - pointer-dereference
+  - heap-allocation
+  - memory-cleanup
   supported_languages:
   - c
   prompt_markdown: '## Problem
@@ -289,9 +366,31 @@ questions:
         );\n            return;\n        }\n        int[] arr = new int[n];\n        for (int i = 0; i\
         \ < n; i++) arr[i] = sc.nextInt();\n        int[] out = new int[2];\n        minMax(arr, out);\n\
         \        System.out.println(out[0] + \" \" + out[1]);\n    }\n}\n"
+  counterexample_spec:
+    input_kind: int_list
+    comparison_mode: exact
+    candidate_inputs:
+    - '0
+
+      '
+    - '1
+
+      42
+
+      '
+    - '5
+
+      9 -3 4 12 0
+
+      '
 - id: pointers-references-q4
   title: Two-Pointer Zero Compaction
   difficulty: 4
+  difficulty_beta: 1.3
+  skill_tags:
+  - pointer-dereference
+  - address-aliasing
+  - heap-allocation
   supported_languages:
   - c
   prompt_markdown: '## Problem
@@ -391,17 +490,40 @@ questions:
         \ sb = new StringBuilder();\n        for (int i = 0; i < n; i++) {\n            if (i > 0) sb.append('\
         \ ');\n            sb.append(arr[i]);\n        }\n        System.out.println(sb.toString());\n\
         \    }\n}\n"
+  counterexample_spec:
+    input_kind: int_list
+    comparison_mode: exact
+    candidate_inputs:
+    - '0
+
+      '
+    - '4
+
+      0 0 0 -7
+
+      '
+    - '6
+
+      0 3 0 1 0 5
+
+      '
 - id: pointers-references-q5
   title: Pointer Dereference vs Address-Of
   difficulty: 1
+  difficulty_beta: -1.0
+  skill_tags:
+  - pointer-dereference
+  - address-aliasing
   question_type: mcq
   supported_languages:
   - c
   - cpp
   - java
-  prompt_markdown: |
-    ## Problem
+  prompt_markdown: '## Problem
+
     Given `int x = 10; int *p = &x;`, which statement modifies `x` to `25` through pointer `p`?
+
+    '
   options:
   - '`p = 25;`'
   - '`*p = 25;`'
@@ -413,24 +535,21 @@ questions:
 - id: pointers-references-q6
   title: Predict C Pointer Aliasing Output
   difficulty: 2
+  difficulty_beta: -0.2
+  skill_tags:
+  - pointer-dereference
+  - address-aliasing
   question_type: predict
   supported_languages:
   - c
-  prompt_markdown: |
-    ## Problem
+  prompt_markdown: '## Problem
+
     Trace the C17 pointer aliasing snippet below and predict its exact printed output.
+
+    '
   starter_code_json:
-    c: |
-      #include <stdio.h>
-      int main(void) {
-          int a = 4, b = 9;
-          int *p = &a;
-          *p += 3;
-          p = &b;
-          *p -= a;
-          printf("%d %d\n", a, b);
-          return 0;
-      }
+    c: "#include <stdio.h>\nint main(void) {\n    int a = 4, b = 9;\n    int *p = &a;\n    *p += 3;\n\
+      \    p = &b;\n    *p -= a;\n    printf(\"%d %d\\n\", a, b);\n    return 0;\n}\n"
   options:
   - 4 5
   - 7 2
@@ -442,6 +561,10 @@ questions:
 arena_challenges:
 - challenge_id: ptr-1
   title: Fix Pointer Swap Overwrite
+  difficulty_beta: 0.2
+  skill_tags:
+  - pointer-dereference
+  - address-aliasing
   prompt: Patch `swap` so it exchanges `*a` and `*b` without losing `*a`.
   language: c
   buggy_code: "#include <stdio.h>\nvoid swap(int *a, int *b) {\n    *a = *b;\n    *b = *a;\n}\nint main(void)\
@@ -475,6 +598,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: ptr-2
   title: Guard NULL Pointer Dereference
+  difficulty_beta: 0.3
+  skill_tags:
+  - pointer-dereference
+  - dangling-pointer-guard
   prompt: Patch `read_or_zero` so it returns 0 when `p` is NULL instead of segfaulting.
   language: c
   buggy_code: "#include <stdio.h>\nint read_or_zero(const int *p) {\n    return *p;\n}\nint main(void)\
@@ -509,6 +636,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: ptr-3
   title: Fix Pointer Walk Increment
+  difficulty_beta: 0.4
+  skill_tags:
+  - pointer-dereference
+  - address-aliasing
   prompt: Patch the pointer loop so `p` advances across all N elements to compute their sum.
   language: c
   buggy_code: "#include <stdio.h>\nint main(void) {\n    int n = 0, arr[16] = {0};\n    if (scanf(\"%d\"\
@@ -550,6 +681,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: ptr-4
   title: C++20 Nullptr Dereference Guard
+  difficulty_beta: 0.5
+  skill_tags:
+  - pointer-dereference
+  - dangling-pointer-guard
   prompt: Fix `safe_read` so passing `nullptr` returns `-1` instead of dereferencing a null pointer.
   language: cpp
   buggy_code: "#include <iostream>\nint safe_read(const int* p) {\n    return *p;\n}\nint main() {\n \
@@ -581,6 +716,10 @@ arena_challenges:
     is_hidden: true
 - challenge_id: ptr-5
   title: Java NullPointerException Guard
+  difficulty_beta: 0.4
+  skill_tags:
+  - pointer-dereference
+  - dangling-pointer-guard
   prompt: Fix `safeLength` so a `null` String reference returns `0` instead of throwing `NullPointerException`.
   language: java
   buggy_code: "import java.util.Scanner;\npublic class Main {\n    static int safeLength(String s) {\n\

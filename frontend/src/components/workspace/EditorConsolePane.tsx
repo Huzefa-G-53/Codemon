@@ -151,9 +151,20 @@ export function EditorConsolePane() {
   const updateCode = useWorkspaceStore((s) => s.updateCode);
   const setCustomStdin = useWorkspaceStore((s) => s.setCustomStdin);
   const runCodeTrace = useWorkspaceStore((s) => s.runCodeTrace);
+  const inspectCounterexampleInVisualizer = useWorkspaceStore(
+    (s) => s.inspectCounterexampleInVisualizer,
+  );
+  const submitDefensePrediction = useWorkspaceStore(
+    (s) => s.submitDefensePrediction,
+  );
+  const defenseSubmitting = useWorkspaceStore((s) => s.defenseSubmitting);
+  const defenseResultsByToken = useWorkspaceStore(
+    (s) => s.defenseResultsByToken,
+  );
   const setTraceOpen = useWorkspaceStore((s) => s.setTraceOpen);
   const sendMentorMessage = useWorkspaceStore((s) => s.sendMentorMessage);
 
+  const [defenseInput, setDefenseInput] = useState("");
   const [editorReady, setEditorReady] = useState(false);
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
@@ -845,6 +856,195 @@ return (
                 </div>
               )}
             </div>
+
+            {!lastExecution.passed && lastExecution.suspected_pitfall && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#F59E0B]/40 bg-[#B45309]/15 px-3 py-2 text-xs text-[#FDE68A]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#FBBF24]" />
+                  <span className="truncate">
+                    <strong className="font-semibold text-[#FCD34D]">
+                      Likely trap:
+                    </strong>{" "}
+                    {lastExecution.suspected_pitfall.label}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const trap = lastExecution.suspected_pitfall!;
+                    void sendMentorMessage(
+                      `My submission may have hit a known pitfall: "${trap.label}".${
+                        trap.diagnostic_hint ? ` (${trap.diagnostic_hint})` : ""
+                      } Help me check if this is what went wrong in my code without giving away the fix.`,
+                    );
+                  }}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#F59E0B]/45 bg-[#272A34] px-2.5 py-1 text-[11px] font-semibold text-[#FDE68A] transition-colors hover:bg-[#343846]"
+                >
+                  <MessageSquare className="h-3 w-3" />
+                  Discuss Trap with Mentor →
+                </button>
+              </div>
+            )}
+
+            {lastExecution.passed &&
+              lastExecution.defense_challenge &&
+              (() => {
+                const dc = lastExecution.defense_challenge!;
+                const defenseResult =
+                  defenseResultsByToken[dc.defense_token] ?? null;
+                return (
+                  <div className="rounded-lg border border-[#38BDF8]/45 bg-[#0F1A2B] p-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-[#7DD3FC]">
+                        Defend Your Solution
+                      </span>
+                      <span className="font-mono text-[10px] text-[#94A3B8]">
+                        {defenseResult
+                          ? defenseResult.defended
+                            ? "Comprehension verified · Transfer credit unlocked"
+                            : "Prediction mismatch"
+                          : "Confirm you can trace your own code"}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-[#CBD5E1]">
+                      {dc.prompt}
+                    </p>
+                    <div className="mt-2 rounded-md border border-[#2A2D36] bg-[#111317] p-2">
+                      <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                        Fresh Input (stdin)
+                      </div>
+                      <pre className="mt-1 max-h-20 overflow-auto font-mono text-[11px] tabular-nums text-white whitespace-pre-wrap">
+                        {dc.stdin || "(empty)"}
+                      </pre>
+                    </div>
+
+                    {!defenseResult ? (
+                      <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-end">
+                        <textarea
+                          rows={2}
+                          value={defenseInput}
+                          onChange={(e) => setDefenseInput(e.target.value)}
+                          placeholder="Type exact stdout..."
+                          className="flex-1 resize-none rounded-md border border-[#2A2D36] bg-[#111317] p-2 font-mono text-xs text-white placeholder:text-[#64748B] focus:border-[#38BDF8] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={
+                            defenseSubmitting || !defenseInput.trim()
+                          }
+                          onClick={async () => {
+                            await submitDefensePrediction(
+                              dc.defense_token,
+                              defenseInput,
+                            );
+                            setDefenseInput("");
+                          }}
+                          className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-[#0284C7] px-3.5 py-2 text-[11px] font-bold text-white transition-colors hover:bg-[#0369A1] disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {defenseSubmitting ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : null}
+                          Verify Output →
+                        </button>
+                      </div>
+                    ) : (
+                      <div
+                        className={`mt-2.5 rounded-md border px-3 py-2 text-[11px] ${
+                          defenseResult.defended
+                            ? "border-[#15803D]/60 bg-[#15803D]/20 text-[#BBF7D0]"
+                            : "border-[#BE123C]/50 bg-[#BE123C]/15 text-[#FECDD3]"
+                        }`}
+                      >
+                        <div className="font-semibold">
+                          {defenseResult.defended
+                            ? `Verified! Transfer mastery credit unlocked (+${Math.round(defenseResult.mastery_delta * 100)}% BKT confidence).`
+                            : "Not quite — your prediction didn't match your code's output."}
+                        </div>
+                        <div className="mt-1 font-mono text-[11px] text-[#E2E8F0]">
+                          Expected Output:{" "}
+                          <span className="text-[#BBF7D0]">
+                            {defenseResult.expected_output || "(empty)"}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+            {!lastExecution.passed && lastExecution.minimal_counterexample && (
+              <div className="rounded-lg border border-[#F59E0B]/50 bg-[#1C160E] p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-[#FCD34D]">
+                      Minimal Failing Input (&ldquo;Break My Code&rdquo;)
+                    </span>
+                    <span className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#FDE68A]">
+                      Smallest failing case ·{" "}
+                      {lastExecution.minimal_counterexample.input_size_label}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="rounded-md border border-[#2A2D36] bg-[#111317] p-2">
+                    <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                      Input (stdin)
+                    </div>
+                    <pre className="mt-1 max-h-24 overflow-auto font-mono text-[11px] tabular-nums text-white whitespace-pre-wrap">
+                      {lastExecution.minimal_counterexample.stdin || "(empty)"}
+                    </pre>
+                  </div>
+                  <div className="rounded-md border border-[#BE123C]/40 bg-[#111317] p-2">
+                    <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FECDD3]">
+                      Your Output
+                    </div>
+                    <pre className="mt-1 max-h-24 overflow-auto font-mono text-[11px] tabular-nums text-[#FECDD3] whitespace-pre-wrap">
+                      {lastExecution.minimal_counterexample.actual_output ||
+                        "(empty)"}
+                    </pre>
+                  </div>
+                  <div className="rounded-md border border-[#15803D]/40 bg-[#111317] p-2">
+                    <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#BBF7D0]">
+                      Expected Output
+                    </div>
+                    <pre className="mt-1 max-h-24 overflow-auto font-mono text-[11px] tabular-nums text-[#BBF7D0] whitespace-pre-wrap">
+                      {lastExecution.minimal_counterexample.expected_output ||
+                        "(empty)"}
+                    </pre>
+                  </div>
+                </div>
+
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={traceLoading || isRunning || isSubmitting}
+                    onClick={() =>
+                      void inspectCounterexampleInVisualizer(
+                        lastExecution.minimal_counterexample!.stdin,
+                      )
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#1D4ED8] px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Activity className="h-3.5 w-3.5" />
+                    Inspect This Input in 2D Visualizer →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ce = lastExecution.minimal_counterexample!;
+                      void sendMentorMessage(
+                        `My ${language} solution failed on the minimal counterexample (${ce.input_size_label}):\nInput:\n${ce.stdin}\nYour Output:\n${ce.actual_output}\nExpected Output:\n${ce.expected_output}\nHelp me see why my logic disagrees on this small input without giving away the full code.`,
+                      );
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#F59E0B]/45 bg-[#272A34] px-3 py-1.5 text-[11px] font-semibold text-[#FDE68A] transition-colors hover:bg-[#343846]"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    Ask Mentor Why This Fails →
+                  </button>
+                </div>
+              </div>
+            )}
 
             {lastExecution.passed && lastEvaluation?.is_suspicious_paste && (
               <div className="flex items-start gap-2 rounded-lg border border-[#FDE68A]/40 bg-[#B45309]/20 px-3 py-2 text-xs text-[#FDE68A]">

@@ -12,8 +12,20 @@ import {
   Sparkles,
   TrendingDown,
 } from "lucide-react";
+import { MistakeSignatureChart } from "@/components/analytics/MistakeSignatureChart";
+import { OpenDoubtsPanel } from "@/components/analytics/OpenDoubtsPanel";
+import { SkillEvidenceInspector } from "@/components/analytics/SkillEvidenceInspector";
+import { TeacherPrescriptionCard } from "@/components/cognitive/TeacherPrescriptionCard";
 import { AppNavbar } from "@/components/ui/AppNavbar";
-import { checkHealth, fetchAnalyticsOverview } from "@/lib/api";
+import {
+  checkHealth,
+  fetchAnalyticsOverview,
+  fetchCohortMisconceptions,
+  fetchProfileCognitiveOverview,
+  type CognitiveOverview,
+  type CohortMisconceptionOverview,
+  type UserSkillEvidenceItem,
+} from "@/lib/api";
 import type { AnalyticsOverview } from "@/types/cognitive";
 
 function pct(value: number): string {
@@ -29,15 +41,22 @@ function fmtSec(value: number | null): string {
 }
 
 export default function AnalyticsPage() {
+  const [viewMode, setViewMode] = useState<"personal" | "cohort">("personal");
   const [data, setData] = useState<AnalyticsOverview | null>(null);
+  const [cohortData, setCohortData] =
+    useState<CohortMisconceptionOverview | null>(null);
+  const [profileOverview, setProfileOverview] =
+    useState<CognitiveOverview | null>(null);
   const [sandboxReady, setSandboxReady] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const runFetch = useCallback(async () => {
-    const [healthRes, overview] = await Promise.all([
+    const [healthRes, overview, misconceptions, cogProfile] = await Promise.all([
       checkHealth().catch(() => null),
       fetchAnalyticsOverview(),
+      fetchCohortMisconceptions().catch(() => null),
+      fetchProfileCognitiveOverview().catch(() => null),
     ]);
     return {
       ready: healthRes
@@ -46,6 +65,8 @@ export default function AnalyticsPage() {
             healthRes.redis === "connected"
         : false,
       overview,
+      misconceptions,
+      cogProfile,
     };
   }, []);
 
@@ -53,9 +74,11 @@ export default function AnalyticsPage() {
     setLoading(true);
     setError(null);
     try {
-      const { ready, overview } = await runFetch();
+      const { ready, overview, misconceptions, cogProfile } = await runFetch();
       setSandboxReady(ready);
       setData(overview);
+      setCohortData(misconceptions);
+      setProfileOverview(cogProfile);
     } catch (err) {
       setError(
         err instanceof Error
@@ -70,10 +93,12 @@ export default function AnalyticsPage() {
   useEffect(() => {
     let active = true;
     runFetch()
-      .then(({ ready, overview }) => {
+      .then(({ ready, overview, misconceptions, cogProfile }) => {
         if (!active) return;
         setSandboxReady(ready);
         setData(overview);
+        setCohortData(misconceptions);
+        setProfileOverview(cogProfile);
       })
       .catch((err) => {
         if (!active) return;
@@ -90,6 +115,28 @@ export default function AnalyticsPage() {
       active = false;
     };
   }, [runFetch]);
+
+  const handleSkillUpdated = useCallback((updated: UserSkillEvidenceItem) => {
+    setProfileOverview((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        skills: prev.skills.map((s) =>
+          s.skill_tag === updated.skill_tag ? updated : s,
+        ),
+      };
+    });
+  }, []);
+
+  const handleDoubtDismissed = useCallback((doubtId: string) => {
+    setProfileOverview((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        open_doubts: prev.open_doubts.filter((d) => d.doubt_id !== doubtId),
+      };
+    });
+  }, []);
 
   const hintDeltaPct = data
     ? Math.round(data.hint_dependency_decay.delta * 100)
@@ -117,15 +164,50 @@ export default function AnalyticsPage() {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void load()}
-            disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2DFD7] bg-white px-3.5 py-2 text-xs font-semibold text-[#141518] transition-colors hover:bg-[#F1EFEA] disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="tablist"
+              aria-label="Analytics view mode"
+              className="inline-flex rounded-xl border border-[#E2DFD7] bg-white p-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === "personal"}
+                onClick={() => setViewMode("personal")}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                  viewMode === "personal"
+                    ? "bg-[#141518] text-white"
+                    : "text-[#52555E] hover:text-[#141518]"
+                }`}
+              >
+                My Telemetry
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === "cohort"}
+                onClick={() => setViewMode("cohort")}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                  viewMode === "cohort"
+                    ? "bg-[#1D4ED8] text-white"
+                    : "text-[#52555E] hover:text-[#141518]"
+                }`}
+              >
+                Cohort Misconceptions &amp; Trial Proof
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void load()}
+              disabled={loading}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2DFD7] bg-white px-3.5 py-2 text-xs font-semibold text-[#141518] transition-colors hover:bg-[#F1EFEA] disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+          </div>
         </section>
 
         {error && (
@@ -141,6 +223,158 @@ export default function AnalyticsPage() {
             >
               Retry
             </button>
+          </div>
+        )}
+
+        {viewMode === "cohort" ? (
+          <div className="mt-7 space-y-8">
+            {/* Cohort KPI Strip */}
+            <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="rounded-2xl border border-[#272E42] bg-[#16181D] p-5 text-white">
+                <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                  Active Learners (Non-Guest)
+                </div>
+                <div className="mt-3 font-mono text-3xl font-black tabular-nums">
+                  {cohortData ? cohortData.active_learners_count : "—"}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-[#272E42] bg-[#16181D] p-5 text-white">
+                <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                  Total Diagnosed Pitfall Hits
+                </div>
+                <div className="mt-3 font-mono text-3xl font-black tabular-nums text-[#FCD34D]">
+                  {cohortData ? cohortData.total_diagnosed_attempts : "—"}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-[#272E42] bg-[#16181D] p-5 text-white">
+                <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                  &ldquo;Defend Your Solution&rdquo; Pass Rate
+                </div>
+                <div className="mt-3 font-mono text-3xl font-black tabular-nums text-[#4ADE80]">
+                  {cohortData
+                    ? pct(cohortData.overall_defense_pass_rate)
+                    : "—"}
+                </div>
+              </div>
+            </section>
+
+            {/* Top Misconception Fingerprints */}
+            <section className="rounded-3xl border border-[#E2DFD7] border-b-[3px] border-b-[#D4CFC4] bg-white p-6 sm:p-7">
+              <h2 className="text-lg font-extrabold tracking-tight text-[#141518]">
+                Top Misconception Fingerprints Across Cohort
+              </h2>
+              <p className="mt-0.5 text-xs text-[#52555E]">
+                Deterministic test-failure patterns matched against verified
+                buggy pitfalls.
+              </p>
+
+              {!cohortData || cohortData.top_misconceptions.length === 0 ? (
+                <p className="mt-4 text-sm text-[#52555E]">
+                  No misconception fingerprints diagnosed yet across non-guest
+                  submissions.
+                </p>
+              ) : (
+                <div className="mt-5 space-y-3">
+                  {cohortData.top_misconceptions.map((m) => (
+                    <div
+                      key={`${m.pitfall_id}-${m.concept_slug}`}
+                      className="rounded-2xl border border-[#E2DFD7] bg-[#F8F7F4] p-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-extrabold text-[#141518]">
+                              {m.label}
+                            </span>
+                            <span className="rounded-full bg-[#EEF3FE] px-2 py-0.5 font-mono text-[10px] font-bold text-[#1D4ED8]">
+                              {m.concept_title}
+                            </span>
+                          </div>
+                          {m.diagnostic_hint && (
+                            <p className="mt-1 text-xs text-[#52555E]">
+                              {m.diagnostic_hint}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
+                          <span className="rounded-lg border border-[#F8C9BE] bg-[#FFF1EE] px-2.5 py-1 font-bold text-[#E04F33]">
+                            {m.hit_count} hits
+                          </span>
+                          <span className="rounded-lg border border-[#E2DFD7] bg-white px-2.5 py-1 font-semibold text-[#141518]">
+                            {m.affected_learners} learners
+                          </span>
+                          <span className="rounded-lg border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-1 font-bold text-[#15803D]">
+                            {pct(m.subsequent_mastery_rate)} resolved
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Per-Concept Friction Matrix */}
+            <section className="rounded-3xl border border-[#E2DFD7] border-b-[3px] border-b-[#D4CFC4] bg-white p-6 sm:p-7">
+              <h2 className="text-lg font-extrabold tracking-tight text-[#141518]">
+                Per-Concept Friction Matrix
+              </h2>
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E2DFD7] font-mono text-[10px] uppercase tracking-wider text-[#5F626B]">
+                      <th className="py-2.5 pr-4">Concept</th>
+                      <th className="py-2.5 pr-4">Avg Attempts to Pass</th>
+                      <th className="py-2.5 pr-4">Dominant Error</th>
+                      <th className="py-2.5 pr-4">Top Misconception</th>
+                      <th className="py-2.5 text-right">Defense Pass Rate</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#ECEAE3]">
+                    {(cohortData?.concept_friction ?? []).map((cf) => (
+                      <tr key={cf.concept_slug}>
+                        <td className="py-3 pr-4 font-bold text-[#141518]">
+                          {cf.concept_title}
+                        </td>
+                        <td className="py-3 pr-4 font-mono tabular-nums text-[#141518]">
+                          {cf.avg_attempts_before_pass > 0
+                            ? cf.avg_attempts_before_pass.toFixed(1)
+                            : "—"}
+                        </td>
+                        <td className="py-3 pr-4 font-mono text-[#BE123C]">
+                          {cf.dominant_error_tag ?? "—"}
+                        </td>
+                        <td className="py-3 pr-4 text-[#52555E]">
+                          {cf.top_pitfall_label ?? "—"}
+                        </td>
+                        <td className="py-3 text-right font-mono font-bold tabular-nums text-[#15803D]">
+                          {pct(cf.defense_pass_rate)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        ) : (
+        <>
+        {/* Cognitive Profile & Open Learner Model Evidence */}
+        {profileOverview && (
+          <div className="mt-7 space-y-6">
+            <TeacherPrescriptionCard
+              initialAction={profileOverview.recommended_action}
+            />
+            <SkillEvidenceInspector
+              overview={profileOverview}
+              onSkillUpdated={handleSkillUpdated}
+            />
+            <MistakeSignatureChart breakdown={profileOverview.mistake_breakdown} />
+            <OpenDoubtsPanel
+              doubts={profileOverview.open_doubts}
+              learningStyleProfile={profileOverview.learning_style_profile}
+              onDismissed={handleDoubtDismissed}
+            />
           </div>
         )}
 
@@ -399,6 +633,8 @@ export default function AnalyticsPage() {
             )}
           </div>
         </section>
+        </>
+        )}
       </main>
     </div>
   );

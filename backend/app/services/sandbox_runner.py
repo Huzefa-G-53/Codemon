@@ -902,6 +902,56 @@ def _is_trackable(name: str, val: object) -> bool:
 
 
 _PRIMITIVE_TYPES = (int, float, str, bytes, bool, list, dict, set, tuple, type(None))
+_SCALAR_TYPES = (int, float, str, bytes, bool, type(None))
+
+
+def _is_user_obj(val) -> bool:
+    if isinstance(val, _PRIMITIVE_TYPES) or isinstance(val, _SKIP_TYPES) or val is _TraceLimitReached:
+        return False
+    return hasattr(val, "__dict__") and isinstance(getattr(val, "__dict__", None), dict)
+
+
+def _format_py_value(val, user_objs, depth=0):
+    \"\"\"Return (formatted_str, unsupported_bool) while collecting nested user objects for heap_blocks.\"\"\"
+    if val is None:
+        return "None", False
+    if isinstance(val, _SCALAR_TYPES):
+        try:
+            return _repr.repr(val), False
+        except Exception:
+            return "not visualized yet", True
+    if _is_user_obj(val):
+        user_objs.append(val)
+        return hex(id(val)), False
+    if isinstance(val, (list, tuple, set)):
+        if depth >= 3:
+            return "[...]" if isinstance(val, list) else ("(...)" if isinstance(val, tuple) else "{...}"), False
+        items = list(val)
+        parts = []
+        for elem in items[:8]:
+            estr, e_unsup = _format_py_value(elem, user_objs, depth + 1)
+            parts.append("..." if e_unsup else estr)
+        if len(items) > 8:
+            parts.append("...")
+        inner = ", ".join(parts)
+        if isinstance(val, list):
+            return f"[{inner}]", False
+        if isinstance(val, tuple):
+            return f"({inner}{',' if len(items) == 1 else ''})", False
+        return (f"{{{inner}}}" if items else "set()"), False
+    if isinstance(val, dict):
+        if depth >= 3:
+            return "{...}", False
+        items = list(val.items())
+        parts = []
+        for dk, dv in items[:8]:
+            kstr, k_unsup = _format_py_value(dk, user_objs, depth + 1)
+            vstr, v_unsup = _format_py_value(dv, user_objs, depth + 1)
+            parts.append(f"{'...' if k_unsup else kstr}: {'...' if v_unsup else vstr}")
+        if len(items) > 8:
+            parts.append("...")
+        return "{" + ", ".join(parts) + "}", False
+    return "not visualized yet", True
 
 
 def _serialize_py_heap(root_objs, line_no):
@@ -909,11 +959,14 @@ def _serialize_py_heap(root_objs, line_no):
     queue = []
     heap_blocks = []
 
-    for obj in root_objs:
-        oid = id(obj)
+    def _enqueue(o):
+        oid = id(o)
         if oid not in visited and len(visited) < 64:
             visited.add(oid)
-            queue.append(obj)
+            queue.append(o)
+
+    for obj in root_objs:
+        _enqueue(obj)
 
     while queue:
         obj = queue.pop(0)
@@ -929,19 +982,17 @@ def _serialize_py_heap(root_objs, line_no):
                 ftname = type(fval).__name__
                 if fval is None:
                     fields.append({"name": str(fname), "type_name": ftname, "value": "NULL", "points_to": "NULL"})
-                elif isinstance(fval, _PRIMITIVE_TYPES):
-                    try:
-                        fvstr = _repr.repr(fval)
-                    except Exception:
-                        fvstr = f"<{ftname}>"
-                    fields.append({"name": str(fname), "type_name": ftname, "value": fvstr, "points_to": None})
-                else:
+                elif _is_user_obj(fval):
                     faddr = hex(id(fval))
                     fields.append({"name": str(fname), "type_name": ftname, "value": faddr, "points_to": faddr})
-                    foid = id(fval)
-                    if foid not in visited and len(visited) < 64:
-                        visited.add(foid)
-                        queue.append(fval)
+                    _enqueue(fval)
+                else:
+                    nested_objs = []
+                    fvstr, _ = _format_py_value(fval, nested_objs, depth=1)
+                    for no in nested_objs:
+                        _enqueue(no)
+                    pts = hex(id(nested_objs[0])) if len(nested_objs) == 1 and isinstance(fval, (list, tuple)) and len(fval) == 1 else None
+                    fields.append({"name": str(fname), "type_name": ftname, "value": fvstr, "points_to": pts})
         heap_blocks.append({
             "address": addr,
             "size_bytes": 16 + len(fields) * 8,
@@ -958,15 +1009,7 @@ def _serialize_py_heap(root_objs, line_no):
 
 def _snapshot_frames(top_frame, line_no=1):
     user_frames = _collect_user_frames(top_frame)
-    known_addrs = set()
     user_objs = []
-    for fr in user_frames:
-        for k, v in fr.f_locals.items():
-            if _is_trackable(k, v):
-                known_addrs.add(hex(id(v)))
-                if not isinstance(v, _PRIMITIVE_TYPES) and hasattr(v, "__dict__"):
-                    user_objs.append(v)
-
     out_frames = []
     for fr in user_frames:
         vars_out = []
@@ -976,20 +1019,23 @@ def _snapshot_frames(top_frame, line_no=1):
             tname = type(v).__name__
             addr = hex(id(v))
             points_to = None
-            if not isinstance(v, _PRIMITIVE_TYPES) and hasattr(v, "__dict__"):
+            unsupported = False
+            if _is_user_obj(v):
+                user_objs.append(v)
                 vstr = addr
                 points_to = addr
             else:
-                try:
-                    vstr = _repr.repr(v)
-                except Exception:
-                    vstr = f"<{tname}>"
+                vstr, unsupported = _format_py_value(v, user_objs, depth=0)
+                if unsupported:
+                    addr = None
+                    points_to = None
             vars_out.append({
                 "name": str(k),
                 "type_name": tname,
                 "value": vstr,
                 "address": addr,
                 "points_to": points_to,
+                "unsupported": unsupported,
             })
         out_frames.append({
             "function": fr.f_code.co_name,
@@ -998,9 +1044,9 @@ def _snapshot_frames(top_frame, line_no=1):
     return out_frames, _serialize_py_heap(user_objs, line_no)
 
 
-def _emit_step(frame, lineno: int) -> None:
+def _emit_step(frame, lineno: int, force: bool = False) -> None:
     global truncated
-    if len(steps) >= MAX_STEPS:
+    if not force and len(steps) >= MAX_STEPS:
         truncated = True
         raise _TraceLimitReached()
     frames_snap, heap_snap = _snapshot_frames(frame, lineno)
@@ -1013,7 +1059,11 @@ def _emit_step(frame, lineno: int) -> None:
     })
 
 
+last_exc_val = None
+
+
 def _tracer(frame, event, arg):
+    global last_exc_val
     if frame.f_code.co_filename != USER_FILE:
         return None
     fid = id(frame)
@@ -1029,7 +1079,12 @@ def _tracer(frame, event, arg):
             _emit_step(prev_f, prev_line)
         return _tracer
     if event == "exception":
-        pending.pop(fid, None)
+        exc_type, exc_val, _ = arg
+        if exc_type is not _TraceLimitReached:
+            pending.pop(fid, None)
+            if exc_val is not last_exc_val:
+                last_exc_val = exc_val
+                _emit_step(frame, frame.f_lineno, force=True)
         return _tracer
     return _tracer
 
@@ -1037,6 +1092,7 @@ def _tracer(frame, event, arg):
 status = "ok"
 exit_code = 0
 error_message = None
+error_line = None
 
 sys.stdin = io.StringIO(stdin_text)
 sys.stdout = stdout_buf
@@ -1061,6 +1117,8 @@ except BaseException as exc:
         f for f in traceback.extract_tb(exc.__traceback__)
         if f.filename == USER_FILE
     ]
+    if user_tb:
+        error_line = int(user_tb[-1].lineno)
     lines = ["Traceback (most recent call last):\\n"] if user_tb else []
     lines.extend(traceback.format_list(user_tb))
     lines.extend(traceback.format_exception_only(type(exc), exc))
@@ -1074,6 +1132,7 @@ print(json.dumps({
     "status": status,
     "exit_code": exit_code,
     "error_message": error_message,
+    "error_line": error_line,
     "truncated": truncated,
     "steps": steps,
 }))
@@ -1174,6 +1233,7 @@ def _build_steps_with_diffs(raw_steps: list[dict[str, object]]) -> list[TraceSte
                 v_val = str(rv.get("value", ""))
                 v_addr = str(rv["address"]) if rv.get("address") is not None else None
                 v_pts = str(rv["points_to"]) if rv.get("points_to") is not None else None
+                v_unsup = bool(rv.get("unsupported", False))
                 v_fields = _parse_struct_fields_list(rv.get("fields"))
                 fields_sig = tuple((f.name, f.value, f.points_to) for f in v_fields)
 
@@ -1186,9 +1246,10 @@ def _build_steps_with_diffs(raw_steps: list[dict[str, object]]) -> list[TraceSte
                         name=v_name,
                         type_name=v_type,
                         value=v_val,
-                        address=v_addr,
-                        points_to=v_pts,
+                        address=None if v_unsup else v_addr,
+                        points_to=None if v_unsup else v_pts,
                         changed=changed,
+                        unsupported=v_unsup,
                         fields=v_fields,
                     )
                 )
@@ -1334,6 +1395,7 @@ def _finalize_trace_report(
     return WorkspaceTraceResponse(
         status=status_val,
         error_message=err_msg,
+        error_line=int(report["error_line"]) if report.get("error_line") is not None else None,
         classified_error_tag=classified_tag,
         truncated=truncated,
         steps=steps,
@@ -1402,7 +1464,7 @@ if LANGUAGE == "python":
             "steps": [],
         }}))
     else:
-        raw = read_text("drv_out.txt", 262144).strip()
+        raw = read_text("drv_out.txt", 1048576).strip()
         lines = [ln for ln in raw.splitlines() if ln.strip()]
         if lines:
             print(lines[-1])
@@ -1467,7 +1529,7 @@ elif LANGUAGE == "java":
         "exit_code": run_proc.returncode,
         "timed_out": run_proc.returncode == 124,
         "stderr": read_text("err_trace.txt"),
-        "trace_jsonl": read_text("__codemon_trace.jsonl", 262144),
+        "trace_jsonl": read_text("__codemon_trace.jsonl", 1048576),
         "stdout_b64": read_bytes("out_trace.txt", 32768).decode("latin1"),
     }}))
 else:
@@ -1526,7 +1588,7 @@ else:
         "exit_code": run_proc.returncode,
         "timed_out": run_proc.returncode == 124,
         "stderr": read_text("err_trace.txt"),
-        "trace_jsonl": read_text("__codemon_trace.jsonl", 262144),
+        "trace_jsonl": read_text("__codemon_trace.jsonl", 1048576),
         "stdout_b64": read_bytes("out_trace.txt", 32768).decode("latin1"),
     }}))
 CODEMON_TRACE_EOF
@@ -1614,7 +1676,7 @@ def _trace_docker_sync(
             entry_script_name="run_trace.sh",
             wall_timeout=wall_timeout,
             memory_limit_mb=effective_mem,
-            max_stdout_bytes=settings.SANDBOX_MAX_OUTPUT_CHARS * 20,
+            max_stdout_bytes=max(settings.SANDBOX_MAX_OUTPUT_CHARS * 40, 1_500_000),
         )
     except SandboxInfraError:
         if language in ("cpp", "java"):
@@ -1840,6 +1902,7 @@ def _trace_local_sync(
             raise SandboxInfraError(f"{compiler_name} is not available on PATH for local {language} trace")
 
         (tmp_path / src_name).write_text(code, encoding="utf-8", newline="\n")
+        compile_timeout = 25.0 if is_cpp else 12.0
         chk = subprocess.run(
             [compiler_bin, "-O0", std_flag, "-fsyntax-only", src_name],
             cwd=tmp_path,
@@ -1847,7 +1910,7 @@ def _trace_local_sync(
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=10.0,
+            timeout=compile_timeout,
             check=False,
         )
         if chk.returncode != 0:
@@ -1881,7 +1944,7 @@ def _trace_local_sync(
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=10.0,
+            timeout=compile_timeout,
             check=False,
         )
         if comp.returncode != 0:
@@ -1892,7 +1955,7 @@ def _trace_local_sync(
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=10.0,
+                timeout=compile_timeout,
                 check=False,
             )
             if comp_raw.returncode != 0:
@@ -1970,7 +2033,7 @@ async def trace_code(
     language: Language,
     code: str,
     stdin: str = "",
-    max_steps: int = 30,
+    max_steps: int = 120,
     time_limit_ms: int = 2000,
     memory_limit_mb: int = 128,
 ) -> WorkspaceTraceResponse:
