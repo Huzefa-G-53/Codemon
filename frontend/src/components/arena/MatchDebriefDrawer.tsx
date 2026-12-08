@@ -184,23 +184,23 @@ export function MatchDebriefDrawer({
         return;
       }
 
-      // Synthesize via local pykokoro endpoint
+      // Synthesize via local Pocket TTS endpoint
       cleanupAudio();
       setAudioLoading(true);
       const controller = new AbortController();
       ttsAbortRef.current = controller;
       try {
-        const blob = await fetchMentorTtsAudio(
+        const res = await fetchMentorTtsAudio(
           debrief.spoken_debrief_script,
           persona,
           controller.signal,
         );
         if (controller.signal.aborted) return;
-        if (!blob) {
-          setAudioError("Local Kokoro TTS is currently unavailable.");
+        if (!res.ok) {
+          setAudioError(res.error.message || "Local Pocket TTS is currently unavailable.");
           return;
         }
-        const url = URL.createObjectURL(blob);
+        const url = URL.createObjectURL(res.blob);
         blobUrlRef.current = url;
         const audio = new Audio(url);
         audioRef.current = audio;
@@ -208,7 +208,7 @@ export function MatchDebriefDrawer({
         audio.onended = () => setIsPlaying(false);
         audio.onerror = () => {
           setIsPlaying(false);
-          setAudioError("Failed to play synthesized Kokoro audio.");
+          setAudioError("Failed to play synthesized Pocket TTS audio.");
         };
         await audio.play();
         setIsPlaying(true);

@@ -6,6 +6,7 @@ import pytest
 
 from app.core.config import Settings
 from app.services.domain_types import ConceptSnapshot, LearnerStateSnapshot
+from app.services.learner_profile import CrossConceptProfile
 from app.services.mentor_service import (
     DualOutputStreamSplitter,
     MentorLLMClient,
@@ -13,7 +14,10 @@ from app.services.mentor_service import (
     SpokenSentenceStreamSplitter,
     _clean_voice_chunk,
 )
-from app.services.prompt_compiler import compile_whiteboard_prompt
+from app.services.prompt_compiler import (
+    compile_spoken_teacher_prompt,
+    compile_whiteboard_prompt,
+)
 from app.services import tts_service
 from app.services.tts_service import (
     PERSONA_POCKET_VOICES,
@@ -174,4 +178,89 @@ async def test_pocket_tts_persona_routing_caching_and_wav_output(
     wav_again = await synthesize_speech_wav("Pointer check.", persona="study_buddy")
     assert wav_again[:4] == b"RIFF"
     assert len(prompt_calls) == calls_before
+
+
+def test_teach_prompt_enforces_5_part_blueprint_and_expanded_spoken_budget():
+    concept = ConceptSnapshot(
+        slug="pointers-references",
+        title="Pointers & References",
+        description="Memory addresses, indirection, and safe dereferencing",
+        mastery_threshold=0.85,
+        bkt_p_t=0.25,
+        bkt_p_g=0.2,
+        bkt_p_s=0.1,
+    )
+    state = LearnerStateSnapshot(
+        p_mastery=0.35,
+        error_taxonomy_counts={"null_deref": 2},
+        consecutive_failures=1,
+        valid_attempts_count=2,
+        preferred_pedagogy="step_trace",
+        last_strategy_used="step_trace",
+        last_strategy_helped=None,
+        last_error_tag="null_deref",
+    )
+    cross_profile = CrossConceptProfile(
+        is_cold_start=False,
+        mastered_topics=["Variables & Control Flow"],
+        weak_topics=["Pointers & References"],
+        prior_concept_status=[("Variables & Control Flow", 0.9)],
+        top_error_patterns=[("null_deref", 2)],
+        best_pedagogy="step_trace",
+        pedagogy_confidence="medium",
+        open_doubts=[("pointer_mental_model", "Why does *p crash when p is NULL?")],
+    )
+
+    teach_prompt = compile_whiteboard_prompt(
+        concept=concept,
+        state=state,
+        language="c",
+        code_snapshot=None,
+        stderr_snapshot=None,
+        active_error_tag="null_deref",
+        video_context=None,
+        mode="teach",
+        cross_profile=cross_profile,
+        include_spoken_script=True,
+    )
+    assert "<mandatory_5_part_blueprint>" in teach_prompt
+    assert "Plain-English Intuition (Why This Exists)" in teach_prompt
+    assert "How It Actually Works Under the Hood" in teach_prompt
+    assert "Complete Runnable Walkthrough" in teach_prompt
+    assert "Step-by-Step Execution Trace" in teach_prompt
+    assert "Common Trap: Broken vs. Fixed" in teach_prompt
+    assert "3 Key Rules of Thumb" in teach_prompt
+    assert "foo()/bar()" in teach_prompt
+    assert "under ~700 words" not in teach_prompt
+    assert "20-40 words, HARD CAP 48 words" in teach_prompt
+    assert SPOKEN_SCRIPT_DELIMITER in teach_prompt
+
+    spoken_teach = compile_spoken_teacher_prompt(
+        concept=concept,
+        state=state,
+        language="c",
+        code_snapshot=None,
+        stderr_snapshot=None,
+        active_error_tag="null_deref",
+        video_context=None,
+        mode="teach",
+        cross_profile=cross_profile,
+    )
+    assert "20-40 words, HARD CAP 48 words" in spoken_teach
+    assert "visual whiteboard" in spoken_teach
+
+    coach_prompt = compile_whiteboard_prompt(
+        concept=concept,
+        state=state,
+        language="c",
+        code_snapshot=None,
+        stderr_snapshot=None,
+        active_error_tag="null_deref",
+        video_context=None,
+        mode="coach",
+        include_spoken_script=True,
+    )
+    assert "20-40 words, HARD CAP 48 words" in coach_prompt
+    assert "NEVER output a complete working code solution" in coach_prompt
+
 

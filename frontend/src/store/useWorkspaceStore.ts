@@ -9,9 +9,9 @@ import {
   fetchCurrentUser,
   fetchDemoUser,
   fetchMentorSpeechScript,
-  fetchMentorTtsAudio,
   runWorkspaceScratchpad,
   streamMentorChat,
+  streamSpeechPcm,
   submitDefensePrediction as submitDefensePredictionApi,
   submitTracePrediction,
   submitWorkspaceSolution,
@@ -19,11 +19,15 @@ import {
   updateConceptYoutubeVideo,
   updateMentorPersona,
   uploadConceptVideoFile,
+  type SpeechDirectionMeta,
+  type SpeechErrorCode,
+  type SpeechErrorInfo,
 } from "@/lib/api";
 import {
   extractCompleteSentences,
   sanitizeForSpeech,
 } from "@/lib/speechSanitizer";
+import { WebAudioStreamPlayer } from "@/lib/audio/WebAudioStreamPlayer";
 import type { BattleCard, CardRarity } from "@/types/battle";
 import {
   type ChatHistoryTurn,
@@ -160,7 +164,58 @@ function writeStoredPersona(persona: MentorPersonaId): void {
   }
 }
 
-export type SpeechStatus = "idle" | "speaking" | "paused";
+export type SpeechStatus =
+  | "idle"
+  | "fetching_script"
+  | "synthesizing"
+  | "speaking"
+  | "paused"
+  | "autoplay_blocked"
+  | "error";
+
+export interface SpeechQueueProgress {
+  current: number;
+  total: number;
+  skippedCount: number;
+}
+
+export interface PendingReplayScript {
+  messageId: string;
+  text: string;
+  persona: MentorPersonaId;
+}
+
+const RETRYABLE_SPEECH_CODES = new Set<SpeechErrorCode>([
+  "TTS_WARMING_UP",
+  "TTS_BUSY",
+  "TTS_TIMEOUT",
+  "NETWORK_ERROR",
+  "EMPTY_AUDIO",
+]);
+
+function waitForRetry(ms: number, sessionId: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      resolve(sessionId === speechSessionId);
+    }, ms);
+    const signal = speechAbortController?.signal;
+    if (signal) {
+      if (signal.aborted) {
+        clearTimeout(timer);
+        resolve(false);
+        return;
+      }
+      signal.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(timer);
+          resolve(false);
+        },
+        { once: true },
+      );
+    }
+  });
+}
 
 function readBoolStorage(key: string, fallback: boolean): boolean {
   if (typeof window === "undefined") return fallback;
@@ -183,151 +238,249 @@ function writeBoolStorage(key: string, value: boolean): void {
   }
 }
 
-// Persistent singleton exclusive Pocket TTS HTMLAudio sentence queue (survives panel minimize; zero OS speechSynthesis)
-interface ReadyAudioEntry {
-  messageId: string;
-  blob: Blob;
-}
-
-interface PendingSentenceSlot {
+// Persistent singleton Web Audio PCM stream player (survives panel minimize; zero OS speechSynthesis)
+interface PendingTurnSlot {
   messageId: string;
   text: string;
   persona: MentorPersonaId;
+  segmentIndex: number;
+  emotion?: string;
+  pace?: string;
 }
 
-const pendingSlots: PendingSentenceSlot[] = [];
-const readyAudioQueue: ReadyAudioEntry[] = [];
+const COHERENT_TURN_MAX_CHARS = 650;
+const pendingSlots: PendingTurnSlot[] = [];
 let pendingTtsCount = 0;
 let speechSessionId = 0;
 let isDrainingSlots = false;
-let activeAudio: HTMLAudioElement | null = null;
-let activeAudioUrl: string | null = null;
+let streamPlayer: WebAudioStreamPlayer | null = null;
+let streamPlayerSessionId = -1;
 let speechAbortController: AbortController | null = null;
+let nextSegmentIndex = 0;
+let consecutiveTtsFailures = 0;
 
-function revokeActiveAudio(): void {
-  if (activeAudio) {
-    activeAudio.onended = null;
-    activeAudio.onerror = null;
-    try {
-      activeAudio.pause();
-      activeAudio.src = "";
-    } catch {
-      // Ignore audio teardown errors
+function splitIntoCoherentTurns(rawText: string, maxChars = COHERENT_TURN_MAX_CHARS): string[] {
+  const cleaned = sanitizeForSpeech(rawText);
+  if (!cleaned) return [];
+  if (cleaned.length <= maxChars) return [cleaned];
+
+  const { sentences, remainder } = extractCompleteSentences(cleaned);
+  const allSentences = [
+    ...sentences,
+    ...(remainder.trim() ? [remainder.trim()] : []),
+  ];
+  const turns: string[] = [];
+  let buf = "";
+  for (const sent of allSentences) {
+    const s = sent.trim();
+    if (!s) continue;
+    if (!buf) {
+      buf = s;
+    } else if (buf.length + 1 + s.length <= maxChars) {
+      buf = `${buf} ${s}`;
+    } else {
+      turns.push(buf);
+      buf = s;
     }
-    activeAudio = null;
   }
-  if (activeAudioUrl) {
-    try {
-      URL.revokeObjectURL(activeAudioUrl);
-    } catch {
-      // Ignore revoke errors
+  if (buf) turns.push(buf);
+  return turns;
+}
+
+function getOrCreateStreamPlayer(sessionId: number): WebAudioStreamPlayer {
+  if (!streamPlayer || streamPlayerSessionId !== sessionId) {
+    if (streamPlayer) {
+      streamPlayer.stop();
     }
-    activeAudioUrl = null;
+    streamPlayerSessionId = sessionId;
+    streamPlayer = new WebAudioStreamPlayer({
+      onPlaybackStarted: () => {
+        if (sessionId !== speechSessionId) return;
+        useWorkspaceStore.setState({
+          speechStatus: "speaking",
+          speechError: null,
+        });
+      },
+      onAutoplayBlocked: () => {
+        if (sessionId !== speechSessionId) return;
+        useWorkspaceStore.setState({
+          speechStatus: "autoplay_blocked",
+          speechError: {
+            code: "AUTOPLAY_BLOCKED",
+            message: "Browser paused mentor audio. Click Play to enable voice.",
+            retryable: true,
+          },
+        });
+      },
+      onPlaybackComplete: () => {
+        if (sessionId !== speechSessionId) return;
+        if (pendingSlots.length === 0 && pendingTtsCount === 0) {
+          useWorkspaceStore.setState({
+            speechStatus: "idle",
+            activeSpeechMessageId: null,
+            activeSpeechDirection: null,
+          });
+        }
+      },
+    });
   }
+  return streamPlayer;
 }
 
 function syncIdleIfFinished(): void {
   const st = useWorkspaceStore.getState();
   if (
+    st.speechStatus === "error" ||
+    st.speechStatus === "autoplay_blocked" ||
+    st.speechStatus === "paused"
+  ) {
+    return;
+  }
+  const dbg = streamPlayer?.getDebugState();
+  const playerBusy =
+    Boolean(dbg && (dbg.activeSourceCount > 0 || dbg.pendingBufferCount > 0));
+  if (
     !st.isFetchingSpeechScript &&
     pendingTtsCount === 0 &&
     pendingSlots.length === 0 &&
-    readyAudioQueue.length === 0 &&
-    activeAudio === null
+    !playerBusy
   ) {
     useWorkspaceStore.setState({
       speechStatus: "idle",
       activeSpeechMessageId: null,
+      activeSpeechDirection: null,
     });
   }
-}
-
-function playNextReadyAudio(currentSession: number): void {
-  if (typeof window === "undefined") return;
-  if (currentSession !== speechSessionId) return;
-  if (activeAudio !== null) return;
-  if (useWorkspaceStore.getState().speechStatus === "paused") return;
-
-  const next = readyAudioQueue.shift();
-  if (!next) {
-    syncIdleIfFinished();
-    return;
-  }
-
-  if (typeof Audio === "undefined") {
-    syncIdleIfFinished();
-    return;
-  }
-
-  const url = URL.createObjectURL(next.blob);
-  const audio = new Audio(url);
-  activeAudio = audio;
-  activeAudioUrl = url;
-
-  useWorkspaceStore.setState({
-    speechStatus: "speaking",
-    activeSpeechMessageId: next.messageId,
-  });
-
-  const advance = () => {
-    if (currentSession !== speechSessionId) return;
-    revokeActiveAudio();
-    playNextReadyAudio(currentSession);
-  };
-
-  audio.onended = advance;
-  audio.onerror = advance;
-
-  void audio.play().catch(() => {
-    if (currentSession !== speechSessionId) return;
-    advance();
-  });
 }
 
 async function drainPendingSlots(currentSession: number): Promise<void> {
   if (isDrainingSlots) return;
   isDrainingSlots = true;
+  let player: WebAudioStreamPlayer | null = null;
+  let anyTurnSucceeded = false;
   try {
+    player = getOrCreateStreamPlayer(currentSession);
     while (pendingSlots.length > 0 && currentSession === speechSessionId) {
       const slot = pendingSlots.shift();
       if (!slot) break;
       if (!speechAbortController) {
         speechAbortController = new AbortController();
       }
+      const stBefore = useWorkspaceStore.getState();
+      if (
+        stBefore.speechStatus !== "speaking" &&
+        stBefore.speechStatus !== "paused" &&
+        stBefore.speechStatus !== "autoplay_blocked"
+      ) {
+        useWorkspaceStore.setState({
+          speechStatus: "synthesizing",
+          activeSpeechMessageId: slot.messageId,
+        });
+      }
+
+      const activePlayer = player;
       pendingTtsCount += 1;
-      let blob: Blob | null = null;
-      try {
-        blob = await fetchMentorTtsAudio(
-          slot.text,
-          slot.persona,
-          speechAbortController.signal,
-        );
-      } catch {
-        blob = null;
-      } finally {
+      let res = await streamSpeechPcm({
+        text: slot.text,
+        persona: slot.persona,
+        emotion: slot.emotion,
+        pace: slot.pace,
+        signal: speechAbortController.signal,
+        onChunk: (chunk) => {
+          if (currentSession === speechSessionId) {
+            activePlayer.pushPcmChunk(chunk);
+          }
+        },
+      });
+      if (currentSession === speechSessionId) {
+        pendingTtsCount = Math.max(0, pendingTtsCount - 1);
+      }
+      if (currentSession !== speechSessionId) return;
+
+      if (!res.ok && res.error.code === "ABORTED") {
+        return;
+      }
+
+      // Single 800ms retry for transient retryable errors
+      if (!res.ok && (res.error.retryable || RETRYABLE_SPEECH_CODES.has(res.error.code))) {
+        const stillActive = await waitForRetry(800, currentSession);
+        if (!stillActive || currentSession !== speechSessionId) return;
+        if (!speechAbortController) {
+          speechAbortController = new AbortController();
+        }
+        pendingTtsCount += 1;
+        res = await streamSpeechPcm({
+          text: slot.text,
+          persona: slot.persona,
+          emotion: slot.emotion,
+          pace: slot.pace,
+          signal: speechAbortController.signal,
+          onChunk: (chunk) => {
+            if (currentSession === speechSessionId) {
+              activePlayer.pushPcmChunk(chunk);
+            }
+          },
+        });
         if (currentSession === speechSessionId) {
           pendingTtsCount = Math.max(0, pendingTtsCount - 1);
         }
-      }
-      if (currentSession !== speechSessionId) return;
-      if (blob && blob.size > 0) {
-        readyAudioQueue.push({ messageId: slot.messageId, blob });
-        if (
-          activeAudio === null &&
-          useWorkspaceStore.getState().speechStatus !== "paused"
-        ) {
-          playNextReadyAudio(currentSession);
+        if (currentSession !== speechSessionId) return;
+        if (!res.ok && res.error.code === "ABORTED") {
+          return;
         }
-      } else {
-        // Fail fast on 503 / non-OK TTS response: clear remaining queue instead of storming /mentor/tts
-        cancelSpeechQueue();
-        useWorkspaceStore.setState({
-          isFetchingSpeechScript: false,
-          speechStatus: "idle",
-          activeSpeechMessageId: null,
-        });
-        return;
       }
+
+      if (res.ok) {
+        anyTurnSucceeded = true;
+        consecutiveTtsFailures = 0;
+        useWorkspaceStore.setState((state) => ({
+          speechQueueProgress: {
+            ...state.speechQueueProgress,
+            current: state.speechQueueProgress.current + 1,
+          },
+        }));
+      } else {
+        consecutiveTtsFailures += 1;
+        const isFatal =
+          res.error.code === "TTS_UNAVAILABLE" ||
+          res.error.code === "INVALID_SPEECH_TEXT";
+        const hasRemaining = pendingSlots.length > 0 || anyTurnSucceeded;
+
+        console.warn("[Mentor TTS] Turn stream failed", {
+          code: res.error.code,
+          httpStatus: res.error.httpStatus,
+          segmentIndex: slot.segmentIndex,
+          consecutiveTtsFailures,
+          hasRemaining,
+        });
+
+        if (isFatal || consecutiveTtsFailures >= 2 || !hasRemaining) {
+          pendingSlots.length = 0;
+          if (!anyTurnSucceeded) {
+            activePlayer.stop();
+          }
+          useWorkspaceStore.setState({
+            isFetchingSpeechScript: false,
+            speechStatus: "error",
+            speechError: {
+              ...res.error,
+              segmentIndex: slot.segmentIndex,
+            },
+          });
+          return;
+        }
+
+        useWorkspaceStore.setState((state) => ({
+          speechQueueProgress: {
+            ...state.speechQueueProgress,
+            skippedCount: state.speechQueueProgress.skippedCount + 1,
+          },
+        }));
+      }
+    }
+
+    if (currentSession === speechSessionId && player && anyTurnSucceeded) {
+      player.markStreamEnd();
     }
   } finally {
     if (currentSession === speechSessionId) {
@@ -341,23 +494,42 @@ async function drainPendingSlots(currentSession: number): Promise<void> {
   }
 }
 
-function enqueueSpokenChunk(
+function enqueueSpokenScript(
   messageId: string,
-  rawText: string,
+  fullScript: string,
   personaOverride?: MentorPersonaId,
+  direction?: SpeechDirectionMeta | null,
 ): void {
   if (typeof window === "undefined") return;
-  const cleaned = sanitizeForSpeech(rawText);
-  if (!cleaned) return;
+  const turns = splitIntoCoherentTurns(fullScript, COHERENT_TURN_MAX_CHARS);
+  if (turns.length === 0) return;
   const persona = personaOverride ?? useWorkspaceStore.getState().activePersona;
   const currentSession = speechSessionId;
-  pendingSlots.push({ messageId, text: cleaned, persona });
-  if (useWorkspaceStore.getState().speechStatus === "idle") {
-    useWorkspaceStore.setState({
-      speechStatus: "speaking",
-      activeSpeechMessageId: messageId,
+  for (const turn of turns) {
+    const segmentIndex = nextSegmentIndex;
+    nextSegmentIndex += 1;
+    pendingSlots.push({
+      messageId,
+      text: turn,
+      persona,
+      segmentIndex,
+      emotion: direction?.emotion,
+      pace: direction?.pace,
     });
   }
+  useWorkspaceStore.setState((state) => ({
+    speechQueueProgress: {
+      ...state.speechQueueProgress,
+      total: state.speechQueueProgress.total + turns.length,
+    },
+    ...(state.speechStatus === "idle" || state.speechStatus === "fetching_script"
+      ? {
+          speechStatus: "synthesizing" as const,
+          activeSpeechMessageId: messageId,
+          speechError: null,
+        }
+      : {}),
+  }));
   void drainPendingSlots(currentSession);
 }
 
@@ -367,11 +539,14 @@ function cancelSpeechQueue(): void {
     speechAbortController.abort();
     speechAbortController = null;
   }
-  revokeActiveAudio();
+  if (streamPlayer) {
+    streamPlayer.stop();
+  }
   pendingSlots.length = 0;
-  readyAudioQueue.length = 0;
   pendingTtsCount = 0;
   isDrainingSlots = false;
+  nextSegmentIndex = 0;
+  consecutiveTtsFailures = 0;
 }
 
 function readSolvedQuestions(): Record<string, boolean> {
@@ -556,10 +731,15 @@ interface WorkspaceState {
   isVoiceAutoSpeak: boolean;
   activePersona: MentorPersonaId;
   speechStatus: SpeechStatus;
+  speechError: SpeechErrorInfo | null;
+  speechQueueProgress: SpeechQueueProgress;
+  pendingReplayScript: PendingReplayScript | null;
   activeSpeechMessageId: string | null;
   isFetchingSpeechScript: boolean;
   lastSpokenScript: string | null;
   speechScriptsByMessageId: Record<string, string>;
+  activeSpeechDirection: SpeechDirectionMeta | null;
+  speechDirectionByMessageId: Record<string, SpeechDirectionMeta>;
   hasUnreadCrashAlert: boolean;
 
   initWorkspace: (
@@ -619,6 +799,9 @@ interface WorkspaceState {
   speakMessage: (messageId: string, content: string) => void;
   pauseSpeech: () => void;
   resumeSpeech: () => void;
+  resumeBlockedPlayback: () => void;
+  retrySpeech: () => void;
+  dismissSpeechError: () => void;
   stopSpeech: () => void;
   runScratchpad: () => Promise<void>;
   submitSolution: () => Promise<void>;
@@ -677,10 +860,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   isVoiceAutoSpeak: true,
   activePersona: "study_buddy",
   speechStatus: "idle",
+  speechError: null,
+  speechQueueProgress: { current: 0, total: 0, skippedCount: 0 },
+  pendingReplayScript: null,
   activeSpeechMessageId: null,
   isFetchingSpeechScript: false,
   lastSpokenScript: null,
   speechScriptsByMessageId: {},
+  activeSpeechDirection: null,
+  speechDirectionByMessageId: {},
   hasUnreadCrashAlert: false,
 
   initWorkspace: async (
@@ -713,6 +901,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         isVoiceAutoSpeak: readBoolStorage(MENTOR_AUTOSPEAK_KEY, true),
         activePersona: readStoredPersona(),
         speechStatus: "idle",
+        speechError: null,
+        speechQueueProgress: { current: 0, total: 0, skippedCount: 0 },
+        pendingReplayScript: null,
         activeSpeechMessageId: null,
         isFetchingSpeechScript: false,
         lastSpokenScript: null,
@@ -1551,8 +1742,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   setMentorPersona: (persona: MentorPersonaId) => {
+    cancelSpeechQueue();
     writeStoredPersona(persona);
-    set({ activePersona: persona });
+    set({
+      activePersona: persona,
+      speechStatus: "idle",
+      speechError: null,
+      speechQueueProgress: { current: 0, total: 0, skippedCount: 0 },
+      activeSpeechMessageId: null,
+      activeSpeechDirection: null,
+      isFetchingSpeechScript: false,
+    });
     void updateMentorPersona(persona).catch(() => { });
   },
 
@@ -1574,36 +1774,32 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
     set({
       isFetchingSpeechScript: true,
-      speechStatus: "speaking",
+      speechStatus: "fetching_script",
+      speechError: null,
+      speechQueueProgress: { current: 0, total: 0, skippedCount: 0 },
+      pendingReplayScript: { messageId, text: content, persona: activePersona },
       activeSpeechMessageId: messageId,
     });
 
     const cachedScript = get().speechScriptsByMessageId[messageId];
+    const cachedDirection = get().speechDirectionByMessageId[messageId] ?? null;
     if (
       cachedScript &&
       !cachedScript.startsWith("[fallback:")
     ) {
-      const { sentences, remainder } = extractCompleteSentences(cachedScript);
-      for (const s of sentences) {
-        enqueueSpokenChunk(messageId, s, activePersona);
-      }
-      if (remainder.trim()) {
-        enqueueSpokenChunk(messageId, remainder, activePersona);
-      }
-      set({ isFetchingSpeechScript: false });
+      set({
+        isFetchingSpeechScript: false,
+        activeSpeechDirection: cachedDirection,
+        pendingReplayScript: { messageId, text: cachedScript, persona: activePersona },
+      });
+      enqueueSpokenScript(messageId, cachedScript, activePersona, cachedDirection);
       syncIdleIfFinished();
       return;
     }
 
     if (!conceptSlug) {
-      const { sentences, remainder } = extractCompleteSentences(content);
-      for (const s of sentences) {
-        enqueueSpokenChunk(messageId, s, activePersona);
-      }
-      if (remainder.trim()) {
-        enqueueSpokenChunk(messageId, remainder, activePersona);
-      }
       set({ isFetchingSpeechScript: false });
+      enqueueSpokenScript(messageId, content, activePersona);
       syncIdleIfFinished();
       return;
     }
@@ -1641,16 +1837,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
               [messageId]: fullScript,
             },
           }));
-          for (const s of res.sentences) {
-            enqueueSpokenChunk(messageId, s, res.persona ?? activePersona);
-          }
+          enqueueSpokenScript(messageId, fullScript, res.persona ?? activePersona);
         } else {
-          // Graceful fallback to Kokoro TTS on sanitized message sentences (never OS speechSynthesis)
-          const { sentences, remainder } = extractCompleteSentences(content);
-          const fallbackScript = [
-            ...sentences,
-            ...(remainder.trim() ? [remainder.trim()] : []),
-          ].join(" ");
+          // Graceful fallback to Pocket TTS on sanitized message text (never OS speechSynthesis)
+          const fallbackScript = sanitizeForSpeech(content);
           console.debug(
             "[Mentor Speech Script]",
             `[fallback:markdown-strip] ${fallbackScript}`,
@@ -1664,11 +1854,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
                 }
               : state.speechScriptsByMessageId,
           }));
-          for (const s of sentences) {
-            enqueueSpokenChunk(messageId, s, activePersona);
-          }
-          if (remainder.trim()) {
-            enqueueSpokenChunk(messageId, remainder, activePersona);
+          if (fallbackScript) {
+            enqueueSpokenScript(messageId, fallbackScript, activePersona);
           }
         }
         syncIdleIfFinished();
@@ -1683,9 +1870,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   pauseSpeech: () => {
     if (typeof window === "undefined") return;
     if (get().speechStatus === "speaking") {
-      if (activeAudio) {
-        activeAudio.pause();
-      }
+      void streamPlayer?.pause();
       set({ speechStatus: "paused" });
     }
   },
@@ -1694,16 +1879,52 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     if (typeof window === "undefined") return;
     if (get().speechStatus === "paused") {
       set({ speechStatus: "speaking" });
-      if (activeAudio) {
-        void activeAudio.play().catch(() => { });
-      } else if (readyAudioQueue.length > 0) {
-        playNextReadyAudio(speechSessionId);
-      } else if (pendingSlots.length > 0) {
-        void drainPendingSlots(speechSessionId);
-      } else {
-        syncIdleIfFinished();
-      }
+      void streamPlayer?.resume().then((ok) => {
+        if (!ok && get().speechStatus === "speaking") {
+          syncIdleIfFinished();
+        }
+      });
     }
+  },
+
+  resumeBlockedPlayback: () => {
+    if (typeof window === "undefined") return;
+    if (get().speechStatus !== "autoplay_blocked") return;
+    const currentSession = speechSessionId;
+    if (!streamPlayer) {
+      set({ speechStatus: "idle", speechError: null });
+      return;
+    }
+    void streamPlayer.resume().then((ok) => {
+      if (currentSession !== speechSessionId) return;
+      if (ok) {
+        set({ speechStatus: "speaking", speechError: null });
+      } else {
+        set({
+          speechStatus: "autoplay_blocked",
+          speechError: {
+            code: "AUTOPLAY_BLOCKED",
+            message: "Browser paused mentor audio. Click Play to enable voice.",
+            retryable: true,
+          },
+        });
+      }
+    });
+  },
+
+  retrySpeech: () => {
+    const pending = get().pendingReplayScript;
+    if (!pending) return;
+    get().speakMessage(pending.messageId, pending.text);
+  },
+
+  dismissSpeechError: () => {
+    set((state) => ({
+      speechError: null,
+      speechStatus: state.speechStatus === "error" ? "idle" : state.speechStatus,
+      activeSpeechMessageId:
+        state.speechStatus === "error" ? null : state.activeSpeechMessageId,
+    }));
   },
 
   stopSpeech: () => {
@@ -1711,7 +1932,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set({
       isFetchingSpeechScript: false,
       speechStatus: "idle",
+      speechError: null,
+      speechQueueProgress: { current: 0, total: 0, skippedCount: 0 },
       activeSpeechMessageId: null,
+      activeSpeechDirection: null,
     });
   },
 
@@ -2019,6 +2243,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const assistantMsgId = `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     let leakGuardTriggered = false;
 
+    // Interrupt any active speech immediately when user sends a new prompt
+    cancelSpeechQueue();
+    set({
+      speechStatus: get().isVoiceAutoSpeak ? "fetching_script" : "idle",
+      speechError: null,
+      speechQueueProgress: { current: 0, total: 0, skippedCount: 0 },
+      activeSpeechMessageId: get().isVoiceAutoSpeak ? assistantMsgId : null,
+      isFetchingSpeechScript: get().isVoiceAutoSpeak,
+    });
+
     await streamMentorChat(
       {
         user_id: user.id,
@@ -2048,27 +2282,53 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           leakGuardTriggered = triggered;
           set({ streamingBuffer: sanitizedContent });
         },
-        onSpeechScript: (script: string, sentences: string[]) => {
+        onSpeechScript: (script: string, sentences: string[], meta) => {
           const fullScript = script || sentences.join(" ");
-          if (!fullScript) return;
-          console.debug("[Mentor Speech Script]", fullScript);
+          const direction = meta?.direction ?? null;
+          if (!fullScript) {
+            set({ isFetchingSpeechScript: false });
+            syncIdleIfFinished();
+            return;
+          }
+          console.debug("[Mentor Speech Script]", {
+            speechSource: meta?.speechSource ?? "delimiter",
+            messageId: meta?.messageId ?? assistantMsgId,
+            direction,
+            script: fullScript,
+          });
           set((state) => ({
             lastSpokenScript: fullScript,
+            isFetchingSpeechScript: false,
+            activeSpeechDirection: direction,
+            pendingReplayScript: {
+              messageId: assistantMsgId,
+              text: fullScript,
+              persona: activePersona,
+            },
             speechScriptsByMessageId: {
               ...state.speechScriptsByMessageId,
               [assistantMsgId]: fullScript,
             },
+            speechDirectionByMessageId: direction
+              ? {
+                  ...state.speechDirectionByMessageId,
+                  [assistantMsgId]: direction,
+                }
+              : state.speechDirectionByMessageId,
           }));
-          if (get().isVoiceAutoSpeak && sentences.length > 0) {
+          if (get().isVoiceAutoSpeak && fullScript) {
             cancelSpeechQueue();
             set({
               isFetchingSpeechScript: false,
-              speechStatus: "speaking",
+              speechStatus: "synthesizing",
+              speechError: null,
+              speechQueueProgress: { current: 0, total: 0, skippedCount: 0 },
               activeSpeechMessageId: assistantMsgId,
+              activeSpeechDirection: direction,
             });
-            for (const s of sentences) {
-              enqueueSpokenChunk(assistantMsgId, s, activePersona);
-            }
+            enqueueSpokenScript(assistantMsgId, fullScript, activePersona, direction);
+            syncIdleIfFinished();
+          } else {
             syncIdleIfFinished();
           }
         },
@@ -2093,15 +2353,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
             messages: [...state.messages, assistantMsg],
             isStreamingChat: false,
             streamingBuffer: "",
+            isFetchingSpeechScript: false,
           }));
+          syncIdleIfFinished();
           activeChatAbort = null;
         },
         onError: (errMsg: string) => {
           set({
             isStreamingChat: false,
             streamingBuffer: "",
+            isFetchingSpeechScript: false,
             errorBanner: `Mentor chat error: ${errMsg}`,
           });
+          syncIdleIfFinished();
           activeChatAbort = null;
         },
       },

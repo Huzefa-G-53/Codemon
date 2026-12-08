@@ -1,24 +1,54 @@
-"""Local Kyutai Pocket TTS neural text-to-speech synthesis (CPU, zero API keys)."""
+"""Local Kyutai Pocket TTS neural text-to-speech synthesis (CPU, single-worker queue, 24kHz PCM streaming & WAV)."""
 
 from __future__ import annotations
 
 import asyncio
+from collections import deque
+from collections.abc import AsyncGenerator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import io
 import logging
 import os
 import re
 import threading
+import time
 from typing import Any
+from uuid import uuid4
 import wave
 
 import numpy as np
+
+from app.services.domain_types import PersonaId
 
 os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 
 logger = logging.getLogger(__name__)
 
-from app.services.domain_types import PersonaId
+
+class TTSSynthesisError(RuntimeError):
+    """Typed Pocket TTS error carrying an HTTP status, machine-readable code, and retryability."""
+
+    def __init__(
+        self,
+        code: str,
+        detail: str,
+        *,
+        http_status: int,
+        retryable: bool,
+    ) -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+        self.http_status = http_status
+        self.retryable = retryable
+
+    def to_payload(self) -> dict[str, object]:
+        return {
+            "error_code": self.code,
+            "detail": self.detail,
+            "retryable": self.retryable,
+        }
 
 
 @dataclass(frozen=True)
@@ -35,6 +65,11 @@ PERSONA_POCKET_VOICES: dict[PersonaId, str] = {
     "systems_architect": "marius",
 }
 
+_PERSONA_ALIASES: dict[str, str] = {
+    **PERSONA_POCKET_VOICES,
+    "over_smart_rival": "javert",
+}
+
 PERSONA_NEURAL_VOICES: dict[PersonaId, NeuralVoiceProfile] = {
     persona: NeuralVoiceProfile(voice=voice)
     for persona, voice in PERSONA_POCKET_VOICES.items()
@@ -42,8 +77,11 @@ PERSONA_NEURAL_VOICES: dict[PersonaId, NeuralVoiceProfile] = {
 
 _DEFAULT_VOICE_NAME = PERSONA_POCKET_VOICES["study_buddy"]
 _DEFAULT_SAMPLE_RATE = 24000
-_TTS_TIMEOUT_SEC = 45.0
-_MAX_TTS_CHARS = 1200
+_TTS_TIMEOUT_SEC = 30.0
+_INTER_CHUNK_TIMEOUT_SEC = 8.0
+_MAX_TTS_CHARS = 2400
+_COHERENT_TURN_MAX_CHARS = 650
+_MAX_PENDING_QUEUE = 4
 
 _EMOJI_RE = re.compile(
     "[\U0001F300-\U0001FAFF\U00002600-\U000027BF\uFE0F]+", flags=re.UNICODE
@@ -54,7 +92,7 @@ def resolve_voice_for_persona(persona: str | None) -> str:
     """Map a Mentor persona ID to its built-in Pocket TTS preset voice, with safe default."""
     if not persona:
         return _DEFAULT_VOICE_NAME
-    return PERSONA_POCKET_VOICES.get(persona.strip(), _DEFAULT_VOICE_NAME)  # type: ignore[arg-type]
+    return _PERSONA_ALIASES.get(persona.strip(), _DEFAULT_VOICE_NAME)
 
 
 def normalize_code_for_speech(raw: str) -> str:
@@ -101,7 +139,7 @@ def normalize_code_for_speech(raw: str) -> str:
     text = re.sub(r"\[\s*\]", "", text)
     text = re.sub(r";+", "", text)
 
-    # 5. Strip remaining Markdown formatting markers
+    # 5. Strip remaining Markdown formatting markers (preserve expressive punctuation: ..., —, --, :, !, ?)
     text = re.sub(r"^\s*[-*+#>]+\s*", "", text, flags=re.MULTILINE)
     text = re.sub(r"[\[\]{}<>*_~#|`]+", "", text)
     text = re.sub(r"\s+", " ", text).strip()
@@ -116,39 +154,80 @@ def sanitize_tts_text(raw: str) -> str:
     return text[:_MAX_TTS_CHARS]
 
 
-def preprocess_tts_text(raw: str) -> str:
-    """Normalize code symbols and punctuation pauses for Pocket TTS synthesis."""
+def prepare_speech_text(raw: str) -> str:
+    """Normalize code tokens for speech while preserving expressive prosody punctuation (..., —, :, !, ?)."""
     clean = sanitize_tts_text(raw)
     if not clean:
         return ""
-    clean = re.sub(r"\.{3,}|…", ". ", clean)
-    clean = re.sub(r"\s*[—–]\s*", ", ", clean)
-    clean = re.sub(r"\s*[:;]\s*", ", ", clean)
-    return re.sub(r"\s+", " ", clean).strip()
+    clean = re.sub(r"\b(?:NULL|nullptr)\b", "null", clean)
+    clean = re.sub(r"\s+", " ", clean).strip()
+    return clean
+
+
+def split_into_coherent_turns(
+    text: str,
+    *,
+    max_chars: int = _COHERENT_TURN_MAX_CHARS,
+) -> list[str]:
+    """Keep multi-sentence turns intact up to max_chars; only split at paragraph/sentence boundaries."""
+    clean = prepare_speech_text(text)
+    if not clean:
+        return []
+    if len(clean) <= max_chars:
+        return [clean]
+
+    sentences = [
+        s.strip()
+        for s in re.split(r"(?<=[.!?])\s+|\n+", clean)
+        if s.strip()
+    ]
+    turns: list[str] = []
+    buf = ""
+    for sent in sentences:
+        if not buf:
+            buf = sent
+        elif len(buf) + 1 + len(sent) <= max_chars:
+            buf = f"{buf} {sent}"
+        else:
+            turns.append(buf)
+            buf = sent
+    if buf:
+        turns.append(buf)
+    return turns
+
+
+def preprocess_tts_text(raw: str) -> str:
+    """Alias for prosody-preserving prepare_speech_text."""
+    return prepare_speech_text(raw)
 
 
 def preprocess_kokoro_text(raw: str, *, use_pause_markers: bool = False) -> str:
-    """Backward-compatible alias for preprocess_tts_text."""
+    """Backward-compatible alias for prepare_speech_text (Pocket TTS)."""
     _ = use_pause_markers
-    return preprocess_tts_text(raw)
+    return prepare_speech_text(raw)
 
 
+# Dedicated single-worker CPU executor physically prevents concurrent Pocket TTS inferences
+_TTS_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pocket-tts-worker")
 _MODEL_LOCK = threading.Lock()
+_STATE_LOCK = threading.Lock()
+
 _TTS_MODEL: Any | None = None
 _VOICE_STATES: dict[str, Any] = {}
-_SYNTH_LOCK: asyncio.Lock | None = None
 
-
-def _get_synth_lock() -> asyncio.Lock:
-    global _SYNTH_LOCK
-    if _SYNTH_LOCK is None:
-        _SYNTH_LOCK = asyncio.Lock()
-    return _SYNTH_LOCK
+_active_job_id: str | None = None
+_pending_queue_depth: int = 0
+_cancelled_job_ids: set[str] = set()
+_is_warming: bool = False
+_last_error: str | None = None
+_last_synth_ms: float | None = None
+_last_ttfc_ms: float | None = None
+_synth_durations_ms: deque[float] = deque(maxlen=50)
 
 
 def get_pocket_tts_model() -> Any:
     """Return the process-wide lazy-loaded Pocket TTSModel singleton (thread-safe)."""
-    global _TTS_MODEL
+    global _TTS_MODEL, _last_error
     if _TTS_MODEL is None:
         with _MODEL_LOCK:
             if _TTS_MODEL is None:
@@ -156,28 +235,48 @@ def get_pocket_tts_model() -> Any:
                     from pocket_tts import TTSModel
 
                     _TTS_MODEL = TTSModel.load_model()
-                except Exception:
+                except Exception as exc:
+                    _last_error = f"Model load failed: {exc}"
                     logger.exception("Failed to initialize Pocket TTSModel.load_model()")
-                    raise
+                    raise TTSSynthesisError(
+                        "TTS_UNAVAILABLE",
+                        f"Pocket TTS model unavailable: {exc}",
+                        http_status=503,
+                        retryable=False,
+                    ) from exc
     return _TTS_MODEL
 
 
-def get_voice_state(voice_name: str) -> Any:
-    """Return the cached voice_state for a preset voice, encoding it once per voice (thread-safe)."""
+def get_voice_state(
+    voice_name: str,
+    *,
+    prompt_override: str | None = None,
+) -> Any:
+    """Return the cached voice_state for a preset voice or reference WAV path, encoding once per key (thread-safe)."""
+    global _last_error
     cached = _VOICE_STATES.get(voice_name)
     if cached is not None:
         return cached
     model = get_pocket_tts_model()
+    prompt_arg = prompt_override or voice_name
     with _MODEL_LOCK:
         cached = _VOICE_STATES.get(voice_name)
         if cached is None:
             try:
-                cached = model.get_state_for_audio_prompt(voice_name)
-            except Exception:
+                cached = model.get_state_for_audio_prompt(prompt_arg)
+            except Exception as exc:
+                _last_error = f"Voice state load failed ({voice_name}): {exc}"
                 logger.exception(
-                    "Failed to load Pocket TTS voice state for preset '%s'", voice_name
+                    "Failed to load Pocket TTS voice state for '%s' (prompt=%s)",
+                    voice_name,
+                    prompt_arg,
                 )
-                raise
+                raise TTSSynthesisError(
+                    "TTS_UNAVAILABLE",
+                    f"Pocket TTS voice '{voice_name}' unavailable: {exc}",
+                    http_status=503,
+                    retryable=False,
+                ) from exc
             _VOICE_STATES[voice_name] = cached
         return cached
 
@@ -194,6 +293,12 @@ def _to_float32_mono(waveform: Any) -> np.ndarray:
     return arr
 
 
+def _float32_to_pcm16le(audio: np.ndarray) -> bytes:
+    """Clip float32 samples to [-1, 1] and pack as 16-bit signed little-endian PCM bytes."""
+    clipped = np.clip(audio, -1.0, 1.0)
+    return (clipped * 32767.0).astype("<i2").tobytes()
+
+
 def _trim_silence(
     audio: np.ndarray,
     sample_rate: int,
@@ -201,7 +306,7 @@ def _trim_silence(
     threshold: float = 0.008,
     pad_ms: int = 35,
 ) -> np.ndarray:
-    """Trim excessive leading and trailing silence while preserving a short natural pad."""
+    """Trim excessive leading and trailing silence for batch WAV clips only."""
     if audio.size == 0:
         return audio
     non_silent = np.flatnonzero(np.abs(audio) > threshold)
@@ -215,27 +320,140 @@ def _trim_silence(
 
 def _encode_wav_bytes(audio: np.ndarray, sample_rate: int = _DEFAULT_SAMPLE_RATE) -> bytes:
     """Encode 1D float32 waveform in [-1, 1] as standard 16-bit PCM WAV bytes."""
-    clipped = np.clip(audio, -1.0, 1.0)
-    pcm16 = (clipped * 32767.0).astype(np.int16)
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
         wf.setframerate(sample_rate)
-        wf.writeframes(pcm16.tobytes())
+        wf.writeframes(_float32_to_pcm16le(audio))
     return buf.getvalue()
 
 
-def _synthesize_sync(clean_text: str, voice_name: str) -> bytes:
+def _synthesize_sync(
+    clean_text: str,
+    voice_name: str,
+    prompt_override: str | None = None,
+) -> tuple[bytes, float]:
+    """Run batch Pocket TTS synthesis on CPU, validate waveform & WAV header, and return (wav_bytes, audio_duration_ms)."""
     model = get_pocket_tts_model()
-    voice_state = get_voice_state(voice_name)
+    voice_state = get_voice_state(voice_name, prompt_override=prompt_override)
     waveform = model.generate_audio(voice_state, clean_text)
     audio = _to_float32_mono(waveform)
-    if audio.size == 0:
-        return b""
+    if (
+        audio.size == 0
+        or not bool(np.all(np.isfinite(audio)))
+        or float(np.max(np.abs(audio))) <= 1e-6
+    ):
+        raise TTSSynthesisError(
+            "EMPTY_AUDIO",
+            "Pocket TTS produced empty or silent audio waveform.",
+            http_status=502,
+            retryable=True,
+        )
     sample_rate = int(getattr(model, "sample_rate", _DEFAULT_SAMPLE_RATE) or _DEFAULT_SAMPLE_RATE)
     trimmed = _trim_silence(audio, sample_rate)
-    return _encode_wav_bytes(trimmed, sample_rate)
+    wav_bytes = _encode_wav_bytes(trimmed, sample_rate)
+    if len(wav_bytes) <= 44 or wav_bytes[:4] != b"RIFF" or wav_bytes[8:12] != b"WAVE":
+        raise TTSSynthesisError(
+            "EMPTY_AUDIO",
+            "Pocket TTS produced invalid WAV bytes.",
+            http_status=502,
+            retryable=True,
+        )
+    audio_duration_ms = (trimmed.size / sample_rate) * 1000.0
+    return wav_bytes, audio_duration_ms
+
+
+def _run_worker_job(
+    job_id: str,
+    clean_text: str,
+    voice_name: str,
+    persona: str,
+    enqueued_at: float,
+    prompt_override: str | None = None,
+) -> tuple[bytes, float]:
+    """Execute one batch Pocket TTS job inside the dedicated single-worker executor."""
+    global _active_job_id, _pending_queue_depth, _last_error, _last_synth_ms
+
+    with _STATE_LOCK:
+        _pending_queue_depth = max(0, _pending_queue_depth - 1)
+        if job_id in _cancelled_job_ids:
+            _cancelled_job_ids.discard(job_id)
+            logger.info(
+                "tts_request job_id=%s persona=%s char_len=%d queue_wait_ms=%.1f synth_ms=0.0 audio_duration_ms=0.0 rtf=0.000 status=cancelled_in_queue",
+                job_id,
+                persona,
+                len(clean_text),
+                (time.perf_counter() - enqueued_at) * 1000.0,
+            )
+            raise TTSSynthesisError(
+                "TTS_TIMEOUT",
+                "TTS job was cancelled before execution.",
+                http_status=504,
+                retryable=True,
+            )
+        _active_job_id = job_id
+
+    queue_wait_ms = (time.perf_counter() - enqueued_at) * 1000.0
+    synth_start = time.perf_counter()
+    try:
+        wav_bytes, audio_duration_ms = _synthesize_sync(
+            clean_text, voice_name, prompt_override=prompt_override
+        )
+        synth_ms = (time.perf_counter() - synth_start) * 1000.0
+        rtf = (synth_ms / audio_duration_ms) if audio_duration_ms > 0 else 0.0
+        with _STATE_LOCK:
+            _last_error = None
+            _last_synth_ms = round(synth_ms, 2)
+            _synth_durations_ms.append(synth_ms)
+        logger.info(
+            "tts_request job_id=%s persona=%s char_len=%d queue_wait_ms=%.1f synth_ms=%.1f audio_duration_ms=%.1f rtf=%.3f status=ok",
+            job_id,
+            persona,
+            len(clean_text),
+            queue_wait_ms,
+            synth_ms,
+            audio_duration_ms,
+            rtf,
+        )
+        return wav_bytes, synth_ms
+    except TTSSynthesisError as exc:
+        synth_ms = (time.perf_counter() - synth_start) * 1000.0
+        with _STATE_LOCK:
+            _last_error = f"{exc.code}: {exc.detail}"
+        logger.warning(
+            "tts_request job_id=%s persona=%s char_len=%d queue_wait_ms=%.1f synth_ms=%.1f audio_duration_ms=0.0 rtf=0.000 status=%s",
+            job_id,
+            persona,
+            len(clean_text),
+            queue_wait_ms,
+            synth_ms,
+            exc.code,
+        )
+        raise
+    except Exception as exc:
+        synth_ms = (time.perf_counter() - synth_start) * 1000.0
+        with _STATE_LOCK:
+            _last_error = str(exc)
+        logger.exception(
+            "tts_request job_id=%s persona=%s char_len=%d queue_wait_ms=%.1f synth_ms=%.1f audio_duration_ms=0.0 rtf=0.000 status=error",
+            job_id,
+            persona,
+            len(clean_text),
+            queue_wait_ms,
+            synth_ms,
+        )
+        raise TTSSynthesisError(
+            "TTS_UNAVAILABLE",
+            f"Pocket TTS synthesis error: {exc}",
+            http_status=503,
+            retryable=False,
+        ) from exc
+    finally:
+        with _STATE_LOCK:
+            if _active_job_id == job_id:
+                _active_job_id = None
+            _cancelled_job_ids.discard(job_id)
 
 
 async def synthesize_speech_wav(
@@ -243,27 +461,423 @@ async def synthesize_speech_wav(
     persona: str | None = "study_buddy",
     *,
     timeout_sec: float = _TTS_TIMEOUT_SEC,
+    voice_cache_key: str | None = None,
+    voice_prompt_override: str | None = None,
 ) -> bytes:
-    """Synthesize spoken 16-bit PCM WAV bytes locally on CPU using Kyutai Pocket TTS."""
-    clean_text = preprocess_tts_text(text)
+    """Synthesize spoken 16-bit PCM WAV bytes on the dedicated single-worker Pocket TTS queue."""
+    global _pending_queue_depth, _last_error
+
+    clean_text = prepare_speech_text(text)
     if not clean_text:
-        return b""
+        raise TTSSynthesisError(
+            "INVALID_SPEECH_TEXT",
+            "Speech text is empty or contains no speakable characters.",
+            http_status=422,
+            retryable=False,
+        )
 
-    voice_name = resolve_voice_for_persona(persona)
+    voice_name = voice_cache_key or resolve_voice_for_persona(persona)
+    persona_label = (persona or "study_buddy").strip() or "study_buddy"
+    job_id = uuid4().hex[:10]
+    enqueued_at = time.perf_counter()
 
-    async def _run() -> bytes:
-        async with _get_synth_lock():
-            return await asyncio.to_thread(_synthesize_sync, clean_text, voice_name)
+    with _STATE_LOCK:
+        if _is_warming and _TTS_MODEL is None:
+            raise TTSSynthesisError(
+                "TTS_WARMING_UP",
+                "Voice engine is still warming up. Please retry in a moment.",
+                http_status=503,
+                retryable=True,
+            )
+        if _pending_queue_depth >= _MAX_PENDING_QUEUE:
+            raise TTSSynthesisError(
+                "TTS_BUSY",
+                "Voice engine is busy processing earlier sentences. Retry shortly.",
+                http_status=503,
+                retryable=True,
+            )
+        _pending_queue_depth += 1
 
-    return await asyncio.wait_for(_run(), timeout=timeout_sec)
+    loop = asyncio.get_running_loop()
+    fut = loop.run_in_executor(
+        _TTS_EXECUTOR,
+        _run_worker_job,
+        job_id,
+        clean_text,
+        voice_name,
+        persona_label,
+        enqueued_at,
+        voice_prompt_override,
+    )
+    try:
+        wav_bytes, _ = await asyncio.wait_for(asyncio.shield(fut), timeout=timeout_sec)
+        return wav_bytes
+    except (TimeoutError, asyncio.TimeoutError) as exc:
+        with _STATE_LOCK:
+            _cancelled_job_ids.add(job_id)
+            _last_error = f"TTS_TIMEOUT: exceeded {timeout_sec:.1f}s"
+        logger.warning(
+            "tts_request job_id=%s persona=%s char_len=%d queue_wait_ms=%.1f synth_ms=0.0 audio_duration_ms=0.0 rtf=0.000 status=TTS_TIMEOUT",
+            job_id,
+            persona_label,
+            len(clean_text),
+            (time.perf_counter() - enqueued_at) * 1000.0,
+        )
+        raise TTSSynthesisError(
+            "TTS_TIMEOUT",
+            f"Voice synthesis timed out after {int(timeout_sec)}s.",
+            http_status=504,
+            retryable=True,
+        ) from exc
+    except asyncio.CancelledError:
+        with _STATE_LOCK:
+            _cancelled_job_ids.add(job_id)
+        raise
+
+
+def _push_stream_item(
+    loop: asyncio.AbstractEventLoop,
+    queue: asyncio.Queue[bytes | Exception | None],
+    item: bytes | Exception | None,
+    cancel_event: threading.Event,
+) -> bool:
+    """Thread-safe push into asyncio.Queue with backpressure while respecting cancel_event."""
+    if loop.is_closed():
+        return False
+    if item is None or isinstance(item, Exception):
+        def _put_terminal() -> None:
+            try:
+                queue.put_nowait(item)
+            except asyncio.QueueFull:
+                try:
+                    queue.get_nowait()
+                    queue.put_nowait(item)
+                except Exception:
+                    pass
+
+        loop.call_soon_threadsafe(_put_terminal)
+        return True
+
+    fut = asyncio.run_coroutine_threadsafe(queue.put(item), loop)
+    while not fut.done():
+        if cancel_event.is_set() or loop.is_closed():
+            fut.cancel()
+            return False
+        time.sleep(0.01)
+    try:
+        fut.result()
+        return True
+    except Exception:
+        return False
+
+
+def _stream_audio_iter(model: Any, voice_state: Any, turn_text: str, cancel_event: threading.Event):
+    """Call model.generate_audio_stream with stop=cancel_event if supported, else without."""
+    stream_fn = getattr(model, "generate_audio_stream", None)
+    if callable(stream_fn):
+        try:
+            return stream_fn(voice_state, turn_text, stop=cancel_event)
+        except TypeError:
+            return stream_fn(voice_state, turn_text)
+    return iter([model.generate_audio(voice_state, turn_text)])
+
+
+def _run_stream_worker_job(
+    job_id: str,
+    turns: list[str],
+    voice_name: str,
+    persona: str,
+    enqueued_at: float,
+    loop: asyncio.AbstractEventLoop,
+    queue: asyncio.Queue[bytes | Exception | None],
+    cancel_event: threading.Event,
+    prompt_override: str | None = None,
+) -> None:
+    """Execute one cooperative streaming Pocket TTS job inside the single-worker executor."""
+    global _active_job_id, _pending_queue_depth, _last_error, _last_synth_ms, _last_ttfc_ms
+
+    with _STATE_LOCK:
+        _pending_queue_depth = max(0, _pending_queue_depth - 1)
+        if cancel_event.is_set() or job_id in _cancelled_job_ids:
+            _cancelled_job_ids.discard(job_id)
+            _push_stream_item(loop, queue, None, cancel_event)
+            return
+        _active_job_id = job_id
+
+    queue_wait_ms = (time.perf_counter() - enqueued_at) * 1000.0
+    synth_start = time.perf_counter()
+    first_chunk_ms: float | None = None
+    total_samples = 0
+    total_chars = sum(len(t) for t in turns)
+    sample_rate = _DEFAULT_SAMPLE_RATE
+
+    try:
+        model = get_pocket_tts_model()
+        sample_rate = int(getattr(model, "sample_rate", _DEFAULT_SAMPLE_RATE) or _DEFAULT_SAMPLE_RATE)
+        voice_state = get_voice_state(voice_name, prompt_override=prompt_override)
+
+        for turn_text in turns:
+            if cancel_event.is_set():
+                break
+            for raw_chunk in _stream_audio_iter(model, voice_state, turn_text, cancel_event):
+                if cancel_event.is_set():
+                    break
+                audio = _to_float32_mono(raw_chunk)
+                if audio.size == 0 or not bool(np.all(np.isfinite(audio))):
+                    continue
+                pcm_bytes = _float32_to_pcm16le(audio)
+                if not pcm_bytes:
+                    continue
+                if first_chunk_ms is None:
+                    first_chunk_ms = (time.perf_counter() - synth_start) * 1000.0
+                total_samples += audio.size
+                if not _push_stream_item(loop, queue, pcm_bytes, cancel_event):
+                    break
+                if cancel_event.is_set():
+                    break
+
+        if not cancel_event.is_set() and total_samples == 0:
+            raise TTSSynthesisError(
+                "EMPTY_AUDIO",
+                "Pocket TTS stream produced zero audio samples.",
+                http_status=502,
+                retryable=True,
+            )
+
+        total_synth_ms = (time.perf_counter() - synth_start) * 1000.0
+        audio_duration_ms = (total_samples / sample_rate) * 1000.0 if sample_rate else 0.0
+        rtf = (total_synth_ms / audio_duration_ms) if audio_duration_ms > 0 else 0.0
+        status_label = "cancelled" if cancel_event.is_set() else "ok"
+
+        if not cancel_event.is_set():
+            with _STATE_LOCK:
+                _last_error = None
+                _last_synth_ms = round(total_synth_ms, 2)
+                _last_ttfc_ms = round(first_chunk_ms, 2) if first_chunk_ms is not None else None
+                _synth_durations_ms.append(total_synth_ms)
+
+        logger.info(
+            "tts_stream job_id=%s persona=%s char_len=%d turns=%d queue_wait_ms=%.1f ttfc_ms=%.1f total_synth_ms=%.1f audio_duration_ms=%.1f rtf=%.3f status=%s",
+            job_id,
+            persona,
+            total_chars,
+            len(turns),
+            queue_wait_ms,
+            first_chunk_ms or 0.0,
+            total_synth_ms,
+            audio_duration_ms,
+            rtf,
+            status_label,
+        )
+        with _STATE_LOCK:
+            if _active_job_id == job_id:
+                _active_job_id = None
+            _cancelled_job_ids.discard(job_id)
+        _push_stream_item(loop, queue, None, cancel_event)
+    except TTSSynthesisError as exc:
+        with _STATE_LOCK:
+            _last_error = f"{exc.code}: {exc.detail}"
+        logger.warning(
+            "tts_stream job_id=%s persona=%s char_len=%d queue_wait_ms=%.1f status=%s",
+            job_id,
+            persona,
+            total_chars,
+            queue_wait_ms,
+            exc.code,
+        )
+        _push_stream_item(loop, queue, exc, cancel_event)
+    except Exception as exc:
+        with _STATE_LOCK:
+            _last_error = str(exc)
+        logger.exception(
+            "tts_stream job_id=%s persona=%s char_len=%d queue_wait_ms=%.1f status=error",
+            job_id,
+            persona,
+            total_chars,
+            queue_wait_ms,
+        )
+        _push_stream_item(
+            loop,
+            queue,
+            TTSSynthesisError(
+                "TTS_UNAVAILABLE",
+                f"Pocket TTS stream error: {exc}",
+                http_status=503,
+                retryable=False,
+            ),
+            cancel_event,
+        )
+    finally:
+        with _STATE_LOCK:
+            if _active_job_id == job_id:
+                _active_job_id = None
+            _cancelled_job_ids.discard(job_id)
+
+
+async def stream_speech_pcm(
+    text: str,
+    persona: str | None = "study_buddy",
+    *,
+    inter_chunk_timeout_sec: float = _INTER_CHUNK_TIMEOUT_SEC,
+    cancel_event: threading.Event | None = None,
+    voice_cache_key: str | None = None,
+    voice_prompt_override: str | None = None,
+) -> AsyncGenerator[bytes, None]:
+    """Stream raw 24,000 Hz 16-bit mono little-endian PCM chunks from the single-worker Pocket TTS queue."""
+    global _pending_queue_depth, _last_error
+
+    turns = split_into_coherent_turns(text, max_chars=_COHERENT_TURN_MAX_CHARS)
+    if not turns:
+        raise TTSSynthesisError(
+            "INVALID_SPEECH_TEXT",
+            "Speech text is empty or contains no speakable characters.",
+            http_status=422,
+            retryable=False,
+        )
+
+    voice_name = voice_cache_key or resolve_voice_for_persona(persona)
+    persona_label = (persona or "study_buddy").strip() or "study_buddy"
+    job_id = uuid4().hex[:10]
+    enqueued_at = time.perf_counter()
+    ev = cancel_event if cancel_event is not None else threading.Event()
+
+    with _STATE_LOCK:
+        if _is_warming and _TTS_MODEL is None:
+            raise TTSSynthesisError(
+                "TTS_WARMING_UP",
+                "Voice engine is still warming up. Please retry in a moment.",
+                http_status=503,
+                retryable=True,
+            )
+        if _pending_queue_depth >= _MAX_PENDING_QUEUE:
+            raise TTSSynthesisError(
+                "TTS_BUSY",
+                "Voice engine is busy processing earlier turns. Retry shortly.",
+                http_status=503,
+                retryable=True,
+            )
+        _pending_queue_depth += 1
+
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[bytes | Exception | None] = asyncio.Queue(maxsize=32)
+    _TTS_EXECUTOR.submit(
+        _run_stream_worker_job,
+        job_id,
+        turns,
+        voice_name,
+        persona_label,
+        enqueued_at,
+        loop,
+        queue,
+        ev,
+        voice_prompt_override,
+    )
+
+    chunks_yielded = 0
+    try:
+        while True:
+            try:
+                item = await asyncio.wait_for(
+                    queue.get(), timeout=inter_chunk_timeout_sec
+                )
+            except (TimeoutError, asyncio.TimeoutError) as exc:
+                ev.set()
+                with _STATE_LOCK:
+                    _cancelled_job_ids.add(job_id)
+                    _last_error = (
+                        f"TTS_STREAM_STALLED: no PCM chunk for {inter_chunk_timeout_sec:.1f}s"
+                    )
+                logger.warning(
+                    "TTS_STREAM_STALLED job_id=%s persona=%s chunks_yielded=%d idle_timeout_s=%.1f",
+                    job_id,
+                    persona_label,
+                    chunks_yielded,
+                    inter_chunk_timeout_sec,
+                )
+                if chunks_yielded == 0:
+                    raise TTSSynthesisError(
+                        "TTS_TIMEOUT",
+                        f"Voice stream stalled before first audio chunk ({inter_chunk_timeout_sec:.1f}s).",
+                        http_status=504,
+                        retryable=True,
+                    ) from exc
+                return
+
+            if item is None:
+                return
+            if isinstance(item, Exception):
+                if chunks_yielded == 0:
+                    raise item
+                return
+            chunks_yielded += 1
+            yield item
+    finally:
+        ev.set()
+        with _STATE_LOCK:
+            _cancelled_job_ids.add(job_id)
+
+
+def get_tts_health() -> dict[str, object]:
+    """Return live Pocket TTS engine readiness, loaded voices, queue depth, and latency telemetry."""
+    with _STATE_LOCK:
+        active_jobs = 1 if _active_job_id is not None else 0
+        queue_depth = _pending_queue_depth
+        last_error = _last_error
+        last_synth_ms = _last_synth_ms
+        last_ttfc_ms = _last_ttfc_ms
+        avg_synth_ms = (
+            round(sum(_synth_durations_ms) / len(_synth_durations_ms), 2)
+            if _synth_durations_ms
+            else None
+        )
+        warming = _is_warming
+    loaded_voices = sorted(_VOICE_STATES.keys())
+    if _TTS_MODEL is not None:
+        status_str = "ready"
+    elif warming:
+        status_str = "warming"
+    elif last_error:
+        status_str = "error"
+    else:
+        status_str = "warming"
+    from app.core.config import settings
+
+    return {
+        "status": status_str,
+        "engine": "pocket_tts",
+        "active_provider": settings.TTS_PROVIDER,
+        "cloud_fallback_enabled": settings.TTS_CLOUD_FALLBACK_TO_LOCAL,
+        "loaded_voices": loaded_voices,
+        "active_jobs": active_jobs,
+        "queue_depth": queue_depth,
+        "last_error": last_error,
+        "last_synth_ms": last_synth_ms,
+        "last_ttfc_ms": last_ttfc_ms,
+        "avg_synth_ms": avg_synth_ms,
+    }
 
 
 async def prewarm_tts() -> None:
     """Best-effort startup pre-warm of Pocket TTS model and default voice state."""
+    global _is_warming
+    with _STATE_LOCK:
+        _is_warming = True
     try:
-        await synthesize_speech_wav("Ready.", persona="study_buddy", timeout_sec=120.0)
+        loop = asyncio.get_running_loop()
+        await asyncio.wait_for(
+            loop.run_in_executor(
+                _TTS_EXECUTOR,
+                _synthesize_sync,
+                "Ready.",
+                _DEFAULT_VOICE_NAME,
+            ),
+            timeout=120.0,
+        )
     except Exception:
         logger.exception("Pocket TTS startup pre-warm failed")
+    finally:
+        with _STATE_LOCK:
+            _is_warming = False
 
 
 synthesize_speech = synthesize_speech_wav

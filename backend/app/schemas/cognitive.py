@@ -94,8 +94,10 @@ class MentorPersonaResponse(BaseModel):
 
 
 class MentorTtsRequest(BaseModel):
-    text: str = Field(..., min_length=1, max_length=1200)
+    text: str = Field(..., min_length=1, max_length=2400)
     persona: str | None = None
+    emotion: str = Field(default="encouraging", max_length=32)
+    pace: str = Field(default="natural", max_length=32)
 
 
 class SpeechScriptRequest(BaseModel):

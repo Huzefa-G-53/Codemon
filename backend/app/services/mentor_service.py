@@ -12,6 +12,10 @@ from app.services.domain_types import MentorMode
 from app.services.tts_service import normalize_code_for_speech, sanitize_tts_text
 
 SPOKEN_SCRIPT_DELIMITER = "---SPOKEN_SCRIPT---"
+_SPOKEN_DELIMITER_RE = re.compile(
+    r"\*{0,2}\s*---\s*SPOKEN_SCRIPT\s*---\s*\*{0,2}",
+    re.IGNORECASE,
+)
 
 _OPEN_SCREEN = "<screen>"
 _CLOSE_SCREEN = "</screen>"
@@ -31,16 +35,75 @@ def _clean_voice_chunk(text: str) -> str:
     return normalize_code_for_speech(text)
 
 
-class DualOutputStreamSplitter:
-    """Buffers a 24-char tail while streaming visual tokens to split out ---SPOKEN_SCRIPT--- cleanly."""
+def extract_or_synthesize_spoken_script(
+    raw_output: str,
+    visual_markdown: str,
+    persona: str,
+) -> tuple[str, str]:
+    """Return (spoken_script, speech_source) using delimiter output first, else deterministic visual fallback."""
+    _ = persona
+    candidate = (raw_output or "").strip()
+    if candidate:
+        m = _SPOKEN_DELIMITER_RE.search(candidate)
+        if m is not None:
+            candidate = candidate[m.end() :].strip()
+        if candidate:
+            splitter = SpokenSentenceStreamSplitter()
+            sents = splitter.feed(candidate) + splitter.flush()
+            cleaned = " ".join(sents).strip()
+            if cleaned:
+                return cleaned, "delimiter"
 
-    _HOLD_CHARS = 24
+    source_md = (visual_markdown or "").strip()
+    if not source_md:
+        return "", "fallback_extracted"
+    prose = re.sub(r"```[\s\S]*?```", " ", source_md)
+    prose = re.sub(r"```[\s\S]*$", " ", prose)
+    prose = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", prose)
+    prose = re.sub(r"^\s*\|.*\|\s*$", " ", prose, flags=re.MULTILINE)
+    prose = re.sub(r"^\s*#{1,6}\s+.*$", " ", prose, flags=re.MULTILINE)
+    prose = re.sub(r"^\s*[-*+]\s+", "", prose, flags=re.MULTILINE)
+
+    splitter = SpokenSentenceStreamSplitter()
+    raw_sentences = splitter.feed(prose) + splitter.flush()
+    picked: list[str] = []
+    word_count = 0
+    for sentence in raw_sentences:
+        words = sentence.split()
+        if not words:
+            continue
+        if picked and (len(picked) >= 4 or word_count + len(words) > 75):
+            break
+        picked.append(sentence)
+        word_count += len(words)
+        if len(picked) >= 4 or word_count >= 75:
+            break
+    if not picked:
+        fallback_clean = normalize_code_for_speech(source_md)
+        words = fallback_clean.split()[:75]
+        return " ".join(words).strip(), "fallback_extracted"
+    return " ".join(picked).strip(), "fallback_extracted"
+
+
+class DualOutputStreamSplitter:
+    """Buffers a 32-char tail while streaming visual tokens to split out ---SPOKEN_SCRIPT--- cleanly."""
+
+    _HOLD_CHARS = 32
 
     def __init__(self, delimiter: str = SPOKEN_SCRIPT_DELIMITER) -> None:
         self._delimiter = delimiter
         self._buf = ""
         self._in_spoken = False
         self._spoken_parts: list[str] = []
+
+    def _find_delimiter(self, text: str) -> tuple[int, int] | None:
+        idx = text.find(self._delimiter)
+        if idx != -1:
+            return idx, idx + len(self._delimiter)
+        m = _SPOKEN_DELIMITER_RE.search(text)
+        if m is not None:
+            return m.start(), m.end()
+        return None
 
     def feed(self, chunk: str) -> list[str]:
         if not chunk:
@@ -50,10 +113,11 @@ class DualOutputStreamSplitter:
             return []
 
         self._buf += chunk
-        idx = self._buf.find(self._delimiter)
-        if idx != -1:
-            visual_before = self._buf[:idx].rstrip("\r\n")
-            after = self._buf[idx + len(self._delimiter) :].lstrip("\r\n")
+        found = self._find_delimiter(self._buf)
+        if found is not None:
+            start, end = found
+            visual_before = self._buf[:start].rstrip("\r\n")
+            after = self._buf[end:].lstrip("\r\n")
             self._buf = ""
             self._in_spoken = True
             if after:
@@ -74,10 +138,11 @@ class DualOutputStreamSplitter:
         self._buf = ""
         if not tail:
             return [], ""
-        idx = tail.find(self._delimiter)
-        if idx != -1:
-            visual_before = tail[:idx].rstrip("\r\n")
-            after = tail[idx + len(self._delimiter) :].strip()
+        found = self._find_delimiter(tail)
+        if found is not None:
+            start, end = found
+            visual_before = tail[:start].rstrip("\r\n")
+            after = tail[end:].strip()
             self._in_spoken = True
             if after:
                 self._spoken_parts.append(after)
@@ -388,9 +453,13 @@ class MentorLLMClient:
             raise RuntimeError("MentorLLMClient live client is not initialized")
 
         resolved_max_tokens = max_tokens or (
-            self._settings.OMNIROUTE_TEACH_MAX_TOKENS
+            max(3500, self._settings.OMNIROUTE_TEACH_MAX_TOKENS)
             if mode == "teach"
-            else self._settings.OMNIROUTE_MAX_TOKENS
+            else (
+                max(1600, self._settings.OMNIROUTE_MAX_TOKENS)
+                if SPOKEN_SCRIPT_DELIMITER in system_prompt
+                else self._settings.OMNIROUTE_MAX_TOKENS
+            )
         )
         prior_messages = [
             {"role": role, "content": content}
@@ -653,9 +722,13 @@ class MentorLLMClient:
                         model=target_model,
                         max_tokens=max_tokens
                         or (
-                            self._settings.OMNIROUTE_TEACH_MAX_TOKENS
+                            max(3500, self._settings.OMNIROUTE_TEACH_MAX_TOKENS)
                             if mode == "teach"
-                            else self._settings.OMNIROUTE_MAX_TOKENS
+                            else (
+                                max(1600, self._settings.OMNIROUTE_MAX_TOKENS)
+                                if SPOKEN_SCRIPT_DELIMITER in system_prompt
+                                else self._settings.OMNIROUTE_MAX_TOKENS
+                            )
                         ),
                         temperature=0.3,
                         stream=False,
@@ -691,7 +764,7 @@ class MentorLLMClient:
         user_message: str,
         concept_title: str,
         mode: MentorMode = "teach",
-        max_tokens: int = 900,
+        max_tokens: int = 1200,
     ) -> str:
         """Generate an ephemeral pure-speech teaching script via MENTOR_CONVERSATIONAL_MODEL with fallback."""
         if self._settings.MENTOR_MODE == "mock":

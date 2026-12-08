@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
+  AlertCircle,
   Bot,
   Check,
   ChevronDown,
@@ -18,6 +19,7 @@ import {
   Minimize2,
   Pause,
   Play,
+  RotateCcw,
   Send,
   ShieldCheck,
   Sparkles,
@@ -307,11 +309,16 @@ export function MentorChatPane({
   const isVoiceAutoSpeak = useWorkspaceStore((s) => s.isVoiceAutoSpeak);
   const activePersona = useWorkspaceStore((s) => s.activePersona);
   const speechStatus = useWorkspaceStore((s) => s.speechStatus);
+  const speechError = useWorkspaceStore((s) => s.speechError);
+  const pendingReplayScript = useWorkspaceStore((s) => s.pendingReplayScript);
   const activeSpeechMessageId = useWorkspaceStore(
     (s) => s.activeSpeechMessageId,
   );
   const speechScriptsByMessageId = useWorkspaceStore(
     (s) => s.speechScriptsByMessageId,
+  );
+  const speechDirectionByMessageId = useWorkspaceStore(
+    (s) => s.speechDirectionByMessageId,
   );
 
   const toggleTrace = useWorkspaceStore((s) => s.toggleTrace);
@@ -326,11 +333,19 @@ export function MentorChatPane({
   const speakMessage = useWorkspaceStore((s) => s.speakMessage);
   const pauseSpeech = useWorkspaceStore((s) => s.pauseSpeech);
   const resumeSpeech = useWorkspaceStore((s) => s.resumeSpeech);
+  const resumeBlockedPlayback = useWorkspaceStore(
+    (s) => s.resumeBlockedPlayback,
+  );
+  const retrySpeech = useWorkspaceStore((s) => s.retrySpeech);
+  const dismissSpeechError = useWorkspaceStore((s) => s.dismissSpeechError);
   const stopSpeech = useWorkspaceStore((s) => s.stopSpeech);
 
   const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
   const activeMode: MentorMode = stage === "learn" ? "teach" : "coach";
   const isColdStart = (cognitiveState?.valid_attempts_count ?? 0) === 0;
+  const latestAssistantMsgId =
+    [...messages].reverse().find((m) => m.role === "assistant" && !m.isNotice)
+      ?.id ?? null;
 
   // Smart auto-scroll: only follow bottom if learner hasn't scrolled up to read
   useEffect(() => {
@@ -562,6 +577,25 @@ export function MentorChatPane({
               )}
             </button>
 
+            {(speechStatus === "fetching_script" ||
+              speechStatus === "synthesizing") && (
+              <span className="inline-flex items-center gap-1 rounded-lg border border-[#C7D7FE] bg-[#EEF3FE] px-2 py-1.5 font-mono text-[11px] font-semibold text-[#1D4ED8]">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                {speechStatus === "fetching_script"
+                  ? "Preparing script..."
+                  : "Buffering voice..."}
+              </span>
+            )}
+            {speechStatus === "autoplay_blocked" && (
+              <button
+                type="button"
+                onClick={resumeBlockedPlayback}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#F59E0B] bg-[#FEF3C7] px-2.5 py-1.5 text-xs font-bold text-[#92400E] hover:bg-[#FDE68A]"
+              >
+                <Play className="h-3 w-3 fill-current" />
+                Click to Play Mentor Voice
+              </button>
+            )}
             {speechStatus === "speaking" && (
               <button
                 type="button"
@@ -584,7 +618,7 @@ export function MentorChatPane({
                 Resume
               </button>
             )}
-            {speechStatus !== "idle" && (
+            {speechStatus !== "idle" && speechStatus !== "error" && (
               <button
                 type="button"
                 onClick={stopSpeech}
@@ -594,6 +628,32 @@ export function MentorChatPane({
                 <Square className="h-2.5 w-2.5 fill-current" />
                 Stop
               </button>
+            )}
+            {speechStatus === "error" && speechError && (
+              <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-2 py-1 text-[11px] font-medium text-[#BE123C]">
+                <AlertCircle className="h-3 w-3 shrink-0" />
+                <span className="max-w-[180px] truncate" title={speechError.message}>
+                  {speechError.message}
+                </span>
+                {pendingReplayScript && (
+                  <button
+                    type="button"
+                    onClick={retrySpeech}
+                    className="inline-flex cursor-pointer items-center gap-0.5 rounded bg-[#BE123C] px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-[#9F1239]"
+                  >
+                    <RotateCcw className="h-2.5 w-2.5" />
+                    Retry Voice
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Dismiss voice error"
+                  onClick={dismissSpeechError}
+                  className="cursor-pointer rounded p-0.5 text-[#BE123C] hover:bg-[#FFE4E6]"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
             )}
 
             <button
@@ -832,6 +892,25 @@ export function MentorChatPane({
                       Solution Guardrail Active — Guided Scaffolding Enforced
                     </div>
                   )}
+                  {!isStreamingChat &&
+                    msg.id === latestAssistantMsgId &&
+                    speechDirectionByMessageId[msg.id]?.await_student_response &&
+                    (speechDirectionByMessageId[msg.id]?.suggested_replies?.length ?? 0) > 0 && (
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#ECE9E2] pt-3">
+                        {speechDirectionByMessageId[msg.id].suggested_replies
+                          .slice(0, 3)
+                          .map((reply) => (
+                            <button
+                              key={reply}
+                              type="button"
+                              onClick={() => void handleSend(reply)}
+                              className="cursor-pointer rounded-full border border-[#C7D7FE] bg-[#F7FAFF] px-3 py-1 text-[11px] font-semibold text-[#1D4ED8] transition-colors hover:border-[#1D4ED8] hover:bg-[#EEF3FE]"
+                            >
+                              {reply}
+                            </button>
+                          ))}
+                      </div>
+                    )}
                 </article>
               );
             })}
@@ -916,6 +995,31 @@ export function MentorChatPane({
               <VolumeX className="h-3.5 w-3.5" />
             )}
           </button>
+          {(speechStatus === "fetching_script" ||
+            speechStatus === "synthesizing") && (
+            <span
+              title={
+                speechStatus === "fetching_script"
+                  ? "Preparing script..."
+                  : "Buffering voice..."
+              }
+              className="inline-flex items-center gap-1 rounded-md border border-[#C7D7FE] bg-[#EEF3FE] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#1D4ED8]"
+            >
+              <Loader2 className="h-3 w-3 animate-spin" />
+              {speechStatus === "fetching_script" ? "Script..." : "Buffering..."}
+            </span>
+          )}
+          {speechStatus === "autoplay_blocked" && (
+            <button
+              type="button"
+              onClick={resumeBlockedPlayback}
+              title="Click to Play Mentor Voice"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#F59E0B] bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E]"
+            >
+              <Play className="h-3 w-3 fill-current" />
+              Play Voice
+            </button>
+          )}
           {speechStatus === "speaking" && (
             <button
               type="button"
@@ -936,7 +1040,7 @@ export function MentorChatPane({
               <Play className="h-3.5 w-3.5" />
             </button>
           )}
-          {speechStatus !== "idle" && (
+          {speechStatus !== "idle" && speechStatus !== "error" && (
             <button
               type="button"
               onClick={stopSpeech}
@@ -945,6 +1049,29 @@ export function MentorChatPane({
             >
               <Square className="h-3 w-3 fill-current" />
             </button>
+          )}
+          {speechStatus === "error" && speechError && (
+            <div className="inline-flex items-center gap-1 rounded-md border border-[#FECDD3] bg-[#FFF1F2] px-1.5 py-0.5 text-[10px] font-semibold text-[#BE123C]">
+              <AlertCircle className="h-3 w-3 shrink-0" />
+              {pendingReplayScript && (
+                <button
+                  type="button"
+                  onClick={retrySpeech}
+                  title={speechError.message}
+                  className="cursor-pointer underline"
+                >
+                  Retry
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="Dismiss voice error"
+                onClick={dismissSpeechError}
+                className="cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
           )}
           <button
             type="button"
@@ -1105,6 +1232,25 @@ export function MentorChatPane({
                   Solution Guardrail Active — Guided Scaffolding Enforced
                 </div>
               )}
+              {!isStreamingChat &&
+                msg.id === latestAssistantMsgId &&
+                speechDirectionByMessageId[msg.id]?.await_student_response &&
+                (speechDirectionByMessageId[msg.id]?.suggested_replies?.length ?? 0) > 0 && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#E2DFD7] pt-2.5">
+                    {speechDirectionByMessageId[msg.id].suggested_replies
+                      .slice(0, 3)
+                      .map((reply) => (
+                        <button
+                          key={reply}
+                          type="button"
+                          onClick={() => void handleSend(reply)}
+                          className="cursor-pointer rounded-full border border-[#BBF7D0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#15803D] transition-colors hover:border-[#15803D] hover:bg-[#ECFDF3]"
+                        >
+                          {reply}
+                        </button>
+                      ))}
+                  </div>
+                )}
             </div>
           );
         })}

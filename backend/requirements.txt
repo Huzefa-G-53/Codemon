@@ -15,4 +15,5 @@ tree-sitter-c
 tree-sitter-cpp
 tree-sitter-java
 pyyaml
-pocket-tts
+pocket-tts==4.0.1
+soundfile==0.14.0

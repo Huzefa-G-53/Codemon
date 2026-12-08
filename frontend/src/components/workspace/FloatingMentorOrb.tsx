@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Maximize2, Pause, Play, Square } from "lucide-react";
+import { AlertCircle, Loader2, Maximize2, Pause, Play, RotateCcw, Square, X } from "lucide-react";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
 import { PERSONA_META } from "@/types/workspace";
 
@@ -55,13 +55,28 @@ function radialBarColor(index: number, paused: boolean): string {
   return `rgb(${r}, ${g}, ${b})`;
 }
 
+const EMOTION_PILL_LABELS: Record<string, string> = {
+  curious: "Curious",
+  encouraging: "Encouraging",
+  reassuring: "Reassuring",
+  patient: "Patient",
+  excited: "Excited",
+  playfully_impressed: "Impressed",
+};
+
 export function FloatingMentorOrb() {
   const speechStatus = useWorkspaceStore((s) => s.speechStatus);
+  const speechError = useWorkspaceStore((s) => s.speechError);
+  const activeSpeechDirection = useWorkspaceStore((s) => s.activeSpeechDirection);
+  const pendingReplayScript = useWorkspaceStore((s) => s.pendingReplayScript);
   const activePersona = useWorkspaceStore((s) => s.activePersona);
   const hasUnreadCrashAlert = useWorkspaceStore((s) => s.hasUnreadCrashAlert);
   const setMentorMinimized = useWorkspaceStore((s) => s.setMentorMinimized);
   const pauseSpeech = useWorkspaceStore((s) => s.pauseSpeech);
   const resumeSpeech = useWorkspaceStore((s) => s.resumeSpeech);
+  const resumeBlockedPlayback = useWorkspaceStore((s) => s.resumeBlockedPlayback);
+  const retrySpeech = useWorkspaceStore((s) => s.retrySpeech);
+  const dismissSpeechError = useWorkspaceStore((s) => s.dismissSpeechError);
   const stopSpeech = useWorkspaceStore((s) => s.stopSpeech);
 
   const [pos, setPos] = useState<OrbPos>(() => readInitialPos());
@@ -168,11 +183,33 @@ export function FloatingMentorOrb() {
 
   const isOnRightHalf =
     typeof window !== "undefined" && pos.x + ORB_SIZE / 2 >= window.innerWidth / 2;
-  const isPaused = speechStatus === "paused";
+  const isPaused = speechStatus === "paused" || speechStatus === "autoplay_blocked";
   const isSpeaking = speechStatus === "speaking";
+  const isBusy =
+    speechStatus === "fetching_script" || speechStatus === "synthesizing";
+  const isError = speechStatus === "error";
   const personaLabel =
     (PERSONA_META[activePersona] ?? PERSONA_META.study_buddy).label;
-  const statusWord = isSpeaking ? "Speaking" : isPaused ? "Paused" : "Ready";
+  const emotionLabel =
+    activeSpeechDirection && (isSpeaking || isBusy)
+      ? (EMOTION_PILL_LABELS[activeSpeechDirection.emotion] ?? null)
+      : null;
+  const statusWord =
+    speechStatus === "fetching_script"
+      ? "Preparing script..."
+      : speechStatus === "synthesizing"
+        ? "Buffering voice..."
+        : speechStatus === "speaking"
+          ? "Speaking"
+          : speechStatus === "paused"
+            ? "Paused"
+            : speechStatus === "autoplay_blocked"
+              ? "Audio paused by browser"
+              : speechStatus === "error"
+                ? "Voice error"
+                : "Ready";
+  const forceShowActionPill =
+    speechStatus === "autoplay_blocked" || speechStatus === "error";
 
   return (
     <div
@@ -356,27 +393,81 @@ export function FloatingMentorOrb() {
         </div>
       </div>
 
-      {/* Hover Quick-Action Pill (Auto-flips left/right so it never clips off-screen) */}
-      {hovered && !dragging && (
+      {/* Hover / Recovery Quick-Action Pill (Auto-flips left/right so it never clips off-screen) */}
+      {(hovered || forceShowActionPill) && !dragging && (
         <div
-          className={`absolute top-1/2 z-50 flex -translate-y-1/2 items-center gap-1 rounded-full border border-[#334155]/80 bg-[#16181D]/95 px-2 py-1 text-white shadow-2xl backdrop-blur-md ${
-            isOnRightHalf ? "right-[48px]" : "left-[48px]"
-          }`}
+          className={`absolute top-1/2 z-50 flex -translate-y-1/2 items-center gap-1.5 rounded-full border bg-[#16181D]/95 px-2.5 py-1 text-white shadow-2xl backdrop-blur-md ${
+            isError
+              ? "border-[#E04F33]/80"
+              : speechStatus === "autoplay_blocked"
+                ? "border-[#F59E0B]/80"
+                : "border-[#334155]/80"
+          } ${isOnRightHalf ? "right-[48px]" : "left-[48px]"}`}
         >
-          <span className="whitespace-nowrap border-r border-[#334155] pr-2 font-mono text-[10px] font-semibold text-[#CBD5E1]">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap border-r border-[#334155] pr-2 font-mono text-[10px] font-semibold text-[#CBD5E1]">
+            {isBusy && <Loader2 className="h-3 w-3 animate-spin text-[#38BDF8]" />}
+            {isError && <AlertCircle className="h-3 w-3 text-[#FCA5A5]" />}
             {personaLabel} ·{" "}
             <span
               className={
-                isSpeaking
+                isSpeaking || isBusy
                   ? "text-[#38BDF8]"
                   : isPaused
                     ? "text-[#FCD34D]"
-                    : "text-[#94A3B8]"
+                    : isError
+                      ? "text-[#FCA5A5]"
+                      : "text-[#94A3B8]"
               }
             >
-              {statusWord}
+              {isError && speechError?.message ? speechError.message : statusWord}
             </span>
+            {emotionLabel && (
+              <span className="ml-1 rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-[#E2E8F0]">
+                {emotionLabel}
+              </span>
+            )}
           </span>
+          {speechStatus === "autoplay_blocked" && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                resumeBlockedPlayback();
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-[#F59E0B] px-2.5 py-1 text-[11px] font-bold text-[#141518] transition-colors hover:bg-[#FBBF24]"
+            >
+              <Play className="h-3 w-3 fill-current" />
+              Click to Play Mentor Voice
+            </button>
+          )}
+          {speechStatus === "error" && (
+            <>
+              {pendingReplayScript && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    retrySpeech();
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-[#E04F33] px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:bg-[#C94126]"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Retry Voice
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="Dismiss voice error"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  dismissSpeechError();
+                }}
+                className="inline-flex cursor-pointer items-center rounded-full p-1 text-[#94A3B8] hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </>
+          )}
           {speechStatus === "speaking" && (
             <button
               type="button"
@@ -405,7 +496,7 @@ export function FloatingMentorOrb() {
               Resume
             </button>
           )}
-          {speechStatus !== "idle" && (
+          {speechStatus !== "idle" && speechStatus !== "error" && (
             <button
               type="button"
               onClick={(e) => {

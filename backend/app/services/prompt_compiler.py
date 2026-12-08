@@ -12,6 +12,7 @@ from app.services.domain_types import (
     PersonaId,
 )
 from app.services.learner_profile import build_persona_memory_hooks
+from app.services.speech_director import SpeechDirectionPlan
 
 DEFAULT_PERSONA: PersonaId = "study_buddy"
 
@@ -453,17 +454,20 @@ def _compile_teach_prompt(
         f"  <open_doubts>{doubts_str}</open_doubts>\n"
         "</learner_data>\n\n"
         "<teaching_plan>\n"
-        f"  <section_order>{playbook['section_order']}</section_order>\n"
         f"  <required_visual_aid>{playbook['visual_aid']}</required_visual_aid>\n"
         f"  <pedagogy_style>{strategy_directive}</pedagogy_style>\n"
+        "  <mandatory_5_part_blueprint>\n"
+        "    Build deep, practical understanding step-by-step across these exact 5 sections:\n"
+        "    1. Plain-English Intuition (Why This Exists): Start with a relatable, jargon-free explanation of the real engineering problem this concept solves BEFORE introducing formal syntax.\n"
+        "    2. How It Actually Works Under the Hood: Explain the exact cause-and-effect execution or memory model (RAM layout, stack frames, references, or loop state) in simple, logical steps.\n"
+        "    3. Complete Runnable Walkthrough: Write a realistic, self-contained 15-30 line working program in the learner's active language (using a DIFFERENT scenario than &lt;practice_problems_boundary&gt;), followed by a Step-by-Step Execution Trace using concrete numbers/inputs so the learner sees exact variable values change at each line.\n"
+        "    4. Common Trap: Broken vs. Fixed (Personalized to Learner Telemetry): Show a short realistic buggy snippet alongside the corrected version — explicitly anchoring on &lt;learner_telemetry&gt; (suspected_pitfall), &lt;top_error_patterns&gt;, or &lt;open_doubts&gt; when present so the lesson directly addresses their real coding habits.\n"
+        "    5. 3 Key Rules of Thumb &amp; Intuition Check: Close with 3 crisp, memorable takeaways and ONE practical question to verify understanding.\n"
+        "  </mandatory_5_part_blueprint>\n"
         "  <personalization_rules>\n"
-        "    - Connect the explanation to &lt;prior_concept_status&gt; when present.\n"
-        "    - Proactively warn about &lt;top_error_patterns&gt; where relevant.\n"
-        "    - Directly resolve any &lt;open_doubts&gt; listed above.\n"
-        "    - Provide a complete standalone worked example with line-by-line walkthrough using a DIFFERENT scenario than &lt;practice_problems_boundary&gt;.\n"
-        "    - Keep Section 2 (State Table) to at most 5 rows and Section 4 (Pitfall Watch) to at most 3 high-impact rows.\n"
-        "    - Keep the full explanation concise (under ~700 words) and end with ONE conceptual check-in question.\n"
-        "    - You MUST complete all 5 sections, including the full Check-In Question in Section 5, before ending your response.\n"
+        "    - STRICTLY FORBIDDEN: terse bullet summaries, dry dictionary openers, and toy foo()/bar() stubs.\n"
+        "    - Connect the explanation to &lt;prior_concept_status&gt; when present, proactively address &lt;top_error_patterns&gt;, and directly resolve any &lt;open_doubts&gt; listed above.\n"
+        "    - Do NOT compress or rush any section — you MUST complete all 5 sections in full, including the Step-by-Step Execution Trace and the Section 5 Intuition Check.\n"
         "  </personalization_rules>\n"
         "</teaching_plan>\n\n"
         "<practice_problems_boundary>\n"
@@ -484,21 +488,50 @@ def _compile_teach_prompt(
     )
 
 
-def _format_dual_spoken_output_block(mode: MentorMode, persona: PersonaId) -> str:
+def _format_dual_spoken_output_block(
+    mode: MentorMode,
+    persona: PersonaId,
+    speech_direction: SpeechDirectionPlan | None = None,
+) -> str:
     """Append dual visual + spoken output instructions delimited by ---SPOKEN_SCRIPT---."""
     style_label, style_instruction = _SPOKEN_PERSONA_STYLES.get(
         persona, _SPOKEN_PERSONA_STYLES[DEFAULT_PERSONA]
     )
-    word_budget = "150-240 words" if mode == "teach" else "65-115 words"
+    min_w = speech_direction.target_min_words if speech_direction else 20
+    max_w = speech_direction.target_max_words if speech_direction else 40
+    hard_cap = speech_direction.hard_cap_words if speech_direction else 48
+    emotion = speech_direction.emotion if speech_direction else "encouraging"
+    pace = speech_direction.pace if speech_direction else "natural"
+    intent = speech_direction.intent if speech_direction else (
+        "introduce_concept" if mode == "teach" else "guide_to_discovery"
+    )
+    prosody_guidance = (
+        speech_direction.prosody_guidance
+        if speech_direction and speech_direction.prosody_guidance
+        else "Sound warm, clear, and conversational with natural spoken punctuation ('...', '—', '?', '!')."
+    )
+    if mode == "teach":
+        narration_plan = (
+            "Deliver ONE crisp conversational turn beat guiding the learner through the visual whiteboard above: "
+            "highlight the single core intuition or anchor line in plain English and end with one short interactive check-in question. "
+            "Do NOT read out the whole whiteboard or recite code."
+        )
+    else:
+        narration_plan = (
+            "Deliver ONE tight conversational coaching beat naming the exact variable or invariant from above "
+            "and ending with one sharp diagnostic question."
+        )
     return (
         "\n\n<dual_output_format>\n"
-        "  1. First write the complete visual Markdown response for the learner's screen.\n"
+        "  1. First write the complete visual Markdown response for the learner's screen (NEVER wrap visual Markdown or code in JSON).\n"
         "  2. Immediately after the visual response, output the exact delimiter line on its own line:\n"
         "---SPOKEN_SCRIPT---\n"
-        f"  3. Immediately after the delimiter, write a natural spoken narration ({word_budget}) in the {style_label} voice "
-        f"({_escape_xml(style_instruction)}) explaining the EXACT same example, variable names, and reasoning from above in plain spoken English.\n"
-        "  4. In the spoken narration after ---SPOKEN_SCRIPT---: NO Markdown, NO code blocks, NO inline backticks, NO bullet lists, "
-        "and NO raw C/C++ symbols (*ptr, &x, ->, arr[i], int *a) — say them naturally in words (e.g., 'dereferenced ptr', 'address of x', 'arr of i', 'int pointer a').\n"
+        f"  3. Immediately after the delimiter, write a conversational spoken beat ({min_w}-{max_w} words, HARD CAP {hard_cap} words) in the {style_label} voice "
+        f"({_escape_xml(style_instruction)}). {narration_plan}\n"
+        f"  4. Vocal direction — intent={intent}, emotion={emotion}, pace={pace}: {_escape_xml(prosody_guidance)}\n"
+        "  5. In the spoken beat after ---SPOKEN_SCRIPT---: NO Markdown, NO code blocks, NO inline backticks, NO bullet lists, "
+        "and NO raw C/C++ symbols (*ptr, &x, ->, arr[i], int *a) — translate all pointers, addresses, and operators into natural spoken English "
+        "(e.g., 'dereferenced ptr', 'address of x', 'arr of i', 'int pointer a').\n"
         "</dual_output_format>"
     )
 
@@ -524,10 +557,11 @@ def compile_mentor_system_prompt(
     needs_calibration: bool = False,
     pedagogical_directives: dict[str, object] | None = None,
     include_spoken_script: bool = False,
+    speech_direction: SpeechDirectionPlan | None = None,
 ) -> str:
     """Compile structured learner state and sanitized workspace context into an XML system prompt."""
     dual_block = (
-        _format_dual_spoken_output_block(mode, persona)
+        _format_dual_spoken_output_block(mode, persona, speech_direction=speech_direction)
         if include_spoken_script
         else ""
     )
@@ -668,6 +702,7 @@ def compile_whiteboard_prompt(
     needs_calibration: bool = False,
     pedagogical_directives: dict[str, object] | None = None,
     include_spoken_script: bool = False,
+    speech_direction: SpeechDirectionPlan | None = None,
 ) -> str:
     """Compile the screen whiteboard prompt (clean Markdown, code snippets, trace pointers)."""
     return compile_mentor_system_prompt(
@@ -690,6 +725,7 @@ def compile_whiteboard_prompt(
         needs_calibration=needs_calibration,
         pedagogical_directives=pedagogical_directives,
         include_spoken_script=include_spoken_script,
+        speech_direction=speech_direction,
     )
 
 
@@ -709,6 +745,7 @@ def compile_spoken_teacher_prompt(
     assistant_reply: str | None = None,
     trace_summary: str | None = None,
     pedagogical_directives: dict[str, object] | None = None,
+    speech_direction: SpeechDirectionPlan | None = None,
 ) -> str:
     """Compile a dedicated pure-speech conversational teacher prompt (zero Markdown/code)."""
     style_label, style_instruction = _SPOKEN_PERSONA_STYLES.get(
@@ -739,15 +776,27 @@ def compile_spoken_teacher_prompt(
         if resolved_hooks
         else "  - (fresh session — no prior memory hooks yet)"
     )
-    word_budget = (
-        "150-240 words (teaching a topic from scratch)"
-        if mode == "teach"
-        else "65-115 words (focused coaching turn)"
+    min_w = speech_direction.target_min_words if speech_direction else 20
+    max_w = speech_direction.target_max_words if speech_direction else 40
+    hard_cap = speech_direction.hard_cap_words if speech_direction else 48
+    emotion = speech_direction.emotion if speech_direction else "encouraging"
+    pace = speech_direction.pace if speech_direction else "natural"
+    intent = speech_direction.intent if speech_direction else (
+        "introduce_concept" if mode == "teach" else "guide_to_discovery"
     )
+    prosody_guidance = (
+        speech_direction.prosody_guidance
+        if speech_direction and speech_direction.prosody_guidance
+        else "Sound warm, clear, and conversational with natural spoken punctuation ('...', '—', '?', '!')."
+    )
+    word_budget = f"{min_w}-{max_w} words, HARD CAP {hard_cap} words (one crisp conversational turn beat)"
     coach_rule = (
-        "  - NEVER dictate or spoil a working code solution; guide the learner with a conceptual nudge and a prediction question.\n"
+        "  - NEVER dictate or spoil a working code solution; guide the learner with a tight, actionable conceptual nudge and a prediction question.\n"
         if mode == "coach"
-        else "  - Teach the intuition clearly from first principles and finish with one short conversational check-in question.\n"
+        else (
+            "  - Anchor on the single core intuition from the visual whiteboard (never recite raw code or read the whole lesson) "
+            "and end with one short interactive check-in question.\n"
+        )
     )
     safe_title = _escape_xml(concept.title)
     safe_desc = _escape_xml(concept.description)
@@ -776,6 +825,7 @@ def compile_spoken_teacher_prompt(
         "  - Use natural spoken transitions (\"Look,\", \"Wait—pause right here,\", \"And guess what happens next?\"), rhetorical check-ins, and natural punctuation pauses (\"...\", commas, \"?\", \"!\").\n"
         "  - Point conceptually to the student's actual editor code without inventing fake line numbers or reciting syntax.\n"
         f"  - Target length: {word_budget}.\n"
+        f"  - Vocal direction (intent={intent}, emotion={emotion}, pace={pace}): {_escape_xml(prosody_guidance)}\n"
         f"{coach_rule}"
         "  - STRICTLY FORBIDDEN: NO Markdown headers (#), NO bullet lists, NO fenced code blocks (```), NO inline backticks (`), NO hex addresses (0x...), NO emojis, NO raw punctuation dumps, and NO XML tags (<screen>, <voice>, etc.).\n"
         "</pure_speech_rules>\n\n"

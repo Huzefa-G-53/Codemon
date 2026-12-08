@@ -538,13 +538,101 @@ export async function updateMentorPersona(
   };
 }
 
+export type SpeechErrorCode =
+  | "TTS_WARMING_UP"
+  | "TTS_BUSY"
+  | "TTS_UNAVAILABLE"
+  | "TTS_TIMEOUT"
+  | "EMPTY_AUDIO"
+  | "INVALID_SPEECH_TEXT"
+  | "NETWORK_ERROR"
+  | "ABORTED"
+  | "AUTOPLAY_BLOCKED"
+  | "DECODE_ERROR"
+  | "UNKNOWN_ERROR";
+
+export interface SpeechErrorInfo {
+  code: SpeechErrorCode;
+  message: string;
+  httpStatus?: number;
+  retryable: boolean;
+  segmentIndex?: number;
+}
+
+export type SynthesizeSpeechResult =
+  | { ok: true; blob: Blob; contentType: string; synthMs?: number }
+  | { ok: false; error: SpeechErrorInfo };
+
+export interface TtsHealthResponse {
+  status: "ready" | "warming" | "error";
+  engine: string;
+  loaded_voices: string[];
+  active_jobs: number;
+  queue_depth: number;
+  last_error: string | null;
+  last_synth_ms: number | null;
+  avg_synth_ms: number | null;
+}
+
+const VALID_SPEECH_ERROR_CODES = new Set<SpeechErrorCode>([
+  "TTS_WARMING_UP",
+  "TTS_BUSY",
+  "TTS_UNAVAILABLE",
+  "TTS_TIMEOUT",
+  "EMPTY_AUDIO",
+  "INVALID_SPEECH_TEXT",
+  "NETWORK_ERROR",
+  "ABORTED",
+  "AUTOPLAY_BLOCKED",
+  "DECODE_ERROR",
+  "UNKNOWN_ERROR",
+]);
+
+function coerceSpeechErrorCode(raw: unknown, httpStatus: number): SpeechErrorCode {
+  if (typeof raw === "string" && VALID_SPEECH_ERROR_CODES.has(raw as SpeechErrorCode)) {
+    return raw as SpeechErrorCode;
+  }
+  if (httpStatus === 504) return "TTS_TIMEOUT";
+  if (httpStatus === 502) return "EMPTY_AUDIO";
+  if (httpStatus === 422) return "INVALID_SPEECH_TEXT";
+  if (httpStatus === 503) return "TTS_UNAVAILABLE";
+  return "UNKNOWN_ERROR";
+}
+
+export async function fetchTtsHealth(
+  signal?: AbortSignal,
+): Promise<TtsHealthResponse | null> {
+  try {
+    const response = await apiFetch(`${API_BASE_URL}/api/v1/mentor/tts/health`, {
+      method: "GET",
+      cache: "no-store",
+      signal,
+    });
+    if (!response.ok) return null;
+    return (await response.json()) as TtsHealthResponse;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchMentorTtsAudio(
   text: string,
   persona?: import("@/types/workspace").MentorPersonaId | null,
   signal?: AbortSignal,
-): Promise<Blob | null> {
+  options?: { emotion?: string; pace?: string },
+): Promise<SynthesizeSpeechResult> {
   const trimmed = text.trim();
-  if (!trimmed) return null;
+  if (!trimmed) {
+    return {
+      ok: false,
+      error: {
+        code: "INVALID_SPEECH_TEXT",
+        message: "Speech text is empty.",
+        retryable: false,
+      },
+    };
+  }
+  const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
   try {
     const response = await apiFetch(`${API_BASE_URL}/api/v1/mentor/tts`, {
       method: "POST",
@@ -552,14 +640,270 @@ export async function fetchMentorTtsAudio(
       body: JSON.stringify({
         text: trimmed.slice(0, 1200),
         persona: persona ?? "study_buddy",
+        ...(options?.emotion ? { emotion: options.emotion } : {}),
+        ...(options?.pace ? { pace: options.pace } : {}),
       }),
       signal,
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      let parsed: { error_code?: unknown; detail?: unknown; retryable?: unknown } | null = null;
+      try {
+        parsed = (await response.json()) as {
+          error_code?: unknown;
+          detail?: unknown;
+          retryable?: unknown;
+        };
+      } catch {
+        parsed = null;
+      }
+      const code = coerceSpeechErrorCode(parsed?.error_code, response.status);
+      const message =
+        typeof parsed?.detail === "string" && parsed.detail.trim()
+          ? parsed.detail
+          : `Voice engine request failed (HTTP ${response.status}).`;
+      const retryable =
+        typeof parsed?.retryable === "boolean"
+          ? parsed.retryable
+          : code === "TTS_WARMING_UP" ||
+            code === "TTS_BUSY" ||
+            code === "TTS_TIMEOUT" ||
+            code === "EMPTY_AUDIO";
+      return {
+        ok: false,
+        error: {
+          code,
+          message,
+          httpStatus: response.status,
+          retryable,
+        },
+      };
+    }
     const blob = await response.blob();
-    return blob.size > 0 ? blob : null;
-  } catch {
-    return null;
+    if (blob.size === 0) {
+      return {
+        ok: false,
+        error: {
+          code: "EMPTY_AUDIO",
+          message: "Voice engine returned empty audio.",
+          httpStatus: response.status,
+          retryable: true,
+        },
+      };
+    }
+    const elapsed =
+      (typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt;
+    return {
+      ok: true,
+      blob,
+      contentType: response.headers.get("content-type") || "audio/wav",
+      synthMs: Math.round(elapsed),
+    };
+  } catch (err) {
+    const isAbort =
+      signal?.aborted ||
+      (err instanceof Error && err.name === "AbortError") ||
+      (typeof DOMException !== "undefined" &&
+        err instanceof DOMException &&
+        err.name === "AbortError");
+    if (isAbort) {
+      return {
+        ok: false,
+        error: {
+          code: "ABORTED",
+          message: "Voice request cancelled.",
+          retryable: false,
+        },
+      };
+    }
+    return {
+      ok: false,
+      error: {
+        code: "NETWORK_ERROR",
+        message:
+          err instanceof Error
+            ? err.message
+            : "Network error contacting voice engine.",
+        retryable: true,
+      },
+    };
+  }
+}
+
+export interface StreamSpeechPcmHeaders {
+  sampleRate: number;
+  channels: number;
+  bitDepth: number;
+  persona: string;
+}
+
+export interface SpeechDirectionMeta {
+  intent: string;
+  emotion: string;
+  pace: string;
+  await_student_response: boolean;
+  suggested_replies: string[];
+}
+
+export interface StreamSpeechPcmOptions {
+  text: string;
+  persona?: import("@/types/workspace").MentorPersonaId | null;
+  emotion?: string;
+  pace?: string;
+  signal?: AbortSignal;
+  onHeaders?: (headers: StreamSpeechPcmHeaders) => void;
+  onChunk: (chunk: Uint8Array) => void;
+}
+
+export type StreamSpeechPcmResult =
+  | { ok: true; totalBytes: number; ttfcMs?: number }
+  | { ok: false; error: SpeechErrorInfo };
+
+export async function streamSpeechPcm(
+  options: StreamSpeechPcmOptions,
+): Promise<StreamSpeechPcmResult> {
+  const trimmed = options.text.trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      error: {
+        code: "INVALID_SPEECH_TEXT",
+        message: "Speech text is empty.",
+        retryable: false,
+      },
+    };
+  }
+  const startedAt =
+    typeof performance !== "undefined" ? performance.now() : Date.now();
+  try {
+    const response = await apiFetch(`${API_BASE_URL}/api/v1/mentor/tts/stream`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: trimmed.slice(0, 2400),
+        persona: options.persona ?? "study_buddy",
+        ...(options.emotion ? { emotion: options.emotion } : {}),
+        ...(options.pace ? { pace: options.pace } : {}),
+      }),
+      signal: options.signal,
+    });
+
+    if (!response.ok) {
+      let parsed: {
+        error_code?: unknown;
+        detail?: unknown;
+        retryable?: unknown;
+      } | null = null;
+      try {
+        parsed = (await response.json()) as {
+          error_code?: unknown;
+          detail?: unknown;
+          retryable?: unknown;
+        };
+      } catch {
+        parsed = null;
+      }
+      const code = coerceSpeechErrorCode(parsed?.error_code, response.status);
+      const message =
+        typeof parsed?.detail === "string" && parsed.detail.trim()
+          ? parsed.detail
+          : `Voice stream request failed (HTTP ${response.status}).`;
+      const retryable =
+        typeof parsed?.retryable === "boolean"
+          ? parsed.retryable
+          : code === "TTS_WARMING_UP" ||
+            code === "TTS_BUSY" ||
+            code === "TTS_TIMEOUT" ||
+            code === "EMPTY_AUDIO";
+      return {
+        ok: false,
+        error: {
+          code,
+          message,
+          httpStatus: response.status,
+          retryable,
+        },
+      };
+    }
+
+    if (!response.body) {
+      return {
+        ok: false,
+        error: {
+          code: "EMPTY_AUDIO",
+          message: "Voice engine returned an empty audio stream.",
+          httpStatus: response.status,
+          retryable: true,
+        },
+      };
+    }
+
+    options.onHeaders?.({
+      sampleRate: Number(response.headers.get("X-Audio-Sample-Rate") || 24000),
+      channels: Number(response.headers.get("X-Audio-Channels") || 1),
+      bitDepth: Number(response.headers.get("X-Audio-Bit-Depth") || 16),
+      persona: response.headers.get("X-TTS-Persona") || "cosette",
+    });
+
+    const reader = response.body.getReader();
+    let totalBytes = 0;
+    let ttfcMs: number | undefined;
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        if (ttfcMs === undefined) {
+          ttfcMs = Math.round(
+            (typeof performance !== "undefined" ? performance.now() : Date.now()) -
+              startedAt,
+          );
+        }
+        totalBytes += value.byteLength;
+        options.onChunk(value);
+      }
+    }
+
+    if (totalBytes === 0) {
+      return {
+        ok: false,
+        error: {
+          code: "EMPTY_AUDIO",
+          message: "Voice engine stream returned zero audio bytes.",
+          httpStatus: response.status,
+          retryable: true,
+        },
+      };
+    }
+
+    return { ok: true, totalBytes, ttfcMs };
+  } catch (err) {
+    const isAbort =
+      options.signal?.aborted ||
+      (err instanceof Error && err.name === "AbortError") ||
+      (typeof DOMException !== "undefined" &&
+        err instanceof DOMException &&
+        err.name === "AbortError");
+    if (isAbort) {
+      return {
+        ok: false,
+        error: {
+          code: "ABORTED",
+          message: "Voice stream cancelled.",
+          retryable: false,
+        },
+      };
+    }
+    return {
+      ok: false,
+      error: {
+        code: "NETWORK_ERROR",
+        message:
+          err instanceof Error
+            ? err.message
+            : "Network error streaming mentor voice.",
+        retryable: true,
+      },
+    };
   }
 }
 
@@ -569,7 +913,15 @@ export interface StreamMentorCallbacks {
     sentence: string,
     persona: import("@/types/workspace").MentorPersonaId,
   ) => void;
-  onSpeechScript?: (script: string, sentences: string[]) => void;
+  onSpeechScript?: (
+    script: string,
+    sentences: string[],
+    meta?: {
+      speechSource?: string;
+      messageId?: string | null;
+      direction?: SpeechDirectionMeta | null;
+    },
+  ) => void;
   onGuardrail?: (sanitizedContent: string, leakGuardTriggered: boolean) => void;
   onDone: () => void;
   onError: (msg: string) => void;
@@ -650,6 +1002,9 @@ export async function streamMentorChat(
         sentence?: string;
         script?: string;
         sentences?: string[];
+        speech_source?: string;
+        message_id?: string | null;
+        direction?: SpeechDirectionMeta | null;
         persona?: import("@/types/workspace").MentorPersonaId;
         type?: string;
         leak_guard_triggered?: boolean;
@@ -666,7 +1021,27 @@ export async function streamMentorChat(
         const sentences = Array.isArray(parsed.sentences)
           ? parsed.sentences.filter((s): s is string => typeof s === "string" && s.trim().length > 0)
           : [];
-        callbacks.onSpeechScript?.(script, sentences);
+        const direction =
+          parsed.direction &&
+          typeof parsed.direction === "object" &&
+          typeof parsed.direction.emotion === "string"
+            ? {
+                intent: String(parsed.direction.intent ?? "introduce_concept"),
+                emotion: String(parsed.direction.emotion),
+                pace: String(parsed.direction.pace ?? "natural"),
+                await_student_response: Boolean(parsed.direction.await_student_response),
+                suggested_replies: Array.isArray(parsed.direction.suggested_replies)
+                  ? parsed.direction.suggested_replies
+                      .filter((r): r is string => typeof r === "string" && r.trim().length > 0)
+                      .slice(0, 3)
+                  : [],
+              }
+            : null;
+        callbacks.onSpeechScript?.(script, sentences, {
+          speechSource: parsed.speech_source,
+          messageId: parsed.message_id ?? null,
+          direction,
+        });
       } else if (
         parsed.type === "voice_sentence" &&
         typeof parsed.sentence === "string"

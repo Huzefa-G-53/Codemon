@@ -1,5 +1,6 @@
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +20,19 @@ class Settings(BaseSettings):
     MENTOR_CONVERSATIONAL_MODEL: str | None = None
     OMNIROUTE_MAX_TOKENS: int = 1400
     OMNIROUTE_TEACH_MAX_TOKENS: int = 2500
+    TTS_PROVIDER: str = "pocket_tts"
+    ELEVENLABS_API_KEY: str | None = None
+    ELEVENLABS_MODEL_ID: str = "eleven_turbo_v2_5"
+    ELEVENLABS_VOICE_MAP: dict[str, str] = Field(
+        default_factory=lambda: {
+            "study_buddy": "EXAVITQu4vr4xnSDxMaL",
+            "oversmart_rival": "ErXwobaYiN019PkySvjV",
+            "over_smart_rival": "ErXwobaYiN019PkySvjV",
+            "storyteller_prof": "MF3mGyEYCl7XYWbV9V6O",
+            "systems_architect": "TxGEqnHWrfWFTfGW9XjX",
+        }
+    )
+    TTS_CLOUD_FALLBACK_TO_LOCAL: bool = True
     SANDBOX_MODE: Literal["docker", "mock"] = "docker"
     SANDBOX_DOCKER_IMAGE: str = "codemon-sandbox:latest"
     SANDBOX_MAX_OUTPUT_CHARS: int = 16384

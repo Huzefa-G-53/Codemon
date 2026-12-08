@@ -3,12 +3,13 @@ from collections import defaultdict, deque
 from datetime import datetime, timezone
 import json
 import logging
+import threading
 import time
 from typing import Literal, cast
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 import redis.asyncio as aioredis
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -67,6 +68,7 @@ from app.services.mentor_service import (
     MentorLLMClient,
     SPOKEN_SCRIPT_DELIMITER,
     SpokenSentenceStreamSplitter,
+    extract_or_synthesize_spoken_script,
 )
 from app.services.mistake_classifier import (
     detect_comprehension_confirmation,
@@ -82,7 +84,15 @@ from app.services.prompt_compiler import (
     compile_whiteboard_prompt,
 )
 from app.services.solution_guard import inspect_coach_response
-from app.services.tts_service import synthesize_speech_wav
+from app.services.speech_director import (
+    direct_speech_turn,
+    enforce_spoken_beat_word_cap,
+)
+from app.services.tts_providers import get_active_tts_provider
+from app.services.tts_service import (
+    TTSSynthesisError,
+    resolve_voice_for_persona,
+)
 from app.services.state_mapper import (
     get_bkt_state_or_default,
     to_concept_snapshot,
@@ -213,12 +223,25 @@ async def _build_bandit_directives(
             if d_tag == "prerequisite_doubt" and len(weak_mistakes) < 3:
                 weak_mistakes.append(f"prerequisite_doubt: {d_sum[:80]}")
 
+    recent_outcome = (
+        str(recent_events[0].outcome)
+        if recent_events and recent_events[0].outcome
+        else "first_exposure"
+    )
+    skill_classification = (
+        str(concept_skills[0].classification)
+        if concept_skills and concept_skills[0].classification
+        else "unassessed"
+    )
+
     directives: dict[str, object] = {
         "chosen_strategy": chosen_strategy,
         "context_key": context_key,
         "exclude_strategy": exclude_strategy,
         "strong_suit_anchors": strong_anchors,
         "active_weaknesses_and_mistakes": weak_mistakes,
+        "recent_outcome": recent_outcome,
+        "skill_classification": skill_classification,
     }
     return chosen_strategy, context_key, directives
 
@@ -343,24 +366,122 @@ async def update_mentor_persona(
     return MentorPersonaResponse(persona=payload.persona)
 
 
+@mentor_router.get(
+    "/mentor/tts/health",
+    tags=["mentor"],
+)
+async def mentor_tts_health() -> dict[str, object]:
+    """Return live TTS provider readiness, active provider, loaded voices, queue depth, and latency telemetry."""
+    provider = get_active_tts_provider()
+    data = dict(provider.health())
+    data.setdefault("active_provider", settings.TTS_PROVIDER)
+    data.setdefault("cloud_fallback_enabled", settings.TTS_CLOUD_FALLBACK_TO_LOCAL)
+    return data
+
+
+@mentor_router.post(
+    "/mentor/tts/stream",
+    tags=["mentor"],
+)
+async def stream_mentor_tts(payload: MentorTtsRequest) -> Response:
+    """Stream raw 24,000 Hz 16-bit mono little-endian PCM from the active TTS provider."""
+    cancel_event = threading.Event()
+    provider = get_active_tts_provider()
+    voice_name = resolve_voice_for_persona(payload.persona)
+    gen = provider.stream_pcm_24khz(
+        payload.text,
+        payload.persona or "study_buddy",
+        payload.emotion,
+        payload.pace,
+        cancel_event,
+    )
+    try:
+        first_chunk = await gen.__anext__()
+    except StopAsyncIteration:
+        cancel_event.set()
+        return JSONResponse(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            content={
+                "error_code": "EMPTY_AUDIO",
+                "detail": "TTS stream returned zero chunks.",
+                "retryable": True,
+            },
+        )
+    except TTSSynthesisError as exc:
+        cancel_event.set()
+        return JSONResponse(
+            status_code=exc.http_status,
+            content=exc.to_payload(),
+        )
+    except Exception as exc:
+        cancel_event.set()
+        logger.exception(
+            "POST /api/v1/mentor/tts/stream failed for persona=%s", payload.persona
+        )
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "error_code": "TTS_UNAVAILABLE",
+                "detail": f"Neural TTS stream unavailable: {exc}",
+                "retryable": False,
+            },
+        )
+
+    async def _pcm_body():
+        try:
+            yield first_chunk
+            async for chunk in gen:
+                yield chunk
+        finally:
+            cancel_event.set()
+            if hasattr(gen, "aclose"):
+                await gen.aclose()
+
+    return StreamingResponse(
+        _pcm_body(),
+        media_type="audio/pcm;rate=24000;encoding=signed-int;bits=16",
+        headers={
+            "X-Audio-Sample-Rate": "24000",
+            "X-Audio-Channels": "1",
+            "X-Audio-Bit-Depth": "16",
+            "X-TTS-Persona": voice_name,
+            "X-TTS-Provider": provider.provider_name,
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @mentor_router.post(
     "/mentor/tts",
     tags=["mentor"],
 )
 async def synthesize_mentor_tts(payload: MentorTtsRequest) -> Response:
-    """Synthesize expressive local Pocket TTS neural WAV audio for the active mentor persona."""
+    """Synthesize expressive neural WAV audio for the active mentor persona."""
+    provider = get_active_tts_provider()
     try:
-        audio_bytes = await synthesize_speech_wav(
-            payload.text, persona=payload.persona
+        audio_bytes = await provider.synthesize_wav(
+            payload.text,
+            payload.persona or "study_buddy",
+            payload.emotion,
+            payload.pace,
+        )
+    except TTSSynthesisError as exc:
+        return JSONResponse(
+            status_code=exc.http_status,
+            content=exc.to_payload(),
         )
     except Exception as exc:
         logger.exception(
             "POST /api/v1/mentor/tts failed for persona=%s", payload.persona
         )
-        raise HTTPException(
+        return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Neural TTS service unavailable: {exc}",
-        ) from exc
+            content={
+                "error_code": "TTS_UNAVAILABLE",
+                "detail": f"Neural TTS service unavailable: {exc}",
+                "retryable": False,
+            },
+        )
 
     return Response(content=audio_bytes, media_type="audio/wav")
 
@@ -438,6 +559,15 @@ async def generate_mentor_speech_script(
             db, resolved_user_id, concept.slug, cross_profile
         )
 
+    spoken_direction = direct_speech_turn(
+        persona=payload.persona,
+        mode=payload.mode,
+        recent_outcome=str((spoken_directives or {}).get("recent_outcome") or "first_exposure"),
+        skill_classification=str((spoken_directives or {}).get("skill_classification") or "unassessed"),
+        bandit_strategy=str((spoken_directives or {}).get("chosen_strategy") or "analogy_first"),
+        consecutive_failures=learner_snapshot.consecutive_failures,
+    )
+
     spoken_prompt = compile_spoken_teacher_prompt(
         concept=concept_snapshot,
         state=learner_snapshot,
@@ -452,6 +582,7 @@ async def generate_mentor_speech_script(
         assistant_reply=payload.assistant_reply,
         trace_summary=payload.trace_summary,
         pedagogical_directives=spoken_directives,
+        speech_direction=spoken_direction,
     )
 
     mentor_client: MentorLLMClient = request.app.state.mentor_client
@@ -461,7 +592,7 @@ async def generate_mentor_speech_script(
             user_message=payload.user_message,
             concept_title=concept.title,
             mode=payload.mode,
-            max_tokens=900,
+            max_tokens=1200,
         )
     except Exception as exc:
         status_code = getattr(exc, "status_code", None)
@@ -493,8 +624,11 @@ async def generate_mentor_speech_script(
             if verdict.leaked:
                 guarded_script = verdict.sanitized_text
 
+    capped_script = enforce_spoken_beat_word_cap(
+        guarded_script, hard_cap_words=spoken_direction.hard_cap_words
+    )
     splitter = SpokenSentenceStreamSplitter()
-    sentences = splitter.feed(guarded_script) + splitter.flush()
+    sentences = splitter.feed(capped_script) + splitter.flush()
     full_script = " ".join(sentences).strip()
     return SpeechScriptResponse(
         sentences=sentences,
@@ -662,6 +796,15 @@ async def mentor_chat(
     if payload.mode == "teach":
         strategy_used = bandit_strategy
 
+    speech_direction = direct_speech_turn(
+        persona=active_persona,
+        mode=payload.mode,
+        recent_outcome=str(pedagogical_directives.get("recent_outcome") or "first_exposure"),
+        skill_classification=str(pedagogical_directives.get("skill_classification") or "unassessed"),
+        bandit_strategy=bandit_strategy,
+        consecutive_failures=learner_snapshot.consecutive_failures,
+    )
+
     compiled_system_prompt = compile_whiteboard_prompt(
         concept=concept_snapshot,
         state=learner_snapshot,
@@ -680,13 +823,18 @@ async def mentor_chat(
         suspected_pitfall=suspected_pitfall,
         pedagogical_directives=pedagogical_directives,
         include_spoken_script=payload.include_spoken_script,
+        speech_direction=speech_direction,
     )
 
     mentor_client: MentorLLMClient = request.app.state.mentor_client
     session_factory: async_sessionmaker[AsyncSession] = (
         request.app.state.session_factory
     )
-    max_tokens = None
+    max_tokens = (
+        3500
+        if payload.mode == "teach"
+        else (1600 if payload.include_spoken_script else None)
+    )
     history_turns: list[tuple[Literal["user", "assistant"], str]] = [
         (turn.role, turn.content) for turn in payload.history[-8:]
     ]
@@ -872,23 +1020,44 @@ async def mentor_chat(
                 )
             )
             persisted_ref["log_id"] = log_id
-            if payload.include_spoken_script and raw_spoken.strip():
-                guarded_spoken, _ = _apply_solution_guard(raw_spoken)
-                spoken_splitter = SpokenSentenceStreamSplitter()
-                spoken_sentences = spoken_splitter.feed(guarded_spoken) + spoken_splitter.flush()
-                cleaned_script = " ".join(spoken_sentences).strip()
-                if cleaned_script:
-                    yield (
-                        "data: "
-                        + json.dumps(
-                            {
-                                "type": "speech_script",
-                                "script": cleaned_script,
-                                "sentences": spoken_sentences,
-                            }
-                        )
-                        + "\n\n"
+            if payload.include_spoken_script and assistant_response.strip():
+                spoken_text, speech_source = extract_or_synthesize_spoken_script(
+                    raw_spoken,
+                    assistant_response,
+                    active_persona,
+                )
+                if speech_source == "fallback_extracted":
+                    primary_model, _ = mentor_client._resolve_models(payload.mode)
+                    logger.warning(
+                        "mentor_speech_fallback model=%s concept_slug=%s reason=%s",
+                        primary_model,
+                        concept_slug,
+                        "empty_or_missing_delimiter",
                     )
+                if spoken_text.strip():
+                    guarded_spoken, _ = _apply_solution_guard(spoken_text)
+                    capped_spoken = enforce_spoken_beat_word_cap(
+                        guarded_spoken,
+                        hard_cap_words=speech_direction.hard_cap_words,
+                    )
+                    spoken_splitter = SpokenSentenceStreamSplitter()
+                    spoken_sentences = spoken_splitter.feed(capped_spoken) + spoken_splitter.flush()
+                    cleaned_script = " ".join(spoken_sentences).strip()
+                    if cleaned_script:
+                        yield (
+                            "data: "
+                            + json.dumps(
+                                {
+                                    "type": "speech_script",
+                                    "script": cleaned_script,
+                                    "sentences": spoken_sentences,
+                                    "speech_source": speech_source,
+                                    "message_id": str(log_id) if log_id else None,
+                                    "direction": speech_direction.to_sse_dict(),
+                                }
+                            )
+                            + "\n\n"
+                        )
             completed = True
             yield "data: [DONE]\n\n"
         except Exception as exc:
