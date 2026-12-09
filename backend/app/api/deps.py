@@ -23,6 +23,7 @@ from app.services.domain_types import (
     PedagogyStrategy,
     SkillEdgeInput,
     SkillNodeInput,
+    normalize_pedagogy_strategy,
 )
 from app.services.skill_tree_engine import compute_skill_tree
 
@@ -82,7 +83,22 @@ async def get_current_user(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> User | None:
-    """Resolve authenticated user from Bearer/cookie; fall back to seeded demo user outside production."""
+    """Resolve active user from X-CodeMon-User header, Bearer/cookie token, or local default."""
+    header_username = request.headers.get("x-codemon-user")
+    if header_username and header_username.strip():
+        target = header_username.strip().lower()
+        user = (
+            await db.execute(
+                select(User).where(func.lower(User.username) == target)
+            )
+        ).scalar_one_or_none()
+        if user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=f"Unknown learner '{header_username.strip()}'",
+            )
+        return user
+
     token = extract_bearer_or_cookie_token(request)
     if token:
         return await _resolve_user_from_token(db, token)
@@ -92,6 +108,12 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required in production",
         )
+
+    huzaifa = (
+        await db.execute(select(User).where(User.username == "huzaifa"))
+    ).scalar_one_or_none()
+    if huzaifa is not None:
+        return huzaifa
 
     return (
         await db.execute(select(User).where(User.username == "huzefa"))
@@ -114,7 +136,13 @@ async def compute_user_skill_tree_snapshot(
 
     bkt_by_concept: dict[UUID, LearnerBktState] = {}
     failed_counts_by_id: dict[str, int] = {}
+    user_unlock_all = False
     if user_id is not None:
+        user_unlock_all = bool(
+            (
+                await db.execute(select(User.unlock_all).where(User.id == user_id))
+            ).scalar_one_or_none()
+        )
         bkt_states = (
             await db.execute(
                 select(LearnerBktState).where(LearnerBktState.user_id == user_id)
@@ -216,7 +244,7 @@ async def compute_user_skill_tree_snapshot(
                     else 0
                 ),
                 preferred_pedagogy=(
-                    cast(PedagogyStrategy, state.preferred_pedagogy)
+                    normalize_pedagogy_strategy(state.preferred_pedagogy)
                     if state is not None
                     else "analogy_first"
                 ),
@@ -233,7 +261,7 @@ async def compute_user_skill_tree_snapshot(
     computed = compute_skill_tree(
         node_inputs,
         edge_inputs,
-        unlock_all=settings.CODEMON_UNLOCK_ALL_NODES,
+        unlock_all=bool(settings.CODEMON_UNLOCK_ALL_NODES or user_unlock_all),
     )
     return computed, edges, failed_counts_by_id
 
@@ -247,6 +275,14 @@ async def verify_concept_unlocked(
     """Enforce server-side Skill Tree prerequisite DAG; raise 403 CONCEPT_LOCKED if locked."""
     if settings.CODEMON_UNLOCK_ALL_NODES:
         return []
+    if user_id is not None:
+        user_unlock_all = bool(
+            (
+                await db.execute(select(User.unlock_all).where(User.id == user_id))
+            ).scalar_one_or_none()
+        )
+        if user_unlock_all:
+            return []
 
     computed, _, _ = await compute_user_skill_tree_snapshot(db, user_id)
     by_slug = {n.slug: n for n in computed}

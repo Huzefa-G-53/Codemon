@@ -406,7 +406,9 @@ const errorTag = lastEvaluation?.classified_error_tag ?? null;
 if (isOptionQuestion && activeQuestion) {
   const options = activeQuestion.options ?? [];
   const letters = ["A", "B", "C", "D"];
-  const primaryLang = activeQuestion.supported_languages[0] ?? "python";
+  const primaryLang = activeQuestion.supported_languages.includes("cpp")
+    ? "cpp"
+    : (activeQuestion.supported_languages[0] ?? "cpp");
   const snippetCode =
     activeQuestion.starter_code_json?.[primaryLang] ??
     Object.values(activeQuestion.starter_code_json ?? {})[0] ??

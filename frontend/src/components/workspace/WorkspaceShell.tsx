@@ -64,6 +64,12 @@ export function WorkspaceShell({
     }
   }, [slug, initialStage, initialQuestionId, initWorkspace]);
 
+  useEffect(() => {
+    return () => {
+      useWorkspaceStore.getState().stopSpeech();
+    };
+  }, []);
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[#F7F6F2] text-[#141518]">
       <WorkspaceHeader />

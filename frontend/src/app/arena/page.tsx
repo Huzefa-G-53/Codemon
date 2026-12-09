@@ -23,6 +23,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { DsaPracticeSection } from "@/components/arena/DsaPracticeSection";
 import { FifaConceptCard } from "@/components/arena/FifaConceptCard";
 import { RankedDuelArena } from "@/components/arena/RankedDuelArena";
 import { InViewReveal } from "@/components/primitives/InViewReveal";
@@ -458,6 +459,7 @@ function CodePatchModal({
 }
 
 export default function BossArenaPage() {
+  const [arenaSection, setArenaSection] = useState<"duels" | "dsa">("duels");
   const [arenaMode, setArenaMode] = useState<ArenaMode>("ranked");
   const [untimedMode, setUntimedMode] = useState(false);
   const [sandboxReady, setSandboxReady] = useState<boolean | null>(null);
@@ -1148,7 +1150,53 @@ export default function BossArenaPage() {
             ================================================================ */}
         {!battle && !pvpRoom ? (
           <>
-            <InViewReveal>
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+              <div className="inline-flex rounded-2xl border border-[#272E42] bg-[#141822] p-1">
+                <button
+                  type="button"
+                  onClick={() => setArenaSection("duels")}
+                  className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+                    arenaSection === "duels"
+                      ? "bg-[#E04F33] text-white"
+                      : "text-[#94A3B8] hover:text-white"
+                  }`}
+                >
+                  <Swords className="h-3.5 w-3.5" />
+                  Duels &amp; Bosses
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setArenaSection("dsa")}
+                  className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+                    arenaSection === "dsa"
+                      ? "bg-[#15803D] text-white"
+                      : "text-[#94A3B8] hover:text-white"
+                  }`}
+                >
+                  <Terminal className="h-3.5 w-3.5" />
+                  DSA Practice
+                  <span className="rounded-full bg-black/25 px-2 py-0.5 font-mono text-[10px]">
+                    250
+                  </span>
+                </button>
+              </div>
+              {lobby && (
+                <div className="flex items-center gap-2 rounded-xl border border-[#272E42] bg-[#141822] px-3.5 py-2 font-mono text-xs text-[#94A3B8]">
+                  <Trophy className="h-3.5 w-3.5 text-[#F59E0B]" />
+                  <span>Live Elo:</span>
+                  <span className="font-extrabold text-white">{lobby.elo_rating}</span>
+                </div>
+              )}
+            </div>
+
+            {arenaSection === "dsa" ? (
+              <DsaPracticeSection
+                userId={lobby?.user_id ?? null}
+                onTelemetryRefresh={refreshLobby}
+              />
+            ) : (
+              <>
+                <InViewReveal>
               <section className="rounded-3xl border border-[#272E42] bg-[#141822]/90 p-6 shadow-2xl sm:p-8">
                 <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
                   <div>
@@ -1681,6 +1729,8 @@ export default function BossArenaPage() {
                 })}
               </div>
             </section>
+              </>
+            )}
           </>
         ) : pvpRoom ? (
           /* ================================================================

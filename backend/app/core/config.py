@@ -18,8 +18,12 @@ class Settings(BaseSettings):
     OMNIROUTE_MODEL: str = "qwen/qwen-2.5-coder-32b-instruct"
     MENTOR_MODEL: str | None = None
     MENTOR_CONVERSATIONAL_MODEL: str | None = None
-    OMNIROUTE_MAX_TOKENS: int = 1400
-    OMNIROUTE_TEACH_MAX_TOKENS: int = 2500
+    OMNIROUTE_MAX_TOKENS: int = 2400
+    OMNIROUTE_TEACH_MAX_TOKENS: int = 6144
+    OMNIROUTE_COACH_MAX_TOKENS: int = 2400
+    OMNIROUTE_TEMPERATURE: float = 0.55
+    OMNIROUTE_CONNECT_TIMEOUT_S: float = 15.0
+    OMNIROUTE_READ_TIMEOUT_S: float = 90.0
     TTS_PROVIDER: str = "pocket_tts"
     ELEVENLABS_API_KEY: str | None = None
     ELEVENLABS_MODEL_ID: str = "eleven_turbo_v2_5"
@@ -33,6 +37,11 @@ class Settings(BaseSettings):
         }
     )
     TTS_CLOUD_FALLBACK_TO_LOCAL: bool = True
+    TTS_INIT_TIMEOUT_S: float = 60.0
+    TTS_QUEUE_WAIT_TIMEOUT_S: float = 15.0
+    TTS_FIRST_CHUNK_TIMEOUT_S: float = 15.0
+    TTS_INTER_CHUNK_TIMEOUT_S: float = 8.0
+    POCKET_TTS_TEMP: float = 0.65
     SANDBOX_MODE: Literal["docker", "mock"] = "docker"
     SANDBOX_DOCKER_IMAGE: str = "codemon-sandbox:latest"
     SANDBOX_MAX_OUTPUT_CHARS: int = 16384

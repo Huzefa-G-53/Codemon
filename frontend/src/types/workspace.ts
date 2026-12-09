@@ -74,6 +74,11 @@ export type ErrorTag =
 export interface DemoUser {
   id: string;
   username: string;
+  display_name?: string;
+  tagline?: string;
+  unlock_all?: boolean;
+  default_language?: string;
+  xp?: number;
   elo_rating: number;
   streak_days: number;
   email?: string;
@@ -84,9 +89,14 @@ export interface DemoUser {
 export interface AuthUser {
   id: string;
   username: string;
+  display_name?: string;
+  tagline?: string;
   email: string;
   is_guest: boolean;
+  unlock_all?: boolean;
+  default_language?: string;
   elo_rating: number;
+  xp?: number;
   streak_days: number;
   mentor_persona?: MentorPersonaId;
 }
@@ -94,7 +104,120 @@ export interface AuthUser {
 export interface AuthTokenResponse {
   access_token: string;
   token_type: string;
+  session_user?: string;
   user: AuthUser;
+}
+
+export interface DemoUserCard {
+  id: string;
+  username: string;
+  display_name: string;
+  tagline: string;
+  xp: number;
+  elo: number;
+  elo_rating: number;
+  unlocked_concepts_count: number;
+  total_concepts_count: number;
+  unlock_all: boolean;
+  default_language: string;
+  mentor_persona: MentorPersonaId;
+  streak_days: number;
+}
+
+export interface ProfileUser {
+  id: string;
+  username: string;
+  display_name: string;
+  tagline: string;
+  unlock_all: boolean;
+  default_language: string;
+  xp: number;
+  level: number;
+  elo: number;
+  league: string;
+  streak_days: number;
+  mentor_persona: string;
+}
+
+export interface ProfileStats {
+  total_attempts: number;
+  passed_attempts: number;
+  pass_rate: number;
+  concepts_unlocked: number;
+  concepts_total: number;
+  dsa_solved: {
+    easy: number;
+    medium: number;
+    hard: number;
+    total: number;
+  };
+  arena_wins: number;
+  arena_matches: number;
+}
+
+export interface UnlockedConcept {
+  slug: string;
+  title: string;
+  category: string;
+  mastery_pct: number;
+  elo: number;
+  status: string;
+  is_due_review: boolean;
+  last_practiced_at: string | null;
+}
+
+export type MemoryCategory =
+  | "learning_style"
+  | "strengths"
+  | "focus_areas"
+  | "coding_habits";
+
+export type MemoryImportSource = "chatgpt" | "gemini" | "claude" | "other";
+
+export interface MemoryItem {
+  id: string;
+  category: MemoryCategory | string;
+  content: string;
+  source?: string;
+  updated_at: string;
+}
+
+export interface ProfileAiMemory {
+  summary_blurb: string;
+  items: MemoryItem[];
+}
+
+export interface MemoryExportPromptResponse {
+  prompt_text: string;
+  instructions: string[];
+}
+
+export interface MemoryImportItemInput {
+  category: MemoryCategory;
+  content: string;
+}
+
+export interface MemoryImportPreviewResponse {
+  preview_items: MemoryImportItemInput[];
+  summary_blurb: string;
+  duplicate_skipped_count: number;
+  mentor_preferences: {
+    preferred_explanation_style?: string | null;
+    watch_out_topics?: string[];
+  };
+}
+
+export interface MemoryImportCommitResponse {
+  imported_count: number;
+  merged_count: number;
+  ai_memory: ProfileAiMemory;
+}
+
+export interface ProfileMeResponse {
+  user: ProfileUser;
+  stats: ProfileStats;
+  unlocked_concepts: UnlockedConcept[];
+  ai_memory: ProfileAiMemory;
 }
 
 export interface ConceptLockedDetail {
@@ -294,11 +417,71 @@ export interface ChatHistoryTurn {
   content: string;
 }
 
+export interface ArrayStateStep {
+  label: string;
+  groups: Array<Array<number | string>>;
+  highlight_indices?: number[];
+}
+
+export type BeatVisualType =
+  | "concept_card"
+  | "array_states"
+  | "code_snippet"
+  | "trace_table"
+  | "pitfall_card"
+  | "comparison_table";
+
+export interface BeatVisual {
+  type: BeatVisualType;
+  heading: string;
+  body_markdown?: string | null;
+  language?: string | null;
+  code?: string | null;
+  array_steps?: ArrayStateStep[] | null;
+  columns?: string[] | null;
+  rows?: string[][] | null;
+  pitfalls?: Array<{ title: string; detail: string }> | null;
+}
+
+export interface LessonBeat {
+  id: string;
+  title: string;
+  speech: string;
+  emotion?: string;
+  pace?: string;
+  visual: BeatVisual;
+}
+
+export interface LessonCheckIn {
+  question: string;
+  suggested_replies: string[];
+}
+
+export interface CoordinatedLessonPlan {
+  lesson_title: string;
+  active_subtopic: string;
+  subtopics_remaining?: string[];
+  beats: LessonBeat[];
+  check_in?: LessonCheckIn | null;
+}
+
+export interface LessonVerificationSummary {
+  code_verified: boolean | null;
+  code_checks_run: number;
+  input_consistent: boolean;
+  array_conserved: boolean;
+  warnings: string[];
+  code_errors: string[];
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   mode: MentorMode;
   content: string;
+  lessonPlan?: CoordinatedLessonPlan;
+  verificationSummary?: LessonVerificationSummary;
+  parseMode?: string;
   strategyUsed?: PedagogyStrategy | string;
   strategy_used?: string;
   persona_used?: MentorPersonaId;

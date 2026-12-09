@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { ConceptVisualizer } from "@/components/ui/ConceptVisualizer";
+import { LessonBeatDeck } from "@/components/workspace/LessonBeatDeck";
 import { resolveConceptDoubt } from "@/lib/api";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
 import {
@@ -63,9 +64,9 @@ const STRATEGY_PILL_LABELS: Record<string, string> = {
 };
 
 const TEACH_QUICK_PROMPTS = [
-  "Teach me from scratch",
-  "Show memory / stack diagram",
-  "Common pitfalls to avoid",
+  "Teach me this topic step by step",
+  "Compare the key approaches",
+  "Walk through common pitfalls",
 ];
 
 const COACH_QUICK_PROMPTS = [
@@ -418,11 +419,10 @@ export function MentorChatPane({
                   setMentorPersona(p.id as MentorPersonaId);
                   setPersonaMenuOpen(false);
                 }}
-                className={`flex w-full cursor-pointer flex-col items-start rounded-xl px-2.5 py-2 text-left transition-colors ${
-                  isSelected
-                    ? "bg-[#EEF3FE] text-[#1D4ED8]"
-                    : "text-[#141518] hover:bg-[#F7F6F2]"
-                }`}
+                className={`flex w-full cursor-pointer flex-col items-start rounded-xl px-2.5 py-2 text-left transition-colors ${isSelected
+                  ? "bg-[#EEF3FE] text-[#1D4ED8]"
+                  : "text-[#141518] hover:bg-[#F7F6F2]"
+                  }`}
               >
                 <div className="flex w-full items-center justify-between gap-2 text-xs font-bold">
                   <span>{p.label}</span>
@@ -564,11 +564,10 @@ export function MentorChatPane({
                   : "Auto-Speak Off (click to enable)"
               }
               aria-label="Toggle Mentor auto-speak"
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition-colors ${
-                isVoiceAutoSpeak
-                  ? "border-[#C7D7FE] bg-[#EEF3FE] text-[#1D4ED8]"
-                  : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E]"
-              }`}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition-colors ${isVoiceAutoSpeak
+                ? "border-[#C7D7FE] bg-[#EEF3FE] text-[#1D4ED8]"
+                : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E]"
+                }`}
             >
               {isVoiceAutoSpeak ? (
                 <Volume2 className="h-3.5 w-3.5" />
@@ -579,13 +578,13 @@ export function MentorChatPane({
 
             {(speechStatus === "fetching_script" ||
               speechStatus === "synthesizing") && (
-              <span className="inline-flex items-center gap-1 rounded-lg border border-[#C7D7FE] bg-[#EEF3FE] px-2 py-1.5 font-mono text-[11px] font-semibold text-[#1D4ED8]">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                {speechStatus === "fetching_script"
-                  ? "Preparing script..."
-                  : "Buffering voice..."}
-              </span>
-            )}
+                <span className="inline-flex items-center gap-1 rounded-lg border border-[#C7D7FE] bg-[#EEF3FE] px-2 py-1.5 font-mono text-[11px] font-semibold text-[#1D4ED8]">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  {speechStatus === "fetching_script"
+                    ? "Preparing script..."
+                    : "Buffering voice..."}
+                </span>
+              )}
             {speechStatus === "autoplay_blocked" && (
               <button
                 type="button"
@@ -660,11 +659,10 @@ export function MentorChatPane({
               type="button"
               aria-expanded={isTraceOpen}
               onClick={toggleTrace}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all ${
-                isTraceOpen
-                  ? "border-[#1D4ED8] bg-[#1D4ED8] text-white"
-                  : "border-[#C7D7FE] bg-[#EEF3FE] text-[#1D4ED8] hover:bg-[#E0EAFF]"
-              }`}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all ${isTraceOpen
+                ? "border-[#1D4ED8] bg-[#1D4ED8] text-white"
+                : "border-[#C7D7FE] bg-[#EEF3FE] text-[#1D4ED8] hover:bg-[#E0EAFF]"
+                }`}
             >
               <Cpu className="h-3.5 w-3.5" />
               <span className="hidden xl:inline">
@@ -755,14 +753,12 @@ export function MentorChatPane({
                       type="button"
                       disabled={isStreamingChat}
                       onClick={() =>
-                        void handleSend(
-                          "Teach me this topic clearly with a mental model, worked example, and common pitfalls.",
-                        )
+                        void handleSend("Teach me this topic step by step")
                       }
                       className="inline-flex cursor-pointer items-center gap-2 rounded-lg border-b-2 border-[#A8321B] bg-[#E04F33] px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#C94126]"
                     >
                       <Sparkles className="h-4 w-4" />
-                      Teach Me This Topic (Personalized)
+                      Teach me this topic step by step
                     </button>
 
                     <div className="mt-3.5 flex flex-wrap gap-2">
@@ -841,11 +837,10 @@ export function MentorChatPane({
                             }))
                           }
                           title="Inspect generated TTS speech_script"
-                          className={`inline-flex cursor-pointer items-center rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
-                            isScriptOpen
-                              ? "border-[#1D4ED8] bg-[#EEF3FE] text-[#1D4ED8]"
-                              : "border-[#E2DFD7] bg-[#F7F6F2] text-[#717580] hover:border-[#C7D7FE] hover:text-[#1D4ED8]"
-                          }`}
+                          className={`inline-flex cursor-pointer items-center rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${isScriptOpen
+                            ? "border-[#1D4ED8] bg-[#EEF3FE] text-[#1D4ED8]"
+                            : "border-[#E2DFD7] bg-[#F7F6F2] text-[#717580] hover:border-[#C7D7FE] hover:text-[#1D4ED8]"
+                            }`}
                         >
                           Script
                         </button>
@@ -857,11 +852,10 @@ export function MentorChatPane({
                             ? stopSpeech()
                             : speakMessage(msg.id, msg.content)
                         }
-                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
-                          isThisSpeaking
-                            ? "border-[#1D4ED8] bg-[#EEF3FE] text-[#1D4ED8]"
-                            : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E] hover:border-[#C7D7FE] hover:text-[#1D4ED8]"
-                        }`}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${isThisSpeaking
+                          ? "border-[#1D4ED8] bg-[#EEF3FE] text-[#1D4ED8]"
+                          : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E] hover:border-[#C7D7FE] hover:text-[#1D4ED8]"
+                          }`}
                       >
                         {isThisSpeaking ? (
                           <>
@@ -885,7 +879,15 @@ export function MentorChatPane({
                       <p className="whitespace-pre-wrap">{speechScript}</p>
                     </div>
                   )}
-                  {renderRichMessage(msg.content, loadExampleIntoEditor)}
+                  {msg.lessonPlan ? (
+                    <LessonBeatDeck
+                      message={msg}
+                      onOpenInEditor={loadExampleIntoEditor}
+                      onSendReply={(reply) => void handleSend(reply)}
+                    />
+                  ) : (
+                    renderRichMessage(msg.content, loadExampleIntoEditor)
+                  )}
                   {msg.leak_guard_triggered && (
                     <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#FDE68A] bg-[#FEF7EC] px-2.5 py-1 font-mono text-[10px] font-bold text-[#B45309]">
                       <ShieldCheck className="h-3 w-3" />
@@ -983,11 +985,10 @@ export function MentorChatPane({
             onClick={() => setVoiceAutoSpeak(!isVoiceAutoSpeak)}
             title={isVoiceAutoSpeak ? "Auto-Speak On" : "Auto-Speak Off"}
             aria-label="Toggle Coach auto-speak"
-            className={`cursor-pointer rounded-md border p-1 transition-colors ${
-              isVoiceAutoSpeak
-                ? "border-[#BBF7D0] bg-[#ECFDF3] text-[#15803D]"
-                : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E]"
-            }`}
+            className={`cursor-pointer rounded-md border p-1 transition-colors ${isVoiceAutoSpeak
+              ? "border-[#BBF7D0] bg-[#ECFDF3] text-[#15803D]"
+              : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E]"
+              }`}
           >
             {isVoiceAutoSpeak ? (
               <Volume2 className="h-3.5 w-3.5" />
@@ -997,18 +998,18 @@ export function MentorChatPane({
           </button>
           {(speechStatus === "fetching_script" ||
             speechStatus === "synthesizing") && (
-            <span
-              title={
-                speechStatus === "fetching_script"
-                  ? "Preparing script..."
-                  : "Buffering voice..."
-              }
-              className="inline-flex items-center gap-1 rounded-md border border-[#C7D7FE] bg-[#EEF3FE] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#1D4ED8]"
-            >
-              <Loader2 className="h-3 w-3 animate-spin" />
-              {speechStatus === "fetching_script" ? "Script..." : "Buffering..."}
-            </span>
-          )}
+              <span
+                title={
+                  speechStatus === "fetching_script"
+                    ? "Preparing script..."
+                    : "Buffering voice..."
+                }
+                className="inline-flex items-center gap-1 rounded-md border border-[#C7D7FE] bg-[#EEF3FE] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#1D4ED8]"
+              >
+                <Loader2 className="h-3 w-3 animate-spin" />
+                {speechStatus === "fetching_script" ? "Script..." : "Buffering..."}
+              </span>
+            )}
           {speechStatus === "autoplay_blocked" && (
             <button
               type="button"
@@ -1181,11 +1182,10 @@ export function MentorChatPane({
                         }))
                       }
                       title="Inspect generated TTS speech_script"
-                      className={`inline-flex cursor-pointer items-center rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
-                        isScriptOpen
-                          ? "border-[#15803D] bg-[#ECFDF3] text-[#15803D]"
-                          : "border-[#E2DFD7] bg-white text-[#717580] hover:border-[#BBF7D0] hover:text-[#15803D]"
-                      }`}
+                      className={`inline-flex cursor-pointer items-center rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${isScriptOpen
+                        ? "border-[#15803D] bg-[#ECFDF3] text-[#15803D]"
+                        : "border-[#E2DFD7] bg-white text-[#717580] hover:border-[#BBF7D0] hover:text-[#15803D]"
+                        }`}
                     >
                       Script
                     </button>
@@ -1197,11 +1197,10 @@ export function MentorChatPane({
                         ? stopSpeech()
                         : speakMessage(msg.id, msg.content)
                     }
-                    className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
-                      isThisSpeaking
-                        ? "border-[#15803D] bg-[#ECFDF3] text-[#15803D]"
-                        : "border-[#E2DFD7] bg-white text-[#52555E] hover:border-[#BBF7D0] hover:text-[#15803D]"
-                    }`}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${isThisSpeaking
+                      ? "border-[#15803D] bg-[#ECFDF3] text-[#15803D]"
+                      : "border-[#E2DFD7] bg-white text-[#52555E] hover:border-[#BBF7D0] hover:text-[#15803D]"
+                      }`}
                   >
                     {isThisSpeaking ? (
                       <>

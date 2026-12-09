@@ -135,3 +135,114 @@ class RoundSubmitResponse(BaseModel):
     match_status: Literal["active", "completed", "forfeited"]
     next_round: int | None = None
     settlement: MatchSettlementDTO | None = None
+
+
+class ArenaDsaProblemSummaryDTO(BaseModel):
+    slug: str
+    question_id: int
+    title: str
+    difficulty: Literal["easy", "medium", "hard"]
+    tags: list[str]
+    mapped_concept_slugs: list[str]
+    xp_reward: int
+    solved: bool = False
+    attempted: bool = False
+    attempts_count: int = 0
+    best_runtime_ms: int | None = None
+
+
+class ArenaDsaProblemsListResponse(BaseModel):
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+    counts_by_difficulty: dict[str, int]
+    solved_by_difficulty: dict[str, int]
+    available_tags: list[str]
+    items: list[ArenaDsaProblemSummaryDTO]
+
+
+class ArenaDsaSampleCaseDTO(BaseModel):
+    input: str
+    output: str
+
+
+class ArenaDsaProblemDetailResponse(BaseModel):
+    slug: str
+    question_id: int
+    title: str
+    difficulty: Literal["easy", "medium", "hard"]
+    tags: list[str]
+    mapped_concept_slugs: list[str]
+    problem_description: str
+    default_language: Literal["cpp", "python"] = "cpp"
+    starter_code_by_language: dict[str, str]
+    sample_cases: list[ArenaDsaSampleCaseDTO]
+    xp_reward: int
+    solved: bool = False
+    best_runtime_ms: int | None = None
+    explanation: str | None = None
+
+
+class ArenaDsaCustomCaseInput(BaseModel):
+    input: str = Field(..., min_length=1, max_length=8000)
+
+
+class ArenaDsaRunRequest(BaseModel):
+    language: Literal["cpp", "python"] = "cpp"
+    code: str = Field(..., min_length=1, max_length=40000)
+    custom_cases: list[ArenaDsaCustomCaseInput] | None = Field(default=None, max_length=5)
+
+
+class ArenaDsaCaseResultDTO(BaseModel):
+    case_index: int
+    input: str
+    stdout: str
+    actual_output: str
+    expected_output: str
+    passed: bool
+    runtime_ms: int
+    error: str | None = None
+
+
+class ArenaDsaRunResponse(BaseModel):
+    all_passed: bool
+    cases: list[ArenaDsaCaseResultDTO]
+    compile_error: str | None = None
+
+
+class ArenaDsaSubmitRequest(BaseModel):
+    user_id: UUID | None = None
+    language: Literal["cpp", "python"] = "cpp"
+    code: str = Field(..., min_length=1, max_length=40000)
+
+
+class ArenaDsaConceptImpactDTO(BaseModel):
+    slug: str
+    title: str
+    role: Literal["primary", "detected_in_code"]
+    old_score: float
+    new_score: float
+    delta: float
+
+
+class ArenaDsaSubmitResponse(BaseModel):
+    verdict: Literal[
+        "Accepted",
+        "Wrong Answer",
+        "Time Limit Exceeded",
+        "Runtime Error",
+        "Compile Error",
+    ]
+    passed: bool
+    runtime_ms: int
+    tests_passed: int
+    tests_total: int
+    error_tag: str | None = None
+    failing_detail: str | None = None
+    stdout: str = ""
+    xp_awarded: int
+    elo_delta: int
+    new_elo: int
+    updated_concept_cards: list[ArenaDsaConceptImpactDTO] = Field(default_factory=list)
+    explanation: str | None = None

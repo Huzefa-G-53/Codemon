@@ -72,6 +72,7 @@ from app.services.domain_types import (
     SandboxInfraError,
     SkillEdgeInput,
     SkillNodeInput,
+    normalize_pedagogy_strategy,
 )
 from app.services.error_classifier import classify_error
 from app.services.league_engine import (
@@ -372,6 +373,11 @@ async def _build_player_deck(
         )
     ).scalars().all()
     edges = (await db.execute(select(PrerequisiteEdge))).scalars().all()
+    user_unlock_all = bool(
+        (
+            await db.execute(select(User.unlock_all).where(User.id == user_id))
+        ).scalar_one_or_none()
+    )
     bkt_states = (
         await db.execute(
             select(LearnerBktState).where(LearnerBktState.user_id == user_id)
@@ -444,11 +450,10 @@ async def _build_player_deck(
                     if state is not None
                     else "unranked"
                 ),
-                preferred_pedagogy=cast(
-                    PedagogyStrategy,
-                    state.preferred_pedagogy
+                preferred_pedagogy=(
+                    normalize_pedagogy_strategy(state.preferred_pedagogy)
                     if state is not None
-                    else "analogy_first",
+                    else "analogy_first"
                 ),
             )
         )
@@ -463,7 +468,7 @@ async def _build_player_deck(
     computed = compute_skill_tree(
         node_inputs,
         edge_inputs,
-        unlock_all=settings.CODEMON_UNLOCK_ALL_NODES,
+        unlock_all=bool(settings.CODEMON_UNLOCK_ALL_NODES or user_unlock_all),
     )
 
     deck: list[BattleCardDTO] = []

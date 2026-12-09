@@ -143,6 +143,10 @@ async def get_demo_user(
     return DemoUserResponse(
         id=current_user.id,
         username=current_user.username,
+        display_name=getattr(current_user, "display_name", "") or current_user.username,
+        unlock_all=bool(getattr(current_user, "unlock_all", False)),
+        default_language=getattr(current_user, "default_language", None) or "cpp",
+        xp=int(getattr(current_user, "xp", 0) or 0),
         elo_rating=current_user.elo_rating,
         streak_days=current_user.streak_days,
     )

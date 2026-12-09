@@ -16,6 +16,8 @@ env/
 .coverage
 htmlcov/
 backend/uploads/
+backend/artifacts/
+backend/content/arena/*.sqlite
 
 # Node / Next.js
 frontend/node_modules/

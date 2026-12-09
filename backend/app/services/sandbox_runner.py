@@ -674,7 +674,7 @@ async def _execute_local_async(
                         "-o",
                         exe_name,
                     ],
-                    wall_timeout_sec=10.0,
+                    wall_timeout_sec=18.0,
                     cwd=tmp_path,
                 )
                 if c_code == 0:
@@ -707,7 +707,7 @@ async def _execute_local_async(
                         "-o",
                         exe_name,
                     ],
-                    wall_timeout_sec=10.0,
+                    wall_timeout_sec=18.0,
                     cwd=tmp_path,
                 )
                 if c_code != 0:

@@ -61,10 +61,10 @@ def test_compile_spoken_teacher_prompt_all_four_personas_and_spoken_context() ->
     """compile_spoken_teacher_prompt produces distinct pure-speech styles; spoken_context injects into whiteboard."""
     concept, state = _sample_snapshots()
     expected_markers = {
-        "systems_architect": ("Normal Mode", "zero theatrical stories"),
-        "study_buddy": ("Study Buddy", "tripped me up"),
-        "storyteller_prof": ("Storyteller Prof", "everyday story"),
-        "oversmart_rival": ("Over-Smart Rival", "teases recurring bugs"),
+        "systems_architect": ("Systems Architect", "cause-and-effect reasoning"),
+        "study_buddy": ("Study Buddy", "collaborative programming peer"),
+        "storyteller_prof": ("Storyteller Prof", "structural mental models"),
+        "oversmart_rival": ("Over-Smart Rival", "dryly competitive peer"),
     }
     for persona, (style_name, phrase) in expected_markers.items():
         prompt = compile_spoken_teacher_prompt(
@@ -82,7 +82,7 @@ def test_compile_spoken_teacher_prompt_all_four_personas_and_spoken_context() ->
         assert phrase in prompt
         assert "STRICTLY FORBIDDEN: NO Markdown headers" in prompt
         assert "NO emojis" in prompt
-        assert "150-240 words" in prompt
+        assert "Target 30-70 words" in prompt
 
     wb_prompt = compile_whiteboard_prompt(
         concept=concept,
@@ -98,7 +98,7 @@ def test_compile_spoken_teacher_prompt_all_four_personas_and_spoken_context() ->
     )
     assert "<recent_spoken_context" in wb_prompt
     assert "cafeteria tray stack analogy" in wb_prompt
-    assert "Do NOT wrap your response in <screen> or <voice>" in wb_prompt
+    assert "<strict_guardrails>" in wb_prompt
 
 
 def test_spoken_sentence_splitter_strips_code_hex_and_emojis() -> None:

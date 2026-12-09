@@ -6,27 +6,144 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import compute_user_skill_tree_snapshot, get_current_user
 from app.core.database import get_db
+from app.models.arena import ArenaRankedMatch
 from app.models.cognitive import (
+    ArenaDsaAttempt,
+    AttemptLog,
+    BattleMatch,
+    LearnerBktState,
     LearnerDiagnosticEvent,
     LearnerDoubt,
     UserBanditArmState,
+    UserMemoryItem,
     UserSkillState,
 )
 from app.models.concept import ConceptNode, PrerequisiteEdge, Question
 from app.models.user import User
 from app.services.fsrs_engine import compute_retrievability
 from app.services.learner_action_router import PrescribedAction, route_next_action
+from app.services.memory_service import (
+    EXTERNAL_MEMORY_EXPORT_PROMPT,
+    MEMORY_EXPORT_INSTRUCTIONS,
+    build_memory_summary_blurb,
+    build_or_refresh_user_memory,
+    compute_user_league,
+    compute_user_level,
+    ensure_initial_user_memory,
+    get_user_memory_items,
+    import_external_memory,
+)
 from app.services.pack_loader import get_item_skill_tags
 from app.services.teaching_bandit import BANDIT_STRATEGIES, normalize_bandit_strategy
 
 profile_router = APIRouter(prefix="/profile", tags=["profile"])
+
+
+class ProfileUserDTO(BaseModel):
+    id: UUID
+    username: str
+    display_name: str
+    tagline: str
+    unlock_all: bool
+    default_language: str
+    xp: int
+    level: int
+    elo: int
+    league: str
+    streak_days: int
+    mentor_persona: str
+
+
+class DsaSolvedBreakdownDTO(BaseModel):
+    easy: int = 0
+    medium: int = 0
+    hard: int = 0
+    total: int = 0
+
+
+class ProfileStatsDTO(BaseModel):
+    total_attempts: int = 0
+    passed_attempts: int = 0
+    pass_rate: float = 0.0
+    concepts_unlocked: int = 0
+    concepts_total: int = 0
+    dsa_solved: DsaSolvedBreakdownDTO
+    arena_wins: int = 0
+    arena_matches: int = 0
+
+
+class UnlockedConceptDTO(BaseModel):
+    slug: str
+    title: str
+    category: str
+    mastery_pct: int
+    elo: int
+    status: str
+    is_due_review: bool = False
+    last_practiced_at: datetime | None = None
+
+
+class MemoryItemDTO(BaseModel):
+    id: UUID
+    category: str
+    content: str
+    source: str = "telemetry_summary"
+    updated_at: datetime
+
+
+class ProfileAiMemoryDTO(BaseModel):
+    summary_blurb: str
+    items: list[MemoryItemDTO]
+
+
+class MemoryExportPromptResponse(BaseModel):
+    prompt_text: str
+    instructions: list[str]
+
+
+class MemoryImportItemInput(BaseModel):
+    category: Literal["learning_style", "strengths", "focus_areas", "coding_habits"]
+    content: str = Field(..., min_length=1, max_length=200)
+
+
+class MemoryImportRequest(BaseModel):
+    source_ai: Literal["chatgpt", "gemini", "claude", "other"] = "chatgpt"
+    raw_text: str = Field(default="", max_length=25_000)
+    mode: Literal["preview", "commit"] = "preview"
+    selected_items: list[MemoryImportItemInput] | None = None
+
+
+class MemoryImportPreviewResponse(BaseModel):
+    preview_items: list[MemoryImportItemInput]
+    summary_blurb: str
+    duplicate_skipped_count: int = 0
+    mentor_preferences: dict[str, Any] = Field(default_factory=dict)
+
+
+class MemoryImportCommitResponse(BaseModel):
+    imported_count: int
+    merged_count: int
+    ai_memory: ProfileAiMemoryDTO
+
+
+class ProfileMeResponse(BaseModel):
+    user: ProfileUserDTO
+    stats: ProfileStatsDTO
+    unlocked_concepts: list[UnlockedConceptDTO]
+    ai_memory: ProfileAiMemoryDTO
+
+
+class DeleteMemoryResponse(BaseModel):
+    ok: bool = True
+    deleted_id: UUID
+    ai_memory: ProfileAiMemoryDTO
 
 
 class SkillOverrideRequest(BaseModel):
@@ -374,4 +491,338 @@ async def dismiss_user_doubt(
         doubt_id=doubt.id,
         status=doubt.status,
         resolved_at=now,
+    )
+
+
+def _to_memory_dto(
+    user: User,
+    rows: list[UserMemoryItem],
+    *,
+    override_blurb: str | None = None,
+) -> ProfileAiMemoryDTO:
+    return ProfileAiMemoryDTO(
+        summary_blurb=build_memory_summary_blurb(
+            user, rows, override_blurb=override_blurb
+        ),
+        items=[
+            MemoryItemDTO(
+                id=row.id,
+                category=row.category,
+                content=row.content,
+                source=getattr(row, "source", None) or "telemetry_summary",
+                updated_at=row.updated_at,
+            )
+            for row in rows
+        ],
+    )
+
+
+@profile_router.get("/me", response_model=ProfileMeResponse)
+async def get_profile_me(
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user),
+) -> ProfileMeResponse:
+    """Return active learner identity, aggregate stats, unlocked concepts + mastery, and AI memory."""
+    if current_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="No active learner session",
+        )
+
+    computed_nodes, _, _ = await compute_user_skill_tree_snapshot(db, current_user.id)
+    concepts = list((await db.execute(select(ConceptNode))).scalars().all())
+    concept_id_by_slug = {c.slug: c.id for c in concepts}
+
+    bkt_rows = list(
+        (
+            await db.execute(
+                select(LearnerBktState).where(LearnerBktState.user_id == current_user.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    bkt_by_concept_id = {row.concept_node_id: row for row in bkt_rows}
+
+    now = datetime.now(timezone.utc)
+    skill_rows = list(
+        (
+            await db.execute(
+                select(UserSkillState).where(UserSkillState.user_id == current_user.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    due_slugs: set[str] = set()
+    for sk in skill_rows:
+        retrievability = compute_retrievability(
+            sk.fsrs_stability, sk.last_practiced_at, now=now
+        )
+        if sk.next_review_at is not None and (
+            sk.next_review_at.replace(tzinfo=timezone.utc) <= now or retrievability < 0.80
+        ):
+            due_slugs.add(sk.concept_slug)
+
+    unlocked_concepts: list[UnlockedConceptDTO] = []
+    for node in computed_nodes:
+        is_unlocked = bool(current_user.unlock_all) or node.status in ("UNLOCKED", "MASTERED")
+        if not is_unlocked:
+            continue
+        cid = concept_id_by_slug.get(node.slug)
+        bkt = bkt_by_concept_id.get(cid) if cid is not None else None
+        mastery_pct = max(0, min(100, int(round(node.effective_mastery * 100))))
+        card_elo = int(round(900 + node.effective_mastery * 650 + int(node.arena_wins) * 35))
+        unlocked_concepts.append(
+            UnlockedConceptDTO(
+                slug=node.slug,
+                title=node.title,
+                category=node.concept_type.replace("_", " ").title(),
+                mastery_pct=mastery_pct,
+                elo=card_elo,
+                status=node.status,
+                is_due_review=(node.slug in due_slugs)
+                or (
+                    node.days_since_last_practice is not None
+                    and node.days_since_last_practice >= 7
+                ),
+                last_practiced_at=bkt.last_practiced_at if bkt is not None else None,
+            )
+        )
+
+    unlocked_concepts.sort(key=lambda item: (-item.mastery_pct, item.title.lower()))
+
+    total_attempts = int(
+        (
+            await db.execute(
+                select(func.count(AttemptLog.id)).where(
+                    AttemptLog.user_id == current_user.id
+                )
+            )
+        ).scalar_one()
+        or 0
+    )
+    passed_attempts = int(
+        (
+            await db.execute(
+                select(func.count(AttemptLog.id)).where(
+                    AttemptLog.user_id == current_user.id,
+                    AttemptLog.passed.is_(True),
+                )
+            )
+        ).scalar_one()
+        or 0
+    )
+
+    dsa_rows = list(
+        (
+            await db.execute(
+                select(
+                    ArenaDsaAttempt.dsa_slug,
+                    ArenaDsaAttempt.difficulty,
+                    ArenaDsaAttempt.passed,
+                ).where(ArenaDsaAttempt.user_id == current_user.id)
+            )
+        ).all()
+    )
+    solved_slugs: set[str] = set()
+    dsa_counts = {"easy": 0, "medium": 0, "hard": 0}
+    for dsa_slug, diff, passed in dsa_rows:
+        if passed and dsa_slug not in solved_slugs:
+            solved_slugs.add(dsa_slug)
+            if diff in dsa_counts:
+                dsa_counts[diff] += 1
+
+    battle_rows = list(
+        (
+            await db.execute(
+                select(BattleMatch.outcome).where(BattleMatch.user_id == current_user.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    ranked_rows = list(
+        (
+            await db.execute(
+                select(
+                    ArenaRankedMatch.winner_id,
+                    ArenaRankedMatch.player1_id,
+                    ArenaRankedMatch.player2_id,
+                ).where(
+                    (ArenaRankedMatch.player1_id == current_user.id)
+                    | (ArenaRankedMatch.player2_id == current_user.id)
+                )
+            )
+        ).all()
+    )
+    arena_wins = sum(1 for o in battle_rows if o == "win") + sum(
+        1 for w, _, _ in ranked_rows if w == current_user.id
+    )
+    arena_matches = len(battle_rows) + len(ranked_rows)
+
+    mem_rows = await get_user_memory_items(db, current_user.id)
+    if not mem_rows:
+        mem_rows = await ensure_initial_user_memory(db, current_user)
+        await db.commit()
+
+    xp_val = int(getattr(current_user, "xp", 0) or 0)
+    elo_val = int(current_user.elo_rating)
+    pass_rate = round((passed_attempts / total_attempts) * 100.0, 1) if total_attempts > 0 else 0.0
+
+    return ProfileMeResponse(
+        user=ProfileUserDTO(
+            id=current_user.id,
+            username=current_user.username,
+            display_name=getattr(current_user, "display_name", "") or current_user.username,
+            tagline=getattr(current_user, "tagline", "") or "",
+            unlock_all=bool(getattr(current_user, "unlock_all", False)),
+            default_language=getattr(current_user, "default_language", None) or "cpp",
+            xp=xp_val,
+            level=compute_user_level(xp_val),
+            elo=elo_val,
+            league=compute_user_league(elo_val),
+            streak_days=int(current_user.streak_days),
+            mentor_persona=getattr(current_user, "mentor_persona", None) or "study_buddy",
+        ),
+        stats=ProfileStatsDTO(
+            total_attempts=total_attempts,
+            passed_attempts=passed_attempts,
+            pass_rate=pass_rate,
+            concepts_unlocked=len(unlocked_concepts),
+            concepts_total=len(computed_nodes),
+            dsa_solved=DsaSolvedBreakdownDTO(
+                easy=dsa_counts["easy"],
+                medium=dsa_counts["medium"],
+                hard=dsa_counts["hard"],
+                total=len(solved_slugs),
+            ),
+            arena_wins=arena_wins,
+            arena_matches=arena_matches,
+        ),
+        unlocked_concepts=unlocked_concepts,
+        ai_memory=_to_memory_dto(current_user, mem_rows),
+    )
+
+
+@profile_router.get("/memory/export-prompt", response_model=MemoryExportPromptResponse)
+async def get_memory_export_prompt() -> MemoryExportPromptResponse:
+    """Return the canonical ChatGPT/Gemini Learner Profile Brief prompt and 3-step instructions."""
+    return MemoryExportPromptResponse(
+        prompt_text=EXTERNAL_MEMORY_EXPORT_PROMPT,
+        instructions=list(MEMORY_EXPORT_INSTRUCTIONS),
+    )
+
+
+@profile_router.post(
+    "/memory/import",
+    response_model=MemoryImportPreviewResponse | MemoryImportCommitResponse,
+)
+async def import_profile_memory(
+    payload: MemoryImportRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user),
+) -> MemoryImportPreviewResponse | MemoryImportCommitResponse:
+    """Distill, deduplicate, and optionally persist external AI memories without touching XP/Elo/mastery."""
+    if current_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="No active learner session",
+        )
+    app_state = getattr(getattr(request, "app", None), "state", None)
+    llm_client = getattr(app_state, "mentor_client", None) if app_state is not None else None
+    try:
+        result = await import_external_memory(
+            db,
+            current_user,
+            source_ai=payload.source_ai,
+            raw_text=payload.raw_text,
+            mode=payload.mode,
+            selected_items=(
+                [item.model_dump() for item in payload.selected_items]
+                if payload.selected_items is not None
+                else None
+            ),
+            llm_client=llm_client,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    if payload.mode == "preview":
+        return MemoryImportPreviewResponse(
+            preview_items=[
+                MemoryImportItemInput(**item) for item in result["preview_items"]
+            ],
+            summary_blurb=result["summary_blurb"],
+            duplicate_skipped_count=int(result["duplicate_skipped_count"]),
+            mentor_preferences=dict(result["mentor_preferences"]),
+        )
+
+    await db.commit()
+    return MemoryImportCommitResponse(
+        imported_count=int(result["imported_count"]),
+        merged_count=int(result["merged_count"]),
+        ai_memory=_to_memory_dto(
+            current_user,
+            result["rows"],
+            override_blurb=result["summary_blurb"],
+        ),
+    )
+
+
+@profile_router.post("/memory/refresh", response_model=ProfileAiMemoryDTO)
+async def refresh_profile_memory(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user),
+) -> ProfileAiMemoryDTO:
+    """Recompute and condense AI Memory items from the learner's latest telemetry."""
+    if current_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="No active learner session",
+        )
+    llm_client = getattr(getattr(request, "app", None), "state", None)
+    client_obj = getattr(llm_client, "mentor_client", None) if llm_client is not None else None
+    rows = await build_or_refresh_user_memory(db, current_user, llm_client=client_obj)
+    await db.commit()
+    return _to_memory_dto(current_user, rows)
+
+
+@profile_router.delete("/memory/{item_id}", response_model=DeleteMemoryResponse)
+async def delete_profile_memory_item(
+    item_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user),
+) -> DeleteMemoryResponse:
+    """Remove an individual AI Memory item for the active learner."""
+    if current_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="No active learner session",
+        )
+    row = (
+        await db.execute(
+            select(UserMemoryItem).where(
+                UserMemoryItem.id == item_id,
+                UserMemoryItem.user_id == current_user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Memory item not found",
+        )
+    await db.delete(row)
+    await db.commit()
+    remaining = await get_user_memory_items(db, current_user.id)
+    return DeleteMemoryResponse(
+        ok=True,
+        deleted_id=item_id,
+        ai_memory=_to_memory_dto(current_user, remaining),
     )

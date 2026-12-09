@@ -20,6 +20,9 @@ class BaseTTSProvider(ABC):
         emotion: str,
         pace: str,
         cancel_event: threading.Event,
+        *,
+        client_session_id: str | None = None,
+        request_id: str | None = None,
     ) -> AsyncIterator[bytes]:
         """Yield raw 24,000 Hz 16-bit mono little-endian PCM chunks."""
 

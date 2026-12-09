@@ -195,6 +195,9 @@ class PackConceptSpec(BaseModel):
     youtube_video_id: str | None = None
     video_title: str | None = None
     lecture_markdown: str = Field(..., min_length=1)
+    subtopics: list[str] = Field(default_factory=list)
+    core_invariants: list[str] = Field(default_factory=list)
+    verified_facts: list[str] = Field(default_factory=list)
     common_pitfalls: list[CommonPitfallSpec] = Field(default_factory=list)
     questions: list[PackQuestionSpec] = Field(..., min_length=1)
     arena_challenges: list[PackArenaChallengeSpec] = Field(default_factory=list)
@@ -452,3 +455,87 @@ def get_item_difficulty_beta(
         if beta is not None:
             return beta
     return default_difficulty_beta(fallback_difficulty)
+
+
+def trim_lecture_on_section_boundary(markdown: str, max_chars: int = 4500) -> str:
+    """Trim lecture markdown cleanly at a paragraph or heading boundary within max_chars."""
+    text = (markdown or "").strip()
+    if len(text) <= max_chars:
+        return text
+    cutoff = text[:max_chars]
+    for marker in ("\n## ", "\n### ", "\n\n"):
+        idx = cutoff.rfind(marker)
+        if idx >= int(max_chars * 0.5):
+            return cutoff[:idx].rstrip()
+    return cutoff.rstrip()
+
+
+def _extract_subtopics_from_lecture(concept: PackConceptSpec) -> list[str]:
+    if concept.subtopics:
+        return [s.strip() for s in concept.subtopics if s and s.strip()]
+    headings: list[str] = []
+    for line in (concept.lecture_markdown or "").splitlines():
+        m = re.match(r"^\s*#{2,3}\s+(.+?)\s*$", line)
+        if m:
+            h = re.sub(r"[`*_]+", "", m.group(1)).strip()
+            if h and h.lower() not in {"overview", "summary"} and h not in headings:
+                headings.append(h)
+    if headings:
+        return headings[:6]
+    return [
+        f"{concept.title}: Core Intuition",
+        f"{concept.title}: Worked Walkthrough & Complexity",
+        f"{concept.title}: Common Pitfalls",
+    ]
+
+
+def _extract_invariants_from_concept(concept: PackConceptSpec) -> list[str]:
+    if concept.core_invariants:
+        return [s.strip() for s in concept.core_invariants if s and s.strip()]
+    invariants: list[str] = []
+    for line in (concept.lecture_markdown or "").splitlines():
+        m = re.match(r"^\s*(?:\d+\.|[-*])\s+(.+?)\s*$", line)
+        if m:
+            item = re.sub(r"\s+", " ", m.group(1)).strip()
+            if len(item) >= 12:
+                invariants.append(item[:240])
+        if len(invariants) >= 6:
+            break
+    return invariants
+
+
+@lru_cache(maxsize=1)
+def _concept_grounding_index() -> dict[str, dict[str, Any]]:
+    index: dict[str, dict[str, Any]] = {}
+    try:
+        packs = load_all_tracks()
+    except Exception:
+        return index
+    for pack in packs:
+        for concept in pack.concepts:
+            pitfalls: list[str] = []
+            for p in concept.common_pitfalls:
+                text = p.label.strip()
+                if p.diagnostic_hint:
+                    text = f"{text} ({p.diagnostic_hint.strip()})"
+                if text:
+                    pitfalls.append(text[:260])
+            index[concept.slug] = {
+                "concept_type": concept.concept_type,
+                "prerequisites": list(concept.prerequisites),
+                "subtopics": _extract_subtopics_from_lecture(concept),
+                "lecture_excerpt": trim_lecture_on_section_boundary(
+                    concept.lecture_markdown, max_chars=4500
+                ),
+                "core_invariants": _extract_invariants_from_concept(concept),
+                "common_pitfalls": pitfalls,
+                "verified_facts": [
+                    f.strip() for f in concept.verified_facts if f and f.strip()
+                ],
+            }
+    return index
+
+
+def get_concept_grounding(slug: str) -> dict[str, Any]:
+    """Return curated curriculum grounding metadata for a concept slug."""
+    return dict(_concept_grounding_index().get(slug, {}))

@@ -13,11 +13,13 @@ import {
   Home,
   Loader2,
   Lock,
+  LockOpen,
   LogIn,
   LogOut,
   Search,
   Sparkles,
   Swords,
+  UserCheck,
   UserPlus,
   X,
 } from "lucide-react";
@@ -30,6 +32,8 @@ import {
   registerUser,
   startGuestSession,
 } from "@/lib/api";
+import { useAuthStore } from "@/store/useAuthStore";
+import { useWorkspaceStore } from "@/store/useWorkspaceStore";
 import type { SkillTreeNode } from "@/types/skillTree";
 import type { AuthUser } from "@/types/workspace";
 
@@ -63,6 +67,13 @@ const STATIC_ROUTE_ITEMS = [
     icon: Activity,
     locked: false,
   },
+  {
+    href: "/profile",
+    label: "User Profile & AI Memory",
+    tag: "PAGE",
+    icon: UserCheck,
+    locked: false,
+  },
 ];
 
 export function AppNavbar({
@@ -78,6 +89,11 @@ export function AppNavbar({
   const [fetchedConcepts, setFetchedConcepts] = useState<SkillTreeNode[] | null>(
     null,
   );
+  const activeAuthUser = useAuthStore((s) => s.activeUser);
+  const setActiveAuthUser = useAuthStore((s) => s.setActiveUser);
+  const clearActiveAuthUser = useAuthStore((s) => s.clearActiveUser);
+  const resetWorkspace = useWorkspaceStore((s) => s.resetForUserSwitch);
+
   const [sessionUser, setSessionUser] = useState<AuthUser | null>(null);
   const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<"login" | "register" | null>(
@@ -99,17 +115,33 @@ export function AppNavbar({
     return () => {
       active = false;
     };
-  }, []);
+  }, [activeAuthUser?.username]);
 
-  const displayUsername = sessionUser?.username ?? username;
-  const displayElo = sessionUser?.elo_rating ?? eloRating;
-  const isGuestUser = Boolean(sessionUser?.is_guest);
+  const displayUsername = sessionUser?.username ?? activeAuthUser?.username ?? username;
+  const displayName =
+    sessionUser?.display_name ?? activeAuthUser?.display_name ?? displayUsername;
+  const displayUnlockAll = Boolean(sessionUser?.unlock_all ?? activeAuthUser?.unlock_all);
+  const displayElo = sessionUser?.elo_rating ?? activeAuthUser?.elo_rating ?? eloRating;
+  const isGuestUser = Boolean(sessionUser?.is_guest ?? activeAuthUser?.is_guest);
 
   const handleGuestLaunch = async () => {
     setAuthBusy(true);
     setAuthError(null);
     try {
-      await startGuestSession();
+      const resp = await startGuestSession();
+      resetWorkspace();
+      setActiveAuthUser({
+        id: resp.user.id,
+        username: resp.user.username,
+        display_name: resp.user.display_name || resp.user.username,
+        tagline: resp.user.tagline || "",
+        unlock_all: Boolean(resp.user.unlock_all),
+        default_language: resp.user.default_language || "cpp",
+        elo_rating: resp.user.elo_rating,
+        xp: resp.user.xp ?? 0,
+        is_guest: resp.user.is_guest,
+      });
+      setSessionMenuOpen(false);
       window.location.reload();
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Failed to start guest");
@@ -120,7 +152,10 @@ export function AppNavbar({
   const handleLogout = async () => {
     setAuthBusy(true);
     await logoutUser();
-    window.location.reload();
+    clearActiveAuthUser();
+    resetWorkspace();
+    setSessionMenuOpen(false);
+    router.replace("/login");
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -129,18 +164,29 @@ export function AppNavbar({
     setAuthBusy(true);
     setAuthError(null);
     try {
-      if (authModalMode === "register") {
-        await registerUser({
-          username: authUsername.trim(),
-          email: authEmail.trim(),
-          password: authPassword,
-        });
-      } else {
-        await loginUser({
-          username_or_email: authUsername.trim(),
-          password: authPassword,
-        });
-      }
+      const resp =
+        authModalMode === "register"
+          ? await registerUser({
+              username: authUsername.trim(),
+              email: authEmail.trim(),
+              password: authPassword,
+            })
+          : await loginUser({
+              username_or_email: authUsername.trim(),
+              password: authPassword,
+            });
+      resetWorkspace();
+      setActiveAuthUser({
+        id: resp.user.id,
+        username: resp.user.username,
+        display_name: resp.user.display_name || resp.user.username,
+        tagline: resp.user.tagline || "",
+        unlock_all: Boolean(resp.user.unlock_all),
+        default_language: resp.user.default_language || "cpp",
+        elo_rating: resp.user.elo_rating,
+        xp: resp.user.xp ?? 0,
+        is_guest: resp.user.is_guest,
+      });
       window.location.reload();
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Authentication failed");
@@ -356,7 +402,13 @@ export function AppNavbar({
               >
                 {displayUsername ? (
                   <>
-                    <span>@{displayUsername}</span>
+                    <span>{displayName || `@${displayUsername}`}</span>
+                    {displayUnlockAll && (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-[#E04F33] px-1.5 py-0.5 text-[9px] font-bold text-white">
+                        <LockOpen className="h-2.5 w-2.5" />
+                        ALL
+                      </span>
+                    )}
                     {isGuestUser && (
                       <span className="rounded bg-[#E04F33]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#E04F33]">
                         GUEST
@@ -382,31 +434,35 @@ export function AppNavbar({
                       Learner Session
                     </div>
                     <div className="mt-0.5 truncate font-semibold text-[#141518]">
-                      @{displayUsername ?? "huzefa"}
-                      {isGuestUser ? " (Isolated Guest)" : ""}
+                      {displayName ?? "Huzaifa"} (@{displayUsername ?? "huzaifa"})
+                      {isGuestUser ? " · Guest" : ""}
                     </div>
                   </div>
                   <div className="mt-1 space-y-1">
+                    <Link
+                      href="/profile"
+                      onClick={() => setSessionMenuOpen(false)}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-bold text-[#141518] hover:bg-[#F7F6F2]"
+                    >
+                      <UserCheck className="h-3.5 w-3.5 text-[#E04F33]" />
+                      Profile, Mastery & AI Memory
+                    </Link>
+                    <Link
+                      href="/login"
+                      onClick={() => setSessionMenuOpen(false)}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-[#1D4ED8] hover:bg-[#EEF3FE]"
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      Switch Account
+                    </Link>
                     <button
                       type="button"
                       disabled={authBusy}
                       onClick={() => void handleGuestLaunch()}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-[#1D4ED8] hover:bg-[#EEF3FE] disabled:opacity-50"
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-[#52555E] hover:bg-[#F7F6F2] disabled:opacity-50"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
                       1-Click Isolated Guest Sandbox
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSessionMenuOpen(false);
-                        setAuthError(null);
-                        setAuthModalMode("login");
-                      }}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-[#141518] hover:bg-[#F7F6F2]"
-                    >
-                      <LogIn className="h-3.5 w-3.5 text-[#52555E]" />
-                      Sign In / Create Account
                     </button>
                     <button
                       type="button"
@@ -415,7 +471,7 @@ export function AppNavbar({
                       className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-[#BE123C] hover:bg-[#FFF1F2] disabled:opacity-50"
                     >
                       <LogOut className="h-3.5 w-3.5" />
-                      Sign Out (Default Demo)
+                      Log Out
                     </button>
                   </div>
                 </div>

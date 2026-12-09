@@ -325,6 +325,9 @@ def _pick_challenge_for_concept(
         ]
         if skill_matched:
             candidates = skill_matched
+    cpp_candidates = [ch for ch in candidates if ch.language == "cpp"]
+    if cpp_candidates:
+        candidates = cpp_candidates
     digest = int(hashlib.sha256(seed_text.encode("utf-8")).hexdigest()[:8], 16)
     return candidates[digest % len(candidates)]
 

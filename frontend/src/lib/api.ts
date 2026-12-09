@@ -21,15 +21,24 @@ import type {
   ConceptVideoResponse,
   ConceptWorkspaceData,
   DemoUser,
+  DemoUserCard,
   DoubtResolveResponse,
   Language,
   MentorMode,
   Phase,
+  MemoryExportPromptResponse,
+  MemoryImportCommitResponse,
+  MemoryImportItemInput,
+  MemoryImportPreviewResponse,
+  MemoryImportSource,
+  ProfileAiMemory,
+  ProfileMeResponse,
   PublicExecutionResponse,
   WorkspaceSubmitResponse,
   WorkspaceTraceRequest,
   WorkspaceTraceResponse,
 } from "@/types/workspace";
+import { getStoredActiveUsername, setStoredActiveUser } from "./authStorage";
 
 export interface HealthResponse {
   status: "ok" | "error";
@@ -79,6 +88,10 @@ function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const token = getStoredAuthToken();
   if (token && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${token}`);
+  }
+  const activeUsername = getStoredActiveUsername();
+  if (activeUsername && !headers.has("X-CodeMon-User")) {
+    headers.set("X-CodeMon-User", activeUsername);
   }
   return fetch(input, {
     ...init,
@@ -210,11 +223,142 @@ export async function startGuestSession(): Promise<AuthTokenResponse> {
   return data;
 }
 
+export async function fetchDemoUsers(): Promise<DemoUserCard[]> {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/auth/demo-users`, {
+    method: "GET",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as DemoUserCard[];
+}
+
+export async function demoLogin(username: string): Promise<AuthTokenResponse> {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  const data = (await response.json()) as AuthTokenResponse;
+  setStoredAuthToken(data.access_token);
+  setStoredActiveUser({
+    id: data.user.id,
+    username: data.user.username,
+    display_name: data.user.display_name || data.user.username,
+    tagline: data.user.tagline || "",
+    unlock_all: Boolean(data.user.unlock_all),
+    default_language: data.user.default_language || "cpp",
+    elo_rating: data.user.elo_rating,
+    xp: data.user.xp ?? 0,
+    is_guest: data.user.is_guest,
+  });
+  return data;
+}
+
 export async function logoutUser(): Promise<void> {
   setStoredAuthToken(null);
+  setStoredActiveUser(null);
   await apiFetch(`${API_BASE_URL}/api/v1/auth/logout`, {
     method: "POST",
   }).catch(() => undefined);
+}
+
+export async function fetchProfileMe(): Promise<ProfileMeResponse> {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/profile/me`, {
+    method: "GET",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as ProfileMeResponse;
+}
+
+export async function refreshProfileMemory(): Promise<ProfileAiMemory> {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/profile/memory/refresh`, {
+    method: "POST",
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as ProfileAiMemory;
+}
+
+export async function deleteProfileMemoryItem(
+  itemId: string,
+): Promise<{ ok: boolean; deleted_id: string; ai_memory: ProfileAiMemory }> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/profile/memory/${encodeURIComponent(itemId)}`,
+    {
+      method: "DELETE",
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as {
+    ok: boolean;
+    deleted_id: string;
+    ai_memory: ProfileAiMemory;
+  };
+}
+
+export async function fetchMemoryExportPrompt(): Promise<MemoryExportPromptResponse> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/profile/memory/export-prompt`,
+    {
+      method: "GET",
+      cache: "no-store",
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as MemoryExportPromptResponse;
+}
+
+export async function previewImportedMemory(
+  sourceAi: MemoryImportSource,
+  rawText: string,
+): Promise<MemoryImportPreviewResponse> {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/profile/memory/import`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      source_ai: sourceAi,
+      raw_text: rawText,
+      mode: "preview",
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as MemoryImportPreviewResponse;
+}
+
+export async function commitImportedMemory(
+  sourceAi: MemoryImportSource,
+  rawText: string,
+  selectedItems: MemoryImportItemInput[],
+): Promise<MemoryImportCommitResponse> {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/profile/memory/import`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      source_ai: sourceAi,
+      raw_text: rawText,
+      mode: "commit",
+      selected_items: selectedItems,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as MemoryImportCommitResponse;
 }
 
 export async function startDiagnosticTestOut(
@@ -289,7 +433,7 @@ export async function updateConceptYoutubeVideo(
   youtubeUrl: string,
   videoTitle?: string,
 ): Promise<ConceptVideoResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/v1/workspace/concepts/${encodeURIComponent(slug)}/video`,
     {
       method: "PATCH",
@@ -316,7 +460,7 @@ export async function uploadConceptVideoFile(
   if (videoTitle?.trim()) {
     formData.append("video_title", videoTitle.trim());
   }
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/v1/workspace/concepts/${encodeURIComponent(slug)}/video-upload`,
     {
       method: "POST",
@@ -333,7 +477,7 @@ export async function fetchCognitiveState(
   userId: string,
   slug: string,
 ): Promise<CognitiveStateResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/v1/cognitive/state/${encodeURIComponent(userId)}/${encodeURIComponent(slug)}`,
     {
       method: "GET",
@@ -349,7 +493,7 @@ export async function fetchCognitiveState(
 export async function fetchCognitiveOverview(
   userId: string,
 ): Promise<CognitiveOverviewResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/v1/cognitive/overview/${encodeURIComponent(userId)}`,
     {
       method: "GET",
@@ -365,7 +509,7 @@ export async function fetchCognitiveOverview(
 export async function fetchSkillTree(
   userId: string,
 ): Promise<SkillTreeResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/v1/skill-tree/${encodeURIComponent(userId)}`,
     {
       method: "GET",
@@ -475,6 +619,9 @@ export interface StreamMentorChatPayload {
   mode: MentorMode;
   persona?: import("@/types/workspace").MentorPersonaId;
   spoken_context?: string | null;
+  active_lesson_subtopic?: string | null;
+  active_beat_id?: string | null;
+  active_beat_title?: string | null;
   include_spoken_script?: boolean;
   stream?: boolean;
 }
@@ -543,6 +690,13 @@ export type SpeechErrorCode =
   | "TTS_BUSY"
   | "TTS_UNAVAILABLE"
   | "TTS_TIMEOUT"
+  | "TTS_QUEUE_TIMEOUT"
+  | "TTS_FIRST_CHUNK_TIMEOUT"
+  | "TTS_MIDSTREAM_TIMEOUT"
+  | "TTS_MIDSTREAM_ERROR"
+  | "TTS_CANCELLED"
+  | "TTS_STREAM_TRUNCATED"
+  | "INVALID_AUDIO_ENCODING"
   | "EMPTY_AUDIO"
   | "INVALID_SPEECH_TEXT"
   | "NETWORK_ERROR"
@@ -579,6 +733,13 @@ const VALID_SPEECH_ERROR_CODES = new Set<SpeechErrorCode>([
   "TTS_BUSY",
   "TTS_UNAVAILABLE",
   "TTS_TIMEOUT",
+  "TTS_QUEUE_TIMEOUT",
+  "TTS_FIRST_CHUNK_TIMEOUT",
+  "TTS_MIDSTREAM_TIMEOUT",
+  "TTS_MIDSTREAM_ERROR",
+  "TTS_CANCELLED",
+  "TTS_STREAM_TRUNCATED",
+  "INVALID_AUDIO_ENCODING",
   "EMPTY_AUDIO",
   "INVALID_SPEECH_TEXT",
   "NETWORK_ERROR",
@@ -665,9 +826,9 @@ export async function fetchMentorTtsAudio(
         typeof parsed?.retryable === "boolean"
           ? parsed.retryable
           : code === "TTS_WARMING_UP" ||
-            code === "TTS_BUSY" ||
-            code === "TTS_TIMEOUT" ||
-            code === "EMPTY_AUDIO";
+          code === "TTS_BUSY" ||
+          code === "TTS_TIMEOUT" ||
+          code === "EMPTY_AUDIO";
       return {
         ok: false,
         error: {
@@ -737,11 +898,62 @@ export interface StreamSpeechPcmHeaders {
 }
 
 export interface SpeechDirectionMeta {
+  turn_type?: string;
   intent: string;
   emotion: string;
   pace: string;
+  visual_needed?: boolean;
   await_student_response: boolean;
   suggested_replies: string[];
+  referenced_lines?: number[];
+}
+
+export const TTS_FRAME_AUDIO_PCM = 0x01;
+export const TTS_FRAME_META = 0x02;
+export const TTS_FRAME_COMPLETE = 0x03;
+export const TTS_FRAME_ERROR = 0x04;
+
+export interface TtsStreamFrame {
+  type: number;
+  payload: Uint8Array;
+}
+
+/** Stateful 5-byte length-prefixed binary frame demuxer handling arbitrary TCP chunk splits. */
+export class TtsBinaryFrameDemuxer {
+  private buffer = new Uint8Array(0);
+
+  push(chunk: Uint8Array): TtsStreamFrame[] {
+    if (!chunk || chunk.byteLength === 0) return [];
+    const combined = new Uint8Array(this.buffer.byteLength + chunk.byteLength);
+    combined.set(this.buffer, 0);
+    combined.set(chunk, this.buffer.byteLength);
+    this.buffer = combined;
+
+    const frames: TtsStreamFrame[] = [];
+    let offset = 0;
+    while (this.buffer.byteLength - offset >= 5) {
+      const frameType = this.buffer[offset];
+      const payloadLen =
+        ((this.buffer[offset + 1] << 24) >>> 0) |
+        (this.buffer[offset + 2] << 16) |
+        (this.buffer[offset + 3] << 8) |
+        this.buffer[offset + 4];
+      if (this.buffer.byteLength - offset < 5 + payloadLen) {
+        break;
+      }
+      const payload = this.buffer.slice(offset + 5, offset + 5 + payloadLen);
+      frames.push({ type: frameType, payload });
+      offset += 5 + payloadLen;
+    }
+    if (offset > 0) {
+      this.buffer = this.buffer.slice(offset);
+    }
+    return frames;
+  }
+
+  hasTrailingBytes(): boolean {
+    return this.buffer.byteLength > 0;
+  }
 }
 
 export interface StreamSpeechPcmOptions {
@@ -749,6 +961,7 @@ export interface StreamSpeechPcmOptions {
   persona?: import("@/types/workspace").MentorPersonaId | null;
   emotion?: string;
   pace?: string;
+  clientSessionId?: string;
   signal?: AbortSignal;
   onHeaders?: (headers: StreamSpeechPcmHeaders) => void;
   onChunk: (chunk: Uint8Array) => void;
@@ -783,6 +996,7 @@ export async function streamSpeechPcm(
         persona: options.persona ?? "study_buddy",
         ...(options.emotion ? { emotion: options.emotion } : {}),
         ...(options.pace ? { pace: options.pace } : {}),
+        ...(options.clientSessionId ? { client_session_id: options.clientSessionId } : {}),
       }),
       signal: options.signal,
     });
@@ -811,9 +1025,9 @@ export async function streamSpeechPcm(
         typeof parsed?.retryable === "boolean"
           ? parsed.retryable
           : code === "TTS_WARMING_UP" ||
-            code === "TTS_BUSY" ||
-            code === "TTS_TIMEOUT" ||
-            code === "EMPTY_AUDIO";
+          code === "TTS_BUSY" ||
+          code === "TTS_TIMEOUT" ||
+          code === "EMPTY_AUDIO";
       return {
         ok: false,
         error: {
@@ -845,22 +1059,87 @@ export async function streamSpeechPcm(
     });
 
     const reader = response.body.getReader();
+    const contentType = response.headers.get("content-type") || "";
+    const isFramed = contentType.includes("application/vnd.codemon.tts-stream+bin");
+    const demuxer = isFramed ? new TtsBinaryFrameDemuxer() : null;
+    const decoder = new TextDecoder("utf-8");
     let totalBytes = 0;
     let ttfcMs: number | undefined;
+    let sawComplete = false;
 
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
-      if (value && value.byteLength > 0) {
+      if (!value || value.byteLength === 0) continue;
+
+      if (!demuxer) {
         if (ttfcMs === undefined) {
           ttfcMs = Math.round(
             (typeof performance !== "undefined" ? performance.now() : Date.now()) -
-              startedAt,
+            startedAt,
           );
         }
         totalBytes += value.byteLength;
         options.onChunk(value);
+        continue;
       }
+
+      for (const frame of demuxer.push(value)) {
+        if (frame.type === TTS_FRAME_AUDIO_PCM) {
+          if (frame.payload.byteLength > 0) {
+            if (ttfcMs === undefined) {
+              ttfcMs = Math.round(
+                (typeof performance !== "undefined" ? performance.now() : Date.now()) -
+                startedAt,
+              );
+            }
+            totalBytes += frame.payload.byteLength;
+            options.onChunk(frame.payload);
+          }
+        } else if (frame.type === TTS_FRAME_META) {
+          // Metadata frame acknowledged
+        } else if (frame.type === TTS_FRAME_COMPLETE) {
+          sawComplete = true;
+        } else if (frame.type === TTS_FRAME_ERROR) {
+          let errJson: {
+            error_code?: unknown;
+            detail?: unknown;
+            retryable?: unknown;
+          } = {};
+          try {
+            errJson = JSON.parse(decoder.decode(frame.payload)) as typeof errJson;
+          } catch {
+            errJson = {};
+          }
+          const code = coerceSpeechErrorCode(errJson.error_code, 502);
+          const message =
+            typeof errJson.detail === "string" && errJson.detail.trim()
+              ? errJson.detail
+              : "Voice stream interrupted mid-turn.";
+          return {
+            ok: false,
+            error: {
+              code,
+              message,
+              httpStatus: response.status,
+              retryable:
+                typeof errJson.retryable === "boolean" ? errJson.retryable : true,
+            },
+          };
+        }
+      }
+    }
+
+    if (demuxer && !sawComplete) {
+      return {
+        ok: false,
+        error: {
+          code: "TTS_STREAM_TRUNCATED",
+          message: "Voice stream closed before completion frame.",
+          httpStatus: response.status,
+          retryable: true,
+        },
+      };
     }
 
     if (totalBytes === 0) {
@@ -917,12 +1196,22 @@ export interface StreamMentorCallbacks {
     script: string,
     sentences: string[],
     meta?: {
+      speechStatus?: string;
       speechSource?: string;
+      reason?: string;
       messageId?: string | null;
       direction?: SpeechDirectionMeta | null;
     },
   ) => void;
   onGuardrail?: (sanitizedContent: string, leakGuardTriggered: boolean) => void;
+  onLessonBeats?: (payload: {
+    lessonPlan: import("@/types/workspace").CoordinatedLessonPlan;
+    verificationSummary?: import("@/types/workspace").LessonVerificationSummary;
+    fallbackMarkdown: string;
+    parseMode?: string;
+    intent?: string;
+    strategyUsed?: string;
+  }) => void;
   onDone: () => void;
   onError: (msg: string) => void;
 }
@@ -1002,43 +1291,102 @@ export async function streamMentorChat(
         sentence?: string;
         script?: string;
         sentences?: string[];
+        turn_type?: string;
+        emotion?: string;
+        pace?: string;
+        visual_needed?: boolean;
+        await_student_response?: boolean;
+        suggested_replies?: string[];
+        referenced_lines?: number[];
+        speech_status?: string;
         speech_source?: string;
+        reason?: string;
         message_id?: string | null;
         direction?: SpeechDirectionMeta | null;
         persona?: import("@/types/workspace").MentorPersonaId;
         type?: string;
         leak_guard_triggered?: boolean;
         sanitized_content?: string;
+        lesson_plan?: import("@/types/workspace").CoordinatedLessonPlan;
+        verification_summary?: import("@/types/workspace").LessonVerificationSummary;
+        fallback_markdown?: string;
+        parse_mode?: string;
+        intent?: string;
+        strategy_used?: string;
       };
       if (
+        parsed.type === "lesson_beats" &&
+        parsed.lesson_plan &&
+        Array.isArray(parsed.lesson_plan.beats)
+      ) {
+        callbacks.onLessonBeats?.({
+          lessonPlan: parsed.lesson_plan,
+          verificationSummary: parsed.verification_summary,
+          fallbackMarkdown:
+            typeof parsed.fallback_markdown === "string"
+              ? parsed.fallback_markdown
+              : parsed.lesson_plan.lesson_title,
+          parseMode: parsed.parse_mode,
+          intent: parsed.intent,
+          strategyUsed: parsed.strategy_used,
+        });
+      } else if (
         parsed.type === "guardrail" &&
         parsed.leak_guard_triggered &&
         typeof parsed.sanitized_content === "string"
       ) {
         callbacks.onGuardrail?.(parsed.sanitized_content, true);
-      } else if (parsed.type === "speech_script") {
+      } else if (parsed.type === "speech_turn" || parsed.type === "speech_script") {
         const script = typeof parsed.script === "string" ? parsed.script : "";
         const sentences = Array.isArray(parsed.sentences)
           ? parsed.sentences.filter((s): s is string => typeof s === "string" && s.trim().length > 0)
           : [];
-        const direction =
-          parsed.direction &&
-          typeof parsed.direction === "object" &&
-          typeof parsed.direction.emotion === "string"
+        const dirSrc = parsed.direction;
+        const direction: SpeechDirectionMeta | null =
+          dirSrc &&
+            typeof dirSrc === "object" &&
+            typeof dirSrc.emotion === "string"
             ? {
-                intent: String(parsed.direction.intent ?? "introduce_concept"),
-                emotion: String(parsed.direction.emotion),
-                pace: String(parsed.direction.pace ?? "natural"),
-                await_student_response: Boolean(parsed.direction.await_student_response),
-                suggested_replies: Array.isArray(parsed.direction.suggested_replies)
-                  ? parsed.direction.suggested_replies
-                      .filter((r): r is string => typeof r === "string" && r.trim().length > 0)
-                      .slice(0, 3)
+              turn_type: dirSrc.turn_type ?? parsed.turn_type,
+              intent: String(dirSrc.intent ?? "introduce_concept"),
+              emotion: String(dirSrc.emotion),
+              pace: String(dirSrc.pace ?? "natural"),
+              visual_needed:
+                typeof dirSrc.visual_needed === "boolean"
+                  ? dirSrc.visual_needed
+                  : parsed.visual_needed ?? true,
+              await_student_response: Boolean(dirSrc.await_student_response),
+              suggested_replies: Array.isArray(dirSrc.suggested_replies)
+                ? dirSrc.suggested_replies
+                  .filter((r): r is string => typeof r === "string" && r.trim().length > 0)
+                  .slice(0, 3)
+                : [],
+              referenced_lines: Array.isArray(dirSrc.referenced_lines)
+                ? dirSrc.referenced_lines.filter((n): n is number => typeof n === "number")
+                : [],
+            }
+            : typeof parsed.emotion === "string"
+              ? {
+                turn_type: parsed.turn_type,
+                intent: "introduce_concept",
+                emotion: parsed.emotion,
+                pace: parsed.pace ?? "natural",
+                visual_needed: parsed.visual_needed ?? true,
+                await_student_response: Boolean(parsed.await_student_response),
+                suggested_replies: Array.isArray(parsed.suggested_replies)
+                  ? parsed.suggested_replies
+                    .filter((r): r is string => typeof r === "string" && r.trim().length > 0)
+                    .slice(0, 3)
+                  : [],
+                referenced_lines: Array.isArray(parsed.referenced_lines)
+                  ? parsed.referenced_lines.filter((n): n is number => typeof n === "number")
                   : [],
               }
-            : null;
+              : null;
         callbacks.onSpeechScript?.(script, sentences, {
+          speechStatus: parsed.speech_status,
           speechSource: parsed.speech_source,
+          reason: parsed.reason,
           messageId: parsed.message_id ?? null,
           direction,
         });
@@ -1099,7 +1447,7 @@ export async function streamMentorChat(
 export async function fetchBattleLobby(
   userId: string,
 ): Promise<BattleLobbyResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/v1/battle/lobby/${encodeURIComponent(userId)}`,
     {
       method: "GET",
@@ -1139,7 +1487,7 @@ export async function drawBattleCard(
   conceptSlug: string,
   untimed = false,
 ): Promise<ActiveChallenge> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/v1/battle/${encodeURIComponent(battleId)}/draw`,
     {
       method: "POST",
@@ -1161,7 +1509,7 @@ export async function resolveBattleTurn(
   challengeId: string,
   submittedCode: string,
 ): Promise<BattleTurnResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/v1/battle/${encodeURIComponent(battleId)}/resolve`,
     {
       method: "POST",
@@ -1223,7 +1571,7 @@ export async function joinPvpRoom(
 }
 
 export async function fetchPvpRoom(roomCode: string): Promise<PvpRoomResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/v1/battle/pvp/${encodeURIComponent(roomCode)}`,
     {
       method: "GET",
@@ -1242,7 +1590,7 @@ export async function playPvpCard(
   seatToken: string,
   conceptSlug: string,
 ): Promise<PvpRoomResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/v1/battle/pvp/${encodeURIComponent(roomCode)}/play`,
     {
       method: "POST",
@@ -1267,7 +1615,7 @@ export async function answerPvpChallenge(
   challengeId: string,
   submittedCode: string,
 ): Promise<PvpRoomResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/v1/battle/pvp/${encodeURIComponent(roomCode)}/answer`,
     {
       method: "POST",
@@ -1317,7 +1665,7 @@ export function subscribePvpEvents(
   onEvent: (event: import("@/types/battle").PvpStreamEvent) => void,
 ): () => void {
   if (typeof window === "undefined" || typeof EventSource === "undefined") {
-    return () => {};
+    return () => { };
   }
   const es = new EventSource(
     `${API_BASE_URL}/api/v1/battle/pvp/${encodeURIComponent(roomCode)}/events`,
@@ -1340,7 +1688,7 @@ export function subscribePvpEvents(
 export async function resolveConceptDoubt(
   doubtId: string,
 ): Promise<DoubtResolveResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/v1/cognitive/doubts/${encodeURIComponent(doubtId)}/resolve`,
     {
       method: "PATCH",
@@ -1476,7 +1824,7 @@ export function subscribeRankedMatchEvents(
   onError?: () => void,
 ): () => void {
   if (typeof window === "undefined" || typeof EventSource === "undefined") {
-    return () => {};
+    return () => { };
   }
   const qs = userId ? `?user_id=${encodeURIComponent(userId)}` : "";
   const es = new EventSource(
@@ -1842,4 +2190,217 @@ export async function fetchMatchDebrief(
     throw new Error(await parseErrorDetail(response));
   }
   return (await response.json()) as MatchDebriefResponse;
+}
+
+export type ArenaDsaDifficulty = "easy" | "medium" | "hard";
+export type ArenaDsaLanguage = "cpp" | "python";
+
+export interface ArenaDsaProblemSummary {
+  slug: string;
+  question_id: number;
+  title: string;
+  difficulty: ArenaDsaDifficulty;
+  tags: string[];
+  mapped_concept_slugs: string[];
+  xp_reward: number;
+  solved: boolean;
+  attempted: boolean;
+  attempts_count: number;
+  best_runtime_ms: number | null;
+}
+
+export interface ArenaDsaProblemsListResponse {
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  counts_by_difficulty: {
+    all: number;
+    easy: number;
+    medium: number;
+    hard: number;
+    [k: string]: number;
+  };
+  solved_by_difficulty: {
+    all: number;
+    easy: number;
+    medium: number;
+    hard: number;
+    [k: string]: number;
+  };
+  available_tags: string[];
+  items: ArenaDsaProblemSummary[];
+}
+
+export interface ArenaDsaSampleCase {
+  input: string;
+  output: string;
+}
+
+export interface ArenaDsaProblemDetail {
+  slug: string;
+  question_id: number;
+  title: string;
+  difficulty: ArenaDsaDifficulty;
+  tags: string[];
+  mapped_concept_slugs: string[];
+  problem_description: string;
+  default_language: ArenaDsaLanguage;
+  starter_code_by_language: Record<string, string>;
+  sample_cases: ArenaDsaSampleCase[];
+  xp_reward: number;
+  solved: boolean;
+  best_runtime_ms: number | null;
+  explanation: string | null;
+}
+
+export interface ArenaDsaCaseResult {
+  case_index: number;
+  input: string;
+  stdout: string;
+  actual_output: string;
+  expected_output: string;
+  passed: boolean;
+  runtime_ms: number;
+  error: string | null;
+}
+
+export interface ArenaDsaRunResponse {
+  all_passed: boolean;
+  cases: ArenaDsaCaseResult[];
+  compile_error: string | null;
+}
+
+export interface ArenaDsaConceptImpact {
+  slug: string;
+  title: string;
+  role: "primary" | "detected_in_code";
+  old_score: number;
+  new_score: number;
+  delta: number;
+}
+
+export interface ArenaDsaSubmitResponse {
+  verdict:
+  | "Accepted"
+  | "Wrong Answer"
+  | "Time Limit Exceeded"
+  | "Runtime Error"
+  | "Compile Error";
+  passed: boolean;
+  runtime_ms: number;
+  tests_passed: number;
+  tests_total: number;
+  error_tag: string | null;
+  failing_detail: string | null;
+  stdout: string;
+  xp_awarded: number;
+  elo_delta: number;
+  new_elo: number;
+  updated_concept_cards: ArenaDsaConceptImpact[];
+  explanation: string | null;
+}
+
+export async function fetchArenaDsaProblems(params: {
+  difficulty?: string;
+  tag?: string;
+  search?: string;
+  status?: string;
+  page?: number;
+  page_size?: number;
+  user_id?: string | null;
+}): Promise<ArenaDsaProblemsListResponse> {
+  const qs = new URLSearchParams();
+  if (params.difficulty && params.difficulty !== "all") {
+    qs.set("difficulty", params.difficulty);
+  }
+  if (params.tag && params.tag !== "all") {
+    qs.set("tag", params.tag);
+  }
+  if (params.search && params.search.trim()) {
+    qs.set("search", params.search.trim());
+  }
+  if (params.status && params.status !== "all") {
+    qs.set("status", params.status);
+  }
+  if (params.page) {
+    qs.set("page", String(params.page));
+  }
+  if (params.page_size) {
+    qs.set("page_size", String(params.page_size));
+  }
+  if (params.user_id) {
+    qs.set("user_id", params.user_id);
+  }
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/arena/dsa/problems?${qs.toString()}`,
+    { method: "GET", cache: "no-store" },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as ArenaDsaProblemsListResponse;
+}
+
+export async function fetchArenaDsaProblemDetail(
+  slug: string,
+  userId?: string | null,
+): Promise<ArenaDsaProblemDetail> {
+  const qs = userId ? `?user_id=${encodeURIComponent(userId)}` : "";
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/arena/dsa/problems/${encodeURIComponent(slug)}${qs}`,
+    { method: "GET", cache: "no-store" },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as ArenaDsaProblemDetail;
+}
+
+export async function runArenaDsaCode(
+  slug: string,
+  language: ArenaDsaLanguage = "cpp",
+  code: string,
+  customCases?: Array<{ input: string }>,
+): Promise<ArenaDsaRunResponse> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/arena/dsa/problems/${encodeURIComponent(slug)}/run`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        language,
+        code,
+        custom_cases: customCases && customCases.length > 0 ? customCases : undefined,
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as ArenaDsaRunResponse;
+}
+
+export async function submitArenaDsaCode(
+  slug: string,
+  language: ArenaDsaLanguage = "cpp",
+  code: string,
+  userId?: string | null,
+): Promise<ArenaDsaSubmitResponse> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/arena/dsa/problems/${encodeURIComponent(slug)}/submit`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        user_id: userId ?? null,
+        language,
+        code,
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as ArenaDsaSubmitResponse;
 }

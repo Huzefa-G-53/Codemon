@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import async_session_factory
+from app.services.demo_seed import ensure_demo_users_seeded
 from app.services.mentor_service import MentorLLMClient
 from app.services.tts_service import prewarm_tts
 
@@ -23,6 +24,8 @@ async def lifespan(app: FastAPI):
     app.state.mentor_client = mentor_client
     prewarm_task: asyncio.Task[None] | None = None
     if settings.ENV != "test":
+        async with async_session_factory() as seed_db:
+            await ensure_demo_users_seeded(seed_db)
         prewarm_task = asyncio.create_task(prewarm_tts())
     try:
         yield

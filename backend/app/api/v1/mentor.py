@@ -3,6 +3,7 @@ from collections import defaultdict, deque
 from datetime import datetime, timezone
 import json
 import logging
+import struct
 import threading
 import time
 from typing import Literal, cast
@@ -52,6 +53,7 @@ from app.services.domain_types import (
     PersonaId,
     SkillEdgeInput,
     SkillNodeInput,
+    normalize_pedagogy_strategy,
 )
 from app.services.skill_tree_engine import compute_skill_tree
 from app.services.doubt_extractor import extract_and_store_doubt
@@ -63,12 +65,15 @@ from app.services.learner_profile import (
     to_legacy_pedagogy,
 )
 from app.services.cognitive_pipeline import process_diagnostic_event
+from app.schemas.lesson_beats import render_lesson_plan_markdown
 from app.services.mentor_service import (
     DualOutputStreamSplitter,
     MentorLLMClient,
     SPOKEN_SCRIPT_DELIMITER,
+    SpeechFirstStreamParser,
     SpokenSentenceStreamSplitter,
     extract_or_synthesize_spoken_script,
+    parse_coordinated_lesson_plan,
 )
 from app.services.mistake_classifier import (
     detect_comprehension_confirmation,
@@ -79,15 +84,20 @@ from app.services.teaching_bandit import (
     build_context_key,
     select_teaching_strategy,
 )
+from app.services.memory_service import get_user_memory_items
 from app.services.prompt_compiler import (
+    COORDINATED_BEAT_INTENTS,
     compile_spoken_teacher_prompt,
     compile_whiteboard_prompt,
 )
 from app.services.solution_guard import inspect_coach_response
 from app.services.speech_director import (
+    classify_mentor_intent,
     direct_speech_turn,
     enforce_spoken_beat_word_cap,
+    validate_referenced_lines,
 )
+from app.services.teaching_verifier import verify_and_sanitize_lesson_plan
 from app.services.tts_providers import get_active_tts_provider
 from app.services.tts_service import (
     TTSSynthesisError,
@@ -379,22 +389,52 @@ async def mentor_tts_health() -> dict[str, object]:
     return data
 
 
+_TTS_FRAME_AUDIO_PCM = 0x01
+_TTS_FRAME_META = 0x02
+_TTS_FRAME_COMPLETE = 0x03
+_TTS_FRAME_ERROR = 0x04
+
+
+def _encode_tts_frame(frame_type: int, payload: bytes) -> bytes:
+    """Encode a 5-byte length-prefixed binary TTS frame: [type:1B][length:4B BE][payload]."""
+    return struct.pack(">BI", frame_type, len(payload)) + payload
+
+
+def _encode_tts_json_frame(frame_type: int, data: dict[str, object]) -> bytes:
+    return _encode_tts_frame(frame_type, json.dumps(data, separators=(",", ":")).encode("utf-8"))
+
+
 @mentor_router.post(
     "/mentor/tts/stream",
     tags=["mentor"],
 )
-async def stream_mentor_tts(payload: MentorTtsRequest) -> Response:
-    """Stream raw 24,000 Hz 16-bit mono little-endian PCM from the active TTS provider."""
+async def stream_mentor_tts(payload: MentorTtsRequest, request: Request) -> Response:
+    """Stream framed 24,000 Hz pcm_s16le audio with explicit META/COMPLETE/ERROR frames."""
     cancel_event = threading.Event()
     provider = get_active_tts_provider()
     voice_name = resolve_voice_for_persona(payload.persona)
-    gen = provider.stream_pcm_24khz(
-        payload.text,
-        payload.persona or "study_buddy",
-        payload.emotion,
-        payload.pace,
-        cancel_event,
-    )
+    request_id = uuid4().hex[:12]
+    session_id = payload.client_session_id or request.headers.get("X-TTS-Session-Id")
+
+    try:
+        gen = provider.stream_pcm_24khz(
+            payload.text,
+            payload.persona or "study_buddy",
+            payload.emotion,
+            payload.pace,
+            cancel_event,
+            client_session_id=session_id,
+            request_id=request_id,
+        )
+    except TypeError:
+        gen = provider.stream_pcm_24khz(
+            payload.text,
+            payload.persona or "study_buddy",
+            payload.emotion,
+            payload.pace,
+            cancel_event,
+        )
+
     try:
         first_chunk = await gen.__anext__()
     except StopAsyncIteration:
@@ -405,18 +445,25 @@ async def stream_mentor_tts(payload: MentorTtsRequest) -> Response:
                 "error_code": "EMPTY_AUDIO",
                 "detail": "TTS stream returned zero chunks.",
                 "retryable": True,
+                "request_id": request_id,
             },
+            headers={"X-TTS-Request-Id": request_id},
         )
     except TTSSynthesisError as exc:
         cancel_event.set()
+        err_payload = exc.to_payload()
+        err_payload["request_id"] = request_id
         return JSONResponse(
             status_code=exc.http_status,
-            content=exc.to_payload(),
+            content=err_payload,
+            headers={"X-TTS-Request-Id": request_id},
         )
     except Exception as exc:
         cancel_event.set()
         logger.exception(
-            "POST /api/v1/mentor/tts/stream failed for persona=%s", payload.persona
+            "POST /api/v1/mentor/tts/stream failed request_id=%s persona=%s",
+            request_id,
+            payload.persona,
         )
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -424,28 +471,110 @@ async def stream_mentor_tts(payload: MentorTtsRequest) -> Response:
                 "error_code": "TTS_UNAVAILABLE",
                 "detail": f"Neural TTS stream unavailable: {exc}",
                 "retryable": False,
+                "request_id": request_id,
             },
+            headers={"X-TTS-Request-Id": request_id},
         )
 
-    async def _pcm_body():
+    async def _framed_body():
+        t_start = time.perf_counter()
+        ttfc_ms = round(0.0, 2)
+        chunks_sent = 0
+        total_pcm_bytes = 0
         try:
-            yield first_chunk
+            yield _encode_tts_json_frame(
+                _TTS_FRAME_META,
+                {
+                    "request_id": request_id,
+                    "sample_rate": 24000,
+                    "channels": 1,
+                    "bits_per_sample": 16,
+                    "persona": payload.persona or "study_buddy",
+                    "voice": voice_name,
+                },
+            )
+            if first_chunk:
+                chunks_sent += 1
+                total_pcm_bytes += len(first_chunk)
+                yield _encode_tts_frame(_TTS_FRAME_AUDIO_PCM, first_chunk)
+
             async for chunk in gen:
-                yield chunk
+                if not chunk:
+                    continue
+                chunks_sent += 1
+                total_pcm_bytes += len(chunk)
+                yield _encode_tts_frame(_TTS_FRAME_AUDIO_PCM, chunk)
+
+            total_synth_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
+            audio_duration_ms = round((total_pcm_bytes / 2 / 24000.0) * 1000.0, 2)
+            yield _encode_tts_json_frame(
+                _TTS_FRAME_COMPLETE,
+                {
+                    "request_id": request_id,
+                    "status": "completed",
+                    "total_chunks": chunks_sent,
+                    "total_pcm_bytes": total_pcm_bytes,
+                    "audio_duration_ms": audio_duration_ms,
+                    "ttfc_ms": ttfc_ms,
+                    "total_synth_ms": total_synth_ms,
+                },
+            )
+        except TTSSynthesisError as exc:
+            err_status = (
+                "timeout"
+                if "TIMEOUT" in exc.code
+                else ("cancelled" if exc.code == "TTS_CANCELLED" else "partial_error")
+            )
+            yield _encode_tts_json_frame(
+                _TTS_FRAME_ERROR,
+                {
+                    "request_id": request_id,
+                    "status": err_status,
+                    "error_code": exc.code,
+                    "detail": exc.detail,
+                    "retryable": exc.retryable,
+                    "chunks_sent": chunks_sent,
+                },
+            )
+        except asyncio.CancelledError:
+            yield _encode_tts_json_frame(
+                _TTS_FRAME_ERROR,
+                {
+                    "request_id": request_id,
+                    "status": "cancelled",
+                    "error_code": "TTS_CANCELLED",
+                    "detail": "Stream cancelled by client disconnect.",
+                    "retryable": True,
+                    "chunks_sent": chunks_sent,
+                },
+            )
+        except Exception as exc:
+            yield _encode_tts_json_frame(
+                _TTS_FRAME_ERROR,
+                {
+                    "request_id": request_id,
+                    "status": "partial_error",
+                    "error_code": "TTS_MIDSTREAM_ERROR",
+                    "detail": str(exc),
+                    "retryable": True,
+                    "chunks_sent": chunks_sent,
+                },
+            )
         finally:
             cancel_event.set()
             if hasattr(gen, "aclose"):
                 await gen.aclose()
 
     return StreamingResponse(
-        _pcm_body(),
-        media_type="audio/pcm;rate=24000;encoding=signed-int;bits=16",
+        _framed_body(),
+        media_type="application/vnd.codemon.tts-stream+bin",
         headers={
             "X-Audio-Sample-Rate": "24000",
             "X-Audio-Channels": "1",
             "X-Audio-Bit-Depth": "16",
             "X-TTS-Persona": voice_name,
             "X-TTS-Provider": provider.provider_name,
+            "X-TTS-Request-Id": request_id,
             "Cache-Control": "no-store",
         },
     )
@@ -553,11 +682,14 @@ async def generate_mentor_speech_script(
                 if ref_code:
                     reference_solutions.append((q_obj.title, ref_code))
 
-    spoken_directives: dict[str, object] | None = None
+    spoken_user_memories: list[str] = []
     if resolved_user_id is not None:
         _, _, spoken_directives = await _build_bandit_directives(
             db, resolved_user_id, concept.slug, cross_profile
         )
+        spoken_user_memories = [
+            (m.source, m.content) for m in await get_user_memory_items(db, resolved_user_id)
+        ]
 
     spoken_direction = direct_speech_turn(
         persona=payload.persona,
@@ -583,6 +715,7 @@ async def generate_mentor_speech_script(
         trace_summary=payload.trace_summary,
         pedagogical_directives=spoken_directives,
         speech_direction=spoken_direction,
+        user_memories=spoken_user_memories,
     )
 
     mentor_client: MentorLLMClient = request.app.state.mentor_client
@@ -796,6 +929,23 @@ async def mentor_chat(
     if payload.mode == "teach":
         strategy_used = bandit_strategy
 
+    user_memories = [(m.source, m.content) for m in await get_user_memory_items(db, user.id)]
+
+    history_turns: list[tuple[Literal["user", "assistant"], str]] = [
+        (turn.role, turn.content) for turn in payload.history[-8:]
+    ]
+    total_code_lines = len(payload.code_snapshot.splitlines()) if payload.code_snapshot else 0
+
+    mentor_intent = classify_mentor_intent(
+        mode=payload.mode,
+        user_message=payload.message,
+        code_snapshot=payload.code_snapshot,
+        stderr_snapshot=payload.stderr_snapshot,
+    )
+    use_coordinated_beats = (
+        payload.mode == "teach" and mentor_intent in COORDINATED_BEAT_INTENTS
+    )
+
     speech_direction = direct_speech_turn(
         persona=active_persona,
         mode=payload.mode,
@@ -803,6 +953,8 @@ async def mentor_chat(
         skill_classification=str(pedagogical_directives.get("skill_classification") or "unassessed"),
         bandit_strategy=bandit_strategy,
         consecutive_failures=learner_snapshot.consecutive_failures,
+        user_message=payload.message,
+        has_active_error=bool(active_error_tag or payload.stderr_snapshot),
     )
 
     compiled_system_prompt = compile_whiteboard_prompt(
@@ -824,20 +976,20 @@ async def mentor_chat(
         pedagogical_directives=pedagogical_directives,
         include_spoken_script=payload.include_spoken_script,
         speech_direction=speech_direction,
+        user_message=payload.message,
+        history=history_turns,
+        user_memories=user_memories,
+        intent=mentor_intent,
+        active_lesson_subtopic=payload.active_lesson_subtopic,
+        active_beat_id=payload.active_beat_id,
+        active_beat_title=payload.active_beat_title,
     )
 
     mentor_client: MentorLLMClient = request.app.state.mentor_client
     session_factory: async_sessionmaker[AsyncSession] = (
         request.app.state.session_factory
     )
-    max_tokens = (
-        3500
-        if payload.mode == "teach"
-        else (1600 if payload.include_spoken_script else None)
-    )
-    history_turns: list[tuple[Literal["user", "assistant"], str]] = [
-        (turn.role, turn.content) for turn in payload.history[-8:]
-    ]
+    max_tokens = None
 
     def _apply_solution_guard(raw_text: str) -> tuple[str, bool]:
         if payload.mode != "coach" or not reference_solutions:
@@ -874,6 +1026,14 @@ async def mentor_chat(
                 detail=f"Mentor LLM upstream error: {exc}",
             ) from exc
 
+        if use_coordinated_beats:
+            beat_plan, parse_mode, _ = parse_coordinated_lesson_plan(raw_response)
+            if beat_plan is not None:
+                verify_and_sanitize_lesson_plan(
+                    beat_plan, ordered_subtopics=concept_snapshot.subtopics
+                )
+                raw_response = render_lesson_plan_markdown(beat_plan)
+            logger.info("Mentor non-stream parse_mode=%s", parse_mode)
         if payload.include_spoken_script and SPOKEN_SCRIPT_DELIMITER in raw_response:
             raw_response = raw_response.split(SPOKEN_SCRIPT_DELIMITER, 1)[0].rstrip()
         assistant_response, leak_guard_triggered = _apply_solution_guard(raw_response)
@@ -942,36 +1102,277 @@ async def mentor_chat(
     async def event_generator():
         screen_parts: list[str] = []
         completed = False
-        dual_splitter = DualOutputStreamSplitter() if payload.include_spoken_script else None
-        raw_spoken = ""
+        parser = SpeechFirstStreamParser() if payload.include_spoken_script else None
+        speech_emitted = False
+
+        def _build_speech_turn_event(
+            raw_spoken_text: str,
+            *,
+            speech_source: str,
+            turn_type: str,
+            emotion: str,
+            pace: str,
+            visual_needed: bool,
+            await_student_response: bool,
+            suggested_replies: list[str],
+            referenced_lines: list[int],
+        ) -> str | None:
+            guarded_spoken, leaked_spoken = _apply_solution_guard(raw_spoken_text)
+            if not leaked_spoken and payload.mode == "coach" and reference_solutions and (";" in raw_spoken_text or "{" in raw_spoken_text):
+                fenced_probe = f"```{payload.language}\n{raw_spoken_text}\n```"
+                _, leaked_probe = _apply_solution_guard(fenced_probe)
+                if leaked_probe:
+                    guarded_spoken = "Let us trace the invariant step by step without writing out the solution—what should happen to the target value first?"
+            capped_spoken = enforce_spoken_beat_word_cap(
+                guarded_spoken,
+                hard_cap_words=speech_direction.hard_cap_words,
+            )
+            spoken_splitter = SpokenSentenceStreamSplitter()
+            spoken_sentences = spoken_splitter.feed(capped_spoken) + spoken_splitter.flush()
+            cleaned_script = " ".join(spoken_sentences).strip()
+            if not cleaned_script:
+                return None
+            valid_lines = validate_referenced_lines(referenced_lines, total_code_lines)
+            direction_payload = {
+                "turn_type": turn_type,
+                "intent": speech_direction.intent,
+                "emotion": emotion,
+                "pace": pace,
+                "visual_needed": visual_needed,
+                "await_student_response": await_student_response,
+                "suggested_replies": suggested_replies[:3] if await_student_response else [],
+                "referenced_lines": valid_lines,
+            }
+            return (
+                "data: "
+                + json.dumps(
+                    {
+                        "type": "speech_turn",
+                        "script": cleaned_script,
+                        "sentences": spoken_sentences,
+                        "turn_type": turn_type,
+                        "emotion": emotion,
+                        "pace": pace,
+                        "visual_needed": visual_needed,
+                        "await_student_response": await_student_response,
+                        "suggested_replies": direction_payload["suggested_replies"],
+                        "referenced_lines": valid_lines,
+                        "speech_status": speech_source,
+                        "speech_source": speech_source,
+                        "direction": direction_payload,
+                    }
+                )
+                + "\n\n"
+            )
+
         try:
-            async for chunk in mentor_client.stream_chat(
-                system_prompt=compiled_system_prompt,
-                user_message=payload.message,
-                strategy=strategy_used,
-                concept_title=concept_title,
-                mode=payload.mode,
-                history=history_turns,
-                max_tokens=max_tokens,
-            ):
-                if dual_splitter is not None:
-                    for visual_chunk in dual_splitter.feed(chunk):
-                        screen_parts.append(visual_chunk)
-                        yield (
-                            "data: "
-                            + json.dumps({"type": "token", "content": visual_chunk, "delta": visual_chunk})
-                            + "\n\n"
-                        )
-                else:
-                    screen_parts.append(chunk)
+            if use_coordinated_beats:
+                raw_chunks: list[str] = []
+                async for chunk in mentor_client.stream_chat(
+                    system_prompt=compiled_system_prompt,
+                    user_message=payload.message,
+                    strategy=strategy_used,
+                    concept_title=concept_title,
+                    mode=payload.mode,
+                    history=history_turns,
+                    max_tokens=max_tokens,
+                ):
+                    raw_chunks.append(chunk)
+                raw_output = "".join(raw_chunks)
+                beat_plan, parse_mode, parse_err = parse_coordinated_lesson_plan(raw_output)
+                if beat_plan is not None:
+                    verification = verify_and_sanitize_lesson_plan(
+                        beat_plan, ordered_subtopics=concept_snapshot.subtopics
+                    )
+                    fallback_md = render_lesson_plan_markdown(beat_plan)
+                    meta_tag = json.dumps(
+                        {
+                            "active_subtopic": beat_plan.active_subtopic,
+                            "lesson_title": beat_plan.lesson_title,
+                        }
+                    )
+                    persisted_body = f"{fallback_md}\n\n<!--CODEMON_BEAT_META:{meta_tag}-->"
+                    logger.info(
+                        "Mentor coordinated_beats emitted: %s",
+                        {
+                            **(mentor_client.last_call_metadata or {}),
+                            "parse_mode": parse_mode,
+                            "intent": mentor_intent,
+                            "beat_count": len(beat_plan.beats),
+                            "code_verified": verification.code_verified,
+                            "input_consistent": verification.input_consistent,
+                        },
+                    )
                     yield (
                         "data: "
-                        + json.dumps({"type": "token", "content": chunk, "delta": chunk})
+                        + json.dumps(
+                            {
+                                "type": "lesson_beats",
+                                "lesson_plan": beat_plan.model_dump(),
+                                "verification_summary": verification.to_dict(),
+                                "fallback_markdown": fallback_md,
+                                "parse_mode": parse_mode,
+                                "intent": mentor_intent,
+                                "strategy_used": strategy_used,
+                            }
+                        )
                         + "\n\n"
                     )
+                    log_id = await asyncio.shield(
+                        _persist_interaction(
+                            session_factory,
+                            user_id=payload.user_id,
+                            concept_node_id=concept_id,
+                            default_p_l0=default_p_l0,
+                            language=payload.language,
+                            mode=payload.mode,
+                            persona_used=active_persona,
+                            strategy_used=strategy_used,
+                            user_message=payload.message,
+                            code_snapshot=payload.code_snapshot,
+                            stderr_snapshot=payload.stderr_snapshot,
+                            classified_error_tag=active_error_tag,
+                            compiled_system_prompt=compiled_system_prompt,
+                            assistant_response=persisted_body,
+                            p_mastery_snapshot=p_mastery_snapshot,
+                            leak_guard_triggered=False,
+                            question_id=payload.question_id,
+                            context_key=bandit_context_key,
+                        )
+                    )
+                    persisted_ref["log_id"] = log_id
+                    completed = True
+                    yield "data: [DONE]\n\n"
+                    return
 
-            if dual_splitter is not None:
-                rem_visual, raw_spoken = dual_splitter.flush()
+                # Fallback when LLM emitted unrecoverable non-JSON
+                logger.warning(
+                    "Mentor coordinated_beats fallback_markdown (%s): %s",
+                    mentor_intent,
+                    parse_err,
+                )
+                clean_fallback = (
+                    raw_output.replace("<LESSON_BEATS_JSON>", "")
+                    .replace("</LESSON_BEATS_JSON>", "")
+                    .strip()
+                )
+                if clean_fallback:
+                    screen_parts.append(clean_fallback)
+                    yield (
+                        "data: "
+                        + json.dumps(
+                            {
+                                "type": "token",
+                                "content": clean_fallback,
+                                "delta": clean_fallback,
+                            }
+                        )
+                        + "\n\n"
+                    )
+            else:
+                async for chunk in mentor_client.stream_chat(
+                    system_prompt=compiled_system_prompt,
+                    user_message=payload.message,
+                    strategy=strategy_used,
+                    concept_title=concept_title,
+                    mode=payload.mode,
+                    history=history_turns,
+                    max_tokens=max_tokens,
+                ):
+                    if parser is not None:
+                        env, visual_chunks = parser.feed(chunk)
+                        if env is not None and not speech_emitted:
+                            ev_str = _build_speech_turn_event(
+                                env.spoken_text,
+                                speech_source="structured_header",
+                                turn_type=env.turn_type,
+                                emotion=env.emotion,
+                                pace=env.pace,
+                                visual_needed=env.visual_needed,
+                                await_student_response=env.await_student_response,
+                                suggested_replies=env.suggested_replies,
+                                referenced_lines=env.referenced_lines,
+                            )
+                            if ev_str is not None:
+                                speech_emitted = True
+                                yield ev_str
+                            if not env.visual_needed:
+                                # Emit concise spoken_text as the single message body when visual_needed=false
+                                guarded_body, _ = _apply_solution_guard(env.spoken_text)
+                                screen_parts.append(guarded_body)
+                                yield (
+                                    "data: "
+                                    + json.dumps({"type": "token", "content": guarded_body, "delta": guarded_body})
+                                    + "\n\n"
+                                )
+                        for visual_chunk in visual_chunks:
+                            screen_parts.append(visual_chunk)
+                            yield (
+                                "data: "
+                                + json.dumps({"type": "token", "content": visual_chunk, "delta": visual_chunk})
+                                + "\n\n"
+                            )
+                        # Early fallback extraction once 2-3 prose sentences exist in fallback_markdown mode
+                        if (
+                            not speech_emitted
+                            and parser.mode == "fallback_markdown"
+                            and screen_parts
+                        ):
+                            joined_so_far = "".join(screen_parts)
+                            if joined_so_far.count("```") % 2 == 0 and (
+                                joined_so_far.count(". ") + joined_so_far.count("? ") + joined_so_far.count("! ") >= 2
+                            ):
+                                fb_text, fb_src = extract_or_synthesize_spoken_script(
+                                    "", joined_so_far, active_persona
+                                )
+                                if fb_src == "fallback_extracted" and fb_text:
+                                    ev_str = _build_speech_turn_event(
+                                        fb_text,
+                                        speech_source="fallback_extracted",
+                                        turn_type=speech_direction.turn_type,
+                                        emotion=speech_direction.emotion,
+                                        pace=speech_direction.pace,
+                                        visual_needed=True,
+                                        await_student_response=speech_direction.await_student_response,
+                                        suggested_replies=[],
+                                        referenced_lines=[],
+                                    )
+                                    if ev_str is not None:
+                                        speech_emitted = True
+                                        yield ev_str
+                    else:
+                        screen_parts.append(chunk)
+                        yield (
+                            "data: "
+                            + json.dumps({"type": "token", "content": chunk, "delta": chunk})
+                            + "\n\n"
+                        )
+
+            if parser is not None:
+                env, rem_visual = parser.flush()
+                if env is not None and not speech_emitted:
+                    ev_str = _build_speech_turn_event(
+                        env.spoken_text,
+                        speech_source="structured_header",
+                        turn_type=env.turn_type,
+                        emotion=env.emotion,
+                        pace=env.pace,
+                        visual_needed=env.visual_needed,
+                        await_student_response=env.await_student_response,
+                        suggested_replies=env.suggested_replies,
+                        referenced_lines=env.referenced_lines,
+                    )
+                    if ev_str is not None:
+                        speech_emitted = True
+                        yield ev_str
+                    if not env.visual_needed:
+                        guarded_body, _ = _apply_solution_guard(env.spoken_text)
+                        screen_parts.append(guarded_body)
+                        yield (
+                            "data: "
+                            + json.dumps({"type": "token", "content": guarded_body, "delta": guarded_body})
+                            + "\n\n"
+                        )
                 for visual_chunk in rem_visual:
                     screen_parts.append(visual_chunk)
                     yield (
@@ -997,6 +1398,41 @@ async def mentor_chat(
                     + "\n\n"
                 )
 
+            if payload.include_spoken_script and not speech_emitted:
+                spoken_text, speech_source = extract_or_synthesize_spoken_script(
+                    "", assistant_response, active_persona
+                )
+                if speech_source == "fallback_extracted" and spoken_text:
+                    ev_str = _build_speech_turn_event(
+                        spoken_text,
+                        speech_source="fallback_extracted",
+                        turn_type=speech_direction.turn_type,
+                        emotion=speech_direction.emotion,
+                        pace=speech_direction.pace,
+                        visual_needed=True,
+                        await_student_response=speech_direction.await_student_response,
+                        suggested_replies=[],
+                        referenced_lines=[],
+                    )
+                    if ev_str is not None:
+                        speech_emitted = True
+                        yield ev_str
+                if not speech_emitted:
+                    yield (
+                        "data: "
+                        + json.dumps(
+                            {
+                                "type": "speech_turn",
+                                "script": "",
+                                "sentences": [],
+                                "speech_status": "unavailable",
+                                "speech_source": "unavailable",
+                                "reason": "no_usable_narration",
+                            }
+                        )
+                        + "\n\n"
+                    )
+
             log_id = await asyncio.shield(
                 _persist_interaction(
                     session_factory,
@@ -1020,44 +1456,6 @@ async def mentor_chat(
                 )
             )
             persisted_ref["log_id"] = log_id
-            if payload.include_spoken_script and assistant_response.strip():
-                spoken_text, speech_source = extract_or_synthesize_spoken_script(
-                    raw_spoken,
-                    assistant_response,
-                    active_persona,
-                )
-                if speech_source == "fallback_extracted":
-                    primary_model, _ = mentor_client._resolve_models(payload.mode)
-                    logger.warning(
-                        "mentor_speech_fallback model=%s concept_slug=%s reason=%s",
-                        primary_model,
-                        concept_slug,
-                        "empty_or_missing_delimiter",
-                    )
-                if spoken_text.strip():
-                    guarded_spoken, _ = _apply_solution_guard(spoken_text)
-                    capped_spoken = enforce_spoken_beat_word_cap(
-                        guarded_spoken,
-                        hard_cap_words=speech_direction.hard_cap_words,
-                    )
-                    spoken_splitter = SpokenSentenceStreamSplitter()
-                    spoken_sentences = spoken_splitter.feed(capped_spoken) + spoken_splitter.flush()
-                    cleaned_script = " ".join(spoken_sentences).strip()
-                    if cleaned_script:
-                        yield (
-                            "data: "
-                            + json.dumps(
-                                {
-                                    "type": "speech_script",
-                                    "script": cleaned_script,
-                                    "sentences": spoken_sentences,
-                                    "speech_source": speech_source,
-                                    "message_id": str(log_id) if log_id else None,
-                                    "direction": speech_direction.to_sse_dict(),
-                                }
-                            )
-                            + "\n\n"
-                        )
             completed = True
             yield "data: [DONE]\n\n"
         except Exception as exc:
@@ -1149,7 +1547,7 @@ async def get_cognitive_state(
         p_mastery=effective_mastery,
         mastery_threshold=concept.mastery_threshold,
         is_mastered=is_mastered,
-        preferred_pedagogy=cast(PedagogyStrategy, state.preferred_pedagogy),
+        preferred_pedagogy=normalize_pedagogy_strategy(state.preferred_pedagogy),
         consecutive_failures=state.consecutive_failures,
         valid_attempts_count=state.valid_attempts_count,
         error_taxonomy_counts=dict(state.error_taxonomy_counts),
@@ -1240,9 +1638,10 @@ async def get_cognitive_overview(
                 transfer_passes_count=(
                     int(state.transfer_passes_count) if state is not None else 0
                 ),
-                preferred_pedagogy=cast(
-                    PedagogyStrategy,
-                    state.preferred_pedagogy if state is not None else "analogy_first",
+                preferred_pedagogy=(
+                    normalize_pedagogy_strategy(state.preferred_pedagogy)
+                    if state is not None
+                    else "analogy_first"
                 ),
             )
         )

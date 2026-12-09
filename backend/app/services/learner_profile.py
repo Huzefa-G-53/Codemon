@@ -15,6 +15,7 @@ from app.services.domain_types import (
     MASTERY_THRESHOLD,
     CrossConceptProfile,
     PedagogyStrategy,
+    normalize_pedagogy_strategy,
 )
 
 
@@ -343,7 +344,7 @@ async def fetch_cross_concept_profile(
                 difficulty_tier=node.difficulty_tier,
                 p_mastery=effective,
                 valid_attempts_count=int(state.valid_attempts_count),
-                preferred_pedagogy=cast(PedagogyStrategy, state.preferred_pedagogy),
+                preferred_pedagogy=normalize_pedagogy_strategy(state.preferred_pedagogy),
                 last_strategy_helped=state.last_strategy_helped,
             )
         )

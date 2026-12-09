@@ -27,23 +27,28 @@ import {
   extractCompleteSentences,
   sanitizeForSpeech,
 } from "@/lib/speechSanitizer";
-import { WebAudioStreamPlayer } from "@/lib/audio/WebAudioStreamPlayer";
-import type { BattleCard, CardRarity } from "@/types/battle";
 import {
-  type ChatHistoryTurn,
-  type ChatMessage,
-  type CognitiveStateResponse,
-  type ConceptLockedDetail,
-  type ConceptWorkspaceData,
-  type DemoUser,
-  type EvaluateAttemptResponse,
-  type Language,
-  type MentorMode,
-  type MentorPersonaId,
-  type PublicExecutionResponse,
-  type QuestionSummary,
-  type WorkspaceStage,
-  type WorkspaceTraceResponse,
+  unlockAudioContext,
+  WebAudioStreamPlayer,
+} from "@/lib/audio/WebAudioStreamPlayer";
+import type { BattleCard, CardRarity } from "@/types/battle";
+import type {
+  ChatHistoryTurn,
+  ChatMessage,
+  CognitiveStateResponse,
+  ConceptLockedDetail,
+  ConceptWorkspaceData,
+  CoordinatedLessonPlan,
+  DemoUser,
+  EvaluateAttemptResponse,
+  Language,
+  LessonVerificationSummary,
+  MentorMode,
+  MentorPersonaId,
+  PublicExecutionResponse,
+  QuestionSummary,
+  WorkspaceStage,
+  WorkspaceTraceResponse,
 } from "@/types/workspace";
 
 const RARITY_RANK: Record<CardRarity, number> = {
@@ -189,6 +194,11 @@ const RETRYABLE_SPEECH_CODES = new Set<SpeechErrorCode>([
   "TTS_WARMING_UP",
   "TTS_BUSY",
   "TTS_TIMEOUT",
+  "TTS_QUEUE_TIMEOUT",
+  "TTS_FIRST_CHUNK_TIMEOUT",
+  "TTS_MIDSTREAM_TIMEOUT",
+  "TTS_MIDSTREAM_ERROR",
+  "TTS_STREAM_TRUNCATED",
   "NETWORK_ERROR",
   "EMPTY_AUDIO",
 ]);
@@ -258,6 +268,10 @@ let streamPlayerSessionId = -1;
 let speechAbortController: AbortController | null = null;
 let nextSegmentIndex = 0;
 let consecutiveTtsFailures = 0;
+let hasStartedAudiblePlayback = false;
+let currentInFlightMessageId: string | null = null;
+let beatAdvanceTimer: ReturnType<typeof setTimeout> | null = null;
+const suppressedMessageIds = new Set<string>();
 
 function splitIntoCoherentTurns(rawText: string, maxChars = COHERENT_TURN_MAX_CHARS): string[] {
   const cleaned = sanitizeForSpeech(rawText);
@@ -294,11 +308,18 @@ function getOrCreateStreamPlayer(sessionId: number): WebAudioStreamPlayer {
     }
     streamPlayerSessionId = sessionId;
     streamPlayer = new WebAudioStreamPlayer({
-      onPlaybackStarted: () => {
+      onAudibleStart: () => {
         if (sessionId !== speechSessionId) return;
+        hasStartedAudiblePlayback = true;
         useWorkspaceStore.setState({
           speechStatus: "speaking",
           speechError: null,
+        });
+      },
+      onRebuffering: () => {
+        if (sessionId !== speechSessionId) return;
+        useWorkspaceStore.setState({
+          speechStatus: "synthesizing",
         });
       },
       onAutoplayBlocked: () => {
@@ -315,6 +336,35 @@ function getOrCreateStreamPlayer(sessionId: number): WebAudioStreamPlayer {
       onPlaybackComplete: () => {
         if (sessionId !== speechSessionId) return;
         if (pendingSlots.length === 0 && pendingTtsCount === 0) {
+          const st = useWorkspaceStore.getState();
+          const activeBeatMsg = st.activeBeatMessageId
+            ? st.messages.find((m) => m.id === st.activeBeatMessageId)
+            : undefined;
+          const totalBeats = activeBeatMsg?.lessonPlan?.beats?.length ?? 0;
+          if (
+            activeBeatMsg &&
+            st.autoAdvanceBeats &&
+            st.isVoiceAutoSpeak &&
+            st.activeBeatIndex + 1 < totalBeats
+          ) {
+            const targetMsgId = activeBeatMsg.id;
+            const nextIdx = st.activeBeatIndex + 1;
+            useWorkspaceStore.setState({ speechStatus: "idle" });
+            beatAdvanceTimer = setTimeout(() => {
+              beatAdvanceTimer = null;
+              if (sessionId !== speechSessionId) return;
+              const cur = useWorkspaceStore.getState();
+              if (
+                !cur.autoAdvanceBeats ||
+                !cur.isVoiceAutoSpeak ||
+                cur.activeBeatMessageId !== targetMsgId
+              ) {
+                return;
+              }
+              cur.selectLessonBeat(targetMsgId, nextIdx, { autoPlay: true });
+            }, 600);
+            return;
+          }
           useWorkspaceStore.setState({
             speechStatus: "idle",
             activeSpeechMessageId: null,
@@ -379,12 +429,15 @@ async function drainPendingSlots(currentSession: number): Promise<void> {
       }
 
       const activePlayer = player;
+      const wordCount = slot.text.trim().split(/\s+/).filter(Boolean).length;
+      activePlayer.startSession({ textWordCount: wordCount, sampleRate: 24000 });
       pendingTtsCount += 1;
       let res = await streamSpeechPcm({
         text: slot.text,
         persona: slot.persona,
         emotion: slot.emotion,
         pace: slot.pace,
+        clientSessionId: `session-${currentSession}`,
         signal: speechAbortController.signal,
         onChunk: (chunk) => {
           if (currentSession === speechSessionId) {
@@ -401,10 +454,15 @@ async function drainPendingSlots(currentSession: number): Promise<void> {
         return;
       }
 
-      // Single 800ms retry for transient retryable errors
-      if (!res.ok && (res.error.retryable || RETRYABLE_SPEECH_CODES.has(res.error.code))) {
+      // Duplicate-narration prevention: auto-retry once ONLY before audible playback starts
+      if (
+        !res.ok &&
+        !hasStartedAudiblePlayback &&
+        (res.error.retryable || RETRYABLE_SPEECH_CODES.has(res.error.code))
+      ) {
         const stillActive = await waitForRetry(800, currentSession);
         if (!stillActive || currentSession !== speechSessionId) return;
+        activePlayer.resetForRetry();
         if (!speechAbortController) {
           speechAbortController = new AbortController();
         }
@@ -414,6 +472,7 @@ async function drainPendingSlots(currentSession: number): Promise<void> {
           persona: slot.persona,
           emotion: slot.emotion,
           pace: slot.pace,
+          clientSessionId: `session-${currentSession}`,
           signal: speechAbortController.signal,
           onChunk: (chunk) => {
             if (currentSession === speechSessionId) {
@@ -453,6 +512,21 @@ async function drainPendingSlots(currentSession: number): Promise<void> {
           consecutiveTtsFailures,
           hasRemaining,
         });
+
+        if (hasStartedAudiblePlayback) {
+          pendingSlots.length = 0;
+          activePlayer.stop();
+          useWorkspaceStore.setState({
+            isFetchingSpeechScript: false,
+            speechStatus: "error",
+            speechError: {
+              ...res.error,
+              message: "Voice stream interrupted mid-reply.",
+              segmentIndex: slot.segmentIndex,
+            },
+          });
+          return;
+        }
 
         if (isFatal || consecutiveTtsFailures >= 2 || !hasRemaining) {
           pendingSlots.length = 0;
@@ -524,17 +598,26 @@ function enqueueSpokenScript(
     },
     ...(state.speechStatus === "idle" || state.speechStatus === "fetching_script"
       ? {
-          speechStatus: "synthesizing" as const,
-          activeSpeechMessageId: messageId,
-          speechError: null,
-        }
+        speechStatus: "synthesizing" as const,
+        activeSpeechMessageId: messageId,
+        speechError: null,
+      }
       : {}),
   }));
   void drainPendingSlots(currentSession);
 }
 
-function cancelSpeechQueue(): void {
+function cancelSpeechQueue(reason = "cancelled"): void {
+  void reason;
+  if (beatAdvanceTimer) {
+    clearTimeout(beatAdvanceTimer);
+    beatAdvanceTimer = null;
+  }
+  if (currentInFlightMessageId) {
+    suppressedMessageIds.add(currentInFlightMessageId);
+  }
   speechSessionId += 1;
+  hasStartedAudiblePlayback = false;
   if (speechAbortController) {
     speechAbortController.abort();
     speechAbortController = null;
@@ -630,6 +713,14 @@ function resolveLearnCode(
   return { key, code: LEARN_TEMPLATES[lang] };
 }
 
+function pickPreferredLanguage(
+  supported: Language[] | undefined,
+  fallback: Language = "cpp",
+): Language {
+  if (!supported || supported.length === 0) return fallback;
+  return supported.includes("cpp") ? "cpp" : supported[0];
+}
+
 function resolveQuestionCode(
   question: QuestionSummary,
   lang: Language,
@@ -643,7 +734,10 @@ function resolveQuestionCode(
   if (saved !== null) {
     return { key, code: saved };
   }
-  return { key, code: question.starter_code_json[lang] ?? "" };
+  return {
+    key,
+    code: question.starter_code_json[lang] ?? LEARN_TEMPLATES[lang] ?? "",
+  };
 }
 
 let activeChatAbort: AbortController | null = null;
@@ -740,8 +834,12 @@ interface WorkspaceState {
   speechScriptsByMessageId: Record<string, string>;
   activeSpeechDirection: SpeechDirectionMeta | null;
   speechDirectionByMessageId: Record<string, SpeechDirectionMeta>;
+  activeBeatMessageId: string | null;
+  activeBeatIndex: number;
+  autoAdvanceBeats: boolean;
   hasUnreadCrashAlert: boolean;
 
+  resetForUserSwitch: () => void;
   initWorkspace: (
     slug: string,
     options?: { stage?: WorkspaceStage; questionId?: string },
@@ -803,6 +901,13 @@ interface WorkspaceState {
   retrySpeech: () => void;
   dismissSpeechError: () => void;
   stopSpeech: () => void;
+  setAutoAdvanceBeats: (enabled: boolean) => void;
+  selectLessonBeat: (
+    messageId: string,
+    index: number,
+    options?: { autoPlay?: boolean },
+  ) => void;
+  playActiveLessonBeat: (messageId: string, index?: number) => void;
   runScratchpad: () => Promise<void>;
   submitSolution: () => Promise<void>;
   sendMentorMessage: (text: string) => Promise<void>;
@@ -814,8 +919,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   conceptData: null,
   stageByConcept: {},
   activeQuestionId: "",
-  language: "python",
-  activeLanguage: "python",
+  language: "cpp",
+  activeLanguage: "cpp",
   codeByKey: {},
   solvedQuestionIds: {},
   selectedOptionIndex: null,
@@ -869,7 +974,51 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   speechScriptsByMessageId: {},
   activeSpeechDirection: null,
   speechDirectionByMessageId: {},
+  activeBeatMessageId: null,
+  activeBeatIndex: 0,
+  autoAdvanceBeats: true,
   hasUnreadCrashAlert: false,
+
+  resetForUserSwitch: () => {
+    if (activeChatAbort) {
+      activeChatAbort.abort();
+      activeChatAbort = null;
+    }
+    cancelSpeechQueue();
+    set({
+      user: null,
+      conceptSlug: "",
+      conceptData: null,
+      stageByConcept: {},
+      activeQuestionId: "",
+      solvedQuestionIds: {},
+      cognitiveState: null,
+      lastExecution: null,
+      lastEvaluation: null,
+      traceByConcept: {},
+      traceResult: null,
+      tracedCodeSnapshot: null,
+      messages: [],
+      isStreamingChat: false,
+      streamingBuffer: "",
+      errorBanner: null,
+      lockedConceptDetail: null,
+      cardEvolution: null,
+      speechStatus: "idle",
+      speechError: null,
+      speechQueueProgress: { current: 0, total: 0, skippedCount: 0 },
+      pendingReplayScript: null,
+      activeSpeechMessageId: null,
+      isFetchingSpeechScript: false,
+      lastSpokenScript: null,
+      speechScriptsByMessageId: {},
+      activeSpeechDirection: null,
+      speechDirectionByMessageId: {},
+      activeBeatMessageId: null,
+      activeBeatIndex: 0,
+      hasUnreadCrashAlert: false,
+    });
+  },
 
   initWorkspace: async (
     slug: string,
@@ -907,6 +1056,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         activeSpeechMessageId: null,
         isFetchingSpeechScript: false,
         lastSpokenScript: null,
+        activeBeatMessageId: null,
+        activeBeatIndex: 0,
         errorBanner: null,
         lockedConceptDetail: null,
         isScratchpadOpen: false,
@@ -958,9 +1109,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const activeQuestionId = targetQuestion ? targetQuestion.id : "";
       const storedLang = readPersistedLanguage(slug, initialStage, activeQuestionId);
       const defaultLang: Language =
-        targetQuestion && targetQuestion.supported_languages.length > 0
-          ? targetQuestion.supported_languages[0]
-          : "python";
+        initialStage === "learn"
+          ? "cpp"
+          : pickPreferredLanguage(targetQuestion?.supported_languages, "cpp");
       const language: Language =
         storedLang &&
           (initialStage === "learn" ||
@@ -1053,7 +1204,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       if (activeQuestion) {
         nextLanguage = activeQuestion.supported_languages.includes(nextLanguage)
           ? nextLanguage
-          : (activeQuestion.supported_languages[0] ?? "python");
+          : pickPreferredLanguage(activeQuestion.supported_languages, "cpp");
         const resolved = resolveQuestionCode(
           activeQuestion,
           nextLanguage,
@@ -1102,19 +1253,34 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   selectQuestion: (questionId: string) => {
-    const { conceptData, conceptSlug, stageByConcept, language, codeByKey } =
-      get();
+    const {
+      conceptData,
+      conceptSlug,
+      stageByConcept,
+      activeQuestionId,
+      language,
+      codeByKey,
+    } = get();
     if (!conceptData) return;
 
     const target = conceptData.questions.find((q) => q.id === questionId);
     if (!target) return;
+
+    const questionChanged = activeQuestionId !== questionId;
+    if (questionChanged) {
+      if (activeChatAbort) {
+        activeChatAbort.abort();
+        activeChatAbort = null;
+      }
+      cancelSpeechQueue("question_switch");
+    }
 
     const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
     const storedForQ = readPersistedLanguage(conceptSlug, stage, questionId);
     const preferredLang = storedForQ ?? language;
     const nextLang: Language =
       stage === "practice" && !target.supported_languages.includes(preferredLang)
-        ? (target.supported_languages[0] ?? "python")
+        ? pickPreferredLanguage(target.supported_languages, "cpp")
         : preferredLang;
 
     const nextCodeByKey = { ...codeByKey };
@@ -1136,6 +1302,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       burstInsertedChars: 0,
       pasteBurstRatio: 0,
       lastSubmissionIntegrity: null,
+      ...(questionChanged
+        ? {
+          isStreamingChat: false,
+          streamingBuffer: "",
+          isFetchingSpeechScript: false,
+          speechStatus: "idle" as const,
+          speechError: null,
+          speechQueueProgress: { current: 0, total: 0, skippedCount: 0 },
+          activeSpeechMessageId: null,
+          activeSpeechDirection: null,
+        }
+        : {}),
     });
   },
 
@@ -1573,23 +1751,23 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         const nextCog =
           state.cognitiveState && res.defended && res.mastery_delta > 0
             ? {
-                ...state.cognitiveState,
-                p_mastery: Math.min(
-                  0.99,
-                  Number(
-                    (state.cognitiveState.p_mastery + res.mastery_delta).toFixed(4),
-                  ),
+              ...state.cognitiveState,
+              p_mastery: Math.min(
+                0.99,
+                Number(
+                  (state.cognitiveState.p_mastery + res.mastery_delta).toFixed(4),
                 ),
-                effective_mastery: Math.min(
-                  0.99,
-                  Number(
-                    (
-                      (state.cognitiveState.effective_mastery ??
-                        state.cognitiveState.p_mastery) + res.mastery_delta
-                    ).toFixed(4),
-                  ),
+              ),
+              effective_mastery: Math.min(
+                0.99,
+                Number(
+                  (
+                    (state.cognitiveState.effective_mastery ??
+                      state.cognitiveState.p_mastery) + res.mastery_delta
+                  ).toFixed(4),
                 ),
-              }
+              ),
+            }
             : state.cognitiveState;
         return {
           defenseSubmitting: false,
@@ -1738,11 +1916,24 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   setVoiceAutoSpeak: (enabled: boolean) => {
     writeBoolStorage(MENTOR_AUTOSPEAK_KEY, enabled);
-    set({ isVoiceAutoSpeak: enabled });
+    if (!enabled) {
+      cancelSpeechQueue("muted");
+      set({
+        isVoiceAutoSpeak: false,
+        isFetchingSpeechScript: false,
+        speechStatus: "idle",
+        speechError: null,
+        activeSpeechMessageId: null,
+        activeSpeechDirection: null,
+      });
+      return;
+    }
+    unlockAudioContext();
+    set({ isVoiceAutoSpeak: true });
   },
 
   setMentorPersona: (persona: MentorPersonaId) => {
-    cancelSpeechQueue();
+    cancelSpeechQueue("persona_switch");
     writeStoredPersona(persona);
     set({
       activePersona: persona,
@@ -1757,7 +1948,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   speakMessage: (messageId: string, content: string) => {
-    cancelSpeechQueue();
+    unlockAudioContext();
+    cancelSpeechQueue("speak_message");
     const {
       user,
       conceptSlug,
@@ -1849,9 +2041,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
             isFetchingSpeechScript: false,
             speechScriptsByMessageId: fallbackScript
               ? {
-                  ...state.speechScriptsByMessageId,
-                  [messageId]: `[fallback:markdown-strip] ${fallbackScript}`,
-                }
+                ...state.speechScriptsByMessageId,
+                [messageId]: `[fallback:markdown-strip] ${fallbackScript}`,
+              }
               : state.speechScriptsByMessageId,
           }));
           if (fallbackScript) {
@@ -1877,6 +2069,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   resumeSpeech: () => {
     if (typeof window === "undefined") return;
+    unlockAudioContext();
     if (get().speechStatus === "paused") {
       set({ speechStatus: "speaking" });
       void streamPlayer?.resume().then((ok) => {
@@ -1889,6 +2082,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   resumeBlockedPlayback: () => {
     if (typeof window === "undefined") return;
+    unlockAudioContext();
     if (get().speechStatus !== "autoplay_blocked") return;
     const currentSession = speechSessionId;
     if (!streamPlayer) {
@@ -1937,6 +2131,61 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       activeSpeechMessageId: null,
       activeSpeechDirection: null,
     });
+  },
+
+  setAutoAdvanceBeats: (enabled: boolean) => {
+    if (!enabled && beatAdvanceTimer) {
+      clearTimeout(beatAdvanceTimer);
+      beatAdvanceTimer = null;
+    }
+    set({ autoAdvanceBeats: enabled });
+  },
+
+  selectLessonBeat: (
+    messageId: string,
+    index: number,
+    options?: { autoPlay?: boolean },
+  ) => {
+    unlockAudioContext();
+    cancelSpeechQueue("beat_select");
+    const msg = get().messages.find((m) => m.id === messageId);
+    const beats = msg?.lessonPlan?.beats ?? [];
+    if (beats.length === 0) return;
+    const clamped = Math.max(0, Math.min(index, beats.length - 1));
+    const beat = beats[clamped];
+    const shouldPlay = options?.autoPlay ?? get().isVoiceAutoSpeak;
+
+    set((state) => ({
+      activeBeatMessageId: messageId,
+      activeBeatIndex: clamped,
+      speechStatus: shouldPlay && beat?.speech ? "synthesizing" : "idle",
+      speechError: null,
+      speechQueueProgress: { current: 0, total: 0, skippedCount: 0 },
+      activeSpeechMessageId: shouldPlay && beat?.speech ? messageId : null,
+      isFetchingSpeechScript: false,
+      lastSpokenScript: beat?.speech || state.lastSpokenScript,
+      speechScriptsByMessageId: beat?.speech
+        ? { ...state.speechScriptsByMessageId, [messageId]: beat.speech }
+        : state.speechScriptsByMessageId,
+    }));
+
+    if (shouldPlay && beat?.speech) {
+      const persona = get().activePersona;
+      enqueueSpokenScript(messageId, beat.speech, persona, {
+        intent: "introduce_concept",
+        emotion: beat.emotion || "encouraging",
+        pace: beat.pace || "natural",
+        visual_needed: true,
+        await_student_response: false,
+        suggested_replies: [],
+      });
+      syncIdleIfFinished();
+    }
+  },
+
+  playActiveLessonBeat: (messageId: string, index?: number) => {
+    const targetIdx = index ?? get().activeBeatIndex ?? 0;
+    get().selectLessonBeat(messageId, targetIdx, { autoPlay: true });
   },
 
   runScratchpad: async () => {
@@ -2240,11 +2489,28 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const activeErrorTag = cognitiveState?.last_error_tag ?? null;
     const activePersona = get().activePersona;
     const priorSpokenContext = get().lastSpokenScript;
+    const prevBeatMsgId = get().activeBeatMessageId;
+    const prevBeatIdx = get().activeBeatIndex;
+    const prevBeatMsg = prevBeatMsgId
+      ? messages.find((m) => m.id === prevBeatMsgId)
+      : undefined;
+    const prevBeatPlan = prevBeatMsg?.lessonPlan;
+    const prevBeatObj =
+      prevBeatPlan && prevBeatPlan.beats[prevBeatIdx]
+        ? prevBeatPlan.beats[prevBeatIdx]
+        : undefined;
     const assistantMsgId = `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     let leakGuardTriggered = false;
+    let pendingLessonPlan: CoordinatedLessonPlan | undefined;
+    let pendingVerificationSummary: LessonVerificationSummary | undefined;
+    let pendingParseMode: string | undefined;
+    let pendingFallbackMarkdown = "";
 
     // Interrupt any active speech immediately when user sends a new prompt
-    cancelSpeechQueue();
+    unlockAudioContext();
+    cancelSpeechQueue("new_message");
+    currentInFlightMessageId = assistantMsgId;
+    suppressedMessageIds.delete(assistantMsgId);
     set({
       speechStatus: get().isVoiceAutoSpeak ? "fetching_script" : "idle",
       speechError: null,
@@ -2252,6 +2518,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       activeSpeechMessageId: get().isVoiceAutoSpeak ? assistantMsgId : null,
       isFetchingSpeechScript: get().isVoiceAutoSpeak,
     });
+
+    const requestStartMs =
+      typeof performance !== "undefined" ? performance.now() : Date.now();
+    let sseSpeechTurnMs: number | null = null;
 
     await streamMentorChat(
       {
@@ -2269,6 +2539,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         mode: activeMode,
         persona: activePersona,
         spoken_context: priorSpokenContext,
+        active_lesson_subtopic: prevBeatPlan?.active_subtopic ?? null,
+        active_beat_id: prevBeatObj?.id ?? null,
+        active_beat_title: prevBeatObj?.title ?? null,
         include_spoken_script: true,
         stream: true,
       },
@@ -2282,10 +2555,69 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           leakGuardTriggered = triggered;
           set({ streamingBuffer: sanitizedContent });
         },
+        onLessonBeats: ({
+          lessonPlan,
+          verificationSummary,
+          fallbackMarkdown,
+          parseMode,
+        }) => {
+          pendingLessonPlan = lessonPlan;
+          pendingVerificationSummary = verificationSummary;
+          pendingParseMode = parseMode;
+          pendingFallbackMarkdown = fallbackMarkdown;
+
+          const beat0 = lessonPlan.beats[0];
+          const beat0Speech = beat0?.speech?.trim() || "";
+          set((state) => ({
+            activeBeatMessageId: assistantMsgId,
+            activeBeatIndex: 0,
+            lastSpokenScript: beat0Speech || state.lastSpokenScript,
+            isFetchingSpeechScript: false,
+            speechScriptsByMessageId: beat0Speech
+              ? { ...state.speechScriptsByMessageId, [assistantMsgId]: beat0Speech }
+              : state.speechScriptsByMessageId,
+          }));
+          if (suppressedMessageIds.has(assistantMsgId)) {
+            suppressedMessageIds.delete(assistantMsgId);
+            return;
+          }
+          if (get().isVoiceAutoSpeak && beat0Speech) {
+            const beatDir: SpeechDirectionMeta = {
+              turn_type: "concept_beat",
+              intent: "introduce_concept",
+              emotion: beat0.emotion || "encouraging",
+              pace: beat0.pace || "natural",
+              visual_needed: true,
+              await_student_response: false,
+              suggested_replies: lessonPlan.check_in?.suggested_replies ?? [],
+            };
+            cancelSpeechQueue();
+            set({
+              isFetchingSpeechScript: false,
+              speechStatus: "synthesizing",
+              speechError: null,
+              speechQueueProgress: { current: 0, total: 0, skippedCount: 0 },
+              activeSpeechMessageId: assistantMsgId,
+              activeSpeechDirection: beatDir,
+            });
+            enqueueSpokenScript(assistantMsgId, beat0Speech, activePersona, beatDir);
+            syncIdleIfFinished();
+          } else {
+            syncIdleIfFinished();
+          }
+        },
         onSpeechScript: (script: string, sentences: string[], meta) => {
+          if (suppressedMessageIds.has(assistantMsgId)) {
+            suppressedMessageIds.delete(assistantMsgId);
+            return;
+          }
+          sseSpeechTurnMs = Math.round(
+            (typeof performance !== "undefined" ? performance.now() : Date.now()) -
+              requestStartMs,
+          );
           const fullScript = script || sentences.join(" ");
           const direction = meta?.direction ?? null;
-          if (!fullScript) {
+          if (meta?.speechStatus === "unavailable" || !fullScript.trim()) {
             set({ isFetchingSpeechScript: false });
             syncIdleIfFinished();
             return;
@@ -2311,9 +2643,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
             },
             speechDirectionByMessageId: direction
               ? {
-                  ...state.speechDirectionByMessageId,
-                  [assistantMsgId]: direction,
-                }
+                ...state.speechDirectionByMessageId,
+                [assistantMsgId]: direction,
+              }
               : state.speechDirectionByMessageId,
           }));
           if (get().isVoiceAutoSpeak && fullScript) {
@@ -2333,8 +2665,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           }
         },
         onDone: () => {
+          const visualCompleteMs = Math.round(
+            (typeof performance !== "undefined" ? performance.now() : Date.now()) -
+              requestStartMs,
+          );
+          console.debug("[Mentor Timing]", {
+            sse_speech_turn_ms: sseSpeechTurnMs,
+            visual_complete_ms: visualCompleteMs,
+          });
           const finalText = get().streamingBuffer.trim();
           const finalContent =
+            pendingFallbackMarkdown ||
             finalText ||
             "Let's look closely at your current implementation. What value do you expect on the failing line?";
           const assistantMsg: ChatMessage = {
@@ -2342,6 +2683,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
             role: "assistant",
             mode: activeMode,
             content: finalContent,
+            lessonPlan: pendingLessonPlan,
+            verificationSummary: pendingVerificationSummary,
+            parseMode: pendingParseMode,
             strategyUsed: activeStrategy,
             strategy_used: activeStrategy,
             persona_used: activePersona,

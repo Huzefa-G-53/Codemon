@@ -1,15 +1,22 @@
 from collections.abc import AsyncGenerator
 import asyncio
+import json
+import logging
 import re
+import time
 from typing import Literal
 from urllib.parse import urlparse
 
 import httpx as httpx2
 from openai import AsyncOpenAI
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.config import Settings
+from app.schemas.lesson_beats import CoordinatedLessonPlan
 from app.services.domain_types import MentorMode
 from app.services.tts_service import normalize_code_for_speech, sanitize_tts_text
+
+logger = logging.getLogger(__name__)
 
 SPOKEN_SCRIPT_DELIMITER = "---SPOKEN_SCRIPT---"
 _SPOKEN_DELIMITER_RE = re.compile(
@@ -35,12 +42,27 @@ def _clean_voice_chunk(text: str) -> str:
     return normalize_code_for_speech(text)
 
 
+def validate_spoken_script(text: str) -> tuple[bool, str]:
+    """Validate that spoken narration has >= 8 alphanumeric spoken chars and no unclosed code fences."""
+    raw = (text or "").strip()
+    if not raw:
+        return False, "empty"
+    if raw.count("```") % 2 != 0:
+        return False, "unclosed_code_fence"
+    stripped = re.sub(r"```[\s\S]*?```", " ", raw)
+    stripped = normalize_code_for_speech(stripped)
+    alnum_count = sum(1 for ch in stripped if ch.isalnum())
+    if alnum_count < 8:
+        return False, "insufficient_spoken_chars"
+    return True, "ok"
+
+
 def extract_or_synthesize_spoken_script(
     raw_output: str,
     visual_markdown: str,
     persona: str,
 ) -> tuple[str, str]:
-    """Return (spoken_script, speech_source) using delimiter output first, else deterministic visual fallback."""
+    """Return (spoken_script, speech_source) in {'generated', 'fallback_extracted', 'unavailable'}."""
     _ = persona
     candidate = (raw_output or "").strip()
     if candidate:
@@ -51,12 +73,13 @@ def extract_or_synthesize_spoken_script(
             splitter = SpokenSentenceStreamSplitter()
             sents = splitter.feed(candidate) + splitter.flush()
             cleaned = " ".join(sents).strip()
-            if cleaned:
-                return cleaned, "delimiter"
+            ok, _ = validate_spoken_script(cleaned)
+            if ok:
+                return cleaned, "generated"
 
     source_md = (visual_markdown or "").strip()
     if not source_md:
-        return "", "fallback_extracted"
+        return "", "unavailable"
     prose = re.sub(r"```[\s\S]*?```", " ", source_md)
     prose = re.sub(r"```[\s\S]*$", " ", prose)
     prose = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", prose)
@@ -78,11 +101,14 @@ def extract_or_synthesize_spoken_script(
         word_count += len(words)
         if len(picked) >= 4 or word_count >= 75:
             break
-    if not picked:
-        fallback_clean = normalize_code_for_speech(source_md)
-        words = fallback_clean.split()[:75]
-        return " ".join(words).strip(), "fallback_extracted"
-    return " ".join(picked).strip(), "fallback_extracted"
+    fallback_text = " ".join(picked).strip()
+    if not fallback_text:
+        fallback_clean = normalize_code_for_speech(re.sub(r"```[\s\S]*?```", " ", source_md))
+        fallback_text = " ".join(fallback_clean.split()[:75]).strip()
+    ok, _ = validate_spoken_script(fallback_text)
+    if ok:
+        return fallback_text, "fallback_extracted"
+    return "", "unavailable"
 
 
 class DualOutputStreamSplitter:
@@ -148,6 +174,348 @@ class DualOutputStreamSplitter:
                 self._spoken_parts.append(after)
             return ([visual_before] if visual_before else []), "".join(self._spoken_parts).strip()
         return [tail], ""
+
+
+_MENTOR_TURN_OPEN = "<MENTOR_TURN_JSON>"
+_MENTOR_TURN_CLOSE = "</MENTOR_TURN_JSON>"
+_LESSON_BEATS_OPEN = "<LESSON_BEATS_JSON>"
+_LESSON_BEATS_CLOSE = "</LESSON_BEATS_JSON>"
+
+
+def _strip_json_code_fences(raw: str) -> str:
+    s = (raw or "").strip()
+    if s.startswith("```"):
+        s = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", s)
+        s = re.sub(r"\s*```\s*$", "", s)
+    return s.strip()
+
+
+def _escape_raw_newlines_in_json_strings(raw: str) -> str:
+    """Repair unescaped newlines/tabs inside JSON string literals (common in model code blocks)."""
+    out: list[str] = []
+    in_string = False
+    escape = False
+    for ch in raw:
+        if escape:
+            out.append(ch)
+            escape = False
+            continue
+        if ch == "\\" and in_string:
+            out.append(ch)
+            escape = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            out.append(ch)
+            continue
+        if in_string:
+            if ch == "\n":
+                out.append("\\n")
+                continue
+            if ch == "\r":
+                continue
+            if ch == "\t":
+                out.append("\\t")
+                continue
+        out.append(ch)
+    return "".join(out)
+
+
+def _remove_trailing_json_commas(raw: str) -> str:
+    """Remove trailing commas before '}' or ']' outside JSON string literals."""
+    out: list[str] = []
+    in_string = False
+    escape = False
+    n = len(raw)
+    i = 0
+    while i < n:
+        ch = raw[i]
+        if escape:
+            out.append(ch)
+            escape = False
+            i += 1
+            continue
+        if ch == "\\" and in_string:
+            out.append(ch)
+            escape = True
+            i += 1
+            continue
+        if ch == '"':
+            in_string = not in_string
+            out.append(ch)
+            i += 1
+            continue
+        if not in_string and ch == ",":
+            j = i + 1
+            while j < n and raw[j] in " \t\r\n":
+                j += 1
+            if j < n and raw[j] in ("}", "]"):
+                i += 1
+                continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def parse_coordinated_lesson_plan(
+    raw_text: str,
+) -> tuple[CoordinatedLessonPlan | None, Literal["coordinated_beats", "repaired_beats", "fallback_markdown"], str | None]:
+    """Parse <LESSON_BEATS_JSON> (or balanced JSON object) with a deterministic repair pass."""
+    text = (raw_text or "").strip()
+    if not text:
+        return None, "fallback_markdown", "Empty LLM response"
+
+    candidate = text
+    open_idx = text.find(_LESSON_BEATS_OPEN)
+    if open_idx != -1:
+        after_open = text[open_idx + len(_LESSON_BEATS_OPEN) :]
+        close_idx = after_open.find(_LESSON_BEATS_CLOSE)
+        candidate = after_open[:close_idx] if close_idx != -1 else after_open
+
+    candidate = _strip_json_code_fences(candidate)
+    balanced = _extract_balanced_json_object(candidate)
+    if balanced is not None:
+        candidate = balanced[0]
+    else:
+        brace_start = candidate.find("{")
+        if brace_start != -1:
+            sub_balanced = _extract_balanced_json_object(candidate[brace_start:])
+            if sub_balanced is not None:
+                candidate = sub_balanced[0]
+
+    # Pass 1: strict parse
+    try:
+        plan = CoordinatedLessonPlan.model_validate(json.loads(candidate))
+        return plan, "coordinated_beats", None
+    except Exception as first_exc:
+        # Pass 2: deterministic local repair (fences, raw newlines in code, trailing commas)
+        repaired = _remove_trailing_json_commas(
+            _escape_raw_newlines_in_json_strings(_strip_json_code_fences(candidate))
+        )
+        try:
+            plan = CoordinatedLessonPlan.model_validate(json.loads(repaired))
+            return plan, "repaired_beats", None
+        except Exception as repair_exc:
+            err_msg = f"Initial: {first_exc}; Repair: {repair_exc}"
+            logger.warning("CoordinatedLessonPlan parse failed (%s)", err_msg)
+            return None, "fallback_markdown", err_msg
+
+
+class MentorTurnEnvelope(BaseModel):
+    """Strict schema for the leading Speech-First JSON envelope emitted before visual Markdown."""
+
+    turn_type: Literal[
+        "micro_ack",
+        "coach_nudge",
+        "concept_beat",
+        "deep_dive_beat",
+        "celebration",
+        "correction",
+    ] = "concept_beat"
+    spoken_text: str = Field(..., min_length=1, max_length=1800)
+    emotion: Literal[
+        "neutral",
+        "curious",
+        "encouraging",
+        "reassuring",
+        "patient",
+        "excited",
+        "playfully_impressed",
+    ] = "encouraging"
+    pace: Literal["slightly_slow", "natural", "energetic"] = "natural"
+    visual_needed: bool = True
+    await_student_response: bool = False
+    referenced_lines: list[int] = Field(default_factory=list)
+    suggested_replies: list[str] = Field(default_factory=list)
+
+    @field_validator("turn_type", mode="before")
+    @classmethod
+    def _coerce_turn_type(cls, v: object) -> str:
+        allowed = {
+            "micro_ack",
+            "coach_nudge",
+            "concept_beat",
+            "deep_dive_beat",
+            "celebration",
+            "correction",
+        }
+        s = str(v or "concept_beat").strip().lower()
+        return s if s in allowed else "concept_beat"
+
+    @field_validator("emotion", mode="before")
+    @classmethod
+    def _coerce_emotion(cls, v: object) -> str:
+        allowed = {
+            "neutral",
+            "curious",
+            "encouraging",
+            "reassuring",
+            "patient",
+            "excited",
+            "playfully_impressed",
+        }
+        s = str(v or "encouraging").strip().lower()
+        return s if s in allowed else "encouraging"
+
+    @field_validator("pace", mode="before")
+    @classmethod
+    def _coerce_pace(cls, v: object) -> str:
+        allowed = {"slightly_slow", "natural", "energetic"}
+        s = str(v or "natural").strip().lower()
+        return s if s in allowed else "natural"
+
+    @field_validator("referenced_lines", mode="before")
+    @classmethod
+    def _coerce_lines(cls, v: object) -> list[int]:
+        if not isinstance(v, list):
+            return []
+        out: list[int] = []
+        for item in v:
+            try:
+                out.append(int(item))
+            except (TypeError, ValueError):
+                continue
+        return out
+
+    @field_validator("suggested_replies", mode="before")
+    @classmethod
+    def _coerce_replies(cls, v: object) -> list[str]:
+        if not isinstance(v, list):
+            return []
+        return [str(x).strip()[:80] for x in v if str(x).strip()][:3]
+
+
+def _extract_balanced_json_object(buf: str) -> tuple[str, str] | None:
+    """If buf starts with whitespace + '{', return (json_str, trailing_str) when balanced, else None."""
+    stripped = buf.lstrip()
+    if not stripped.startswith("{"):
+        return None
+    depth = 0
+    in_string = False
+    escape = False
+    for idx, ch in enumerate(stripped):
+        if escape:
+            escape = False
+            continue
+        if ch == "\\" and in_string:
+            escape = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return stripped[: idx + 1], stripped[idx + 1 :]
+    return None
+
+
+class SpeechFirstStreamParser:
+    """Single-pass streaming parser: extracts leading <MENTOR_TURN_JSON> or {...} envelope, then yields raw Markdown."""
+
+    _MAX_HEADER_PROBE_CHARS = 600
+
+    def __init__(self) -> None:
+        self._buf = ""
+        self.mode: Literal["probing", "structured", "fallback_markdown"] = "probing"
+        self.envelope: MentorTurnEnvelope | None = None
+
+    def feed(self, chunk: str) -> tuple[MentorTurnEnvelope | None, list[str]]:
+        """Feed an LLM delta. Returns (newly_parsed_envelope_if_just_resolved, visual_markdown_chunks)."""
+        if not chunk:
+            return None, []
+
+        if self.mode == "structured":
+            if self.envelope and not self.envelope.visual_needed:
+                return None, []
+            return None, [chunk]
+
+        if self.mode == "fallback_markdown":
+            return None, [chunk]
+
+        self._buf += chunk
+        stripped = self._buf.lstrip()
+        if not stripped:
+            return None, []
+
+        # 1. Explicit <MENTOR_TURN_JSON>...</MENTOR_TURN_JSON>
+        if stripped.startswith(_MENTOR_TURN_OPEN):
+            close_idx = stripped.find(_MENTOR_TURN_CLOSE)
+            if close_idx == -1:
+                if len(stripped) > 2600:
+                    self.mode = "fallback_markdown"
+                    out = self._buf
+                    self._buf = ""
+                    return None, [out]
+                return None, []
+            raw_json = stripped[len(_MENTOR_TURN_OPEN) : close_idx].strip()
+            tail = stripped[close_idx + len(_MENTOR_TURN_CLOSE) :].lstrip("\r\n")
+            return self._try_commit_json(raw_json, tail)
+
+        # Still could be a partial prefix of <MENTOR_TURN_JSON>
+        if len(stripped) < len(_MENTOR_TURN_OPEN) and _MENTOR_TURN_OPEN.startswith(stripped):
+            return None, []
+
+        # 2. Bare leading balanced {...} JSON object (if model omitted wrapper tag)
+        if stripped.startswith("{"):
+            balanced = _extract_balanced_json_object(stripped)
+            if balanced is None:
+                if len(stripped) > 2400:
+                    self.mode = "fallback_markdown"
+                    out = self._buf
+                    self._buf = ""
+                    return None, [out]
+                return None, []
+            raw_json, tail = balanced
+            return self._try_commit_json(raw_json, tail.lstrip("\r\n"))
+
+        # 3. Neither <MENTOR_TURN_JSON> nor '{' -> plain Markdown fallback
+        if len(stripped) >= 4 or (len(self._buf) >= self._MAX_HEADER_PROBE_CHARS):
+            self.mode = "fallback_markdown"
+            out = self._buf
+            self._buf = ""
+            return None, [out]
+        return None, []
+
+    def _try_commit_json(
+        self, raw_json: str, tail: str
+    ) -> tuple[MentorTurnEnvelope | None, list[str]]:
+        try:
+            parsed = json.loads(raw_json)
+            env = MentorTurnEnvelope.model_validate(parsed)
+        except Exception:
+            self.mode = "fallback_markdown"
+            out = self._buf
+            self._buf = ""
+            return None, [out]
+
+        self.envelope = env
+        self.mode = "structured"
+        self._buf = ""
+        if not env.visual_needed:
+            return env, []
+        return env, ([tail] if tail else [])
+
+    def flush(self) -> tuple[MentorTurnEnvelope | None, list[str]]:
+        if self.mode == "probing" and self._buf:
+            stripped = self._buf.lstrip()
+            if stripped.startswith("{"):
+                balanced = _extract_balanced_json_object(stripped)
+                if balanced is not None:
+                    raw_json, tail = balanced
+                    env, vis = self._try_commit_json(raw_json, tail.lstrip("\r\n"))
+                    if env is not None:
+                        return env, vis
+            self.mode = "fallback_markdown"
+            out = self._buf
+            self._buf = ""
+            return None, [out]
+        self._buf = ""
+        return None, []
 
 
 class SpokenSentenceStreamSplitter:
@@ -344,54 +712,121 @@ class DualChannelParser:
 
 
 class MentorLLMClient:
-    """Async OpenAI-compatible client targeting OmniRoute (or deterministic mock mode)."""
+    """Async OpenAI-compatible client targeting single OmniRoute combo (or deterministic mock mode)."""
 
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
         self._client: AsyncOpenAI | None = None
+        self.last_call_metadata: dict[str, object] = {}
         if settings.MENTOR_MODE == "live":
             host = (urlparse(settings.OMNIROUTE_BASE_URL).hostname or "").lower()
             is_local = host in {"localhost", "127.0.0.1", "::1"}
+            client_timeout = httpx2.Timeout(
+                float(getattr(settings, "OMNIROUTE_READ_TIMEOUT_S", 90.0)),
+                connect=float(getattr(settings, "OMNIROUTE_CONNECT_TIMEOUT_S", 15.0)),
+            )
             self._client = AsyncOpenAI(
                 base_url=settings.OMNIROUTE_BASE_URL,
                 api_key=settings.OMNIROUTE_API_KEY,
-                timeout=30.0,
+                timeout=client_timeout,
                 http_client=httpx2.AsyncClient(
                     trust_env=not is_local,
-                    timeout=30.0,
+                    timeout=client_timeout,
                 ),
             )
 
     def _resolve_models(self, mode: MentorMode) -> tuple[str, str | None]:
-        """Return (primary_model, fallback_model_or_None) for the given mentor mode."""
-        base_model = (
-            (self._settings.MENTOR_MODEL or "").strip()
-            or self._settings.OMNIROUTE_MODEL
-        )
+        """Resolve single OmniRoute combo cleanly without mode-splitting or silent overrides."""
+        _ = mode
+        omni_default = (self._settings.OMNIROUTE_MODEL or "Basic").strip() or "Basic"
+        mentor_model = (self._settings.MENTOR_MODEL or "").strip()
         conv_model = (self._settings.MENTOR_CONVERSATIONAL_MODEL or "").strip()
-        if conv_model == "speech":
-            conv_model = "Basic"
-        if mode == "teach" and conv_model:
-            fallback = base_model if conv_model != base_model else None
-            return conv_model, fallback
-        return base_model, None
+        if conv_model.lower() == "speech":
+            conv_model = omni_default
+        primary = mentor_model or omni_default or conv_model
+        return primary, None
+
+    def _resolve_max_tokens(self, mode: MentorMode, explicit: int | None = None) -> int:
+        if explicit is not None and explicit > 0:
+            return int(explicit)
+        if mode == "teach":
+            return int(self._settings.OMNIROUTE_TEACH_MAX_TOKENS)
+        return int(getattr(self._settings, "OMNIROUTE_COACH_MAX_TOKENS", self._settings.OMNIROUTE_MAX_TOKENS))
+
+    def _resolve_temperature(self) -> float:
+        return float(getattr(self._settings, "OMNIROUTE_TEMPERATURE", 0.55))
 
     async def _create_completion(self, *, client: AsyncOpenAI | None = None, **kwargs):
-        """Call OmniRoute chat.completions.create with reasoning_effort='low', retrying without if unsupported."""
+        """Call OmniRoute chat.completions.create cleanly without reasoning_effort overrides."""
         target = client or self._client
         assert target is not None
-        try:
-            return await target.chat.completions.create(
-                reasoning_effort="low",
-                **kwargs,
-            )
-        except Exception as exc:
-            msg = str(exc).lower()
-            if isinstance(exc, TypeError) or (
-                "reasoning_effort" in msg and ("unknown" in msg or "unsupported" in msg or "invalid" in msg or "400" in msg)
-            ):
-                return await target.chat.completions.create(**kwargs)
-            raise
+        kwargs.pop("reasoning_effort", None)
+        return await target.chat.completions.create(**kwargs)
+
+    @staticmethod
+    def _mock_coordinated_beats_json(concept_title: str) -> str:
+        payload = {
+            "lesson_title": f"{concept_title} — Step by Step",
+            "active_subtopic": f"{concept_title}: Core Intuition",
+            "subtopics_remaining": ["Worked Edge Cases & Practice"],
+            "beats": [
+                {
+                    "id": "beat_1",
+                    "title": "Core Mental Model",
+                    "speech": (
+                        f"Let's build a clear mental model for {concept_title} first... "
+                        "Notice on your screen how breaking state down into small invariants keeps every step predictable."
+                    ),
+                    "emotion": "encouraging",
+                    "pace": "natural",
+                    "visual": {
+                        "type": "concept_card",
+                        "heading": f"Core Mental Model — {concept_title}",
+                        "body_markdown": f"Break **{concept_title}** into small invariants before writing syntax.",
+                    },
+                },
+                {
+                    "id": "beat_2",
+                    "title": "Visual Trace on [5, 2, 8, 1]",
+                    "speech": (
+                        "Look closely at the array trace on screen starting with 5, 2, 8, 1. "
+                        "Each step preserves the exact four numbers while ordering adjacent pairs cleanly."
+                    ),
+                    "emotion": "curious",
+                    "pace": "natural",
+                    "visual": {
+                        "type": "array_states",
+                        "heading": "Worked Trace — [5, 2, 8, 1]",
+                        "array_steps": [
+                            {"label": "Initial", "groups": [[5, 2, 8, 1]], "highlight_indices": [0, 1]},
+                            {"label": "Split", "groups": [[5, 2], [8, 1]], "highlight_indices": [0, 1]},
+                            {"label": "Combined", "groups": [[1, 2, 5, 8]], "highlight_indices": []},
+                        ],
+                    },
+                },
+                {
+                    "id": "beat_3",
+                    "title": "Clean C++17 Walkthrough",
+                    "speech": (
+                        "Now match that exact four-element example to this C++17 function on screen. "
+                        "Keeping half-open bounds prevents off-by-one bugs without extra complexity."
+                    ),
+                    "emotion": "encouraging",
+                    "pace": "natural",
+                    "visual": {
+                        "type": "code_snippet",
+                        "heading": "Worked C++17 Example — {5, 2, 8, 1}",
+                        "language": "cpp",
+                        "code": "#include <vector>\nint main() {\n    std::vector<int> nums = {5, 2, 8, 1};\n    return nums.empty() ? 1 : 0;\n}",
+                    },
+                },
+            ],
+            "check_in": {
+                "question": f"Want to trace another example for {concept_title} or try a practice problem next?",
+                "suggested_replies": ["Trace another example", "Common pitfalls to avoid", "Jump into a practice problem"],
+            },
+        }
+        return f"{_LESSON_BEATS_OPEN}\n{json.dumps(payload)}\n{_LESSON_BEATS_CLOSE}"
 
     async def stream_chat(
         self,
@@ -406,61 +841,44 @@ class MentorLLMClient:
     ) -> AsyncGenerator[str, None]:
         """Yield incremental response chunks from OmniRoute or mock stream."""
         if self._settings.MENTOR_MODE == "mock":
+            if 'format="coordinated_lesson_beats"' in system_prompt:
+                yield self._mock_coordinated_beats_json(concept_title)
+                return
             mock_tag = {
                 "visual_trace": "step_trace",
                 "analogy": "analogy_first",
                 "minimal_counterexample": "socratic_hint",
                 "socratic_question": "socratic_hint",
             }.get(strategy, strategy)
-            if mode == "teach":
-                chunks = (
-                    f"[mock:teach:{mock_tag}]\n\n",
-                    f"### 1. Core Mental Model — {concept_title}\n",
-                    "Think of this as a clear step-by-step trace of state.\n\n",
-                    "### 2. State Table\n",
-                    "| Step | Variable | Value |\n| --- | --- | --- |\n| 1 | state | init |\n\n",
-                    "### 3. Worked Example\n",
-                    "```python\nexample = 1\nprint(example)\n```\n\n",
-                    "### 4. Pitfall Watch\n",
-                    "| Pitfall | Fix |\n| --- | --- |\n| Off-by-one | Check bounds |\n\n",
-                    "### 5. Check-In Question\n",
-                    "What happens on that line if the input is empty?",
-                )
-            else:
-                chunks = (
-                    f"[mock:{mock_tag}] ",
-                    f"Let's examine {concept_title}. ",
-                    "What happens on that line if the input is empty?",
-                )
+            if 'format="speech_first_envelope"' in system_prompt:
+                env = {
+                    "turn_type": "coach_nudge" if mode == "coach" else "concept_beat",
+                    "spoken_text": f"Take a close look at {concept_title} on your screen. What happens on that condition if the input is empty?",
+                    "emotion": "curious",
+                    "pace": "natural",
+                    "visual_needed": True,
+                    "await_student_response": False,
+                    "referenced_lines": [],
+                    "suggested_replies": [],
+                }
+                yield f"<MENTOR_TURN_JSON>\n{json.dumps(env)}\n</MENTOR_TURN_JSON>\n"
+            chunks = (
+                f"[mock:{mock_tag}] ",
+                f"Let's examine {concept_title}. ",
+                "What happens on that line if the input is empty?",
+            )
             for chunk in chunks:
                 yield chunk
             if SPOKEN_SCRIPT_DELIMITER in system_prompt:
                 yield f"\n{SPOKEN_SCRIPT_DELIMITER}\n"
-                if mode == "teach":
-                    yield (
-                        f"Let's walk through {concept_title} together. "
-                        "Look at the worked example on your screen and trace how state changes step by step. "
-                        "What happens on that line if the input is empty?"
-                    )
-                else:
-                    yield (
-                        f"Take a close look at {concept_title} on your screen. "
-                        "What happens on that line if the input is empty?"
-                    )
+                yield f"Take a close look at {concept_title} on your screen. What happens on that line if the input is empty?"
             return
 
         if self._client is None:
             raise RuntimeError("MentorLLMClient live client is not initialized")
 
-        resolved_max_tokens = max_tokens or (
-            max(3500, self._settings.OMNIROUTE_TEACH_MAX_TOKENS)
-            if mode == "teach"
-            else (
-                max(1600, self._settings.OMNIROUTE_MAX_TOKENS)
-                if SPOKEN_SCRIPT_DELIMITER in system_prompt
-                else self._settings.OMNIROUTE_MAX_TOKENS
-            )
-        )
+        resolved_max_tokens = self._resolve_max_tokens(mode, max_tokens)
+        resolved_temp = self._resolve_temperature()
         prior_messages = [
             {"role": role, "content": content}
             for role, content in (history or [])[-8:]
@@ -476,25 +894,48 @@ class MentorLLMClient:
         last_exc: Exception | None = None
         for idx, target_model in enumerate(models_to_try):
             yielded_any = False
+            started_at = time.perf_counter()
+            ttft_ms: int | None = None
+            upstream_model = target_model
+            finish_reason: str | None = None
+            prompt_tokens: int | None = None
+            completion_tokens: int | None = None
             try:
                 stream = await self._create_completion(
                     model=target_model,
                     max_tokens=resolved_max_tokens,
-                    temperature=0.3,
+                    temperature=resolved_temp,
                     stream=True,
                     messages=messages,  # type: ignore[arg-type]
                 )
-                finish_reason: str | None = None
                 async for event in stream:
+                    if getattr(event, "model", None):
+                        upstream_model = str(event.model)
+                    usage = getattr(event, "usage", None)
+                    if usage is not None:
+                        prompt_tokens = getattr(usage, "prompt_tokens", prompt_tokens)
+                        completion_tokens = getattr(usage, "completion_tokens", completion_tokens)
                     if not event.choices:
                         continue
                     choice = event.choices[0]
                     if getattr(choice, "finish_reason", None):
-                        finish_reason = choice.finish_reason
+                        finish_reason = str(choice.finish_reason)
                     delta = choice.delta
                     if delta and delta.content:
+                        if ttft_ms is None:
+                            ttft_ms = int(round((time.perf_counter() - started_at) * 1000))
                         yielded_any = True
                         yield delta.content
+                total_llm_ms = int(round((time.perf_counter() - started_at) * 1000))
+                self.last_call_metadata = {
+                    "resolved_upstream_model": upstream_model,
+                    "finish_reason": finish_reason,
+                    "prompt_tokens": prompt_tokens,
+                    "completion_tokens": completion_tokens,
+                    "ttft_ms": ttft_ms,
+                    "total_llm_ms": total_llm_ms,
+                }
+                logger.info("OmniRoute stream telemetry: %s", self.last_call_metadata)
                 if finish_reason == "length":
                     yield "\n\n---\n*(Response reached the token limit. Reply **continue** to finish the check-in question.)*"
                 return
@@ -678,7 +1119,7 @@ class MentorLLMClient:
         history: list[tuple[Literal["user", "assistant"], str]] | None = None,
         max_tokens: int | None = None,
         reference_solution: str | None = None,
-        language: str = "python",
+        language: str = "cpp",
         error_tag: str | None = None,
         question_title: str | None = None,
     ) -> str:
@@ -717,24 +1158,26 @@ class MentorLLMClient:
             raw_text = ""
             last_exc: Exception | None = None
             for idx, target_model in enumerate(models_to_try):
+                started_at = time.perf_counter()
                 try:
                     response = await self._create_completion(
                         model=target_model,
-                        max_tokens=max_tokens
-                        or (
-                            max(3500, self._settings.OMNIROUTE_TEACH_MAX_TOKENS)
-                            if mode == "teach"
-                            else (
-                                max(1600, self._settings.OMNIROUTE_MAX_TOKENS)
-                                if SPOKEN_SCRIPT_DELIMITER in system_prompt
-                                else self._settings.OMNIROUTE_MAX_TOKENS
-                            )
-                        ),
-                        temperature=0.3,
+                        max_tokens=self._resolve_max_tokens(mode, max_tokens),
+                        temperature=self._resolve_temperature(),
                         stream=False,
                         messages=messages,  # type: ignore[arg-type]
                     )
                     raw_text = response.choices[0].message.content or ""
+                    usage = getattr(response, "usage", None)
+                    self.last_call_metadata = {
+                        "resolved_upstream_model": str(getattr(response, "model", None) or target_model),
+                        "finish_reason": getattr(response.choices[0], "finish_reason", None),
+                        "prompt_tokens": getattr(usage, "prompt_tokens", None) if usage else None,
+                        "completion_tokens": getattr(usage, "completion_tokens", None) if usage else None,
+                        "ttft_ms": int(round((time.perf_counter() - started_at) * 1000)),
+                        "total_llm_ms": int(round((time.perf_counter() - started_at) * 1000)),
+                    }
+                    logger.info("OmniRoute complete telemetry: %s", self.last_call_metadata)
                     last_exc = None
                     break
                 except Exception as exc:

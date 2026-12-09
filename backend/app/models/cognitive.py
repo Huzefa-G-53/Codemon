@@ -565,3 +565,74 @@ class MatchDebrief(Base):
         server_default=func.now(),
         nullable=False,
     )
+
+
+class ArenaDsaAttempt(Base):
+    """Per-user Arena DSA submission record for solved status, best runtime, XP, and telemetry."""
+
+    __tablename__ = "arena_dsa_attempts"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    dsa_slug: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    question_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    difficulty: Mapped[str] = mapped_column(String(16), nullable=False)
+    language: Mapped[str] = mapped_column(String(16), nullable=False)
+    verdict: Mapped[str] = mapped_column(String(32), nullable=False)
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    runtime_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    tests_passed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    tests_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_tag: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    xp_awarded: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    elo_delta: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    primary_concepts_json: Mapped[list[str]] = mapped_column(
+        JSON, nullable=False, default=list, server_default=text("'[]'")
+    )
+    detected_concepts_json: Mapped[list[str]] = mapped_column(
+        JSON, nullable=False, default=list, server_default=text("'[]'")
+    )
+    code_snapshot: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+class UserMemoryItem(Base):
+    """Concise, ChatGPT-style personal AI Memory takeaway derived from learner telemetry."""
+
+    __tablename__ = "user_memory_items"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    category: Mapped[str] = mapped_column(String(32), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        default="telemetry_summary",
+        server_default="telemetry_summary",
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+        nullable=False,
+    )

@@ -45,6 +45,16 @@ ErrorTag = Literal[
 PedagogyStrategy = Literal["analogy_first", "step_trace", "socratic_hint"]
 
 
+def normalize_pedagogy_strategy(value: str | None) -> PedagogyStrategy:
+    """Normalize legacy or bandit strategy strings into valid PedagogyStrategy literals."""
+    norm = (value or "").strip().lower()
+    if norm in ("step_trace", "step_by_step_trace", "visual_trace"):
+        return "step_trace"
+    if norm in ("socratic_hint", "socratic_questioning", "socratic_guided", "socratic_question"):
+        return "socratic_hint"
+    return "analogy_first"
+
+
 @dataclass
 class ConceptSnapshot:
     slug: str
@@ -54,6 +64,13 @@ class ConceptSnapshot:
     bkt_p_t: float
     bkt_p_g: float
     bkt_p_s: float
+    concept_type: str = "foundational_logic"
+    prerequisites: list[str] = field(default_factory=list)
+    subtopics: list[str] = field(default_factory=list)
+    lecture_excerpt: str = ""
+    core_invariants: list[str] = field(default_factory=list)
+    common_pitfalls: list[str] = field(default_factory=list)
+    verified_facts: list[str] = field(default_factory=list)
 
 
 @dataclass

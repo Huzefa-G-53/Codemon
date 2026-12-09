@@ -13,11 +13,20 @@ from app.services.domain_types import (
     ErrorTag,
     LearnerStateSnapshot,
     PedagogyStrategy,
+    normalize_pedagogy_strategy,
+)
+from app.services.pack_loader import (
+    get_concept_grounding,
+    trim_lecture_on_section_boundary,
 )
 
 
 def to_concept_snapshot(concept: ConceptNode) -> ConceptSnapshot:
-    """Convert an ORM ConceptNode into a pure ConceptSnapshot dataclass."""
+    """Convert an ORM ConceptNode into an enriched ConceptSnapshot with YAML curriculum grounding."""
+    grounding = get_concept_grounding(concept.slug)
+    lecture = grounding.get("lecture_excerpt") or trim_lecture_on_section_boundary(
+        getattr(concept, "overview_md", None) or "", max_chars=4500
+    )
     return ConceptSnapshot(
         slug=concept.slug,
         title=concept.title,
@@ -26,6 +35,17 @@ def to_concept_snapshot(concept: ConceptNode) -> ConceptSnapshot:
         bkt_p_t=concept.bkt_p_t,
         bkt_p_g=concept.bkt_p_g,
         bkt_p_s=concept.bkt_p_s,
+        concept_type=str(
+            grounding.get("concept_type")
+            or getattr(concept, "concept_type", None)
+            or "foundational_logic"
+        ),
+        prerequisites=list(grounding.get("prerequisites") or []),
+        subtopics=list(grounding.get("subtopics") or []),
+        lecture_excerpt=str(lecture),
+        core_invariants=list(grounding.get("core_invariants") or []),
+        common_pitfalls=list(grounding.get("common_pitfalls") or []),
+        verified_facts=list(grounding.get("verified_facts") or []),
     )
 
 
@@ -41,7 +61,7 @@ def to_learner_snapshot(state: LearnerBktState) -> LearnerStateSnapshot:
         error_taxonomy_counts=counts,
         consecutive_failures=state.consecutive_failures,
         valid_attempts_count=state.valid_attempts_count,
-        preferred_pedagogy=cast(PedagogyStrategy, state.preferred_pedagogy),
+        preferred_pedagogy=normalize_pedagogy_strategy(state.preferred_pedagogy),
         last_strategy_used=cast(PedagogyStrategy | None, state.last_strategy_used),
         last_strategy_helped=state.last_strategy_helped,
         last_error_tag=cast(ErrorTag | None, state.last_error_tag),

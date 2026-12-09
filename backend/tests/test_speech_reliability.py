@@ -7,6 +7,7 @@ from uuid import uuid4
 from httpx import ASGITransport, AsyncClient
 import numpy as np
 import pytest
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import settings
@@ -208,8 +209,13 @@ async def test_delimiter_fallback_helper_and_sse_emission() -> None:
     drifted, source2 = extract_or_synthesize_spoken_script(
         "**--- SPOKEN_SCRIPT ---**\nHere is your spoken walkthrough.", visual_md, "study_buddy"
     )
-    assert source2 == "delimiter"
+    assert source2 == "generated"
     assert drifted == "Here is your spoken walkthrough."
+
+    # Pure code-only or empty -> unavailable
+    unusable, source3 = extract_or_synthesize_spoken_script("", "```c\nint x = 1;\n```", "study_buddy")
+    assert source3 == "unavailable"
+    assert unusable == ""
 
     # End-to-end SSE /mentor/chat when upstream model omits ---SPOKEN_SCRIPT---
     engine = create_async_engine(settings.DATABASE_URL)
@@ -227,7 +233,7 @@ async def test_delimiter_fallback_helper_and_sse_emission() -> None:
                 title="Pointers Fallback Test",
                 description="Pointer basics",
                 difficulty_tier=1,
-                concept_type="systems_memory",
+                concept_type="memory_and_pointers",
             )
         )
         await db.commit()
@@ -274,17 +280,21 @@ async def test_delimiter_fallback_helper_and_sse_emission() -> None:
                 if line.startswith("data: ") and line != "data: [DONE]"
             ]
             events = [json.loads(f) for f in frames]
-            speech_events = [e for e in events if e.get("type") == "speech_script"]
+            speech_events = [e for e in events if e.get("type") in {"speech_turn", "speech_script"}]
             assert len(speech_events) == 1
             ev = speech_events[0]
             assert ev["speech_source"] == "fallback_extracted"
             assert ev["script"]
             assert "```" not in ev["script"]
-            assert ev["message_id"] is not None
+            assert ev["speech_status"] == "fallback_extracted"
     finally:
         app.dependency_overrides.clear()
         if orig_client is not None:
             app.state.mentor_client = orig_client
         if orig_sf is not None:
             app.state.session_factory = orig_sf
+        async with session_factory() as cleanup_db:
+            await cleanup_db.execute(delete(ConceptNode).where(ConceptNode.id == concept_id))
+            await cleanup_db.execute(delete(User).where(User.id == user_id))
+            await cleanup_db.commit()
         await engine.dispose()

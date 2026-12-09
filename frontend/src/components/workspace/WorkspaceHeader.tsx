@@ -62,10 +62,10 @@ export function WorkspaceHeader() {
     (q) => q.id === activeQuestionId,
   );
   const supportedLanguages = activeQuestion?.supported_languages ?? [
-    "c",
     "cpp",
-    "java",
+    "c",
     "python",
+    "java",
   ];
   const effectiveMastery =
     cognitiveState?.effective_mastery ?? cognitiveState?.p_mastery ?? 0.25;
@@ -237,7 +237,7 @@ export function WorkspaceHeader() {
 
         {/* Language Switcher */}
         <div className="flex rounded-lg border border-[#E2DFD7] bg-[#F1EFEA] p-0.5">
-          {(["c", "cpp", "java", "python"] as Language[]).map((lang) => {
+          {(["cpp", "c", "python", "java"] as Language[]).map((lang) => {
             const supported =
               stage === "learn" || supportedLanguages.includes(lang);
             const isSelected = language === lang;

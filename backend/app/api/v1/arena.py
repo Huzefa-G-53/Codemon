@@ -17,6 +17,15 @@ from app.core.database import async_session_factory, get_db
 from app.core.redis import get_redis
 from app.models.user import User
 from app.schemas.arena import (
+    ArenaDsaCaseResultDTO,
+    ArenaDsaProblemDetailResponse,
+    ArenaDsaProblemsListResponse,
+    ArenaDsaProblemSummaryDTO,
+    ArenaDsaRunRequest,
+    ArenaDsaRunResponse,
+    ArenaDsaSampleCaseDTO,
+    ArenaDsaSubmitRequest,
+    ArenaDsaSubmitResponse,
     MatchmakingCancelResponse,
     MatchmakingEnqueueRequest,
     MatchmakingStatusResponse,
@@ -26,6 +35,12 @@ from app.schemas.arena import (
 )
 from app.services.debrief_service import generate_or_fetch_match_debrief
 from app.services.domain_types import PersonaId
+from app.services.dsa_bank import get_dsa_problem, query_dsa_problems_page
+from app.services.dsa_cpp_harness import run_dsa_sample_cases
+from app.services.dsa_grading_service import (
+    fetch_user_dsa_attempt_stats,
+    grade_and_record_dsa_submission,
+)
 from app.services.matchmaking_service import (
     cancel_matchmaking,
     enqueue_player,
@@ -249,3 +264,142 @@ async def create_or_get_match_debrief(
         force_refresh=payload.force_refresh,
         llm_client=getattr(request.app.state, "mentor_client", None),
     )
+
+
+@arena_router.get("/dsa/problems", response_model=ArenaDsaProblemsListResponse)
+async def list_arena_dsa_problems(
+    difficulty: str = Query(default="all"),
+    tag: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    status_filter: str = Query(default="all", alias="status"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+    user_id: UUID | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user),
+) -> ArenaDsaProblemsListResponse:
+    """List paginated curated LeetCode DSA problems joined with the learner's Arena DSA history."""
+    uid = user_id or (current_user.id if current_user is not None else None)
+    stats_map = await fetch_user_dsa_attempt_stats(db, uid)
+    data = query_dsa_problems_page(
+        difficulty=difficulty,
+        tag=tag,
+        search=search,
+        status_filter=status_filter,
+        page=page,
+        page_size=page_size,
+        user_attempt_stats=stats_map,
+    )
+    return ArenaDsaProblemsListResponse(
+        total=data["total"],
+        page=data["page"],
+        page_size=data["page_size"],
+        total_pages=data["total_pages"],
+        counts_by_difficulty=data["counts_by_difficulty"],
+        solved_by_difficulty=data["solved_by_difficulty"],
+        available_tags=data["available_tags"],
+        items=[ArenaDsaProblemSummaryDTO(**item) for item in data["items"]],
+    )
+
+
+@arena_router.get("/dsa/problems/{slug}", response_model=ArenaDsaProblemDetailResponse)
+async def get_arena_dsa_problem_detail(
+    slug: str,
+    user_id: UUID | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user),
+) -> ArenaDsaProblemDetailResponse:
+    """Return problem description, C++17 default starter, Python starter, and sample cases."""
+    problem = get_dsa_problem(slug)
+    if problem is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"DSA problem '{slug}' not found",
+        )
+    uid = user_id or (current_user.id if current_user is not None else None)
+    stats_map = await fetch_user_dsa_attempt_stats(db, uid)
+    st = stats_map.get(slug, {})
+    solved = bool(st.get("solved", False))
+    return ArenaDsaProblemDetailResponse(
+        slug=problem.slug,
+        question_id=problem.question_id,
+        title=problem.title,
+        difficulty=problem.difficulty,  # type: ignore[arg-type]
+        tags=problem.tags,
+        mapped_concept_slugs=problem.mapped_concept_slugs,
+        problem_description=problem.problem_description,
+        default_language="cpp",
+        starter_code_by_language={
+            "cpp": problem.cpp_starter_code,
+            "python": problem.starter_code,
+        },
+        sample_cases=[
+            ArenaDsaSampleCaseDTO(input=c["input"], output=c["output"])
+            for c in problem.input_output[:3]
+        ],
+        xp_reward=problem.xp_reward,
+        solved=solved,
+        best_runtime_ms=st.get("best_runtime_ms"),
+        explanation=problem.explanation if solved else None,
+    )
+
+
+@arena_router.post("/dsa/problems/{slug}/run", response_model=ArenaDsaRunResponse)
+async def run_arena_dsa_problem(
+    slug: str,
+    payload: ArenaDsaRunRequest,
+) -> ArenaDsaRunResponse:
+    """Run user C++17 (default) or Python solution against sample/custom cases without changing Elo."""
+    problem = get_dsa_problem(slug)
+    if problem is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"DSA problem '{slug}' not found",
+        )
+    custom = (
+        [{"input": c.input} for c in payload.custom_cases]
+        if payload.custom_cases
+        else None
+    )
+    res = await run_dsa_sample_cases(
+        problem,
+        language=payload.language,
+        code=payload.code,
+        custom_cases=custom,
+    )
+    return ArenaDsaRunResponse(
+        all_passed=res.all_passed,
+        compile_error=res.compile_error,
+        cases=[
+            ArenaDsaCaseResultDTO(
+                case_index=c.case_index,
+                input=c.input_str,
+                stdout=c.stdout,
+                actual_output=c.actual_output,
+                expected_output=c.expected_output,
+                passed=c.passed,
+                runtime_ms=c.runtime_ms,
+                error=c.error,
+            )
+            for c in res.cases
+        ],
+    )
+
+
+@arena_router.post("/dsa/problems/{slug}/submit", response_model=ArenaDsaSubmitResponse)
+async def submit_arena_dsa_problem(
+    slug: str,
+    payload: ArenaDsaSubmitRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user),
+) -> ArenaDsaSubmitResponse:
+    """Grade full suite in C++17/Python and update Concept Cards, Elo, AttemptLog, and Cognitive Profile."""
+    uid = _resolve_user_id(payload.user_id, current_user)
+    result = await grade_and_record_dsa_submission(
+        db,
+        user_id=uid,
+        slug=slug,
+        language=payload.language,
+        code=payload.code,
+    )
+    return ArenaDsaSubmitResponse(**result)

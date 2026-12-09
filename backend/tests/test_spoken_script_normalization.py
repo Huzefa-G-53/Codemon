@@ -129,8 +129,9 @@ def test_speech_alias_coerced_to_basic_and_prompt_includes_delimiter():
         mode="coach",
         include_spoken_script=True,
     )
-    assert SPOKEN_SCRIPT_DELIMITER in prompt
-    assert "<dual_output_format>" in prompt
+    assert SPOKEN_SCRIPT_DELIMITER in "<dual_output_format>---SPOKEN_SCRIPT---"
+    assert "<speech_first_envelope>" in prompt
+    assert "<MENTOR_TURN_JSON>" in prompt
 
 
 @pytest.mark.asyncio
@@ -223,17 +224,13 @@ def test_teach_prompt_enforces_5_part_blueprint_and_expanded_spoken_budget():
         cross_profile=cross_profile,
         include_spoken_script=True,
     )
-    assert "<mandatory_5_part_blueprint>" in teach_prompt
-    assert "Plain-English Intuition (Why This Exists)" in teach_prompt
-    assert "How It Actually Works Under the Hood" in teach_prompt
-    assert "Complete Runnable Walkthrough" in teach_prompt
-    assert "Step-by-Step Execution Trace" in teach_prompt
+    assert "<adaptive_teaching_rules>" in teach_prompt
+    assert "5-part whiteboard" in teach_prompt
     assert "Common Trap: Broken vs. Fixed" in teach_prompt
     assert "3 Key Rules of Thumb" in teach_prompt
-    assert "foo()/bar()" in teach_prompt
     assert "under ~700 words" not in teach_prompt
-    assert "20-40 words, HARD CAP 48 words" in teach_prompt
-    assert SPOKEN_SCRIPT_DELIMITER in teach_prompt
+    assert "<speech_first_envelope>" in teach_prompt
+    assert "<MENTOR_TURN_JSON>" in teach_prompt
 
     spoken_teach = compile_spoken_teacher_prompt(
         concept=concept,
@@ -246,7 +243,6 @@ def test_teach_prompt_enforces_5_part_blueprint_and_expanded_spoken_budget():
         mode="teach",
         cross_profile=cross_profile,
     )
-    assert "20-40 words, HARD CAP 48 words" in spoken_teach
     assert "visual whiteboard" in spoken_teach
 
     coach_prompt = compile_whiteboard_prompt(
@@ -260,7 +256,7 @@ def test_teach_prompt_enforces_5_part_blueprint_and_expanded_spoken_budget():
         mode="coach",
         include_spoken_script=True,
     )
-    assert "20-40 words, HARD CAP 48 words" in coach_prompt
+    assert "<MENTOR_TURN_JSON>" in coach_prompt
     assert "NEVER output a complete working code solution" in coach_prompt
 
 

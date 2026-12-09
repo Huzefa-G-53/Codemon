@@ -67,7 +67,7 @@ async def test_tts_stream_endpoint_returns_exact_24khz_pcm16le(
         )
         assert resp.status_code == 200
         assert resp.headers["content-type"].startswith(
-            "audio/pcm;rate=24000;encoding=signed-int;bits=16"
+            "application/vnd.codemon.tts-stream+bin"
         )
         assert resp.headers["x-audio-sample-rate"] == "24000"
         assert resp.headers["x-audio-channels"] == "1"
@@ -75,7 +75,19 @@ async def test_tts_stream_endpoint_returns_exact_24khz_pcm16le(
         assert resp.headers["x-tts-persona"] == "cosette"
         assert resp.headers["cache-control"] == "no-store"
 
-        raw_bytes = resp.content
+        import struct
+
+        raw = resp.content
+        frames = []
+        off = 0
+        while len(raw) - off >= 5:
+            ftype, flen = struct.unpack(">BI", raw[off : off + 5])
+            frames.append((ftype, raw[off + 5 : off + 5 + flen]))
+            off += 5 + flen
+        assert off == len(raw)
+        assert frames[0][0] == 0x02  # META
+        assert frames[-1][0] == 0x03  # COMPLETE
+        raw_bytes = b"".join(p for t, p in frames if t == 0x01)
         assert len(raw_bytes) == total_samples * 2
         decoded = np.frombuffer(raw_bytes, dtype="<i2")
         assert decoded.size == total_samples
@@ -147,11 +159,12 @@ async def test_stream_inter_chunk_idle_timeout_does_not_leak_worker_lock(
     gen1 = tts_service.stream_speech_pcm(
         "STALLNOW test",
         persona="study_buddy",
+        first_chunk_timeout_sec=0.12,
         inter_chunk_timeout_sec=0.12,
     )
     with pytest.raises(tts_service.TTSSynthesisError) as exc_info:
         await gen1.__anext__()
-    assert exc_info.value.code == "TTS_TIMEOUT"
+    assert exc_info.value.code == "TTS_FIRST_CHUNK_TIMEOUT"
     assert exc_info.value.http_status == 504
     await gen1.aclose()
 

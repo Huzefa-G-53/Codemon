@@ -1,7 +1,8 @@
 slug: sorting-algorithms
 title: Divide & Conquer Sorting & Partitioning
-description: Stable Merge Sort, inversion counting, Quickselect K-th order statistics, and Dutch National
-  Flag 3-way partitioning.
+description: Divide-and-conquer sorting fundamentals covering Merge Sort vs. Quicksort contrast,
+  Merge Sort with half-open bounds and hoisted buffer, Quicksort partitioning, Quickselect,
+  and Dutch National Flag 3-way partitioning.
 tier: 4
 concept_type: recursive_abstraction
 prerequisites:
@@ -15,6 +16,20 @@ bkt_p_s: 0.1
 youtube_playlist_id: PL_CODEMON_DSA_SORTING
 youtube_video_id: dQw4w9WgXcQ
 video_title: Merge Sort, Quickselect, and 3-Way Partitioning
+subtopics:
+- Divide & Conquer Mental Model (Merge Sort vs. Quicksort contrast)
+- Merge Sort (Splitting, Merging & Half-Open Bounds)
+- Quicksort & Partitioning (Lomuto / Hoare & Pivot Choice)
+- Quickselect & Dutch National Flag 3-Way Partitioning
+core_invariants:
+- Merge Sort performs trivial splitting in O(1) and does real sorted-combination work during the bottom-up merge phase.
+- Quicksort performs real work during partitioning before recursion and trivial combination afterward.
+- Half-open bounds [left, mid) and [mid, right) keep subproblem lengths as (right - left) and eliminate off-by-one overlaps.
+- During 3-way Dutch National Flag partitioning, decrement high-- after swapping mid with high without advancing mid++.
+verified_facts:
+- Allocating a temporary merge buffer inside every recursive merge() call performs O(n) allocation operations (one per merge call, n - 1 total) with O(n log n) cumulative allocated bytes across recursion levels; hoisting a single O(n) buffer outside recursion reduces this to 1 allocation.
+- Merge Sort runs in O(n log n) guaranteed worst-case time using O(n) auxiliary space and is stable when choosing <= on left vs right halves.
+- Quicksort averages O(n log n) time with O(log n) average stack depth, but unbalanced pivots degrade to O(n^2) time and O(n) recursion stack depth.
 lecture_markdown: '# Divide & Conquer Sorting & Partitioning
 
 

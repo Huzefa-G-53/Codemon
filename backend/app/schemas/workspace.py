@@ -12,6 +12,10 @@ from app.services.domain_types import ExecutionResult, Language, Phase
 class DemoUserResponse(BaseModel):
     id: UUID
     username: str
+    display_name: str = ""
+    unlock_all: bool = False
+    default_language: str = "cpp"
+    xp: int = 0
     elo_rating: int
     streak_days: int
 

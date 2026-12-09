@@ -239,4 +239,82 @@ describe("WebAudioStreamPlayer — Step 2 PCM Streaming", () => {
     assert.equal(player.getDebugState().nextStartTime, 0);
     assert.equal(player.getDebugState().activeSourceCount, 0);
   });
+
+  it("manual pause queues incoming chunks without triggering autoplay_blocked and resumes cleanly", async () => {
+    const ctx = new FakeAudioContext("running");
+    let blockedCount = 0;
+    const player = new WebAudioStreamPlayer({
+      audioContextFactory: () => ctx,
+      onAutoplayBlocked: () => {
+        blockedCount += 1;
+      },
+    });
+
+    player.pushPcmChunk(new Uint8Array(PREBUFFER_SAMPLES * 2));
+    assert.equal(ctx.sources.length, 1);
+
+    await player.pause();
+    assert.equal(player.getDebugState().playerState, "paused");
+    assert.equal(player.getDebugState().isManuallyPaused, true);
+
+    // Incoming chunks while paused must queue cleanly and NEVER trigger autoplay_blocked
+    player.pushPcmChunk(new Uint8Array(4800 * 2));
+    assert.equal(blockedCount, 0);
+    assert.equal(player.getDebugState().playerState, "paused");
+    assert.equal(player.getDebugState().pendingBufferCount, 1);
+
+    const resumed = await player.resume();
+    assert.equal(resumed, true);
+    assert.equal(player.getDebugState().pendingBufferCount, 0);
+    assert.equal(ctx.sources.length, 2);
+    player.stop();
+  });
+
+  it("demuxes split 5-byte binary frames across arbitrary TCP chunk boundaries", async () => {
+    const {
+      TtsBinaryFrameDemuxer,
+      TTS_FRAME_AUDIO_PCM,
+      TTS_FRAME_META,
+      TTS_FRAME_COMPLETE,
+      TTS_FRAME_ERROR,
+    } = await import("../lib/api");
+
+    const encode = (type: number, payload: Uint8Array): Uint8Array => {
+      const out = new Uint8Array(5 + payload.byteLength);
+      out[0] = type;
+      new DataView(out.buffer).setUint32(1, payload.byteLength, false);
+      out.set(payload, 5);
+      return out;
+    };
+
+    const fMeta = encode(TTS_FRAME_META, new TextEncoder().encode('{"request_id":"r1"}'));
+    const fPcm = encode(TTS_FRAME_AUDIO_PCM, new Uint8Array([1, 2, 3, 4]));
+    const fDone = encode(TTS_FRAME_COMPLETE, new TextEncoder().encode('{"status":"completed"}'));
+    const fErr = encode(TTS_FRAME_ERROR, new TextEncoder().encode('{"error_code":"TTS_MIDSTREAM_ERROR"}'));
+
+    const streamBytes = new Uint8Array(
+      fMeta.byteLength + fPcm.byteLength + fDone.byteLength + fErr.byteLength,
+    );
+    let off = 0;
+    for (const part of [fMeta, fPcm, fDone, fErr]) {
+      streamBytes.set(part, off);
+      off += part.byteLength;
+    }
+
+    const demuxer = new TtsBinaryFrameDemuxer();
+    const parsedTypes: number[] = [];
+    // Feed 3 bytes at a time to split every 5-byte header and payload
+    for (let i = 0; i < streamBytes.byteLength; i += 3) {
+      for (const frame of demuxer.push(streamBytes.slice(i, i + 3))) {
+        parsedTypes.push(frame.type);
+      }
+    }
+    assert.deepEqual(parsedTypes, [
+      TTS_FRAME_META,
+      TTS_FRAME_AUDIO_PCM,
+      TTS_FRAME_COMPLETE,
+      TTS_FRAME_ERROR,
+    ]);
+    assert.equal(demuxer.hasTrailingBytes(), false);
+  });
 });

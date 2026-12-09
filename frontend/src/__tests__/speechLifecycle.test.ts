@@ -74,15 +74,19 @@ class FakeSourceNode {
 
 class FakeAudioContext {
   state: "suspended" | "running" | "closed";
-  currentTime = 0;
+  private startedAtMs = Date.now();
   destination = {};
   sources: FakeSourceNode[] = [];
   static initialState: "suspended" | "running" = "running";
+  static blockNextResume = false;
   static instances: FakeAudioContext[] = [];
 
   constructor() {
     this.state = FakeAudioContext.initialState;
     FakeAudioContext.instances.push(this);
+  }
+  get currentTime(): number {
+    return this.state === "running" ? (Date.now() - this.startedAtMs) / 1000 : 0;
   }
   createBuffer(_ch: number, length: number, sampleRate: number) {
     return new FakeAudioBuffer(length, sampleRate);
@@ -93,6 +97,11 @@ class FakeAudioContext {
     return s;
   }
   async resume() {
+    if (FakeAudioContext.blockNextResume) {
+      FakeAudioContext.blockNextResume = false;
+      return;
+    }
+    this.startedAtMs = Date.now();
     this.state = "running";
   }
   async suspend() {
@@ -117,10 +126,15 @@ function installBrowserGlobals() {
 describe("Speech Rebuild Step 1 + 2 — Frontend Speech Lifecycle", () => {
   const originalFetch = globalThis.fetch;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     installBrowserGlobals();
     FakeAudioContext.instances = [];
     FakeAudioContext.initialState = "running";
+    FakeAudioContext.blockNextResume = false;
+    const { __resetSharedAudioContextForTests } = await import(
+      "../lib/audio/WebAudioStreamPlayer"
+    );
+    __resetSharedAudioContextForTests();
   });
 
   afterEach(() => {
@@ -234,6 +248,7 @@ describe("Speech Rebuild Step 1 + 2 — Frontend Speech Lifecycle", () => {
     const { useWorkspaceStore } = await import("../store/useWorkspaceStore");
 
     FakeAudioContext.initialState = "suspended";
+    FakeAudioContext.blockNextResume = true;
     globalThis.fetch = (async () =>
       new Response(new Uint8Array(4800 * 2), {
         status: 200,
@@ -263,6 +278,65 @@ describe("Speech Rebuild Step 1 + 2 — Frontend Speech Lifecycle", () => {
     st = useWorkspaceStore.getState();
     assert.equal(st.speechStatus, "idle");
     assert.equal(st.activeSpeechMessageId, null);
+    assert.ok(FakeAudioContext.instances[0].sources[0].stopped);
+  });
+
+  it("cancels active mentor speech and resets queue state when switching questions", async () => {
+    const { useWorkspaceStore } = await import("../store/useWorkspaceStore");
+
+    globalThis.fetch = (async () =>
+      new Response(new Uint8Array(4800 * 2), {
+        status: 200,
+        headers: { "Content-Type": "audio/pcm;rate=24000;encoding=signed-int;bits=16" },
+      })) as typeof fetch;
+
+    useWorkspaceStore.setState({
+      conceptSlug: "variables-control-flow",
+      activeQuestionId: "q-1",
+      stageByConcept: { "variables-control-flow": "practice" },
+      conceptData: {
+        id: "c-1",
+        slug: "variables-control-flow",
+        title: "Variables",
+        concept_type: "foundational_logic",
+        difficulty_tier: 1,
+        description: "desc",
+        overview_md: "overview",
+        questions: [
+          {
+            id: "q-1",
+            order_index: 1,
+            title: "Q1",
+            prompt_md: "p1",
+            question_type: "code",
+            difficulty_tier: 1,
+            supported_languages: ["c"],
+            starter_code_json: { c: "int main() { return 0; }" },
+          },
+          {
+            id: "q-2",
+            order_index: 2,
+            title: "Q2",
+            prompt_md: "p2",
+            question_type: "code",
+            difficulty_tier: 1,
+            supported_languages: ["c"],
+            starter_code_json: { c: "int main() { return 1; }" },
+          },
+        ],
+      } as unknown as NonNullable<ReturnType<typeof useWorkspaceStore.getState>["conceptData"]>,
+      speechScriptsByMessageId: { "m-q1": "Look closely at line two of question one." },
+    });
+
+    useWorkspaceStore.getState().speakMessage("m-q1", "Look closely at line two of question one.");
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(useWorkspaceStore.getState().speechStatus, "speaking");
+
+    useWorkspaceStore.getState().selectQuestion("q-2");
+    const after = useWorkspaceStore.getState();
+    assert.equal(after.activeQuestionId, "q-2");
+    assert.equal(after.speechStatus, "idle");
+    assert.equal(after.activeSpeechMessageId, null);
     assert.ok(FakeAudioContext.instances[0].sources[0].stopped);
   });
 });

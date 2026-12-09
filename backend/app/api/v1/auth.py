@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import compute_user_skill_tree_snapshot, get_current_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import (
@@ -22,6 +22,12 @@ from app.models.cognitive import LearnerBktState
 from app.models.concept import ConceptNode
 from app.models.user import User
 from app.services.bkt_engine import default_error_counts
+from app.services.demo_seed import (
+    DEMO_ACCOUNTS,
+    DEMO_USERNAMES,
+    ensure_demo_users_seeded,
+    ensure_huzaifa_full_unlock,
+)
 from app.services.domain_types import PersonaId
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
@@ -30,9 +36,14 @@ auth_router = APIRouter(prefix="/auth", tags=["auth"])
 class AuthUserDTO(BaseModel):
     id: UUID
     username: str
+    display_name: str = ""
+    tagline: str = ""
     email: str
     is_guest: bool = False
+    unlock_all: bool = False
+    default_language: str = "cpp"
     elo_rating: int = 1000
+    xp: int = 0
     streak_days: int = 0
     mentor_persona: PersonaId = "study_buddy"
 
@@ -40,7 +51,24 @@ class AuthUserDTO(BaseModel):
 class AuthTokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    session_user: str = ""
     user: AuthUserDTO
+
+
+class DemoUserCardDTO(BaseModel):
+    id: UUID
+    username: str
+    display_name: str
+    tagline: str
+    xp: int
+    elo: int
+    elo_rating: int
+    unlocked_concepts_count: int
+    total_concepts_count: int
+    unlock_all: bool
+    default_language: str = "cpp"
+    mentor_persona: PersonaId = "study_buddy"
+    streak_days: int = 0
 
 
 class RegisterRequest(BaseModel):
@@ -50,8 +78,9 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    username_or_email: str = Field(..., min_length=1, max_length=255)
-    password: str = Field(..., min_length=1, max_length=128)
+    username: str | None = Field(default=None, min_length=1, max_length=255)
+    username_or_email: str | None = Field(default=None, min_length=1, max_length=255)
+    password: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 def _set_session_cookie(response: Response, token: str) -> None:
@@ -66,16 +95,30 @@ def _set_session_cookie(response: Response, token: str) -> None:
     )
 
 
+def _normalize_persona(raw: str | None) -> PersonaId:
+    val = (raw or "study_buddy").strip()
+    if val == "over_smart_rival":
+        return "oversmart_rival"
+    if val in ("study_buddy", "oversmart_rival", "storyteller_prof", "systems_architect"):
+        return val  # type: ignore[return-value]
+    return "study_buddy"
+
+
 def _to_user_dto(user: User) -> AuthUserDTO:
-    raw_persona = getattr(user, "mentor_persona", None) or "study_buddy"
+    raw_persona = _normalize_persona(getattr(user, "mentor_persona", None))
     return AuthUserDTO(
         id=user.id,
         username=user.username,
+        display_name=getattr(user, "display_name", "") or user.username,
+        tagline=getattr(user, "tagline", "") or "",
         email=user.email,
         is_guest=bool(user.is_guest),
+        unlock_all=bool(getattr(user, "unlock_all", False)),
+        default_language=getattr(user, "default_language", None) or "cpp",
         elo_rating=int(user.elo_rating),
+        xp=int(getattr(user, "xp", 0) or 0),
         streak_days=int(user.streak_days),
-        mentor_persona=raw_persona,  # type: ignore[arg-type]
+        mentor_persona=raw_persona,
     )
 
 
@@ -141,7 +184,52 @@ async def register_user(
 
     token = create_access_token(str(user.id))
     _set_session_cookie(response, token)
-    return AuthTokenResponse(access_token=token, user=_to_user_dto(user))
+    return AuthTokenResponse(
+        access_token=token,
+        session_user=user.username,
+        user=_to_user_dto(user),
+    )
+
+
+@auth_router.get("/demo-users", response_model=list[DemoUserCardDTO])
+async def list_demo_users(
+    db: AsyncSession = Depends(get_db),
+) -> list[DemoUserCardDTO]:
+    """Return the 6 demo user cards with live unlocked concept counts."""
+    users = await ensure_demo_users_seeded(db)
+    by_username = {u.username.lower(): u for u in users}
+    cards: list[DemoUserCardDTO] = []
+    for spec in DEMO_ACCOUNTS:
+        u = by_username.get(spec.username.lower())
+        if u is None:
+            continue
+        computed_nodes, _, _ = await compute_user_skill_tree_snapshot(db, u.id)
+        total_count = len(computed_nodes)
+        unlocked_count = (
+            total_count
+            if u.unlock_all
+            else sum(1 for n in computed_nodes if n.status in ("UNLOCKED", "MASTERED"))
+        )
+        cards.append(
+            DemoUserCardDTO(
+                id=u.id,
+                username=u.username,
+                display_name=u.display_name or spec.display_name,
+                tagline=u.tagline or spec.tagline,
+                xp=int(getattr(u, "xp", 0) or 0),
+                elo=int(u.elo_rating),
+                elo_rating=int(u.elo_rating),
+                unlocked_concepts_count=unlocked_count,
+                total_concepts_count=total_count,
+                unlock_all=bool(u.unlock_all),
+                default_language=getattr(u, "default_language", None) or "cpp",
+                mentor_persona=_normalize_persona(
+                    getattr(u, "mentor_persona", None)
+                ),
+                streak_days=int(u.streak_days),
+            )
+        )
+    return cards
 
 
 @auth_router.post("/login", response_model=AuthTokenResponse)
@@ -150,27 +238,57 @@ async def login_user(
     response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> AuthTokenResponse:
-    """Authenticate an existing learner by username or email and issue a signed session token."""
-    ident = payload.username_or_email.strip().lower()
+    """Sign in via simple demo username or password credentials and issue a session token."""
+    raw_ident = (payload.username or payload.username_or_email or "").strip().lower()
+    if not raw_ident:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Username is required",
+        )
+
+    if raw_ident in DEMO_USERNAMES and not payload.password:
+        await ensure_demo_users_seeded(db)
+
     user = (
         await db.execute(
             select(User).where(
                 or_(
-                    func.lower(User.username) == ident,
-                    func.lower(User.email) == ident,
+                    func.lower(User.username) == raw_ident,
+                    func.lower(User.email) == raw_ident,
                 )
             )
         )
     ).scalar_one_or_none()
-    if user is None or not verify_password(payload.password, user.password_hash):
+    if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username/email or password",
+            detail="Invalid demo username or credentials",
         )
+
+    if payload.password:
+        if not verify_password(payload.password, user.password_hash):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid username/email or password",
+            )
+    elif user.password_hash is not None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Password required for this account",
+        )
+
+    if user.username.lower() == "huzaifa" or user.unlock_all:
+        await ensure_huzaifa_full_unlock(db, user)
+        await db.commit()
+        await db.refresh(user)
 
     token = create_access_token(str(user.id))
     _set_session_cookie(response, token)
-    return AuthTokenResponse(access_token=token, user=_to_user_dto(user))
+    return AuthTokenResponse(
+        access_token=token,
+        session_user=user.username,
+        user=_to_user_dto(user),
+    )
 
 
 @auth_router.post(
@@ -198,7 +316,11 @@ async def create_guest_session(
 
     token = create_access_token(str(user.id))
     _set_session_cookie(response, token)
-    return AuthTokenResponse(access_token=token, user=_to_user_dto(user))
+    return AuthTokenResponse(
+        access_token=token,
+        session_user=user.username,
+        user=_to_user_dto(user),
+    )
 
 
 @auth_router.get("/me", response_model=AuthUserDTO)

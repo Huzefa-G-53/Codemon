@@ -99,7 +99,7 @@ export function RankedDuelArena({
 
   // Live duel editor & test state
   const [editorCode, setEditorCode] = useState("");
-  const [editorLang, setEditorLang] = useState<Language>("python");
+  const [editorLang, setEditorLang] = useState<Language>("cpp");
   const [sampleOutput, setSampleOutput] = useState<{
     stdout: string;
     stderr: string;
@@ -820,7 +820,7 @@ export function RankedDuelArena({
           <div className="lg:col-span-7 rounded-2xl border border-[#272E42] bg-[#141822] overflow-hidden flex flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#272E42] bg-[#0C0E14] px-4 py-2.5">
               <div className="flex items-center gap-2">
-                {(["c", "cpp", "java", "python"] as Language[]).map((lang) => (
+                {(["cpp", "c", "python", "java"] as Language[]).map((lang) => (
                   <button
                     key={lang}
                     type="button"

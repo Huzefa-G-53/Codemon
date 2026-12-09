@@ -70,7 +70,7 @@ class MentorChatRequest(BaseModel):
     user_id: UUID
     concept_slug: str = Field(..., min_length=1, max_length=100)
     question_id: str | None = Field(default=None, max_length=100)
-    language: Language
+    language: Language = "cpp"
     phase: Phase = "run"
     exit_code: int | None = None
     message: str = Field(..., min_length=1, max_length=4000)
@@ -81,6 +81,9 @@ class MentorChatRequest(BaseModel):
     mode: MentorMode = "coach"
     persona: PersonaId | None = None
     spoken_context: str | None = Field(default=None, max_length=2000)
+    active_lesson_subtopic: str | None = Field(default=None, max_length=200)
+    active_beat_id: str | None = Field(default=None, max_length=100)
+    active_beat_title: str | None = Field(default=None, max_length=200)
     include_spoken_script: bool = False
     stream: bool = True
 
@@ -98,6 +101,7 @@ class MentorTtsRequest(BaseModel):
     persona: str | None = None
     emotion: str = Field(default="encouraging", max_length=32)
     pace: str = Field(default="natural", max_length=32)
+    client_session_id: str | None = Field(default=None, max_length=128)
 
 
 class SpeechScriptRequest(BaseModel):
@@ -108,7 +112,7 @@ class SpeechScriptRequest(BaseModel):
     user_message: str = Field(..., min_length=1, max_length=4000)
     assistant_reply: str | None = Field(default=None, max_length=8000)
     editor_code: str = Field(default="", max_length=20000)
-    language: Language = "python"
+    language: Language = "cpp"
     question_id: str | int | None = None
     trace_summary: str | None = Field(default=None, max_length=2000)
     user_id: UUID | None = None

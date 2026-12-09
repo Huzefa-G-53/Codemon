@@ -37,8 +37,7 @@ def test_speech_director_matrix_across_outcomes_and_personas():
     assert miss_plan.intent == "patient_breakdown"
     assert miss_plan.emotion == "patient"
     assert miss_plan.pace == "slightly_slow"
-    assert miss_plan.await_student_response is True
-    assert 1 <= len(miss_plan.suggested_replies) <= 3
+    assert miss_plan.turn_type == "concept_beat"
 
     # Repeated failures -> patient breakdown even on coach mode
     repeat_fail = SpeechDirector.plan(
@@ -168,10 +167,31 @@ def test_spoken_beat_word_cap_and_full_visual_teach_preserved():
         include_spoken_script=True,
         speech_direction=direction,
     )
-    assert "<mandatory_5_part_blueprint>" in prompt
-    assert "NEVER wrap visual Markdown or code in JSON" in prompt
-    assert "20-40 words, HARD CAP 48 words" in prompt
-    assert "emotion=encouraging" in prompt
+    assert "<immediate_turn_context" in prompt
+    assert "<background_learner_profile" in prompt
+    assert '<output_contract format="coordinated_lesson_beats">' in prompt
+    assert "<LESSON_BEATS_JSON>" in prompt
+
+    coach_prompt = compile_whiteboard_prompt(
+        concept=concept,
+        state=state,
+        language="c",
+        code_snapshot="int *p = NULL;\n*p = 5;",
+        stderr_snapshot="SIGSEGV",
+        active_error_tag="null_deref",
+        video_context=None,
+        mode="coach",
+        cross_profile=cross_profile,
+        include_spoken_script=True,
+        speech_direction=direct_speech_turn(
+            persona="study_buddy",
+            mode="coach",
+            recent_outcome="fail",
+            has_active_error=True,
+        ),
+    )
+    assert '<output_contract format="speech_first_envelope">' in coach_prompt
+    assert "<MENTOR_TURN_JSON>" in coach_prompt
 
 
 def test_pocket_provider_custom_emotion_wav_resolution_and_fallback(tmp_path: Path):

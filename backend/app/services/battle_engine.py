@@ -515,14 +515,16 @@ def select_challenge_for_concept(
     concept_slug: str,
     used_challenge_ids: list[str],
 ) -> CodePatchChallenge:
-    """Pick an unused code-patch challenge for a concept slug, cycling if exhausted."""
+    """Pick an unused code-patch challenge for a concept slug, preferring C++ when available."""
     candidates = [
         c for c in CODE_PATCH_CHALLENGES if c.concept_slug == concept_slug
     ]
     if not candidates:
         return FALLBACK_CHALLENGE
     used_set = set(used_challenge_ids)
-    for challenge in candidates:
-        if challenge.challenge_id not in used_set:
-            return challenge
-    return candidates[len(used_challenge_ids) % len(candidates)]
+    unused = [c for c in candidates if c.challenge_id not in used_set]
+    pool = unused if unused else candidates
+    cpp_pool = [c for c in pool if c.language == "cpp"]
+    if cpp_pool:
+        return cpp_pool[0] if unused else cpp_pool[len(used_challenge_ids) % len(cpp_pool)]
+    return pool[0] if unused else candidates[len(used_challenge_ids) % len(candidates)]

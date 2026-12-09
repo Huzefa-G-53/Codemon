@@ -65,7 +65,7 @@ export function MatchDebriefDrawer({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Kokoro TTS audio state (strictly local pykokoro; never window.speechSynthesis)
+  // Pocket TTS audio state (strictly local; never window.speechSynthesis)
   const [audioLoading, setAudioLoading] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [hasAudio, setHasAudio] = useState(false);
@@ -214,7 +214,7 @@ export function MatchDebriefDrawer({
         setIsPlaying(true);
       } catch {
         if (!controller.signal.aborted) {
-          setAudioError("Local Kokoro TTS could not be played.");
+          setAudioError("Local Pocket TTS could not be played.");
         }
       } finally {
         setAudioLoading(false);

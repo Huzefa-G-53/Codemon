@@ -70,6 +70,9 @@ class PocketTTSProvider(BaseTTSProvider):
         emotion: str,
         pace: str,
         cancel_event: threading.Event,
+        *,
+        client_session_id: str | None = None,
+        request_id: str | None = None,
     ) -> AsyncIterator[bytes]:
         shaped = shape_text_for_prosody(text, emotion, pace)
         cache_key, prompt_arg = self._resolve_prompt(persona, emotion)
@@ -79,6 +82,8 @@ class PocketTTSProvider(BaseTTSProvider):
             cancel_event=cancel_event,
             voice_cache_key=cache_key,
             voice_prompt_override=prompt_arg,
+            client_session_id=client_session_id,
+            request_id=request_id,
         ):
             yield chunk
 
