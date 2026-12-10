@@ -7,6 +7,15 @@ import type {
   PvpRoomResponse,
 } from "@/types/battle";
 import type {
+  BugClass,
+  BugHuntAbandonResponse,
+  BugHuntAccuseResponse,
+  BugHuntAttempt,
+  BugHuntChallengeSummary,
+  BugHuntHintResponse,
+  BugHuntProbeVerdict,
+} from "@/types/bugHunt";
+import type {
   SkillTreeResponse,
   TestOutStartResponse,
   TestOutSubmitResponse,
@@ -2410,4 +2419,96 @@ export async function submitArenaDsaCode(
     throw new Error(await parseErrorDetail(response));
   }
   return (await response.json()) as ArenaDsaSubmitResponse;
+}
+
+export async function fetchBugHuntChallenges(
+  conceptSlug?: string,
+): Promise<BugHuntChallengeSummary[]> {
+  const qs = conceptSlug
+    ? `?concept_slug=${encodeURIComponent(conceptSlug)}`
+    : "";
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/bug-hunt/challenges${qs}`,
+    { method: "GET", cache: "no-store" },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as BugHuntChallengeSummary[];
+}
+
+export async function startBugHuntAttempt(
+  challengeId: string,
+): Promise<BugHuntAttempt> {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/bug-hunt/attempts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ challenge_id: challengeId }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as BugHuntAttempt;
+}
+
+export async function probeBugHuntAttempt(
+  attemptId: string,
+  stdin: string,
+): Promise<BugHuntProbeVerdict> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/bug-hunt/attempts/${encodeURIComponent(attemptId)}/probe`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stdin }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as BugHuntProbeVerdict;
+}
+
+export async function requestBugHuntHint(
+  attemptId: string,
+): Promise<BugHuntHintResponse> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/bug-hunt/attempts/${encodeURIComponent(attemptId)}/hint`,
+    { method: "POST" },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as BugHuntHintResponse;
+}
+
+export async function accuseBugHuntAttempt(
+  attemptId: string,
+  payload: { line: number; bug_class: BugClass },
+): Promise<BugHuntAccuseResponse> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/bug-hunt/attempts/${encodeURIComponent(attemptId)}/accuse`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as BugHuntAccuseResponse;
+}
+
+export async function abandonBugHuntAttempt(
+  attemptId: string,
+): Promise<BugHuntAbandonResponse> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/bug-hunt/attempts/${encodeURIComponent(attemptId)}/abandon`,
+    { method: "POST" },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as BugHuntAbandonResponse;
 }

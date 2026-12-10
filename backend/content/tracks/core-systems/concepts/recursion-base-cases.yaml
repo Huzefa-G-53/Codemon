@@ -810,3 +810,169 @@ arena_challenges:
 
       '
     is_hidden: true
+bug_hunt_challenges:
+- challenge_id: recursion-base-cases-bh1
+  title: Recursive Exponentiation
+  language: python
+  task_markdown: |
+    Given integers `base` and `exp` (`0 <= base, exp <= 12`), compute `base ** exp` recursively (with `0^0 = 1`).
+
+    ## Input Format
+    - Line 1: two integers `base` and `exp` (`0 <= base, exp <= 12`)
+
+    ## Output Format
+    Print `base ** exp`.
+  ai_code: |
+    import sys
+
+    def power(base: int, exp: int) -> int:
+        if exp == 1:
+            return base
+        return base * power(base, exp - 1)
+
+    base, exp = map(int, sys.stdin.read().split())
+    print(power(base, exp))
+  reference_solution: |
+    import sys
+
+    def power(base: int, exp: int) -> int:
+        if exp == 0:
+            return 1
+        return base * power(base, exp - 1)
+
+    base, exp = map(int, sys.stdin.read().split())
+    print(power(base, exp))
+  bug_lines:
+  - 4
+  bug_class: missing_base_case
+  error_tag: recursion_overflow
+  input_spec:
+    input_kind: int_pair
+    max_stdin_chars: 32
+    constraints:
+      min_value: 0
+      max_value: 12
+  comparison_mode: exact
+  sample_tests:
+  - stdin: |
+      2 3
+    expected_stdout: |
+      8
+    is_hidden: false
+  - stdin: |
+      5 1
+    expected_stdout: |
+      5
+    is_hidden: false
+  - stdin: |
+      3 2
+    expected_stdout: |
+      9
+    is_hidden: false
+  known_breaking_inputs:
+  - |
+    2 0
+  - |
+    0 0
+  hint_ladder:
+  - Look at the allowed minimum value for `exp`.
+  - What happens when `exp` starts at `0`?
+  - Line 4 stops recursion only at `exp == 1`, so `exp == 0` recurses into negative exponents until `RecursionError`.
+  explanation_markdown: |
+    The recursive base case checks `if exp == 1:`, leaving `exp == 0` unhandled. When `exp == 0`, the function calls `power(base, -1)`, `power(base, -2)`, and so on until exceeding Python's recursion limit.
+
+    Replacing `if exp == 1: return base` with `if exp == 0: return 1` handles both `exp == 0` and positive exponents cleanly.
+  difficulty_beta: -0.5
+  skill_tags:
+  - code-review
+  - base-case-guard
+- challenge_id: recursion-base-cases-bh2
+  title: Recursive Palindrome Checker
+  language: cpp
+  task_markdown: |
+    Given a lowercase string `s` (`1 <= len(s) <= 100`), determine recursively whether `s` is a palindrome (`YES` or `NO`).
+
+    ## Input Format
+    - Line 1: lowercase string `s` (`1 <= len(s) <= 100`, characters `a-z`)
+
+    ## Output Format
+    Print `YES` or `NO`.
+  ai_code: |
+    #include <iostream>
+    #include <string>
+
+    bool is_palindrome(const std::string& s, int l, int r) {
+        // Single character middle reached
+        if (l == r) return true;
+        if (s[l] != s[r]) return false;
+        return is_palindrome(s, l + 1, r - 1);
+    }
+
+    int main() {
+        std::string s;
+        if (!(std::cin >> s)) return 0;
+        std::cout << (is_palindrome(s, 0, static_cast<int>(s.size()) - 1) ? "YES" : "NO") << "\n";
+        return 0;
+    }
+  reference_solution: |
+    #include <iostream>
+    #include <string>
+
+    bool is_palindrome(const std::string& s, int l, int r) {
+        if (l >= r) return true;
+        if (s[l] != s[r]) return false;
+        return is_palindrome(s, l + 1, r - 1);
+    }
+
+    int main() {
+        std::string s;
+        if (!(std::cin >> s)) return 0;
+        std::cout << (is_palindrome(s, 0, static_cast<int>(s.size()) - 1) ? "YES" : "NO") << "\n";
+        return 0;
+    }
+  bug_lines:
+  - 6
+  bug_class: boundary_condition
+  error_tag: out_of_bounds
+  input_spec:
+    input_kind: string
+    max_stdin_chars: 128
+    constraints:
+      min_length: 1
+      max_length: 100
+      allowed_charset: "abcdefghijklmnopqrstuvwxyz"
+  comparison_mode: exact
+  sample_tests:
+  - stdin: |
+      a
+    expected_stdout: |
+      YES
+    is_hidden: false
+  - stdin: |
+      racecar
+    expected_stdout: |
+      YES
+    is_hidden: false
+  - stdin: |
+      abca
+    expected_stdout: |
+      NO
+    is_hidden: false
+  known_breaking_inputs:
+  - |
+    aa
+  - |
+    abba
+  hint_ladder:
+  - All passing palindrome samples had odd length, and the failing sample mismatched before the center.
+  - Trace `l` and `r` on a matching even-length palindrome such as `aa`.
+  - Line 6 checks `l == r` instead of `l >= r`, so `l` and `r` cross each other and recurse out of bounds.
+  explanation_markdown: |
+    For an even-length palindrome like `aa` or `abba`, `l` and `r` cross from `(k, k + 1)` to `(k + 1, k)`, skipping `l == r`.
+
+    Because the base case only checks `l == r`, recursion continues with `r < 0` and `l >= s.size()`, reading out of bounds. Changing line 6 to `if (l >= r) return true;` fixes it.
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - base-case-guard
+

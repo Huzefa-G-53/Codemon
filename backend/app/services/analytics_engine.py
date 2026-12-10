@@ -10,10 +10,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.cognitive import AttemptLog, LearnerBktState
+from app.models.bug_hunt import BugHuntAttempt
+from app.models.cognitive import AttemptLog, LearnerBktState, UserSkillState
 from app.models.concept import ConceptNode, Question
 from app.models.user import User
 from app.services.bkt_engine import compute_effective_mastery
+from app.services.pack_loader import get_bug_hunt_challenge
 
 
 class HintDependencyDecayDTO(BaseModel):
@@ -63,6 +65,19 @@ class CohortBenchmarkDTO(BaseModel):
     cohort_median_debug_sec: float | None = None
 
 
+class CodeReviewStatsDTO(BaseModel):
+    attempts_completed: int = 0
+    attempts_abandoned: int = 0
+    total_attempts: int = 0
+    clean_solves: int = 0
+    average_score: float | None = None
+    best_score: int | None = None
+    location_accuracy: float = 0.0
+    bug_class_accuracy: float = 0.0
+    code_review_theta: float | None = None
+    code_review_classification: str | None = None
+
+
 class AnalyticsOverviewDTO(BaseModel):
     hint_dependency_decay: HintDependencyDecayDTO
     debug_velocity: DebugVelocityDTO
@@ -70,6 +85,7 @@ class AnalyticsOverviewDTO(BaseModel):
     retention_health: RetentionHealthDTO
     concept_breakdown: list[ConceptAnalyticsDTO] = Field(default_factory=list)
     cohort_benchmark: CohortBenchmarkDTO
+    code_review: CodeReviewStatsDTO = Field(default_factory=CodeReviewStatsDTO)
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -323,6 +339,72 @@ async def compute_analytics_overview(
         cohort_avg_transfer = 0.0
         cohort_median_debug = None
 
+    # 7. Bug Hunt / Code Review telemetry
+    bh_rows = list(
+        (
+            await db.execute(
+                select(BugHuntAttempt).where(BugHuntAttempt.user_id == user_id)
+            )
+        ).scalars().all()
+    )
+    bh_completed = [
+        r for r in bh_rows if r.status == "broken" and r.completed_at is not None
+    ]
+    bh_abandoned = [r for r in bh_rows if r.status == "abandoned"]
+    bh_scores = [int(r.score) for r in bh_completed if r.score is not None]
+    loc_hits = 0
+    class_hits = 0
+    clean_solves = 0
+    for r in bh_completed:
+        ch_entry = get_bug_hunt_challenge(r.challenge_id)
+        if ch_entry is None:
+            continue
+        _, _, ch_spec = ch_entry
+        located_ok = r.located_line is not None and int(r.located_line) in ch_spec.bug_lines
+        class_ok = r.bug_class_guess is not None and r.bug_class_guess == ch_spec.bug_class
+        if located_ok:
+            loc_hits += 1
+        if class_ok:
+            class_hits += 1
+        if located_ok and int(r.hints_used or 0) == 0:
+            clean_solves += 1
+
+    code_review_skill = (
+        await db.execute(
+            select(UserSkillState).where(
+                UserSkillState.user_id == user_id,
+                UserSkillState.skill_tag == "code-review",
+            )
+        )
+    ).scalar_one_or_none()
+
+    code_review_stats = CodeReviewStatsDTO(
+        attempts_completed=len(bh_completed),
+        attempts_abandoned=len(bh_abandoned),
+        total_attempts=len(bh_rows),
+        clean_solves=clean_solves,
+        average_score=(
+            round(sum(bh_scores) / len(bh_scores), 1) if bh_scores else None
+        ),
+        best_score=max(bh_scores) if bh_scores else None,
+        location_accuracy=(
+            round(loc_hits / len(bh_completed), 4) if bh_completed else 0.0
+        ),
+        bug_class_accuracy=(
+            round(class_hits / len(bh_completed), 4) if bh_completed else 0.0
+        ),
+        code_review_theta=(
+            round(float(code_review_skill.theta), 4)
+            if code_review_skill is not None
+            else None
+        ),
+        code_review_classification=(
+            code_review_skill.classification
+            if code_review_skill is not None
+            else None
+        ),
+    )
+
     return AnalyticsOverviewDTO(
         hint_dependency_decay=hint_decay,
         debug_velocity=debug_velocity,
@@ -334,6 +416,7 @@ async def compute_analytics_overview(
             cohort_avg_transfer_rate=cohort_avg_transfer,
             cohort_median_debug_sec=cohort_median_debug,
         ),
+        code_review=code_review_stats,
     )
 
 

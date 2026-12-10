@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
+  Bug,
   Clock,
   RefreshCw,
   ShieldCheck,
@@ -685,6 +686,44 @@ export default function AnalyticsPage() {
                     )}
                     </div>
                   </ScrollFlow>
+
+                  {data?.code_review && (
+                    <div className="flex flex-wrap items-center justify-between gap-4 border border-[var(--border)] bg-[var(--bg-surface)] px-5 py-4">
+                      <div className="flex items-center gap-3">
+                        <Bug className="h-4 w-4 text-[var(--accent)]" />
+                        <div>
+                          <div className="text-sm font-medium text-[var(--fg-primary)]">
+                            Code Review (Bug Hunt)
+                          </div>
+                          <div className="text-xs text-[var(--fg-secondary)]">
+                            {data.code_review.attempts_completed} broken ·{" "}
+                            {data.code_review.clean_solves} clean solves ·{" "}
+                            {pct(data.code_review.location_accuracy)} line accuracy
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-6 tabular-nums">
+                        <div className="text-right">
+                          <div className="text-[11px] uppercase tracking-wider text-[var(--fg-secondary)]">
+                            Avg Score
+                          </div>
+                          <div className="text-lg font-medium text-[var(--fg-primary)]">
+                            {data.code_review.average_score !== null
+                              ? `${data.code_review.average_score} pts`
+                              : "—"}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[11px] uppercase tracking-wider text-[var(--fg-secondary)]">
+                            Skill Tier
+                          </div>
+                          <div className="text-sm font-medium capitalize text-[var(--accent)]">
+                            {(data.code_review.code_review_classification ?? "unassessed").replace("_", " ")}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </section>
 
                 {/* 01 Retention Curve */}

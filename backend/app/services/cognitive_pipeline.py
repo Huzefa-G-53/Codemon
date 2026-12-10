@@ -29,7 +29,15 @@ from app.services.teaching_bandit import (
 )
 
 _SKILL_UPDATE_MODES = frozenset(
-    {"practice", "trace_checkpoint", "arena_pvp", "arena_bot", "arena_boss", "arena_dsa"}
+    {
+        "practice",
+        "trace_checkpoint",
+        "arena_pvp",
+        "arena_bot",
+        "arena_boss",
+        "arena_dsa",
+        "arena_bughunt",
+    }
 )
 
 

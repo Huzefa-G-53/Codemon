@@ -47,6 +47,14 @@ const DsaPracticeSection = dynamic(
   { ssr: false },
 );
 
+const BugHuntSection = dynamic(
+  () =>
+    import("@/components/arena/bughunt/BugHuntSection").then(
+      (m) => m.BugHuntSection,
+    ),
+  { ssr: false },
+);
+
 const RankedDuelArena = dynamic(
   () =>
     import("@/components/arena/RankedDuelArena").then(
@@ -515,7 +523,9 @@ function CodePatchModal({
 }
 
 export default function BossArenaPage() {
-  const [arenaSection, setArenaSection] = useState<"duels" | "dsa">("duels");
+  const [arenaSection, setArenaSection] = useState<"duels" | "bughunt" | "dsa">(
+    "duels",
+  );
   const [dsaAvailable, setDsaAvailable] = useState<boolean>(true);
   const [arenaMode, setArenaMode] = useState<ArenaMode>("ranked");
   const [untimedMode, setUntimedMode] = useState(false);
@@ -1209,12 +1219,13 @@ export default function BossArenaPage() {
         {!battle && !pvpRoom ? (
           <>
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] pb-4">
-              <div className="flex items-center gap-6">
+              <div className="flex flex-wrap items-center gap-6">
                 {(
                   [
                     { id: "duels", label: "01 · Duels & Bosses" },
+                    { id: "bughunt", label: "02 · Bug Hunt" },
                     ...(dsaAvailable
-                      ? [{ id: "dsa", label: "02 · DSA Practice (250)" } as const]
+                      ? [{ id: "dsa", label: "03 · DSA Practice (250)" } as const]
                       : []),
                   ] as const
                 ).map((item) => {
@@ -1253,7 +1264,9 @@ export default function BossArenaPage() {
               )}
             </div>
 
-            {arenaSection === "dsa" ? (
+            {arenaSection === "bughunt" ? (
+              <BugHuntSection onTelemetryRefresh={refreshLobby} />
+            ) : arenaSection === "dsa" ? (
               <DsaPracticeSection
                 userId={lobby?.user_id ?? null}
                 onTelemetryRefresh={refreshLobby}

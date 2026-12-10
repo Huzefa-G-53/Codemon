@@ -10,6 +10,8 @@ import argparse
 import asyncio
 import sys
 
+from app.services.bug_hunt_judge import judge_probe, validate_probe_input
+from app.services.counterexample_finder import outputs_match
 from app.services.domain_types import TestCaseSpec
 from app.services.pack_loader import (
     DEFAULT_TRACKS_DIR,
@@ -62,6 +64,28 @@ def validate_pack_structure(pack: CurriculumPackSpec) -> list[str]:
                 errors.append(
                     f"{concept.slug}/{ch.challenge_id}: difficulty_beta must be in [-2.0, 2.0]"
                 )
+        for bh in concept.bug_hunt_challenges:
+            total_lines = len(bh.ai_code.splitlines())
+            if not bh.bug_lines or any(not (1 <= ln <= total_lines) for ln in bh.bug_lines):
+                errors.append(
+                    f"{concept.slug}/{bh.challenge_id}: bug_lines {bh.bug_lines} out of range 1..{total_lines}"
+                )
+            if "code-review" not in bh.skill_tags:
+                errors.append(
+                    f"{concept.slug}/{bh.challenge_id}: skill_tags must include 'code-review'"
+                )
+            for idx, k_inp in enumerate(bh.known_breaking_inputs):
+                val = validate_probe_input(k_inp, bh.input_spec)
+                if not val.valid:
+                    errors.append(
+                        f"{concept.slug}/{bh.challenge_id}: known_breaking_inputs[{idx}] violates input_spec: {val.reason}"
+                    )
+            for idx, tc in enumerate(bh.sample_tests):
+                val = validate_probe_input(tc.stdin, bh.input_spec)
+                if not val.valid:
+                    errors.append(
+                        f"{concept.slug}/{bh.challenge_id}: sample_tests[{idx}] violates input_spec: {val.reason}"
+                    )
     return errors
 
 
@@ -202,6 +226,79 @@ async def run_sandbox_checks(
             )
         return None
 
+    async def _check_bug_hunt(bh) -> list[str]:
+        bh_errors: list[str] = []
+        sample_specs = [
+            TestCaseSpec(
+                stdin=tc.stdin,
+                expected_stdout=tc.expected_stdout,
+                is_hidden=False,
+            )
+            for tc in bh.sample_tests
+        ]
+
+        async def _run(code: str, specs: list[TestCaseSpec]):
+            async with sem:
+                return await execute_code(
+                    language=bh.language,
+                    source_code=code,
+                    test_cases=specs,
+                    time_limit_ms=2000,
+                    memory_limit_mb=128,
+                    sanitize=True,
+                )
+
+        # 1 & 2. Both reference_solution and ai_code must pass all sample_tests cleanly
+        ref_samples, ai_samples = await asyncio.gather(
+            _run(bh.reference_solution, sample_specs),
+            _run(bh.ai_code, sample_specs),
+        )
+
+        def _samples_ok(res) -> tuple[bool, str]:
+            if res.phase != "run" or res.timed_out or res.sanitizer_triggered or res.exit_code != 0:
+                return False, f"{res.phase} exit={res.exit_code} san={res.sanitizer_triggered} {res.stderr[:160]}"
+            for idx, tc in enumerate(bh.sample_tests):
+                if idx >= len(res.test_results):
+                    return False, f"missing sample test result #{idx}"
+                r = res.test_results[idx]
+                if r.stderr.strip() or not outputs_match(tc.expected_stdout, r.actual_stdout, bh.comparison_mode):
+                    return (
+                        False,
+                        f"sample #{idx} mismatch: expected {tc.expected_stdout.strip()!r}, got {r.actual_stdout.strip()!r} stderr={r.stderr[:120]!r}",
+                    )
+            return True, ""
+
+        ref_ok, ref_reason = _samples_ok(ref_samples)
+        if not ref_ok:
+            bh_errors.append(
+                f"BugHunt {bh.challenge_id} ({bh.language}) reference_solution FAILED sample_tests: {ref_reason}"
+            )
+        ai_ok, ai_reason = _samples_ok(ai_samples)
+        if not ai_ok:
+            bh_errors.append(
+                f"BugHunt {bh.challenge_id} ({bh.language}) ai_code FAILED sample_tests (bug is too obvious): {ai_reason}"
+            )
+
+        # 3. Every known_breaking_inputs entry satisfies input_spec, reference passes, ai_code breaks
+        for idx, inp in enumerate(bh.known_breaking_inputs):
+            val = validate_probe_input(inp, bh.input_spec)
+            if not val.valid:
+                bh_errors.append(
+                    f"BugHunt {bh.challenge_id} known_breaking_inputs[{idx}] invalid: {val.reason}"
+                )
+                continue
+            async with sem:
+                verdict = await judge_probe(bh, inp)
+            if verdict.verdict == "INVALID_INPUT":
+                bh_errors.append(
+                    f"BugHunt {bh.challenge_id} known_breaking_inputs[{idx}] failed reference oracle: {verdict.reason}"
+                )
+            elif verdict.verdict == "SURVIVED":
+                bh_errors.append(
+                    f"BugHunt {bh.challenge_id} ai_code unexpectedly SURVIVED known_breaking_inputs[{idx}] ({inp.strip()!r})"
+                )
+        return bh_errors
+
     async def _check_concept(concept) -> list[str]:
         q_tasks = [
             _check_question(q, lang)
@@ -220,14 +317,18 @@ async def run_sandbox_checks(
             for pitfall in concept.common_pitfalls
             if pitfall.buggy_code
         ]
-        q_results, p_results, a_results, f_results = await asyncio.gather(
+        bh_tasks = [_check_bug_hunt(bh) for bh in concept.bug_hunt_challenges]
+        q_results, p_results, a_results, f_results, bh_results = await asyncio.gather(
             asyncio.gather(*q_tasks),
             asyncio.gather(*p_tasks),
             asyncio.gather(*a_tasks),
             asyncio.gather(*f_tasks),
+            asyncio.gather(*bh_tasks),
         )
         c_errors = [err for err in (*q_results, *p_results, *f_results) if err is not None]
         for errs in a_results:
+            c_errors.extend(errs)
+        for errs in bh_results:
             c_errors.extend(errs)
         status = "OK" if not c_errors else f"{len(c_errors)} FAIL(s)"
         print(f"  [sandbox] {concept.slug}: {status}", flush=True)
@@ -254,14 +355,24 @@ async def _main_async(
         return 1
 
     all_errors: list[str] = []
+    seen_bh_ids: set[str] = set()
     for pack in packs:
         struct_errs = validate_pack_structure(pack)
+        for concept in pack.concepts:
+            for bh in concept.bug_hunt_challenges:
+                if bh.challenge_id in seen_bh_ids:
+                    struct_errs.append(
+                        f"Duplicate BugHunt challenge_id across packs: '{bh.challenge_id}'"
+                    )
+                seen_bh_ids.add(bh.challenge_id)
         all_errors.extend(struct_errs)
         total_q = sum(len(c.questions) for c in pack.concepts)
         total_a = sum(len(c.arena_challenges) for c in pack.concepts)
+        total_bh = sum(len(c.bug_hunt_challenges) for c in pack.concepts)
         print(
             f"[pack] {pack.track.track_id} v{pack.track.version}: "
-            f"{len(pack.concepts)} concepts, {total_q} questions, {total_a} arena challenges",
+            f"{len(pack.concepts)} concepts, {total_q} questions, {total_a} arena challenges, "
+            f"{total_bh} bug-hunt challenges",
             flush=True,
         )
         if run_sandbox and not struct_errs:

@@ -917,3 +917,200 @@ arena_challenges:
 
       '
     is_hidden: true
+bug_hunt_challenges:
+- challenge_id: binary-search-bh1
+  title: Bounded Range Binary Search
+  language: c
+  task_markdown: |
+    Given two integers `target` and `limit` (`0 <= target, limit <= 2000000000`), use binary search over `[0, limit]` to print `target` if `0 <= target <= limit`, otherwise `-1`.
+
+    ## Input Format
+    - Line 1: two integers `target` and `limit` (`0 <= target, limit <= 2000000000`)
+
+    ## Output Format
+    Print `target` if present in `[0, limit]`, else `-1`.
+  ai_code: |
+    #include <stdio.h>
+
+    int main(void) {
+        int target = 0, limit = 0;
+        if (scanf("%d %d", &target, &limit) != 2) return 0;
+        int lo = 0, hi = limit, ans = -1;
+        while (lo <= hi) {
+            // Compute midpoint of current search interval
+            int mid = (lo + hi) / 2;
+            if (mid == target) {
+                ans = mid;
+                break;
+            }
+            if (mid < target) lo = mid + 1;
+            else hi = mid - 1;
+        }
+        printf("%d\n", ans);
+        return 0;
+    }
+  reference_solution: |
+    #include <stdio.h>
+
+    int main(void) {
+        int target = 0, limit = 0;
+        if (scanf("%d %d", &target, &limit) != 2) return 0;
+        int lo = 0, hi = limit, ans = -1;
+        while (lo <= hi) {
+            int mid = lo + (hi - lo) / 2;
+            if (mid == target) {
+                ans = mid;
+                break;
+            }
+            if (mid < target) lo = mid + 1;
+            else hi = mid - 1;
+        }
+        printf("%d\n", ans);
+        return 0;
+    }
+  bug_lines:
+  - 9
+  bug_class: integer_overflow
+  error_tag: integer_overflow
+  input_spec:
+    input_kind: int_pair
+    max_stdin_chars: 64
+    constraints:
+      min_value: 0
+      max_value: 2000000000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: |
+      5 10
+    expected_stdout: |
+      5
+    is_hidden: false
+  - stdin: |
+      12 10
+    expected_stdout: |
+      -1
+    is_hidden: false
+  - stdin: |
+      0 0
+    expected_stdout: |
+      0
+    is_hidden: false
+  known_breaking_inputs:
+  - |
+    2000000000 2000000000
+  - |
+    1500000000 2000000000
+  hint_ladder:
+  - Notice the upper limit constraint allows values up to `2,000,000,000`.
+  - What happens when both `lo` and `hi` move into the upper half of `[0, 2000000000]`?
+  - Line 9 computes `(lo + hi) / 2`, overflowing 32-bit signed `int`.
+  explanation_markdown: |
+    Even though `target` and `limit` each fit in a signed 32-bit `int`, `lo + hi` exceeds `INT_MAX` (`2,147,483,647`) once `lo` advances past `1.07e9` while `hi` is near `2e9`.
+
+    Use `int mid = lo + (hi - lo) / 2;` so the intermediate difference never overflows.
+  difficulty_beta: -0.1
+  skill_tags:
+  - code-review
+  - midpoint-overflow-guard
+- challenge_id: binary-search-bh2
+  title: Last Non-Positive Element Index
+  language: python
+  task_markdown: |
+    Given a sorted array of `N` integers (`1 <= N <= 100`), print the 0-based index of the last element `<= 0`, or `-1` if every element is `> 0`.
+
+    ## Input Format
+    - Line 1: integer `N` (`1 <= N <= 100`)
+    - Line 2: `N` sorted space-separated integers (`-10000 <= a[i] <= 10000`)
+
+    ## Output Format
+    Print the 0-based index or `-1`.
+  ai_code: |
+    import sys
+
+    data = list(map(int, sys.stdin.read().split()))
+    n = data[0]
+    arr = data[1 : 1 + n]
+
+    if arr[0] > 0:
+        print(-1)
+    else:
+        lo, hi = 0, n - 1
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if arr[mid] <= 0:
+                lo = mid
+            else:
+                hi = mid - 1
+        print(lo)
+  reference_solution: |
+    import sys
+
+    data = list(map(int, sys.stdin.read().split()))
+    n = data[0]
+    arr = data[1 : 1 + n]
+
+    if arr[0] > 0:
+        print(-1)
+    else:
+        lo, hi = 0, n - 1
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if arr[mid] <= 0:
+                lo = mid
+            else:
+                hi = mid - 1
+        print(lo)
+  bug_lines:
+  - 12
+  - 14
+  bug_class: boundary_condition
+  error_tag: infinite_loop
+  input_spec:
+    input_kind: int_list
+    max_stdin_chars: 1024
+    constraints:
+      min_length: 1
+      max_length: 100
+      min_value: -10000
+      max_value: 10000
+      sorted: true
+  comparison_mode: exact
+  sample_tests:
+  - stdin: |
+      1
+      -5
+    expected_stdout: |
+      0
+    is_hidden: false
+  - stdin: |
+      3
+      1 2 3
+    expected_stdout: |
+      -1
+    is_hidden: false
+  - stdin: |
+      3
+      -3 1 5
+    expected_stdout: |
+      0
+    is_hidden: false
+  known_breaking_inputs:
+  - |
+    2
+    -1 0
+  - |
+    2
+    -2 5
+  hint_ladder:
+  - Check what happens when the search interval narrows down to two adjacent indices `[lo, lo + 1]`.
+  - When `hi == lo + 1`, what does floor division `(lo + hi) // 2` evaluate to?
+  - Line 12 computes `mid = lo` and line 14 sets `lo = mid`, leaving `[lo, hi]` unchanged forever.
+  explanation_markdown: |
+    When searching for the *rightmost* index satisfying `arr[mid] <= 0` using `lo = mid`, `mid` must be rounded *up* (`(lo + hi + 1) // 2`).
+
+    With floor division `(lo + hi) // 2`, any 2-element interval `[lo, lo + 1]` where `arr[lo] <= 0` sets `mid = lo` and `lo = mid`, creating an infinite loop.
+  difficulty_beta: 0.4
+  skill_tags:
+  - code-review
+  - search-space-invariants
+

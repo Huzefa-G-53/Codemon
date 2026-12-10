@@ -138,7 +138,14 @@ def evaluate_action_policy(
     # Group non-mentor events by skill_tag for Rules 2, 3, 4
     events_by_skill: dict[str, list[LearnerDiagnosticEvent]] = {}
     for ev in scoped_events:
-        if ev.source_mode in ("practice", "trace_checkpoint", "arena_pvp", "arena_bot", "arena_boss"):
+        if ev.source_mode in (
+            "practice",
+            "trace_checkpoint",
+            "arena_pvp",
+            "arena_bot",
+            "arena_boss",
+            "arena_bughunt",
+        ):
             for tag in ev.skill_tags or [f"{ev.concept_slug}:core"]:
                 events_by_skill.setdefault(tag, []).append(ev)
 

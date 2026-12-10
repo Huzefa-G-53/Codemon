@@ -32,6 +32,7 @@ SourceMode = Literal[
     "arena_bot",
     "arena_boss",
     "arena_dsa",
+    "arena_bughunt",
 ]
 DiagnosticOutcome = Literal[
     "pass",

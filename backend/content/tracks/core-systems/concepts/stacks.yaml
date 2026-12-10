@@ -958,3 +958,206 @@ arena_challenges:
 
       '
     is_hidden: true
+bug_hunt_challenges:
+- challenge_id: stacks-bh1
+  title: Previous Smaller Element Stack
+  language: c
+  task_markdown: |
+    Given `N` integers (`1 <= N <= 100`), for each index `i` print the nearest index `j < i` with `a[j] < a[i]`, or `-1` if no such index exists.
+
+    ## Input Format
+    - Line 1: integer `N` (`1 <= N <= 100`)
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+    ## Output Format
+    Print `N` space-separated indices.
+  ai_code: |
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(void) {
+        int n = 0;
+        if (scanf("%d", &n) != 1 || n <= 0) return 0;
+        int *a = (int *)malloc((size_t)n * sizeof(int));
+        int *st = (int *)malloc((size_t)n * sizeof(int));
+        for (int i = 0; i < n; i++) scanf("%d", &a[i]);
+        int top = 0;
+        // Push sentinel index -1 for empty-stack boundary
+        st[top++] = -1;
+        for (int i = 0; i < n; i++) {
+            while (top > 1 && a[st[top - 1]] >= a[i]) {
+                top--;
+            }
+            printf("%s%d", i ? " " : "", st[top - 1]);
+            st[top++] = i;
+        }
+        printf("\n");
+        free(st);
+        free(a);
+        return 0;
+    }
+  reference_solution: |
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(void) {
+        int n = 0;
+        if (scanf("%d", &n) != 1 || n <= 0) return 0;
+        int *a = (int *)malloc((size_t)n * sizeof(int));
+        int *st = (int *)malloc((size_t)(n + 1) * sizeof(int));
+        for (int i = 0; i < n; i++) scanf("%d", &a[i]);
+        int top = 0;
+        st[top++] = -1;
+        for (int i = 0; i < n; i++) {
+            while (top > 1 && a[st[top - 1]] >= a[i]) {
+                top--;
+            }
+            printf("%s%d", i ? " " : "", st[top - 1]);
+            st[top++] = i;
+        }
+        printf("\n");
+        free(st);
+        free(a);
+        return 0;
+    }
+  bug_lines:
+  - 8
+  - 18
+  bug_class: out_of_bounds
+  error_tag: out_of_bounds
+  input_spec:
+    input_kind: int_list
+    max_stdin_chars: 1024
+    constraints:
+      min_length: 1
+      max_length: 100
+      min_value: -100000
+      max_value: 100000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: |
+      3
+      3 1 2
+    expected_stdout: |
+      -1 -1 1
+    is_hidden: false
+  - stdin: |
+      4
+      4 3 2 1
+    expected_stdout: |
+      -1 -1 -1 -1
+    is_hidden: false
+  known_breaking_inputs:
+  - |
+    1
+    5
+  - |
+    3
+    1 2 3
+  hint_ladder:
+  - Think about how many items can sit on the stack simultaneously in the worst case.
+  - The sentinel `-1` occupies one slot before the loop even starts pushing `N` indices.
+  - On a single element or strictly increasing input, `st` needs capacity `N + 1`, so line 18 writes past `st[n - 1]`.
+  explanation_markdown: |
+    The AI allocates `st` with capacity `N`, forgetting that pushing the sentinel `-1` before the loop means the stack can hold up to `N + 1` elements simultaneously when no indices are popped (for example, `N = 1` or any strictly decreasing array).
+
+    Writing `st[top++] = i` when `top == N` triggers a heap-buffer-overflow caught by AddressSanitizer. Allocating `(N + 1) * sizeof(int)` fixes the overflow.
+  difficulty_beta: 0.5
+  skill_tags:
+  - code-review
+  - lifo-state-matching
+  - memory-safety
+- challenge_id: stacks-bh2
+  title: Bracket Balance Verifier
+  language: python
+  task_markdown: |
+    Given a bracket string consisting only of `()[]{}`, print `VALID` if all brackets match in proper LIFO order, otherwise print `INVALID`.
+
+    ## Input Format
+    - Line 1: string `s` of length `1..200` using characters `()[]{}`
+
+    ## Output Format
+    Print `VALID` or `INVALID`.
+  ai_code: |
+    import sys
+
+    s = sys.stdin.read().strip()
+    pairs = {")": "(", "]": "[", "}": "{"}
+    stack = []
+    valid = True
+
+    for ch in s:
+        if ch in "([{":
+            stack.append(ch)
+        elif ch in pairs:
+            # Match closing bracket against top of stack
+            if stack[-1] != pairs[ch]:
+                valid = False
+                break
+            stack.pop()
+
+    print("VALID" if valid and not stack else "INVALID")
+  reference_solution: |
+    import sys
+
+    s = sys.stdin.read().strip()
+    pairs = {")": "(", "]": "[", "}": "{"}
+    stack = []
+    valid = True
+
+    for ch in s:
+        if ch in "([{":
+            stack.append(ch)
+        elif ch in pairs:
+            if not stack or stack[-1] != pairs[ch]:
+                valid = False
+                break
+            stack.pop()
+
+    print("VALID" if valid and not stack else "INVALID")
+  bug_lines:
+  - 13
+  bug_class: empty_container_guard
+  error_tag: out_of_bounds
+  input_spec:
+    input_kind: string
+    max_stdin_chars: 256
+    constraints:
+      min_length: 1
+      max_length: 200
+      allowed_charset: "()[]{}"
+  comparison_mode: exact
+  sample_tests:
+  - stdin: |
+      ({[]})
+    expected_stdout: |
+      VALID
+    is_hidden: false
+  - stdin: |
+      ([)]
+    expected_stdout: |
+      INVALID
+    is_hidden: false
+  - stdin: |
+      ((
+    expected_stdout: |
+      INVALID
+    is_hidden: false
+  known_breaking_inputs:
+  - |
+    )
+  - |
+    ())
+  hint_ladder:
+  - All sample inputs either matched every closing bracket or failed when the stack still held an opener.
+  - What happens when a closing bracket arrives while the stack has zero elements?
+  - Line 13 indexes `stack[-1]` without checking `if not stack:` first.
+  explanation_markdown: |
+    When encountering a closing bracket (`)`, `]`, `}`), the AI checks `stack[-1] != pairs[ch]` without guarding against an empty stack.
+
+    Any input with an unmatched closing bracket when the stack is empty (such as `)` or `())`) raises `IndexError: list index out of range`. Checking `if not stack or stack[-1] != pairs[ch]:` fixes the crash.
+  difficulty_beta: -0.3
+  skill_tags:
+  - code-review
+  - empty-stack-guard
+

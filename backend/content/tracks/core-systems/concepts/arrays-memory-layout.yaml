@@ -913,3 +913,200 @@ arena_challenges:
 
       '
     is_hidden: true
+bug_hunt_challenges:
+- challenge_id: arrays-memory-layout-bh1
+  title: Contiguous Zero-Run Counter
+  language: c
+  task_markdown: |
+    Given `N` integers (`1 <= N <= 100`), count how many maximal contiguous runs of `0`s exist in the array.
+
+    ## Input Format
+    - Line 1: integer `N` (`1 <= N <= 100`)
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+    ## Output Format
+    Print the integer count of zero runs.
+  ai_code: |
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(void) {
+        int n = 0;
+        if (scanf("%d", &n) != 1 || n <= 0) return 0;
+        int *a = (int *)malloc((size_t)n * sizeof(int));
+        for (int i = 0; i < n; i++) scanf("%d", &a[i]);
+        int runs = 0;
+        for (int i = 0; i < n; i++) {
+            if (a[i] == 0) {
+                runs++;
+                // Advance past all consecutive zeros in this run
+                while (a[i + 1] == 0) {
+                    i++;
+                }
+            }
+        }
+        printf("%d\n", runs);
+        free(a);
+        return 0;
+    }
+  reference_solution: |
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(void) {
+        int n = 0;
+        if (scanf("%d", &n) != 1 || n <= 0) return 0;
+        int *a = (int *)malloc((size_t)n * sizeof(int));
+        for (int i = 0; i < n; i++) scanf("%d", &a[i]);
+        int runs = 0;
+        for (int i = 0; i < n; i++) {
+            if (a[i] == 0) {
+                runs++;
+                while (i + 1 < n && a[i + 1] == 0) {
+                    i++;
+                }
+            }
+        }
+        printf("%d\n", runs);
+        free(a);
+        return 0;
+    }
+  bug_lines:
+  - 14
+  bug_class: off_by_one
+  error_tag: out_of_bounds
+  input_spec:
+    input_kind: int_list
+    max_stdin_chars: 1024
+    constraints:
+      min_length: 1
+      max_length: 100
+      min_value: -100000
+      max_value: 100000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: |
+      6
+      1 0 0 2 0 1
+    expected_stdout: |
+      2
+    is_hidden: false
+  - stdin: |
+      3
+      1 2 3
+    expected_stdout: |
+      0
+    is_hidden: false
+  known_breaking_inputs:
+  - |
+    1
+    0
+  - |
+    2
+    1 0
+  hint_ladder:
+  - Look closely at the end of the array rather than the middle.
+  - What happens when the last element `a[n - 1]` is `0`?
+  - Line 14 checks `a[i + 1] == 0` without first ensuring `i + 1 < n`.
+  explanation_markdown: |
+    Whenever a zero run ends at the final index `n - 1`, `while (a[i + 1] == 0)` reads `a[n]` one element past the allocated buffer.
+
+    Sample tests ended with non-zero elements, hiding the out-of-bounds read. Guarding the condition with `i + 1 < n && a[i + 1] == 0` fixes the memory safety bug.
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - index-bounds
+- challenge_id: arrays-memory-layout-bh2
+  title: 64-Bit Array Sum Accumulator
+  language: c
+  task_markdown: |
+    Given `N` 32-bit signed integers (`1 <= N <= 100`, each in `[-2000000000, 2000000000]`), compute and print their exact 64-bit sum.
+
+    ## Input Format
+    - Line 1: integer `N` (`1 <= N <= 100`)
+    - Line 2: `N` space-separated integers (`-2000000000 <= a[i] <= 2000000000`)
+
+    ## Output Format
+    Print the exact sum as a 64-bit integer.
+  ai_code: |
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(void) {
+        int n = 0;
+        if (scanf("%d", &n) != 1 || n <= 0) return 0;
+        int *a = (int *)malloc((size_t)n * sizeof(int));
+        for (int i = 0; i < n; i++) scanf("%d", &a[i]);
+        // Accumulate array sum and print 64-bit result
+        int sum = 0;
+        for (int i = 0; i < n; i++) {
+            sum += a[i];
+        }
+        printf("%lld\n", (long long)sum);
+        free(a);
+        return 0;
+    }
+  reference_solution: |
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    int main(void) {
+        int n = 0;
+        if (scanf("%d", &n) != 1 || n <= 0) return 0;
+        int *a = (int *)malloc((size_t)n * sizeof(int));
+        for (int i = 0; i < n; i++) scanf("%d", &a[i]);
+        long long sum = 0;
+        for (int i = 0; i < n; i++) {
+            sum += a[i];
+        }
+        printf("%lld\n", sum);
+        free(a);
+        return 0;
+    }
+  bug_lines:
+  - 10
+  - 12
+  bug_class: integer_overflow
+  error_tag: integer_overflow
+  input_spec:
+    input_kind: int_list
+    max_stdin_chars: 2048
+    constraints:
+      min_length: 1
+      max_length: 100
+      min_value: -2000000000
+      max_value: 2000000000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: |
+      3
+      1 2 3
+    expected_stdout: |
+      6
+    is_hidden: false
+  - stdin: |
+      4
+      -5 10 -3 8
+    expected_stdout: |
+      10
+    is_hidden: false
+  known_breaking_inputs:
+  - |
+    3
+    2000000000 2000000000 -2000000000
+  - |
+    2
+    2000000000 2000000000
+  hint_ladder:
+  - Notice the allowed value range reaches +/- 2,000,000,000 per element.
+  - Printing `(long long)sum` at the end does not prevent overflow during accumulation.
+  - Line 10 declares `int sum = 0;`, causing signed 32-bit overflow on line 12.
+  explanation_markdown: |
+    Casting `sum` to `long long` inside `printf` only widens the result *after* the loop has already accumulated into a 32-bit signed `int`.
+
+    When two large numbers push the running total past `INT_MAX` (`2,147,483,647`), signed integer overflow occurs (undefined behavior caught by UBSan). Declaring `long long sum = 0;` prevents overflow.
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - integer-bounds
+

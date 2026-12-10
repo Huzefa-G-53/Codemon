@@ -11,7 +11,13 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 import yaml
 
-from app.services.domain_types import ConceptType, Language, TestCaseSpec
+from app.services.domain_types import (
+    BugClass,
+    ConceptType,
+    ErrorTag,
+    Language,
+    TestCaseSpec,
+)
 
 DEFAULT_TRACKS_DIR = Path(__file__).resolve().parents[2] / "content" / "tracks"
 
@@ -162,6 +168,79 @@ class PackArenaChallengeSpec(BaseModel):
         return self
 
 
+_BUG_HUNT_MARKER_RE = re.compile(r"\b(?:TODO|FIXME|BUG)\b", re.IGNORECASE)
+
+
+class BugHuntConstraintsSpec(BaseModel):
+    min_value: int | None = None
+    max_value: int | None = None
+    min_length: int | None = Field(default=None, ge=0)
+    max_length: int | None = Field(default=None, ge=0)
+    min_rows: int | None = Field(default=None, ge=1)
+    max_rows: int | None = Field(default=None, ge=1)
+    min_cols: int | None = Field(default=None, ge=1)
+    max_cols: int | None = Field(default=None, ge=1)
+    allowed_charset: str | None = None
+    sorted: bool = False
+    distinct: bool = False
+    extra_header_ints: int = Field(default=0, ge=0, le=2)
+    extra_min_value: int | None = None
+    extra_max_value: int | None = None
+
+
+class BugHuntInputSpec(BaseModel):
+    input_kind: Literal["int_list", "int_pair", "single_int", "string", "matrix_2d"]
+    max_stdin_chars: int = Field(default=512, ge=1, le=16384)
+    constraints: BugHuntConstraintsSpec = Field(default_factory=BugHuntConstraintsSpec)
+
+
+class PackBugHuntChallengeSpec(BaseModel):
+    challenge_id: str = Field(..., min_length=1)
+    title: str = Field(..., min_length=1)
+    language: Language
+    task_markdown: str = Field(..., min_length=1)
+    ai_code: str = Field(..., min_length=1)
+    reference_solution: str = Field(..., min_length=1)
+    bug_lines: list[int] = Field(..., min_length=1, max_length=3)
+    bug_class: BugClass
+    error_tag: ErrorTag
+    input_spec: BugHuntInputSpec
+    comparison_mode: Literal["exact", "float_tol", "unordered_lines"] = "exact"
+    sample_tests: list[PackTestCaseSpec] = Field(..., min_length=1)
+    known_breaking_inputs: list[str] = Field(..., min_length=1)
+    hint_ladder: list[str] = Field(..., min_length=3, max_length=3)
+    explanation_markdown: str = Field(..., min_length=1)
+    difficulty_beta: float = Field(default=0.4, ge=-2.0, le=2.0)
+    skill_tags: list[str] = Field(default_factory=lambda: ["code-review"])
+
+    @model_validator(mode="after")
+    def _validate_bug_hunt_fields(self) -> "PackBugHuntChallengeSpec":
+        total_lines = len(self.ai_code.splitlines())
+        for ln in self.bug_lines:
+            if not (1 <= int(ln) <= total_lines):
+                raise ValueError(
+                    f"BugHunt {self.challenge_id}: bug_line {ln} outside ai_code line range 1..{total_lines}"
+                )
+        if _BUG_HUNT_MARKER_RE.search(self.ai_code):
+            raise ValueError(
+                f"BugHunt {self.challenge_id}: ai_code must not contain TODO/FIXME/BUG markers"
+            )
+        if any(not str(h).strip() for h in self.hint_ladder):
+            raise ValueError(
+                f"BugHunt {self.challenge_id}: hint_ladder must contain 3 non-empty hints"
+            )
+        cleaned_tags = [str(t).strip() for t in self.skill_tags if str(t).strip()]
+        if len(cleaned_tags) != len(self.skill_tags):
+            raise ValueError(
+                f"BugHunt {self.challenge_id}: skill_tags cannot contain blank strings"
+            )
+        if "code-review" not in cleaned_tags:
+            raise ValueError(
+                f"BugHunt {self.challenge_id}: skill_tags must include 'code-review'"
+            )
+        return self
+
+
 class CommonPitfallSpec(BaseModel):
     id: str = ""
     label: str = Field(..., min_length=1)
@@ -201,6 +280,7 @@ class PackConceptSpec(BaseModel):
     common_pitfalls: list[CommonPitfallSpec] = Field(default_factory=list)
     questions: list[PackQuestionSpec] = Field(..., min_length=1)
     arena_challenges: list[PackArenaChallengeSpec] = Field(default_factory=list)
+    bug_hunt_challenges: list[PackBugHuntChallengeSpec] = Field(default_factory=list)
 
     @field_validator("common_pitfalls", mode="before")
     @classmethod
@@ -422,6 +502,9 @@ def _item_skill_tags_index() -> dict[str, list[str]]:
             for ch in concept.arena_challenges:
                 if ch.skill_tags:
                     index[ch.challenge_id] = list(ch.skill_tags)
+            for bh in concept.bug_hunt_challenges:
+                if bh.skill_tags:
+                    index[bh.challenge_id] = list(bh.skill_tags)
     return index
 
 
@@ -443,6 +526,8 @@ def _item_difficulty_beta_index() -> dict[str, float]:
                 index[q.id] = q.resolved_difficulty_beta
             for ch in concept.arena_challenges:
                 index[ch.challenge_id] = ch.resolved_difficulty_beta
+            for bh in concept.bug_hunt_challenges:
+                index[bh.challenge_id] = float(bh.difficulty_beta)
     return index
 
 
@@ -539,3 +624,39 @@ def _concept_grounding_index() -> dict[str, dict[str, Any]]:
 def get_concept_grounding(slug: str) -> dict[str, Any]:
     """Return curated curriculum grounding metadata for a concept slug."""
     return dict(_concept_grounding_index().get(slug, {}))
+
+
+@lru_cache(maxsize=1)
+def _bug_hunt_challenges_index() -> list[tuple[str, str, PackBugHuntChallengeSpec]]:
+    items: list[tuple[str, str, PackBugHuntChallengeSpec]] = []
+    try:
+        packs = load_all_tracks()
+    except Exception:
+        return items
+    for pack in packs:
+        for concept in pack.concepts:
+            for bh in concept.bug_hunt_challenges:
+                items.append((concept.slug, concept.title, bh))
+    return items
+
+
+@lru_cache(maxsize=1)
+def _bug_hunt_by_id_index() -> dict[str, tuple[str, str, PackBugHuntChallengeSpec]]:
+    return {bh.challenge_id: (slug, title, bh) for slug, title, bh in _bug_hunt_challenges_index()}
+
+
+def list_bug_hunt_challenges(
+    concept_slug: str | None = None,
+) -> list[tuple[str, str, PackBugHuntChallengeSpec]]:
+    """Return all Bug Hunt challenges as (concept_slug, concept_title, spec), optionally filtered."""
+    items = _bug_hunt_challenges_index()
+    if concept_slug:
+        return [item for item in items if item[0] == concept_slug]
+    return list(items)
+
+
+def get_bug_hunt_challenge(
+    challenge_id: str,
+) -> tuple[str, str, PackBugHuntChallengeSpec] | None:
+    """Return (concept_slug, concept_title, spec) for a Bug Hunt challenge_id, or None."""
+    return _bug_hunt_by_id_index().get(challenge_id)

@@ -109,3 +109,5 @@ export function AnimatedNumber({
     </span>
   );
 }
+
+export const NumberTicker = AnimatedNumber;

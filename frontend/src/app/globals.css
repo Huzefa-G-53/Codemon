@@ -385,6 +385,22 @@ html.js-motion [data-reveal-init="hidden"] {
   border-left: 2px solid var(--danger);
 }
 
+.codemon-bughunt-suspect-line {
+  background-color: rgba(245, 158, 11, 0.16);
+  border-left: 3px solid #f59e0b;
+}
+
+.codemon-bughunt-suspect-glyph {
+  background-color: #f59e0b;
+  border-radius: 9999px;
+  margin-left: 4px;
+}
+
+.codemon-bughunt-true-bug-line {
+  background-color: rgba(224, 79, 51, 0.22);
+  border-left: 3px solid #e04f33;
+}
+
 /* Minimal scrollbar */
 ::-webkit-scrollbar {
   width: 5px;

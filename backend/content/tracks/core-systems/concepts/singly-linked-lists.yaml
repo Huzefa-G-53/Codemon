@@ -1094,3 +1094,300 @@ arena_challenges:
 
       '
     is_hidden: true
+bug_hunt_challenges:
+- challenge_id: singly-linked-lists-bh1
+  title: Filter Negative List Nodes
+  language: c
+  task_markdown: |
+    Given `N` integers (`1 <= N <= 100`), build a singly linked list, delete and free every node whose value is strictly negative (`val < 0`), and print the sum of the remaining node values.
+
+    ## Input Format
+    - Line 1: integer `N` (`1 <= N <= 100`)
+    - Line 2: `N` space-separated integers (`-100000 <= val <= 100000`)
+
+    ## Output Format
+    Print the integer sum of non-negative nodes (`0` if all nodes were removed).
+  ai_code: |
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    typedef struct Node {
+        int val;
+        int id;
+        char tag[16];
+        struct Node *next;
+    } Node;
+
+    int main(void) {
+        int n = 0;
+        if (scanf("%d", &n) != 1 || n <= 0) return 0;
+        Node *head = NULL, *tail = NULL;
+        for (int i = 0; i < n; i++) {
+            int x = 0;
+            scanf("%d", &x);
+            Node *node = (Node *)malloc(sizeof(Node));
+            node->val = x;
+            node->id = i;
+            node->tag[0] = '\0';
+            node->next = NULL;
+            if (!head) head = tail = node;
+            else { tail->next = node; tail = node; }
+        }
+        Node dummy = {0, 0, "", head};
+        Node *prev = &dummy;
+        for (Node *cur = head; cur != NULL; cur = cur->next) {
+            if (cur->val < 0) {
+                prev->next = cur->next;
+                free(cur);
+            } else {
+                prev = cur;
+            }
+        }
+        long long sum = 0;
+        for (Node *cur = dummy.next; cur != NULL; ) {
+            sum += cur->val;
+            Node *nxt = cur->next;
+            free(cur);
+            cur = nxt;
+        }
+        printf("%lld\n", sum);
+        return 0;
+    }
+  reference_solution: |
+    #include <stdio.h>
+    #include <stdlib.h>
+
+    typedef struct Node {
+        int val;
+        int id;
+        char tag[16];
+        struct Node *next;
+    } Node;
+
+    int main(void) {
+        int n = 0;
+        if (scanf("%d", &n) != 1 || n <= 0) return 0;
+        Node *head = NULL, *tail = NULL;
+        for (int i = 0; i < n; i++) {
+            int x = 0;
+            scanf("%d", &x);
+            Node *node = (Node *)malloc(sizeof(Node));
+            node->val = x;
+            node->id = i;
+            node->tag[0] = '\0';
+            node->next = NULL;
+            if (!head) head = tail = node;
+            else { tail->next = node; tail = node; }
+        }
+        Node dummy = {0, 0, "", head};
+        Node *prev = &dummy;
+        for (Node *cur = head; cur != NULL; ) {
+            Node *nxt = cur->next;
+            if (cur->val < 0) {
+                prev->next = nxt;
+                free(cur);
+            } else {
+                prev = cur;
+            }
+            cur = nxt;
+        }
+        long long sum = 0;
+        for (Node *cur = dummy.next; cur != NULL; ) {
+            sum += cur->val;
+            Node *nxt = cur->next;
+            free(cur);
+            cur = nxt;
+        }
+        printf("%lld\n", sum);
+        return 0;
+    }
+  bug_lines:
+  - 28
+  - 31
+  bug_class: use_after_free
+  error_tag: memory_corruption
+  input_spec:
+    input_kind: int_list
+    max_stdin_chars: 1024
+    constraints:
+      min_length: 1
+      max_length: 100
+      min_value: -100000
+      max_value: 100000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: |
+      3
+      4 1 5
+    expected_stdout: |
+      10
+    is_hidden: false
+  - stdin: |
+      2
+      0 7
+    expected_stdout: |
+      7
+    is_hidden: false
+  known_breaking_inputs:
+  - |
+    1
+    -1
+  - |
+    2
+    5 -1
+  hint_ladder:
+  - Both sample tests contain only non-negative values, so the deletion branch never ran.
+  - Trace the `for` loop header immediately after `free(cur)` executes.
+  - Line 31 frees `cur`, and then line 28's increment expression `cur = cur->next` reads from the freed pointer.
+  explanation_markdown: |
+    Inside the `for` loop, `free(cur)` releases the node before the loop-step expression `cur = cur->next` executes.
+
+    Dereferencing `cur->next` after `free(cur)` is a classic heap-use-after-free caught by AddressSanitizer. Save `Node *nxt = cur->next;` before calling `free(cur)` and advance with `cur = nxt`.
+  difficulty_beta: 0.4
+  skill_tags:
+  - code-review
+  - node-traversal
+  - memory-safety
+- challenge_id: singly-linked-lists-bh2
+  title: Deduplicate Sorted Linked List
+  language: cpp
+  task_markdown: |
+    Given `N` sorted integers (`0 <= N <= 100`), build a singly linked list, remove duplicate values so each distinct integer appears once, and print the list (or `EMPTY` if `N = 0`).
+
+    ## Input Format
+    - Line 1: integer `N` (`0 <= N <= 100`)
+    - Line 2 (if `N > 0`): `N` sorted integers (`-10000 <= val <= 10000`)
+
+    ## Output Format
+    Print the deduplicated space-separated values, or `EMPTY`.
+  ai_code: |
+    #include <iostream>
+
+    struct Node {
+        int val;
+        Node* next;
+        Node(int v) : val(v), next(nullptr) {}
+    };
+
+    int main() {
+        int n = 0;
+        if (!(std::cin >> n)) return 0;
+        if (n == 0) {
+            std::cout << "EMPTY\n";
+            return 0;
+        }
+        Node *head = nullptr, *tail = nullptr;
+        for (int i = 0; i < n; ++i) {
+            int x;
+            std::cin >> x;
+            Node* node = new Node(x);
+            if (!head) head = tail = node;
+            else { tail->next = node; tail = node; }
+        }
+        Node* cur = head;
+        while (cur && cur->next) {
+            if (cur->val == cur->next->val) {
+                Node* dup = cur->next;
+                cur->next = dup->next;
+                delete dup;
+            }
+            cur = cur->next;
+        }
+        for (Node* p = head; p; ) {
+            std::cout << p->val << (p->next ? " " : "");
+            Node* nxt = p->next;
+            delete p;
+            p = nxt;
+        }
+        std::cout << "\n";
+        return 0;
+    }
+  reference_solution: |
+    #include <iostream>
+
+    struct Node {
+        int val;
+        Node* next;
+        Node(int v) : val(v), next(nullptr) {}
+    };
+
+    int main() {
+        int n = 0;
+        if (!(std::cin >> n)) return 0;
+        if (n == 0) {
+            std::cout << "EMPTY\n";
+            return 0;
+        }
+        Node *head = nullptr, *tail = nullptr;
+        for (int i = 0; i < n; ++i) {
+            int x;
+            std::cin >> x;
+            Node* node = new Node(x);
+            if (!head) head = tail = node;
+            else { tail->next = node; tail = node; }
+        }
+        Node* cur = head;
+        while (cur && cur->next) {
+            if (cur->val == cur->next->val) {
+                Node* dup = cur->next;
+                cur->next = dup->next;
+                delete dup;
+            } else {
+                cur = cur->next;
+            }
+        }
+        for (Node* p = head; p; ) {
+            std::cout << p->val << (p->next ? " " : "");
+            Node* nxt = p->next;
+            delete p;
+            p = nxt;
+        }
+        std::cout << "\n";
+        return 0;
+    }
+  bug_lines:
+  - 31
+  bug_class: duplicate_handling
+  error_tag: logic_mismatch
+  input_spec:
+    input_kind: int_list
+    max_stdin_chars: 1024
+    constraints:
+      min_length: 0
+      max_length: 100
+      min_value: -10000
+      max_value: 10000
+      sorted: true
+  comparison_mode: exact
+  sample_tests:
+  - stdin: |
+      4
+      1 1 2 3
+    expected_stdout: |
+      1 2 3
+    is_hidden: false
+  - stdin: |
+      0
+    expected_stdout: |
+      EMPTY
+    is_hidden: false
+  known_breaking_inputs:
+  - |
+    3
+    1 1 1
+  - |
+    4
+    2 2 2 3
+  hint_ladder:
+  - Sample inputs had at most two consecutive copies of any value.
+  - What happens after deleting one duplicate node when a third identical node follows?
+  - Line 31 advances `cur = cur->next` unconditionally instead of only in an `else` branch.
+  explanation_markdown: |
+    After deleting `cur->next`, the loop still executes `cur = cur->next`, moving onto the *next* copy instead of staying at `cur` to compare against the newly linked `cur->next`.
+
+    Any run of 3 or more identical elements (like `1 1 1`) leaves duplicates behind. Wrapping `cur = cur->next` in `else` fixes the bug.
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - node-traversal
+

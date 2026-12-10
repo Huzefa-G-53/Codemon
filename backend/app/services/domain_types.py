@@ -42,6 +42,19 @@ ErrorTag = Literal[
     "type_or_symbol",
     "logic_mismatch",
 ]
+BugClass = Literal[
+    "off_by_one",
+    "empty_container_guard",
+    "boundary_condition",
+    "use_after_free",
+    "out_of_bounds",
+    "integer_overflow",
+    "uninitialized_read",
+    "aliasing_mutation",
+    "wrong_operator",
+    "missing_base_case",
+    "duplicate_handling",
+]
 PedagogyStrategy = Literal["analogy_first", "step_trace", "socratic_hint"]
 
 

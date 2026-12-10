@@ -45,6 +45,19 @@ export interface CohortBenchmark {
   cohort_median_debug_sec: number | null;
 }
 
+export interface CodeReviewStats {
+  attempts_completed: number;
+  attempts_abandoned: number;
+  total_attempts: number;
+  clean_solves: number;
+  average_score: number | null;
+  best_score: number | null;
+  location_accuracy: number;
+  bug_class_accuracy: number;
+  code_review_theta: number | null;
+  code_review_classification: string | null;
+}
+
 export interface AnalyticsOverview {
   hint_dependency_decay: HintDependencyDecay;
   debug_velocity: DebugVelocity;
@@ -52,4 +65,5 @@ export interface AnalyticsOverview {
   retention_health: RetentionHealth;
   concept_breakdown: ConceptAnalytics[];
   cohort_benchmark: CohortBenchmark;
+  code_review?: CodeReviewStats;
 }

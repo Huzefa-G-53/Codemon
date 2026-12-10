@@ -18,7 +18,7 @@ Codemon helps learners build durable programming mastery—especially in manual 
 
 - **Decoupled Cognitive Orchestration:** The LLM is strictly a rendering engine, not the pedagogical brain. A deterministic FastAPI backend tracks concept-level mastery via Bayesian Knowledge Tracing (BKT), classifies compiler/runtime errors, and compiles learner state into structured XML prompts.
 - **Two-Stage Learn-First Studio then Socratic Practice IDE:** Learners build intuition in `Learn Topic` (interactive memory diagrams, coordinated lesson beats, offline lecture markdown, optional neural voice TTS, and scratchpad execution/tracing) before switching to `Practice Problems` (Socratic Coach mode that guards solutions).
-- **BKT-Powered FIFA Concept Cards, Boss Raids, 1v1 Duels & DSA Arena:** Concept mastery and telemetry dynamically compute FIFA-style OVR ratings (`40–99`), rarity tiers (`BRONZE`–`FOIL`), and 6 sub-stats (`LOG`, `MEM`, `SYN`, `DBG`, `TRC`, `PWR`) for solo boss raids (separate from ranked Elo), authenticated 1v1 friend rooms, ranked matchmaking, and optional 250-problem DSA practice.
+- **BKT-Powered FIFA Concept Cards, Boss Raids, Bug Hunt, 1v1 Duels & DSA Arena:** Concept mastery and telemetry dynamically compute FIFA-style OVR ratings (`40–99`), rarity tiers (`BRONZE`–`FOIL`), and 6 sub-stats (`LOG`, `MEM`, `SYN`, `DBG`, `TRC`, `PWR`) for solo boss raids (separate from ranked Elo), Bug Hunt adversarial code-review practice ("Break the AI's Code" with ASan/UBSan probing and `code-review` M-Elo/FSRS tracking), authenticated 1v1 friend rooms, ranked matchmaking, and optional 250-problem DSA practice.
 
 ## Operating Context
 

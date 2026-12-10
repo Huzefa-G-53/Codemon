@@ -14,7 +14,7 @@ _SANITIZER_PATTERNS: list[tuple[ErrorTag, re.Pattern[str]]] = [
     (
         "memory_corruption",
         re.compile(
-            r"AddressSanitizer:\s*(?:heap-use-after-free|stack-use-after-return|double-free|attempting free on address which was not malloc|new-delete-type-mismatch|alloc-dealloc-mismatch)",
+            r"AddressSanitizer:\s*(?:heap-use-after-free|stack-use-after-return|stack-use-after-scope|double-free|attempting free on address which was not malloc|new-delete-type-mismatch|alloc-dealloc-mismatch)",
             re.IGNORECASE,
         ),
     ),

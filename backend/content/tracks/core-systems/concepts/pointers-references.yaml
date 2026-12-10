@@ -881,3 +881,199 @@ arena_challenges:
 
       '
     is_hidden: true
+bug_hunt_challenges:
+- challenge_id: pointers-references-bh1
+  title: Pointer-Bound Absolute Value
+  language: c
+  task_markdown: |
+    Given a single integer `x` (`-100000 <= x <= 100000`), print `|x|` using a pointer to select the magnitude.
+
+    ## Input Format
+    - Line 1: single integer `x` (`-100000 <= x <= 100000`)
+
+    ## Output Format
+    Print `|x|`.
+  ai_code: |
+    #include <stdio.h>
+
+    int main(void) {
+        int x = 0;
+        if (scanf("%d", &x) != 1) return 0;
+        int *ptr = &x;
+        if (x < 0) {
+            // Bind pointer to negated magnitude
+            int mag = -x;
+            ptr = &mag;
+        }
+        printf("%d\n", *ptr);
+        return 0;
+    }
+  reference_solution: |
+    #include <stdio.h>
+
+    int main(void) {
+        int x = 0;
+        if (scanf("%d", &x) != 1) return 0;
+        int mag = x < 0 ? -x : x;
+        int *ptr = &mag;
+        printf("%d\n", *ptr);
+        return 0;
+    }
+  bug_lines:
+  - 9
+  - 10
+  - 12
+  bug_class: use_after_free
+  error_tag: memory_corruption
+  input_spec:
+    input_kind: single_int
+    max_stdin_chars: 32
+    constraints:
+      min_value: -100000
+      max_value: 100000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: |
+      5
+    expected_stdout: |
+      5
+    is_hidden: false
+  - stdin: |
+      0
+    expected_stdout: |
+      0
+    is_hidden: false
+  known_breaking_inputs:
+  - |
+    -1
+  - |
+    -5
+  hint_ladder:
+  - All visible tests passed non-negative numbers where the `if (x < 0)` branch was skipped.
+  - Check the lifetime of `mag` declared inside the `if` block.
+  - Line 10 points `ptr` at `mag`, whose lifetime ends at the closing brace before line 12 dereferences `*ptr`.
+  explanation_markdown: |
+    `mag` is an automatic variable scoped strictly to the `if (x < 0)` block. Once control leaves that block, `ptr` becomes a dangling stack pointer.
+
+    Dereferencing `*ptr` on line 12 triggers a `stack-use-after-scope` error in AddressSanitizer. Declare `mag` in the enclosing scope so its lifetime covers the `printf`.
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - dangling-pointer-guard
+  - memory-safety
+- challenge_id: pointers-references-bh2
+  title: Swap Min and Max via Pointers
+  language: cpp
+  task_markdown: |
+    Given `N` integers (`1 <= N <= 100`), find the first minimum element and the first maximum element, swap them in-place, and print the resulting array.
+
+    ## Input Format
+    - Line 1: integer `N` (`1 <= N <= 100`)
+    - Line 2: `N` space-separated integers (`-10000 <= a[i] <= 10000`)
+
+    ## Output Format
+    Print the `N` space-separated integers after the swap.
+  ai_code: |
+    #include <iostream>
+    #include <vector>
+
+    void swap_vals(int* a, int* b) {
+        // In-place swap without temporary variable
+        *a ^= *b;
+        *b ^= *a;
+        *a ^= *b;
+    }
+
+    int main() {
+        int n = 0;
+        if (!(std::cin >> n) || n <= 0) return 0;
+        std::vector<int> arr(n);
+        for (int i = 0; i < n; ++i) std::cin >> arr[i];
+        int min_idx = 0, max_idx = 0;
+        for (int i = 1; i < n; ++i) {
+            if (arr[i] < arr[min_idx]) min_idx = i;
+            if (arr[i] > arr[max_idx]) max_idx = i;
+        }
+        swap_vals(&arr[min_idx], &arr[max_idx]);
+        for (int i = 0; i < n; ++i) {
+            std::cout << arr[i] << (i + 1 < n ? " " : "");
+        }
+        std::cout << "\n";
+        return 0;
+    }
+  reference_solution: |
+    #include <iostream>
+    #include <vector>
+
+    void swap_vals(int* a, int* b) {
+        if (a == b) return;
+        int tmp = *a;
+        *a = *b;
+        *b = tmp;
+    }
+
+    int main() {
+        int n = 0;
+        if (!(std::cin >> n) || n <= 0) return 0;
+        std::vector<int> arr(n);
+        for (int i = 0; i < n; ++i) std::cin >> arr[i];
+        int min_idx = 0, max_idx = 0;
+        for (int i = 1; i < n; ++i) {
+            if (arr[i] < arr[min_idx]) min_idx = i;
+            if (arr[i] > arr[max_idx]) max_idx = i;
+        }
+        swap_vals(&arr[min_idx], &arr[max_idx]);
+        for (int i = 0; i < n; ++i) {
+            std::cout << arr[i] << (i + 1 < n ? " " : "");
+        }
+        std::cout << "\n";
+        return 0;
+    }
+  bug_lines:
+  - 6
+  - 7
+  - 8
+  bug_class: aliasing_mutation
+  error_tag: logic_mismatch
+  input_spec:
+    input_kind: int_list
+    max_stdin_chars: 1024
+    constraints:
+      min_length: 1
+      max_length: 100
+      min_value: -10000
+      max_value: 10000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: |
+      4
+      3 1 4 2
+    expected_stdout: |
+      3 4 1 2
+    is_hidden: false
+  - stdin: |
+      2
+      10 5
+    expected_stdout: |
+      5 10
+    is_hidden: false
+  known_breaking_inputs:
+  - |
+    1
+    5
+  - |
+    3
+    4 4 4
+  hint_ladder:
+  - Look at the `swap_vals` implementation when both pointers refer to the same array element.
+  - When can `min_idx` equal `max_idx`?
+  - When `a == b`, `*a ^= *b` on line 6 XORs the same memory location with itself, zeroing it out.
+  explanation_markdown: |
+    XOR swap assumes `a` and `b` point to distinct memory addresses. Whenever `min_idx == max_idx` (such as a 1-element array or an array of equal non-zero elements), `a` and `b` alias the exact same address, so `*a ^= *b` zeroes out the value.
+
+    Either guard `if (a == b) return;` or use a standard temporary variable `int tmp = *a; *a = *b; *b = tmp;`.
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - address-aliasing
+

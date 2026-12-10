@@ -149,6 +149,21 @@ async def rate_limit_execution(
     )
 
 
+async def rate_limit_bug_hunt_probe(
+    request: Request,
+    redis_client: aioredis.Redis = Depends(get_redis),
+) -> None:
+    """Sliding-window rate guard: max 20 Bug Hunt probes per 60s per learner."""
+    subject = _resolve_rate_limit_subject(request)
+    await check_sliding_window(
+        redis_client,
+        key=f"codemon:rl:bughunt:{subject}",
+        max_requests=20,
+        window_sec=60.0,
+        detail="Bug Hunt probe rate limit exceeded (max 20 per 60s)",
+    )
+
+
 async def rate_limit_mentor(
     request: Request,
     redis_client: aioredis.Redis = Depends(get_redis),
