@@ -6,11 +6,6 @@ import { ArrowRight, Menu, Minus, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/ds";
 import { Modal } from "@/components/ui/Modal";
 import { ScrollFlow } from "@/components/motion/ScrollFlow";
-import { ScrollProgressRail } from "@/components/motion/ScrollProgressRail";
-import { KineticScrollMarquee } from "@/components/motion/KineticScrollMarquee";
-import { ScrollMotionShowcase } from "@/components/motion/ScrollMotionShowcase";
-import { ScrollTextSweep } from "@/components/motion/ScrollTextSweep";
-import { SplitText } from "@/components/ui/SplitText";
 import { EditorialFooter } from "@/components/ui/EditorialFooter";
 import {
   FlowingCodeBackdrop,
@@ -178,7 +173,6 @@ export function PublicLandingPage() {
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--fg-primary)]">
-      <ScrollProgressRail />
       {/* Minimal Fixed Header */}
       <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg-canvas)]/95 backdrop-blur-md">
         <div className="editorial-shell flex h-16 items-center justify-between gap-4">
@@ -292,12 +286,12 @@ export function PublicLandingPage() {
                 <p className="text-sm font-medium text-[var(--fg-secondary)]">
                   22 Chapters · 250 DSA Drills
                 </p>
-                <SplitText
-                  as="h1"
-                  text="Code until it stays."
+                <h1
                   className="mt-4 font-normal leading-[0.98] tracking-[-0.04em] text-[var(--fg-primary)]"
                   style={{ fontSize: "clamp(2.8rem, 6.2vw, 5.4rem)" }}
-                />
+                >
+                  Code until it stays.
+                </h1>
                 <p className="mt-5 max-w-md text-base leading-[1.65] text-[var(--fg-secondary)] sm:text-[17px]">
                   Adaptive CS practice with isolated sandboxes and daily stdout verification.
                 </p>
@@ -387,24 +381,17 @@ export function PublicLandingPage() {
           </div>
         </section>
 
-        {/* 1B. COUNTER-SCROLLING KINETIC TYPOGRAPHY & TELEMETRY RIBBON */}
-        <KineticScrollMarquee />
-
-        {/* 1C. PINNED SCROLL-SCRUBBED MOTION GRAPHICS STORYBOARD */}
-        <ScrollMotionShowcase />
-
         {/* 2. METHOD TRIPTYCH */}
         <section className="band-light border-b border-[var(--border)] bg-[var(--bg-canvas)] py-20 text-[var(--fg-primary)] sm:py-28">
           <div className="editorial-shell">
             <ScrollFlow variant="headline" intensity={0.8}>
               <div className="flex flex-wrap items-end justify-between gap-4">
-                <SplitText
-                  as="h2"
-                  trigger="inView"
-                  text="Learn. Prove. Retain."
+                <h2
                   className="font-normal leading-[1.06] tracking-[-0.03em]"
                   style={{ fontSize: "clamp(1.75rem, 3.6vw, 3rem)" }}
-                />
+                >
+                  Learn. Prove. Retain.
+                </h2>
                 <button
                   type="button"
                   onClick={() => setInfoModal("engine")}
@@ -538,14 +525,6 @@ export function PublicLandingPage() {
             </div>
           </div>
         </section>
-
-        {/* 3B. SCROLL-SCRUBBED EDITORIAL TEXT SWEEP + VECTOR RETICLE */}
-        <ScrollTextSweep
-          eyebrow="Retention Architecture"
-          statement="Passive tutorials fade in days. Active memory traces, isolated container runs, and daily stdout calibration stay for good."
-          accentWords={["isolated", "daily", "stay"]}
-          caption="Built around Bayesian Knowledge Tracing and deterministic sandbox execution across 22 progressive chapters."
-        />
 
         {/* 4. FINAL CTA */}
         <section className="py-20 sm:py-28">

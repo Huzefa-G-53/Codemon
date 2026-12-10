@@ -12,10 +12,6 @@ import { Label } from "@/components/ui/Label";
 import { Meter } from "@/components/ui/Meter";
 import { Modal } from "@/components/ui/Modal";
 import { ScrollFlow } from "@/components/motion/ScrollFlow";
-import { ScrollProgressRail } from "@/components/motion/ScrollProgressRail";
-import { KineticScrollMarquee } from "@/components/motion/KineticScrollMarquee";
-import { ScrollMotionShowcase } from "@/components/motion/ScrollMotionShowcase";
-import { ScrollTextSweep } from "@/components/motion/ScrollTextSweep";
 import { Reveal } from "@/components/ui/Reveal";
 import { SplitText } from "@/components/ui/SplitText";
 import { Stat } from "@/components/ui/Stat";
@@ -168,7 +164,6 @@ export function StudioHome() {
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--fg-primary)]">
-      <ScrollProgressRail />
       <AppNavbar active="studio" transparentOverHero eloRating={elo} />
 
       <main>
@@ -351,22 +346,10 @@ export function StudioHome() {
           </div>
         </section>
 
-        {/* 00B — COUNTER-SCROLLING KINETIC TELEMETRY RIBBON */}
-        <KineticScrollMarquee
-          primaryTokens={[
-            "TRACE",
-            "COMPILE",
-            "VERIFY",
-            "MASTER",
-            "CALIBRATE",
-            "DUEL",
-          ]}
-        />
-
         {/* 01 — COGNITIVE TELEMETRY */}
         <section
           id="telemetry"
-          className="border-b border-[var(--border)] bg-[var(--bg-surface)] py-[var(--section-space)]"
+          className="overflow-x-clip border-b border-[var(--border)] bg-[var(--bg-surface)] py-[var(--section-space)]"
         >
           <div className="editorial-shell">
             <ScrollFlow variant="headline" intensity={0.8}>
@@ -452,25 +435,11 @@ export function StudioHome() {
           </div>
         </section>
 
-        {/* 02 — PINNED SCROLL-SCRUBBED MOTION GRAPHICS STORYBOARD */}
-        <ScrollMotionShowcase
-          eyebrow="02 / Pipeline in Motion"
-          title="How every chapter advances from prior to mastery."
-        />
-
-        {/* 03 — SCROLL-SCRUBBED RETENTION STATEMENT */}
-        <ScrollTextSweep
-          eyebrow="03 / Retention Loop"
-          statement="Measure every run against Bayesian mastery and resurface weak invariants before retention decays."
-          accentWords={["Bayesian", "weak", "decays."]}
-          caption={`Currently tracking ${masteredCount}/${totalChapters} mastered chapters at ${avgMasteryPct}% average BKT.`}
-        />
-
-        {/* 04 — CLOSING ARENA CTA */}
+        {/* 02 — CLOSING ARENA CTA */}
         <section className="band-dark bg-[var(--bg-canvas)] py-24 text-[var(--fg-primary)] sm:py-28">
           <div className="editorial-shell flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-end">
             <ScrollFlow variant="column-up" intensity={0.7}>
-              <Label index="04">Boss Arena</Label>
+              <Label index="02">Boss Arena</Label>
               <h2
                 className="mt-4 font-normal leading-[1.02] tracking-[-0.038em] text-[var(--fg-primary)]"
                 style={{ fontSize: "clamp(2.2rem, 4.6vw, 4rem)" }}

@@ -40,8 +40,10 @@ export function ScrollFlow({
   useEffect(() => {
     if (prefersReducedMotion || !ref.current) return;
     const el = ref.current;
-    // Slightly gentler travel on touch/mobile viewports to avoid edge overflow
-    const scale = (isTouchDevice ? 0.45 : 1) * intensity;
+    const isCompactViewport = window.innerWidth < 768;
+    // Slightly gentler travel on touch/narrow viewports and disable horizontal drift on narrow screens
+    const scale = (isTouchDevice || isCompactViewport ? 0.45 : 1) * intensity;
+    const xScale = isCompactViewport ? 0 : scale;
 
     const ctx = gsap.context(() => {
       if (variant === "divider") {
@@ -85,12 +87,12 @@ export function ScrollFlow({
           toVars = { y: 22 * scale };
           break;
         case "drift-left":
-          fromVars = { x: 22 * scale, y: 12 * scale };
-          toVars = { x: -22 * scale, y: -12 * scale };
+          fromVars = { x: 22 * xScale, y: 12 * scale };
+          toVars = { x: -22 * xScale, y: -12 * scale };
           break;
         case "drift-right":
-          fromVars = { x: -22 * scale, y: 12 * scale };
-          toVars = { x: 22 * scale, y: -12 * scale };
+          fromVars = { x: -22 * xScale, y: 12 * scale };
+          toVars = { x: 22 * xScale, y: -12 * scale };
           break;
       }
 

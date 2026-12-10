@@ -18,15 +18,16 @@ export function AnimatedNumber({
   suffix = "",
   prefix = "",
   decimals = 0,
-  durationMs = 700,
+  durationMs = 520,
   triggerOnView = true,
   className = "",
 }: AnimatedNumberProps) {
   const { prefersReducedMotion } = useMotionPreferences();
   const ref = useRef<HTMLSpanElement | null>(null);
   const [inView, setInView] = useState(!triggerOnView);
-  const [displayVal, setDisplayVal] = useState(0);
-  const displayedRef = useRef(0);
+  const [displayVal, setDisplayVal] = useState(value);
+  const displayedRef = useRef(value);
+  const hasAnimatedRef = useRef(false);
 
   const effectiveInView = !triggerOnView || prefersReducedMotion || inView;
 
@@ -34,14 +35,26 @@ export function AnimatedNumber({
     if (!triggerOnView || prefersReducedMotion) return;
     const el = ref.current;
     if (!el) return;
+
+    const checkRect = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.top <= window.innerHeight + 140) {
+        setInView(true);
+        return true;
+      }
+      return false;
+    };
+
+    if (checkRect()) return;
+
     const io = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
+        if (entries.some((e) => e.isIntersecting) || checkRect()) {
           setInView(true);
           io.disconnect();
         }
       },
-      { threshold: 0.1 },
+      { threshold: 0, rootMargin: "140px 0px 140px 0px" },
     );
     io.observe(el);
     return () => io.disconnect();
@@ -52,9 +65,15 @@ export function AnimatedNumber({
       return;
     }
 
-    const from = displayedRef.current;
     const to = value;
-    if (from === to) return;
+    const from = hasAnimatedRef.current
+      ? displayedRef.current
+      : Math.round(to * 0.65 * Math.pow(10, decimals)) / Math.pow(10, decimals);
+    hasAnimatedRef.current = true;
+    if (from === to) {
+      displayedRef.current = to;
+      return;
+    }
 
     const start = performance.now();
     let rafId = 0;
@@ -74,9 +93,9 @@ export function AnimatedNumber({
     rafId = window.requestAnimationFrame(tick);
 
     return () => window.cancelAnimationFrame(rafId);
-  }, [value, effectiveInView, durationMs, prefersReducedMotion]);
+  }, [value, effectiveInView, durationMs, prefersReducedMotion, decimals]);
 
-  const renderedVal = prefersReducedMotion ? value : displayVal;
+  const renderedVal = prefersReducedMotion || !effectiveInView ? value : displayVal;
   const formatted =
     decimals > 0
       ? renderedVal.toFixed(decimals)
