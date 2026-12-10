@@ -27,6 +27,7 @@ from app.services.memory_service import (
     MEMORY_EXPORT_INSTRUCTIONS,
 )
 from app.services.prompt_compiler import compile_whiteboard_prompt
+from tests.conftest import auth_headers
 
 
 class _OfflineRedis:
@@ -189,7 +190,7 @@ async def test_preview_import_llm_and_offline_fallback_write_nothing(
     )
     prev_llm = await client.post(
         "/api/v1/profile/memory/import",
-        headers={"X-CodeMon-User": "aarav"},
+        headers=auth_headers(aarav.id),
         json={"source_ai": "chatgpt", "raw_text": _SAMPLE_BRIEF, "mode": "preview"},
     )
     assert prev_llm.status_code == 200
@@ -204,7 +205,7 @@ async def test_preview_import_llm_and_offline_fallback_write_nothing(
     app.state.mentor_client = _MockLlmDistiller(fail=True)
     prev_fb = await client.post(
         "/api/v1/profile/memory/import",
-        headers={"X-CodeMon-User": "aarav"},
+        headers=auth_headers(aarav.id),
         json={"source_ai": "gemini", "raw_text": _SAMPLE_BRIEF, "mode": "preview"},
     )
     assert prev_fb.status_code == 200
@@ -224,7 +225,7 @@ async def test_preview_import_llm_and_offline_fallback_write_nothing(
     # Reject oversized payload > 20,000 chars
     too_big = await client.post(
         "/api/v1/profile/memory/import",
-        headers={"X-CodeMon-User": "aarav"},
+        headers=auth_headers(aarav.id),
         json={"source_ai": "chatgpt", "raw_text": "x" * 20_005, "mode": "preview"},
     )
     assert too_big.status_code == 400
@@ -250,7 +251,7 @@ async def test_commit_import_deduplicates_across_ais_and_preserves_grading_state
     # First commit: ChatGPT
     c1 = await client.post(
         "/api/v1/profile/memory/import",
-        headers={"X-CodeMon-User": "aarav"},
+        headers=auth_headers(aarav.id),
         json={
             "source_ai": "chatgpt",
             "raw_text": _SAMPLE_BRIEF,
@@ -269,7 +270,7 @@ async def test_commit_import_deduplicates_across_ais_and_preserves_grading_state
     # Second commit: Gemini with 1 near-duplicate and 1 brand new item
     c2 = await client.post(
         "/api/v1/profile/memory/import",
-        headers={"X-CodeMon-User": "aarav"},
+        headers=auth_headers(aarav.id),
         json={
             "source_ai": "gemini",
             "raw_text": _SAMPLE_BRIEF,

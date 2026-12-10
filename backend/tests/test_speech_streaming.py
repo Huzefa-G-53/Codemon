@@ -1,10 +1,13 @@
 import threading
 import time
+from types import SimpleNamespace
+from uuid import uuid4
 
 from httpx import ASGITransport, AsyncClient
 import numpy as np
 import pytest
 
+from app.api.deps import get_current_user
 from app.main import app
 from app.services import tts_service
 
@@ -60,41 +63,47 @@ async def test_tts_stream_endpoint_returns_exact_24khz_pcm16le(
 
     _reset_tts(monkeypatch, _StreamModel())
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.post(
-            "/api/v1/mentor/tts/stream",
-            json={"text": "Oh, wait... Look at line 4.", "persona": "study_buddy"},
-        )
-        assert resp.status_code == 200
-        assert resp.headers["content-type"].startswith(
-            "application/vnd.codemon.tts-stream+bin"
-        )
-        assert resp.headers["x-audio-sample-rate"] == "24000"
-        assert resp.headers["x-audio-channels"] == "1"
-        assert resp.headers["x-audio-bit-depth"] == "16"
-        assert resp.headers["x-tts-persona"] == "cosette"
-        assert resp.headers["cache-control"] == "no-store"
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=uuid4(), username="tts_stream_tester", is_guest=False
+    )
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.post(
+                "/api/v1/mentor/tts/stream",
+                json={"text": "Oh, wait... Look at line 4.", "persona": "study_buddy"},
+            )
+            assert resp.status_code == 200
+            assert resp.headers["content-type"].startswith(
+                "application/vnd.codemon.tts-stream+bin"
+            )
+            assert resp.headers["x-audio-sample-rate"] == "24000"
+            assert resp.headers["x-audio-channels"] == "1"
+            assert resp.headers["x-audio-bit-depth"] == "16"
+            assert resp.headers["x-tts-persona"] == "cosette"
+            assert resp.headers["cache-control"] == "no-store"
 
-        import struct
+            import struct
 
-        raw = resp.content
-        frames = []
-        off = 0
-        while len(raw) - off >= 5:
-            ftype, flen = struct.unpack(">BI", raw[off : off + 5])
-            frames.append((ftype, raw[off + 5 : off + 5 + flen]))
-            off += 5 + flen
-        assert off == len(raw)
-        assert frames[0][0] == 0x02  # META
-        assert frames[-1][0] == 0x03  # COMPLETE
-        raw_bytes = b"".join(p for t, p in frames if t == 0x01)
-        assert len(raw_bytes) == total_samples * 2
-        decoded = np.frombuffer(raw_bytes, dtype="<i2")
-        assert decoded.size == total_samples
-        expected = np.concatenate(
-            [(np.clip(c, -1.0, 1.0) * 32767.0).astype("<i2") for c in chunks_in]
-        )
-        assert np.array_equal(decoded, expected)
+            raw = resp.content
+            frames = []
+            off = 0
+            while len(raw) - off >= 5:
+                ftype, flen = struct.unpack(">BI", raw[off : off + 5])
+                frames.append((ftype, raw[off + 5 : off + 5 + flen]))
+                off += 5 + flen
+            assert off == len(raw)
+            assert frames[0][0] == 0x02  # META
+            assert frames[-1][0] == 0x03  # COMPLETE
+            raw_bytes = b"".join(p for t, p in frames if t == 0x01)
+            assert len(raw_bytes) == total_samples * 2
+            decoded = np.frombuffer(raw_bytes, dtype="<i2")
+            assert decoded.size == total_samples
+            expected = np.concatenate(
+                [(np.clip(c, -1.0, 1.0) * 32767.0).astype("<i2") for c in chunks_in]
+            )
+            assert np.array_equal(decoded, expected)
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
 
 
 @pytest.mark.asyncio

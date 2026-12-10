@@ -33,6 +33,7 @@ from app.services.battle_engine import (
 )
 from app.services.bkt_engine import compute_effective_mastery
 from app.services.domain_types import ExecutionResult, TestCaseResult
+from tests.conftest import auth_headers
 
 
 def _test_db_url() -> str:
@@ -137,7 +138,9 @@ async def phase6_env(
 
     transport = ASGITransport(app=app)
     async with AsyncClient(
-        transport=transport, base_url="http://testserver"
+        transport=transport,
+        base_url="http://testserver",
+        headers=auth_headers(user_id),
     ) as client:
         yield client, session_factory, fake_redis, user_id
 

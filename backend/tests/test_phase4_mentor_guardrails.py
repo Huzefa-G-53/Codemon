@@ -26,6 +26,7 @@ from app.services.solution_guard import (
     compute_structural_similarity,
     inspect_coach_response,
 )
+from tests.conftest import auth_headers
 
 
 class _OfflineRedis:
@@ -296,7 +297,11 @@ async def test_mentor_chat_persists_guardrail_strategy_and_outcome_attribution()
     app.state.mentor_client = _LeakingMentorClient()
 
     try:
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            headers=auth_headers(user_id),
+        ) as client:
             # 1. Non-streaming coach chat catches leak and persists flag
             resp = await client.post(
                 "/api/v1/mentor/chat",

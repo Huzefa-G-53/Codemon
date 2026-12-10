@@ -236,7 +236,6 @@ export type PvpRoomSnapshot = PvpRoomResponse;
 
 export interface LeaderboardEntry {
   rank: number;
-  user_id: string;
   username: string;
   elo_rating: number;
   mastered_concepts: number;

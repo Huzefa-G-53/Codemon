@@ -818,6 +818,8 @@ interface WorkspaceState {
   messages: ChatMessage[];
   isStreamingChat: boolean;
   streamingBuffer: string;
+  mentorError: string | null;
+  lastFailedPrompt: string | null;
   errorBanner: string | null;
   lockedConceptDetail: ConceptLockedDetail | null;
   cardEvolution: CardEvolutionEvent | null;
@@ -890,6 +892,8 @@ interface WorkspaceState {
   uploadVideoFile: (file: File, title?: string) => Promise<boolean>;
   clearConceptVideo: () => Promise<void>;
   clearErrorBanner: () => void;
+  clearMentorError: () => void;
+  retryLastMentorMessage: () => Promise<void>;
   dismissCardEvolution: () => void;
   setMentorMinimized: (minimized: boolean) => void;
   setVoiceAutoSpeak: (enabled: boolean) => void;
@@ -958,6 +962,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   messages: [],
   isStreamingChat: false,
   streamingBuffer: "",
+  mentorError: null,
+  lastFailedPrompt: null,
   errorBanner: null,
   lockedConceptDetail: null,
   cardEvolution: null,
@@ -1001,6 +1007,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       messages: [],
       isStreamingChat: false,
       streamingBuffer: "",
+      mentorError: null,
+      lastFailedPrompt: null,
       errorBanner: null,
       lockedConceptDetail: null,
       cardEvolution: null,
@@ -1059,6 +1067,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         activeBeatMessageId: null,
         activeBeatIndex: 0,
         errorBanner: null,
+        mentorError: null,
+        lastFailedPrompt: null,
         lockedConceptDetail: null,
         isScratchpadOpen: false,
         isMemoryTraceOpen: false,
@@ -1903,6 +1913,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   clearErrorBanner: () => set({ errorBanner: null }),
+  clearMentorError: () => set({ mentorError: null, lastFailedPrompt: null }),
+  retryLastMentorMessage: async () => {
+    const prompt = get().lastFailedPrompt;
+    set({ mentorError: null, lastFailedPrompt: null, errorBanner: null });
+    if (prompt) {
+      await get().sendMentorMessage(prompt);
+    }
+  },
 
   dismissCardEvolution: () => set({ cardEvolution: null }),
 
@@ -2482,6 +2500,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       messages: [...messages, userMsg],
       isStreamingChat: true,
       streamingBuffer: "",
+      mentorError: null,
+      lastFailedPrompt: null,
       errorBanner: null,
     });
 
@@ -2707,6 +2727,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
             isStreamingChat: false,
             streamingBuffer: "",
             isFetchingSpeechScript: false,
+            mentorError: errMsg,
+            lastFailedPrompt: trimmed,
             errorBanner: `Mentor chat error: ${errMsg}`,
           });
           syncIdleIfFinished();

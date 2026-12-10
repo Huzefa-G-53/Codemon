@@ -128,7 +128,7 @@ def test_all_four_personas_compile_distinct_identity_instructions() -> None:
         prompts[pid] = prompt
         assert f'<persona_identity id="{pid}"' in prompt
         assert PERSONA_DEFINITIONS[pid]["name"] in prompt
-        assert "<spoken_delivery_rules>" in prompt
+        assert "<output_contract" in prompt
 
     assert len(set(prompts.values())) == 4
 

@@ -27,6 +27,7 @@ from app.services.bkt_engine import BASE_P_TRANSIT, compute_bkt_step, get_diffic
 from app.services.doubt_extractor import classify_doubt
 from app.services.error_classifier import classify_error
 from app.services.mentor_service import MentorLLMClient
+from tests.conftest import auth_headers
 
 
 def _test_db_url() -> str:
@@ -72,6 +73,7 @@ async def phase1_env() -> AsyncGenerator[
             user = User(
                 username=f"phase1_{uuid.uuid4().hex[:6]}",
                 email=f"phase1_{uuid.uuid4().hex[:6]}@codemon.dev",
+                unlock_all=True,
             )
             session.add(user)
 
@@ -125,7 +127,9 @@ async def phase1_env() -> AsyncGenerator[
 
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://testserver"
+            transport=ASGITransport(app=app),
+            base_url="http://testserver",
+            headers=auth_headers(user.id),
         ) as client:
             yield client, session_factory, user, concept_by_slug
     finally:

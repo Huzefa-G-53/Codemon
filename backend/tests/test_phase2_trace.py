@@ -1,8 +1,12 @@
 import shutil
 
+from types import SimpleNamespace
+import uuid
+
 from httpx import ASGITransport, AsyncClient
 import pytest
 
+from app.api.deps import get_current_user
 from app.api.v1 import workspace as workspace_api
 from app.core.config import settings
 from app.core.redis import get_redis
@@ -61,7 +65,7 @@ async def test_python_trace_function_frames_and_runtime_error() -> None:
     assert err.status == "runtime_error"
     assert err.classified_error_tag == "out_of_bounds"
     assert "IndexError" in (err.error_message or "")
-    assert [s.line for s in err.steps] == [1]
+    assert [s.line for s in err.steps] == [1, 2]
 
     syn = await trace_code("python", "def f(:\n")
     assert syn.status == "compile_error"
@@ -132,6 +136,9 @@ async def test_trace_endpoint_contract() -> None:
         yield _OfflineRedis()
 
     app.dependency_overrides[get_redis] = override_get_redis
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=uuid.uuid4(), username="trace_tester", unlock_all=True
+    )
     workspace_api._memory_rate_buckets.clear()
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -146,7 +153,7 @@ async def test_trace_endpoint_contract() -> None:
 
             too_many = await client.post(
                 "/api/v1/workspace/trace",
-                json={"concept_slug": "x", "language": "python", "code": "n=1", "max_steps": 51},
+                json={"concept_slug": "x", "language": "python", "code": "n=1", "max_steps": 251},
             )
             assert too_many.status_code == 422
 

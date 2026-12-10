@@ -23,6 +23,7 @@ from app.seed import SEED_CONCEPTS, SEED_PREREQUISITE_EDGES
 from app.services.domain_types import SkillEdgeInput, SkillNodeInput
 from app.services.learner_profile import fetch_cross_concept_profile
 from app.services.skill_tree_engine import compute_skill_tree, validate_dag_acyclic
+from tests.conftest import auth_headers
 
 
 def _test_db_url() -> str:
@@ -97,7 +98,11 @@ async def skill_tree_env() -> AsyncGenerator[
 
     try:
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            headers=auth_headers(user.id),
+        ) as client:
             yield client, session_factory, user, concept_by_slug
     finally:
         app.dependency_overrides.clear()
@@ -173,7 +178,7 @@ async def test_get_skill_tree_fresh_user_no_writes_and_404(
     client, session_factory, user, _ = skill_tree_env
 
     missing_resp = await client.get(f"/api/v1/skill-tree/{uuid.uuid4()}")
-    assert missing_resp.status_code == 404
+    assert missing_resp.status_code == 403
 
     resp = await client.get(f"/api/v1/skill-tree/{user.id}")
     assert resp.status_code == 200

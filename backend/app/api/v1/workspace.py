@@ -25,10 +25,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
     compute_user_skill_tree_snapshot,
-    get_current_user,
+    require_authenticated_user,
+    resolve_authorized_user_id,
     verify_concept_unlocked,
 )
 from app.core.database import get_db
+from app.core.rate_limit import _memory_rate_buckets, rate_limit_execution
 from app.core.redis import get_redis
 from app.models.cognitive import WorkspaceProcessEvent
 from app.models.concept import ConceptNode, Question
@@ -82,58 +84,13 @@ from app.services.trace_checkpoint import (
 
 workspace_router = APIRouter(prefix="/workspace", tags=["workspace"])
 
-_RATE_LIMIT_MAX = 20
-_RATE_LIMIT_WINDOW_SEC = 60.0
-_memory_rate_buckets: dict[str, deque[float]] = defaultdict(deque)
-_memory_rate_lock = asyncio.Lock()
-
-
-async def rate_limit_execution(
-    request: Request,
-    redis_client: aioredis.Redis = Depends(get_redis),
-) -> None:
-    """Sliding-window rate guard: max 20 sandbox executions per 60s per client."""
-    client_host = request.client.host if request.client else "unknown"
-    key = f"codemon:rl:exec:{client_host}"
-    now = time.time()
-    cutoff = now - _RATE_LIMIT_WINDOW_SEC
-
-    try:
-        pipe = redis_client.pipeline(transaction=True)
-        pipe.zremrangebyscore(key, 0, cutoff)
-        pipe.zcard(key)
-        pipe.zadd(key, {f"{now}:{uuid4().hex}": now})
-        pipe.expire(key, int(_RATE_LIMIT_WINDOW_SEC) + 5)
-        results = await pipe.execute()
-        current_count = int(results[1])
-        if current_count >= _RATE_LIMIT_MAX:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Execution rate limit exceeded (max 20 per 60s)",
-            )
-        return
-    except HTTPException:
-        raise
-    except Exception:
-        # Fallback to in-memory sliding window when Redis is unavailable/mocked
-        async with _memory_rate_lock:
-            bucket = _memory_rate_buckets[key]
-            while bucket and bucket[0] <= cutoff:
-                bucket.popleft()
-            if len(bucket) >= _RATE_LIMIT_MAX:
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail="Execution rate limit exceeded (max 20 per 60s)",
-                )
-            bucket.append(now)
-
 
 @workspace_router.get(
     "/demo-user",
     response_model=DemoUserResponse,
 )
 async def get_demo_user(
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> DemoUserResponse:
     """Return the active authenticated user, or the seeded demo user ('huzefa') in local dev."""
     if current_user is None:
@@ -216,7 +173,7 @@ async def _load_concept_workspace(
 async def get_concept_workspace(
     slug: str,
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> ConceptWorkspaceResponse:
     """Fetch a concept's video metadata and questions (enforcing server-side DAG unlock)."""
     return await _load_concept_workspace(slug, db, current_user)
@@ -229,7 +186,7 @@ async def get_concept_workspace(
 async def get_workspace_by_slug(
     slug: str,
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> ConceptWorkspaceResponse:
     """Alias route for fetching a concept workspace with server-side DAG enforcement."""
     return await _load_concept_workspace(slug, db, current_user)
@@ -277,6 +234,7 @@ def _extract_youtube_id(raw: str) -> str | None:
 async def update_concept_youtube_video(
     slug: str,
     payload: UpdateConceptVideoRequest,
+    current_user: User = Depends(require_authenticated_user),
     db: AsyncSession = Depends(get_db),
 ) -> ConceptVideoResponse:
     """Attach or clear a YouTube video link on a ConceptNode."""
@@ -315,6 +273,7 @@ async def upload_concept_video_file(
     slug: str,
     file: UploadFile = File(...),
     video_title: str | None = Form(default=None),
+    current_user: User = Depends(require_authenticated_user),
     db: AsyncSession = Depends(get_db),
 ) -> ConceptVideoResponse:
     """Upload a local video file (.mp4/.webm/.mov) and attach it to a ConceptNode."""
@@ -440,12 +399,10 @@ async def _record_process_event(
 async def run_workspace_scratchpad(
     payload: WorkspaceRunRequest,
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> PublicExecutionResponse:
     """Run arbitrary scratchpad code against custom stdin without affecting BKT state."""
-    resolved_user_id = payload.user_id or (
-        current_user.id if current_user is not None else None
-    )
+    resolved_user_id = resolve_authorized_user_id(current_user, payload.user_id)
     if payload.concept_slug:
         await verify_concept_unlocked(
             db, user_id=resolved_user_id, concept_slug=payload.concept_slug
@@ -479,7 +436,7 @@ async def run_workspace_scratchpad(
     )
     await _record_process_event(
         db,
-        user_id=payload.user_id,
+        user_id=resolved_user_id,
         concept_slug=payload.concept_slug,
         question_id=payload.question_id,
         event_type="run",
@@ -500,12 +457,10 @@ async def trace_workspace_code(
     payload: WorkspaceTraceRequest,
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> WorkspaceTraceResponse:
     """Step through learner Python or C17 code deterministically and emit predict-before-step checkpoints."""
-    resolved_user_id = payload.user_id or (
-        current_user.id if current_user is not None else None
-    )
+    resolved_user_id = resolve_authorized_user_id(current_user, payload.user_id)
     try:
         await verify_concept_unlocked(
             db, user_id=resolved_user_id, concept_slug=payload.concept_slug
@@ -530,7 +485,7 @@ async def trace_workspace_code(
 
     public_ckpts, secret_ckpts = generate_trace_checkpoints(
         trace_res.steps,
-        user_id=str(payload.user_id) if payload.user_id else None,
+        user_id=str(resolved_user_id),
         concept_slug=payload.concept_slug,
     )
     if secret_ckpts:
@@ -539,7 +494,7 @@ async def trace_workspace_code(
 
     await _record_process_event(
         db,
-        user_id=payload.user_id,
+        user_id=resolved_user_id,
         concept_slug=payload.concept_slug,
         question_id=payload.question_id,
         event_type="trace",
@@ -558,9 +513,12 @@ async def verify_trace_prediction(
     payload: TracePredictRequest,
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User = Depends(require_authenticated_user),
 ) -> TracePredictResponse:
     """Atomically verify a single-use predict-before-step trace checkpoint and update BKT."""
     from datetime import datetime, timezone
+
+    resolved_user_id = resolve_authorized_user_id(current_user, payload.user_id)
 
     secret, already_consumed = await consume_trace_checkpoint(
         redis_client, payload.checkpoint_id
@@ -575,6 +533,12 @@ async def verify_trace_prediction(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Trace checkpoint not found or expired",
         )
+    ckpt_owner = secret.get("user_id")
+    if ckpt_owner and str(ckpt_owner) != str(resolved_user_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Trace checkpoint belongs to another learner",
+        )
 
     expected = str(secret["expected_answer"])
     target_var = str(secret.get("target_variable", "variable"))
@@ -588,16 +552,6 @@ async def verify_trace_prediction(
         else f"After line {line_no}, `{target_var}` becomes `{expected}`"
         + (f" (previously `{pre_val}`)." if pre_val is not None else ".")
     )
-
-    resolved_user_id = payload.user_id
-    if resolved_user_id is None:
-        resolved_user_id = (
-            await db.execute(select(User.id).where(User.username == "huzefa"))
-        ).scalar_one_or_none()
-    if resolved_user_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
-        )
 
     concept = (
         await db.execute(
@@ -701,11 +655,12 @@ async def submit_workspace_solution(
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> WorkspaceSubmitResponse:
     """Grade submission in sandbox (zero DB locks held), mask hidden tests, and update BKT."""
+    authorized_uid = resolve_authorized_user_id(current_user, payload.user_id)
     user = (
-        await db.execute(select(User).where(User.id == payload.user_id))
+        await db.execute(select(User).where(User.id == authorized_uid))
     ).scalar_one_or_none()
     if user is None:
         raise HTTPException(
@@ -977,6 +932,7 @@ async def defend_workspace_solution(
     payload: WorkspaceDefendRequest,
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User = Depends(require_authenticated_user),
 ) -> WorkspaceDefendResponse:
     """Verify learner output prediction for a single-use post-pass defense challenge."""
     result = await grade_defense_challenge(
@@ -984,6 +940,7 @@ async def defend_workspace_solution(
         redis_client=redis_client,
         defense_token=payload.defense_token,
         predicted_output=payload.predicted_output,
+        expected_user_id=current_user.id,
     )
     if result is None:
         raise HTTPException(

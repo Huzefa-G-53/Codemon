@@ -137,8 +137,8 @@ async def test_misconception_fingerprint_matches_pitfall_and_injects_into_prompt
         recommended_strategy="minimal_counterexample",
         suspected_pitfall=cached,
     )
-    assert "<learner_telemetry>" in prompt
-    assert "Likely misconception pattern (treat as hypothesis, not certainty):" in prompt
+    assert "<background_learner_profile" in prompt
+    assert "<suspected_pitfall>" in prompt
     assert "Factorial base case returns n" in prompt
     assert matched.diagnostic_hint in prompt
 
@@ -218,6 +218,10 @@ print(res)
 
     app.dependency_overrides[get_db] = _override_db
     app.dependency_overrides[get_redis] = _override_redis
+    from app.api.deps import get_current_user
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=uid, username="defender", is_guest=False, unlock_all=True
+    )
     try:
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://testserver"
@@ -309,11 +313,12 @@ def test_mentor_voice_priority_hierarchy_and_rival_softening() -> None:
         recommended_strategy="visual_trace",
         persona="storyteller_prof",
     )
-    assert "<priority_hierarchy>" in storyteller_prompt
-    assert "<strategy>visual_trace</strategy>" in storyteller_prompt
-    assert 'scope="tone_only"' in storyteller_prompt
-    assert "opens explanations with a vivid, relatable real-world analogy" not in storyteller_prompt
+    assert '<immediate_turn_context priority="primary"' in storyteller_prompt
+    assert '<background_learner_profile priority="secondary_advisory"' in storyteller_prompt
+    assert "visual_trace" in storyteller_prompt
+    assert '<persona_identity id="storyteller_prof"' in storyteller_prompt
 
+    # Verify Over-Smart Rival drops banter after 3+ consecutive failures
     high_fail_state = LearnerStateSnapshot(
         p_mastery=0.25,
         error_taxonomy_counts={"null_deref": 3},
@@ -335,6 +340,6 @@ def test_mentor_voice_priority_hierarchy_and_rival_softening() -> None:
         recommended_strategy="visual_trace",
         persona="oversmart_rival",
     )
-    assert "Drop all playful roasting" in rival_prompt
-    assert "calm, direct, supportive encouragement" in rival_prompt
+    assert "Drop competitive banter immediately" in rival_prompt
+    assert "calm, direct, supportive guidance" in rival_prompt
     assert "teases recurring mistakes" not in rival_prompt

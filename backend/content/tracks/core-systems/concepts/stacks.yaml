@@ -14,9 +14,30 @@ bkt_p_s: 0.1
 youtube_playlist_id: null
 youtube_video_id: null
 video_title: null
-lecture_markdown: A stack enforces Last-In, First-Out (LIFO) access in $O(1)$ per push and pop. Beyond
-  matching nested delimiters and evaluating postfix expressions, a monotonic stack stores indices in sorted
-  value order so next-greater-element queries resolve in linear $O(n)$ total time.
+lecture_markdown: '# Stacks & Monotonic Patterns
+
+
+  A stack enforces Last-In, First-Out (LIFO) access in $O(1)$ amortized time per push and pop.
+
+
+  ## Key Invariants
+
+  1. **Underflow Guard:** Always verify `!stack.empty()` before reading `top()` or calling `pop()`.
+
+  2. **Bracket & Expression Matching:** Push opening tokens (or operands); on a closing token, verify
+  the stack is non-empty and its top matches the expected opener.
+
+  3. **Monotonic Stack:** Pop elements that violate the monotonic order when inserting index `i`; each
+  element is pushed once and popped at most once, yielding $O(n)$ total time.
+
+
+  ## Common Pitfalls
+
+  - Returning `true` for unmatched opening delimiters left on the stack at the end of input.
+
+  - Pushing values instead of indices when distance/span calculations are required.
+
+  '
 common_pitfalls:
 - Calling `top()` or `pop()` on an empty stack when encountering an unmatched closing delimiter
 - Pushing values instead of indices onto a monotonic stack, breaking duplicate-element resolution

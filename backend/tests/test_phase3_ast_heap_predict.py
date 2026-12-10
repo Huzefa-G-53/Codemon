@@ -17,6 +17,7 @@ from app.models.concept import ConceptNode
 from app.models.user import User
 from app.services.sandbox_runner import trace_code
 from app.services.trace_checkpoint import _MEMORY_CKPT_STORE, _MEMORY_CONSUMED_IDS
+from tests.conftest import auth_headers
 
 needs_gcc = pytest.mark.skipif(shutil.which("gcc") is None, reason="gcc not on PATH")
 
@@ -172,7 +173,11 @@ async def test_predict_before_step_checkpoints_verify_and_block_replay() -> None
     _MEMORY_CONSUMED_IDS.clear()
 
     try:
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            headers=auth_headers(user_id),
+        ) as client:
             trace_resp = await client.post(
                 "/api/v1/workspace/trace",
                 json={

@@ -12,8 +12,9 @@ from pydantic import BaseModel
 import redis.asyncio as aioredis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import require_authenticated_user, resolve_authorized_user_id
 from app.core.database import async_session_factory, get_db
+from app.core.rate_limit import rate_limit_execution
 from app.core.redis import get_redis
 from app.models.user import User
 from app.schemas.arena import (
@@ -35,7 +36,7 @@ from app.schemas.arena import (
 )
 from app.services.debrief_service import generate_or_fetch_match_debrief
 from app.services.domain_types import PersonaId
-from app.services.dsa_bank import get_dsa_problem, query_dsa_problems_page
+from app.services.dsa_bank import DSA_BANK_DB_PATH, get_dsa_problem, query_dsa_problems_page
 from app.services.dsa_cpp_harness import run_dsa_sample_cases
 from app.services.dsa_grading_service import (
     fetch_user_dsa_attempt_stats,
@@ -55,16 +56,9 @@ arena_router = APIRouter(prefix="/arena", tags=["arena"])
 
 
 def _resolve_user_id(
-    explicit_id: UUID | None, current_user: User | None
+    explicit_id: UUID | None, current_user: User
 ) -> UUID:
-    if explicit_id is not None:
-        return explicit_id
-    if current_user is not None:
-        return current_user.id
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Authentication or user_id required",
-    )
+    return resolve_authorized_user_id(current_user, explicit_id)
 
 
 @arena_router.post("/matchmaking/enqueue", response_model=MatchmakingStatusResponse)
@@ -72,7 +66,7 @@ async def enqueue_ranked_matchmaking(
     payload: MatchmakingEnqueueRequest,
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> MatchmakingStatusResponse:
     uid = _resolve_user_id(payload.user_id, current_user)
     return await enqueue_player(
@@ -90,7 +84,7 @@ async def get_ranked_matchmaking_status(
     user_id: UUID | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> MatchmakingStatusResponse:
     uid = _resolve_user_id(user_id, current_user)
     return await poll_matchmaking_status(db, redis_client, uid)
@@ -100,7 +94,7 @@ async def get_ranked_matchmaking_status(
 async def cancel_ranked_matchmaking(
     user_id: UUID | None = Query(default=None),
     redis_client: aioredis.Redis = Depends(get_redis),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> MatchmakingCancelResponse:
     uid = _resolve_user_id(user_id, current_user)
     cancelled = await cancel_matchmaking(redis_client, uid)
@@ -114,9 +108,9 @@ async def get_ranked_match(
     since_version: int | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> RankedMatchStateResponse:
-    caller_id = user_id or (current_user.id if current_user is not None else None)
+    caller_id = _resolve_user_id(user_id, current_user)
     return await get_ranked_match_state(
         db,
         match_id,
@@ -131,10 +125,10 @@ async def stream_ranked_match(
     request: Request,
     user_id: UUID | None = Query(default=None),
     redis_client: aioredis.Redis = Depends(get_redis),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> StreamingResponse:
     """Server-Sent Events stream for real-time ranked match updates with 5s keepalive."""
-    caller_id = user_id or (current_user.id if current_user is not None else None)
+    caller_id = _resolve_user_id(user_id, current_user)
 
     async def _event_generator():
         pubsub = redis_client.pubsub()
@@ -210,6 +204,7 @@ async def stream_ranked_match(
 @arena_router.post(
     "/matches/{match_id}/rounds/{round_number}/submit",
     response_model=RoundSubmitResponse,
+    dependencies=[Depends(rate_limit_execution)],
 )
 async def submit_ranked_match_round(
     match_id: UUID,
@@ -219,7 +214,7 @@ async def submit_ranked_match_round(
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> RoundSubmitResponse:
     uid = _resolve_user_id(payload.user_id, current_user)
     return await submit_match_round(
@@ -249,7 +244,7 @@ async def create_or_get_match_debrief(
     request: Request,
     payload: MatchDebriefRequest = Body(default_factory=MatchDebriefRequest),
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> dict[str, object]:
     """Generate or return cached dual-channel post-exam teacher debrief for a ranked/bot match."""
     uid = _resolve_user_id(payload.user_id, current_user)
@@ -273,7 +268,7 @@ def _get_dsa_problem_or_error(slug: str):
     except FileNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
+            detail={"code": "DSA_BANK_NOT_INSTALLED", "message": str(exc)},
         ) from exc
     if problem is None:
         raise HTTPException(
@@ -281,6 +276,12 @@ def _get_dsa_problem_or_error(slug: str):
             detail=f"DSA problem '{slug}' not found",
         )
     return problem
+
+
+@arena_router.get("/dsa/status")
+async def get_dsa_bank_status() -> dict[str, bool]:
+    """Report whether the optional Arena DSA problem bank SQLite file is installed."""
+    return {"available": DSA_BANK_DB_PATH.exists()}
 
 
 @arena_router.get("/dsa/problems", response_model=ArenaDsaProblemsListResponse)
@@ -293,10 +294,10 @@ async def list_arena_dsa_problems(
     page_size: int = Query(default=25, ge=1, le=100),
     user_id: UUID | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> ArenaDsaProblemsListResponse:
     """List paginated curated LeetCode DSA problems joined with the learner's Arena DSA history."""
-    uid = user_id or (current_user.id if current_user is not None else None)
+    uid = _resolve_user_id(user_id, current_user)
     stats_map = await fetch_user_dsa_attempt_stats(db, uid)
     try:
         data = query_dsa_problems_page(
@@ -311,7 +312,7 @@ async def list_arena_dsa_problems(
     except FileNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
+            detail={"code": "DSA_BANK_NOT_INSTALLED", "message": str(exc)},
         ) from exc
     return ArenaDsaProblemsListResponse(
         total=data["total"],
@@ -330,11 +331,11 @@ async def get_arena_dsa_problem_detail(
     slug: str,
     user_id: UUID | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> ArenaDsaProblemDetailResponse:
     """Return problem description, C++17 default starter, Python starter, and sample cases."""
     problem = _get_dsa_problem_or_error(slug)
-    uid = user_id or (current_user.id if current_user is not None else None)
+    uid = _resolve_user_id(user_id, current_user)
     stats_map = await fetch_user_dsa_attempt_stats(db, uid)
     st = stats_map.get(slug, {})
     solved = bool(st.get("solved", False))
@@ -362,10 +363,15 @@ async def get_arena_dsa_problem_detail(
     )
 
 
-@arena_router.post("/dsa/problems/{slug}/run", response_model=ArenaDsaRunResponse)
+@arena_router.post(
+    "/dsa/problems/{slug}/run",
+    response_model=ArenaDsaRunResponse,
+    dependencies=[Depends(rate_limit_execution)],
+)
 async def run_arena_dsa_problem(
     slug: str,
     payload: ArenaDsaRunRequest,
+    current_user: User = Depends(require_authenticated_user),
 ) -> ArenaDsaRunResponse:
     """Run user C++17 (default) or Python solution against sample/custom cases without changing Elo."""
     problem = _get_dsa_problem_or_error(slug)
@@ -399,12 +405,16 @@ async def run_arena_dsa_problem(
     )
 
 
-@arena_router.post("/dsa/problems/{slug}/submit", response_model=ArenaDsaSubmitResponse)
+@arena_router.post(
+    "/dsa/problems/{slug}/submit",
+    response_model=ArenaDsaSubmitResponse,
+    dependencies=[Depends(rate_limit_execution)],
+)
 async def submit_arena_dsa_problem(
     slug: str,
     payload: ArenaDsaSubmitRequest,
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> ArenaDsaSubmitResponse:
     """Grade full suite in C++17/Python and update Concept Cards, Elo, AttemptLog, and Cognitive Profile."""
     uid = _resolve_user_id(payload.user_id, current_user)
@@ -419,6 +429,6 @@ async def submit_arena_dsa_problem(
     except FileNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
+            detail={"code": "DSA_BANK_NOT_INSTALLED", "message": str(exc)},
         ) from exc
     return ArenaDsaSubmitResponse(**result)

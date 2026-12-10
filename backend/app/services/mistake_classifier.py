@@ -463,8 +463,12 @@ async def resolve_scoped_doubts(
             for t in (getattr(doubt, "skill_tags", None) or [])
             if str(t).strip()
         }
+        is_generic_only = (not doubt_tags) or all(
+            tag.endswith(":core") for tag in doubt_tags
+        )
         should_resolve = (
-            bool(doubt_tags & passed_set) if doubt_tags else bool(is_high_proof)
+            bool(doubt_tags & passed_set)
+            or (bool(is_high_proof) and is_generic_only)
         )
         if should_resolve:
             doubt.status = "resolved_by_proof"

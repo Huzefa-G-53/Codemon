@@ -374,12 +374,13 @@ async def submit_daily_review_answer(
     if target is None:
         return None
 
+    already_completed = bool(target.get("completed", False))
     expected_stdout = str(target["expected_stdout"])
     explanation = str(target.get("explanation") or "")
     passed = outputs_match(expected_stdout, predicted_output, "exact")
-    target["completed"] = True
-
-    await redis_client.set(cache_key, json.dumps(items), ex=DAILY_REVIEW_TTL_SEC)
+    if not already_completed:
+        target["completed"] = True
+        await redis_client.set(cache_key, json.dumps(items), ex=DAILY_REVIEW_TTL_SEC)
 
     updated_eff = 0.0
     concept = (
@@ -388,20 +389,25 @@ async def submit_daily_review_answer(
         )
     ).scalar_one_or_none()
     if concept is not None:
-        state = await get_or_create_bkt_state(db, user_id, concept, for_update=True)
-        state.last_practiced_at = now
-        if passed:
-            state.p_mastery = min(0.99, round(float(state.p_mastery) + 0.04, 4))
-            state.card_league = evaluate_card_league(
-                current_league=getattr(state, "card_league", "unranked"),
-                p_mastery=float(state.p_mastery),
-                solved_practice_count=int(state.valid_attempts_count or 0),
-                arena_wins=int(getattr(state, "arena_wins", 0) or 0),
-                arena_losses=int(getattr(state, "arena_losses", 0) or 0),
-                arena_high_elo_wins=int(getattr(state, "arena_high_elo_wins", 0) or 0),
+        state = await get_or_create_bkt_state(db, user_id, concept, for_update=not already_completed)
+        if not already_completed:
+            state.last_practiced_at = now
+            if passed:
+                state.p_mastery = min(0.99, round(float(state.p_mastery) + 0.04, 4))
+                state.card_league = evaluate_card_league(
+                    current_league=getattr(state, "card_league", "unranked"),
+                    p_mastery=float(state.p_mastery),
+                    solved_practice_count=int(state.valid_attempts_count or 0),
+                    arena_wins=int(getattr(state, "arena_wins", 0) or 0),
+                    arena_losses=int(getattr(state, "arena_losses", 0) or 0),
+                    arena_high_elo_wins=int(getattr(state, "arena_high_elo_wins", 0) or 0),
+                )
+            updated_eff = compute_effective_mastery(float(state.p_mastery), now, now=now)
+            await db.commit()
+        else:
+            updated_eff = compute_effective_mastery(
+                float(state.p_mastery), state.last_practiced_at, now=now
             )
-        updated_eff = compute_effective_mastery(float(state.p_mastery), now, now=now)
-        await db.commit()
 
     completed_cnt = sum(1 for it in items if bool(it.get("completed", False)))
     return DailyReviewSubmitResponse(

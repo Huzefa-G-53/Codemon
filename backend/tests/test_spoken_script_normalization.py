@@ -130,7 +130,7 @@ def test_speech_alias_coerced_to_basic_and_prompt_includes_delimiter():
         include_spoken_script=True,
     )
     assert SPOKEN_SCRIPT_DELIMITER in "<dual_output_format>---SPOKEN_SCRIPT---"
-    assert "<speech_first_envelope>" in prompt
+    assert '<output_contract format="speech_first_envelope">' in prompt
     assert "<MENTOR_TURN_JSON>" in prompt
 
 
@@ -224,13 +224,12 @@ def test_teach_prompt_enforces_5_part_blueprint_and_expanded_spoken_budget():
         cross_profile=cross_profile,
         include_spoken_script=True,
     )
-    assert "<adaptive_teaching_rules>" in teach_prompt
-    assert "5-part whiteboard" in teach_prompt
-    assert "Common Trap: Broken vs. Fixed" in teach_prompt
-    assert "3 Key Rules of Thumb" in teach_prompt
+    assert "<verified_curriculum_ground_truth>" in teach_prompt
+    assert "<strict_guardrails>" in teach_prompt
+    assert '<output_contract format="coordinated_lesson_beats">' in teach_prompt
+    assert "Null dereference" in teach_prompt or "null_deref" in teach_prompt
     assert "under ~700 words" not in teach_prompt
-    assert "<speech_first_envelope>" in teach_prompt
-    assert "<MENTOR_TURN_JSON>" in teach_prompt
+    assert "<LESSON_BEATS_JSON>" in teach_prompt
 
     spoken_teach = compile_spoken_teacher_prompt(
         concept=concept,
@@ -243,7 +242,7 @@ def test_teach_prompt_enforces_5_part_blueprint_and_expanded_spoken_budget():
         mode="teach",
         cross_profile=cross_profile,
     )
-    assert "visual whiteboard" in spoken_teach
+    assert "Guide the learner cleanly through what is on screen." in spoken_teach
 
     coach_prompt = compile_whiteboard_prompt(
         concept=concept,

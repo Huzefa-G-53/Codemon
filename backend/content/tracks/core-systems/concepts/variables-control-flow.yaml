@@ -12,10 +12,32 @@ bkt_p_s: 0.1
 youtube_playlist_id: null
 youtube_video_id: null
 video_title: null
-lecture_markdown: Variables bind names to typed storage locations, while control flow (conditionals and
-  loops) directs which statements execute and how state evolves step by step. Mastering explicit initialization,
-  loop invariants, and boundary conditions prevents off-by-one bugs and uninitialized reads before tackling
-  functions or memory manipulation.
+lecture_markdown: '# Variables, Types & Control Flow
+
+
+  Variables bind names to typed storage locations, while control flow (conditionals and loops) directs
+  which statements execute and how state evolves step by step.
+
+
+  ## Key Invariants
+
+  1. **Explicit Initialization:** Always initialize accumulators (`total = 0`), counters, and flags before
+  entering a loop. Uninitialized locals in C/C++ contain indeterminate stack garbage.
+
+  2. **Signed Parity & Negatives:** In C/C++, `-4 % 2 == 0`, while odd negative numbers yield `-1`. Test
+  parity with `x % 2 == 0` rather than assuming `x > 0`.
+
+  3. **Loop Bounds & Termination:** Verify every `while` loop makes strict progress toward its termination
+  condition (e.g., `n == 1` requires `0` Collatz steps, not `1`).
+
+
+  ## Common Pitfalls
+
+  - Filtering out negative even integers by adding an accidental `x > 0` check.
+
+  - Starting a sum accumulator at `1` or failing to handle `N = 0` empty inputs.
+
+  '
 common_pitfalls:
 - id: skip-negative-even-numbers
   label: Filter drops negative even numbers (checks x > 0 instead of x % 2 == 0)
@@ -56,6 +78,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Given an integer `N` followed by `N` integers, compute and print the sum of all even integers.
@@ -160,6 +184,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Given a positive integer `n`, repeatedly apply `n = n / 2` if `n` is even, or `n = 3 * n + 1` if `n`
@@ -256,6 +282,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Given `N` non-zero integers, count how many times adjacent elements `a[i-1]` and `a[i]` have opposite
@@ -371,6 +399,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Start with `bal` clamped into `[lo, hi]`. Apply `N` signed deltas one by one, clamping `bal` back

@@ -12,9 +12,9 @@ bkt_p_l0: 0.25
 bkt_p_t: 0.08
 bkt_p_g: 0.15
 bkt_p_s: 0.1
-youtube_playlist_id: PL_CODEMON_DSA_DP
-youtube_video_id: dQw4w9WgXcQ
-video_title: 'Dynamic Programming: State Transitions, Sentinels, and 0/1 Knapsack'
+youtube_playlist_id: null
+youtube_video_id: null
+video_title: null
 lecture_markdown: '# Dynamic Programming: 1D, 2D & Knapsack
 
 

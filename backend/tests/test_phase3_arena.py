@@ -29,6 +29,7 @@ from app.services.battle_engine import (
     compute_crit_window_seconds,
     resolve_turn_combat,
 )
+from tests.conftest import auth_headers
 
 
 def _test_db_url() -> str:
@@ -126,7 +127,9 @@ async def arena_env(
 
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://testserver"
+            transport=ASGITransport(app=app),
+            base_url="http://testserver",
+            headers=auth_headers(user_id),
         ) as client:
             yield client, session_factory, fake_redis, user_id
     finally:

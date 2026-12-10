@@ -8,10 +8,12 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.api.deps import get_current_user
 from app.core.config import Settings, settings
 from app.core.database import Base, get_db
 from app.core.redis import get_redis
 from app.main import app
+from tests.conftest import auth_headers
 from app.models.cognitive import MentorInteractionLog
 from app.models.concept import ConceptNode, Question
 from app.models.user import User
@@ -185,7 +187,11 @@ async def test_speech_script_endpoint_is_ephemeral_and_enforces_coach_guardrail(
     app.dependency_overrides[get_redis] = override_get_redis
 
     try:
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            headers=auth_headers(user_id),
+        ) as client:
             # 1. Teach mode strips stray code/markdown and returns clean sentences
             app.state.mentor_client = _FakeSpeechClient(
                 "Look—pause right here... ```python\nx = 1\n``` Glance at your editor! What changes next?"
@@ -270,14 +276,20 @@ async def test_mentor_tts_endpoint_returns_wav_for_locked_kokoro_voices(
     monkeypatch.setattr("app.services.tts_service._TTS_MODEL", _FakePocketModel())
     monkeypatch.setattr("app.services.tts_service._VOICE_STATES", {})
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        for persona in ("systems_architect", "study_buddy", "storyteller_prof", "oversmart_rival"):
-            resp = await client.post(
-                "/api/v1/mentor/tts",
-                json={"text": "Wait—pause right here... look at line four.", "persona": persona},
-            )
-            assert resp.status_code == 200
-            assert resp.headers["content-type"].startswith("audio/wav")
-            assert resp.content[:4] == b"RIFF"
-            assert resp.content[8:12] == b"WAVE"
-            assert len(resp.content) > 1000
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=uuid.uuid4(), username="tts_tester", is_guest=False
+    )
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            for persona in ("systems_architect", "study_buddy", "storyteller_prof", "oversmart_rival"):
+                resp = await client.post(
+                    "/api/v1/mentor/tts",
+                    json={"text": "Wait—pause right here... look at line four.", "persona": persona},
+                )
+                assert resp.status_code == 200
+                assert resp.headers["content-type"].startswith("audio/wav")
+                assert resp.content[:4] == b"RIFF"
+                assert resp.content[8:12] == b"WAVE"
+                assert len(resp.content) > 1000
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)

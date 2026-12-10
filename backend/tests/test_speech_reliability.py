@@ -2,6 +2,7 @@ import asyncio
 import json
 import threading
 import time
+from types import SimpleNamespace
 from uuid import uuid4
 
 from httpx import ASGITransport, AsyncClient
@@ -10,6 +11,7 @@ import pytest
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.database import Base, get_db
 from app.core.redis import get_redis
@@ -18,6 +20,7 @@ from app.models.concept import ConceptNode
 from app.models.user import User
 from app.services import tts_service
 from app.services.mentor_service import extract_or_synthesize_spoken_script
+from tests.conftest import auth_headers
 
 
 class _OfflineRedis:
@@ -108,84 +111,90 @@ async def test_typed_tts_errors_and_health_endpoint(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify HTTP 503 (TTS_WARMING_UP, TTS_BUSY), 504 (TTS_TIMEOUT), 502 (EMPTY_AUDIO), 422, and /tts/health."""
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        # 1. TTS_WARMING_UP -> 503
-        _reset_tts_state(monkeypatch, None)
-        monkeypatch.setattr(tts_service, "_is_warming", True)
-        r_warm = await client.post("/api/v1/mentor/tts", json={"text": "Hello.", "persona": "study_buddy"})
-        assert r_warm.status_code == 503
-        assert r_warm.json()["error_code"] == "TTS_WARMING_UP"
-        assert r_warm.json()["retryable"] is True
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=uuid4(), username="tts_tester", is_guest=False
+    )
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            # 1. TTS_WARMING_UP -> 503
+            _reset_tts_state(monkeypatch, None)
+            monkeypatch.setattr(tts_service, "_is_warming", True)
+            r_warm = await client.post("/api/v1/mentor/tts", json={"text": "Hello.", "persona": "study_buddy"})
+            assert r_warm.status_code == 503
+            assert r_warm.json()["error_code"] == "TTS_WARMING_UP"
+            assert r_warm.json()["retryable"] is True
 
-        h_warm = await client.get("/api/v1/mentor/tts/health")
-        assert h_warm.status_code == 200
-        assert h_warm.json()["status"] == "warming"
-        assert h_warm.json()["engine"] == "pocket_tts"
+            h_warm = await client.get("/api/v1/mentor/tts/health")
+            assert h_warm.status_code == 200
+            assert h_warm.json()["status"] == "warming"
+            assert h_warm.json()["engine"] == "pocket_tts"
 
-        # 2. TTS_BUSY -> 503 when queue depth >= 4
-        class _HealthyModel:
-            sample_rate = 24000
+            # 2. TTS_BUSY -> 503 when queue depth >= 4
+            class _HealthyModel:
+                sample_rate = 24000
 
-            def get_state_for_audio_prompt(self, voice_name: str):
-                return {"voice": voice_name}
+                def get_state_for_audio_prompt(self, voice_name: str):
+                    return {"voice": voice_name}
 
-            def generate_audio(self, voice_state, text: str):
-                t = np.linspace(0, 0.08, 1920, endpoint=False, dtype=np.float32)
-                return (0.4 * np.sin(2 * np.pi * 440.0 * t)).astype(np.float32)
+                def generate_audio(self, voice_state, text: str):
+                    t = np.linspace(0, 0.08, 1920, endpoint=False, dtype=np.float32)
+                    return (0.4 * np.sin(2 * np.pi * 440.0 * t)).astype(np.float32)
 
-        _reset_tts_state(monkeypatch, _HealthyModel())
-        monkeypatch.setattr(tts_service, "_pending_queue_depth", 4)
-        r_busy = await client.post("/api/v1/mentor/tts", json={"text": "Hello.", "persona": "study_buddy"})
-        assert r_busy.status_code == 503
-        assert r_busy.json()["error_code"] == "TTS_BUSY"
-        assert r_busy.json()["retryable"] is True
+            _reset_tts_state(monkeypatch, _HealthyModel())
+            monkeypatch.setattr(tts_service, "_pending_queue_depth", 4)
+            r_busy = await client.post("/api/v1/mentor/tts", json={"text": "Hello.", "persona": "study_buddy"})
+            assert r_busy.status_code == 503
+            assert r_busy.json()["error_code"] == "TTS_BUSY"
+            assert r_busy.json()["retryable"] is True
 
-        # 3. INVALID_SPEECH_TEXT -> 422
-        _reset_tts_state(monkeypatch, _HealthyModel())
-        r_invalid = await client.post("/api/v1/mentor/tts", json={"text": "   *** 🚀 ", "persona": "study_buddy"})
-        assert r_invalid.status_code == 422
-        assert r_invalid.json()["error_code"] == "INVALID_SPEECH_TEXT"
-        assert r_invalid.json()["retryable"] is False
+            # 3. INVALID_SPEECH_TEXT -> 422
+            _reset_tts_state(monkeypatch, _HealthyModel())
+            r_invalid = await client.post("/api/v1/mentor/tts", json={"text": "   *** 🚀 ", "persona": "study_buddy"})
+            assert r_invalid.status_code == 422
+            assert r_invalid.json()["error_code"] == "INVALID_SPEECH_TEXT"
+            assert r_invalid.json()["retryable"] is False
 
-        # 4. EMPTY_AUDIO -> 502
-        class _SilentModel:
-            sample_rate = 24000
+            # 4. EMPTY_AUDIO -> 502
+            class _SilentModel:
+                sample_rate = 24000
 
-            def get_state_for_audio_prompt(self, voice_name: str):
-                return {"voice": voice_name}
+                def get_state_for_audio_prompt(self, voice_name: str):
+                    return {"voice": voice_name}
 
-            def generate_audio(self, voice_state, text: str):
-                return np.zeros(1200, dtype=np.float32)
+                def generate_audio(self, voice_state, text: str):
+                    return np.zeros(1200, dtype=np.float32)
 
-        _reset_tts_state(monkeypatch, _SilentModel())
-        r_empty = await client.post("/api/v1/mentor/tts", json={"text": "Hello.", "persona": "study_buddy"})
-        assert r_empty.status_code == 502
-        assert r_empty.json()["error_code"] == "EMPTY_AUDIO"
-        assert r_empty.json()["retryable"] is True
+            _reset_tts_state(monkeypatch, _SilentModel())
+            r_empty = await client.post("/api/v1/mentor/tts", json={"text": "Hello.", "persona": "study_buddy"})
+            assert r_empty.status_code == 502
+            assert r_empty.json()["error_code"] == "EMPTY_AUDIO"
+            assert r_empty.json()["retryable"] is True
 
-        # 5. TTS_TIMEOUT -> 504
-        async def _fake_timeout(*args, **kwargs):
-            raise tts_service.TTSSynthesisError(
-                "TTS_TIMEOUT", "Timed out", http_status=504, retryable=True
-            )
+            # 5. TTS_TIMEOUT -> 504
+            async def _fake_timeout(*args, **kwargs):
+                raise tts_service.TTSSynthesisError(
+                    "TTS_TIMEOUT", "Timed out", http_status=504, retryable=True
+                )
 
-        monkeypatch.setattr(tts_service, "synthesize_speech_wav", _fake_timeout)
-        r_to = await client.post("/api/v1/mentor/tts", json={"text": "Hello.", "persona": "study_buddy"})
-        assert r_to.status_code == 504
-        assert r_to.json()["error_code"] == "TTS_TIMEOUT"
-        assert r_to.json()["retryable"] is True
+            monkeypatch.setattr(tts_service, "synthesize_speech_wav", _fake_timeout)
+            r_to = await client.post("/api/v1/mentor/tts", json={"text": "Hello.", "persona": "study_buddy"})
+            assert r_to.status_code == 504
+            assert r_to.json()["error_code"] == "TTS_TIMEOUT"
+            assert r_to.json()["retryable"] is True
 
-        # 6. Ready health check
-        _reset_tts_state(monkeypatch, _HealthyModel())
-        tts_service.get_voice_state("cosette")
-        h_ready = await client.get("/api/v1/mentor/tts/health")
-        assert h_ready.status_code == 200
-        hdata = h_ready.json()
-        assert hdata["status"] == "ready"
-        assert hdata["engine"] == "pocket_tts"
-        assert "cosette" in hdata["loaded_voices"]
-        assert hdata["active_jobs"] == 0
-        assert hdata["queue_depth"] == 0
+            # 6. Ready health check
+            _reset_tts_state(monkeypatch, _HealthyModel())
+            tts_service.get_voice_state("cosette")
+            h_ready = await client.get("/api/v1/mentor/tts/health")
+            assert h_ready.status_code == 200
+            hdata = h_ready.json()
+            assert hdata["status"] == "ready"
+            assert hdata["engine"] == "pocket_tts"
+            assert "cosette" in hdata["loaded_voices"]
+            assert hdata["active_jobs"] == 0
+            assert hdata["queue_depth"] == 0
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
 
 
 @pytest.mark.asyncio
@@ -260,7 +269,11 @@ async def test_delimiter_fallback_helper_and_sse_emission() -> None:
     app.state.session_factory = session_factory
 
     try:
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            headers=auth_headers(user_id),
+        ) as client:
             resp = await client.post(
                 "/api/v1/mentor/chat",
                 json={

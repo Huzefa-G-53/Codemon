@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     SANDBOX_MAX_CONCURRENT: int = 4
     CODEMON_UNLOCK_ALL_NODES: bool = False
     SKILL_TREE_UNLOCK_ALL: bool = False
+    CORS_ORIGINS: list[str] = Field(
+        default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
+    )
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),

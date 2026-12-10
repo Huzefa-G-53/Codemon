@@ -62,6 +62,7 @@ import {
   fetchBattleLeaderboard,
   fetchBattleLobby,
   fetchDemoUser,
+  fetchDsaBankStatus,
   fetchPvpRoom,
   fetchSkillTree,
   joinPvpRoom,
@@ -515,6 +516,7 @@ function CodePatchModal({
 
 export default function BossArenaPage() {
   const [arenaSection, setArenaSection] = useState<"duels" | "dsa">("duels");
+  const [dsaAvailable, setDsaAvailable] = useState<boolean>(true);
   const [arenaMode, setArenaMode] = useState<ArenaMode>("ranked");
   const [untimedMode, setUntimedMode] = useState(false);
   const [sandboxReady, setSandboxReady] = useState<boolean | null>(null);
@@ -632,11 +634,16 @@ export default function BossArenaPage() {
     let active = true;
     (async () => {
       try {
-        const [healthRes, user] = await Promise.all([
+        const [healthRes, dsaRes, user] = await Promise.all([
           checkHealth().catch(() => null),
+          fetchDsaBankStatus().catch(() => ({ available: false })),
           fetchDemoUser(),
         ]);
         if (!active) return;
+        setDsaAvailable(Boolean(dsaRes?.available));
+        if (!dsaRes?.available) {
+          setArenaSection("duels");
+        }
         setSandboxReady(
           healthRes
             ? healthRes.status === "ok" &&
@@ -1206,7 +1213,9 @@ export default function BossArenaPage() {
                 {(
                   [
                     { id: "duels", label: "01 · Duels & Bosses" },
-                    { id: "dsa", label: "02 · DSA Practice (250)" },
+                    ...(dsaAvailable
+                      ? [{ id: "dsa", label: "02 · DSA Practice (250)" } as const]
+                      : []),
                   ] as const
                 ).map((item) => {
                   const active = arenaSection === item.id;
@@ -1419,7 +1428,7 @@ export default function BossArenaPage() {
 
                       return (
                         <div
-                          key={entry.user_id}
+                          key={`${entry.rank}-${entry.username}`}
                           className={`editorial-row flex flex-wrap items-center justify-between gap-4 px-5 py-4 ${
                             isCurrentUser
                               ? "bg-[var(--accent-soft)]"

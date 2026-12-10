@@ -23,6 +23,7 @@ from app.models.concept import ConceptNode, Question
 from app.models.user import User
 from app.services.domain_types import ExecutionResult, TestCaseResult
 from app.services.mentor_service import MentorLLMClient
+from tests.conftest import auth_headers
 
 
 def _test_db_url() -> str:
@@ -143,7 +144,11 @@ async def workspace_env(
 
     try:
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            headers=auth_headers(user.id),
+        ) as client:
             yield client, session_factory, user, ptr_concept, ptr_q1
     finally:
         await app.state.mentor_client.close()
@@ -365,20 +370,22 @@ async def test_workspace_submit_infra_error_returns_503_without_bkt_penalty(
 async def test_get_demo_user_endpoint(workspace_env) -> None:
     client, session_factory, _, _, _ = workspace_env
 
-    missing_resp = await client.get("/api/v1/workspace/demo-user")
-    assert missing_resp.status_code == 404
+    # Unauthenticated request must return 401
+    unauth_resp = await client.get("/api/v1/workspace/demo-user", headers={"Authorization": ""})
+    assert unauth_resp.status_code == 401
 
     async with session_factory() as session:
         async with session.begin():
-            session.add(
-                User(
-                    username="huzefa",
-                    email="huzefa@codemon.dev",
-                    elo_rating=1000,
-                    streak_days=1,
-                )
+            huz = User(
+                username="huzefa",
+                email="huzefa@codemon.dev",
+                elo_rating=1000,
+                streak_days=1,
             )
+            session.add(huz)
+            await session.flush()
+            huz_id = huz.id
 
-    ok_resp = await client.get("/api/v1/workspace/demo-user")
+    ok_resp = await client.get("/api/v1/workspace/demo-user", headers=auth_headers(huz_id))
     assert ok_resp.status_code == 200
     assert ok_resp.json()["username"] == "huzefa"

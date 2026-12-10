@@ -1,0 +1,6 @@
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    "ignore:cannot collect test class 'TestCaseSpec':pytest.PytestCollectionWarning",
+    "ignore:cannot collect test class 'TestCaseResult':pytest.PytestCollectionWarning",
+]

@@ -7,6 +7,7 @@ from collections import deque
 from collections.abc import AsyncGenerator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+import importlib.util
 import io
 import logging
 import os
@@ -17,7 +18,10 @@ from typing import Any
 from uuid import uuid4
 import wave
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover - optional TTS extra
+    np = None  # type: ignore[assignment]
 
 from app.services.domain_types import PersonaId
 
@@ -1095,6 +1099,16 @@ async def prewarm_tts() -> None:
     """Startup pre-warm of Pocket TTS model, all 4 preset voices, and canary synthesis."""
     global _is_warming, _verified_ready, _readiness_state, _last_error, _last_error_code
     from app.core.config import settings
+
+    if np is None or importlib.util.find_spec("pocket_tts") is None:
+        with _STATE_LOCK:
+            _is_warming = False
+            _verified_ready = False
+            _readiness_state = "unavailable"
+            _last_error_code = "TTS_UNAVAILABLE"
+            _last_error = "Optional pocket-tts stack not installed."
+        logger.warning("Pocket TTS optional dependency not installed; voice synthesis disabled.")
+        return
 
     with _STATE_LOCK:
         _is_warming = True

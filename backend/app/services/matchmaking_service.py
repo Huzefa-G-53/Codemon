@@ -1002,6 +1002,14 @@ async def get_ranked_match_state(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Ranked match not found"
         )
+    if caller_user_id is not None and caller_user_id not in (
+        match.player1_id,
+        match.player2_id,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: user is not a participant in this match",
+        )
 
     opponent_online = True
     if redis_client is not None and match.status == "active":

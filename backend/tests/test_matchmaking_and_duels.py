@@ -21,6 +21,7 @@ from app.core.config import settings
 from app.core.database import Base, get_db
 from app.core.redis import get_redis
 from app.main import app
+from tests.conftest import auth_headers
 from app.models.cognitive import LearnerBktState
 from app.models.concept import ConceptNode
 from app.models.user import User
@@ -254,7 +255,9 @@ async def test_deck_gate_elo_window_shared_concepts_and_concurrent_matching(
     # 1. Player with < 3 Bronze+ cards rejected with HTTP 400
     rookie = await _create_player(sf, cids, "rookie", 1000, all_slugs[:2])
     r_err = await client.post(
-        "/api/v1/arena/matchmaking/enqueue", json={"user_id": str(rookie)}
+        "/api/v1/arena/matchmaking/enqueue",
+        json={"user_id": str(rookie)},
+        headers=auth_headers(rookie),
     )
     assert r_err.status_code == 400
     assert "1 more" in r_err.json()["detail"]
@@ -262,7 +265,9 @@ async def test_deck_gate_elo_window_shared_concepts_and_concurrent_matching(
     # 2. Player A (1000 Elo, slugs 0..2) enqueues -> queued
     p_a = await _create_player(sf, cids, "player_a", 1000, all_slugs[0:3])
     res_a = await client.post(
-        "/api/v1/arena/matchmaking/enqueue", json={"user_id": str(p_a)}
+        "/api/v1/arena/matchmaking/enqueue",
+        json={"user_id": str(p_a)},
+        headers=auth_headers(p_a),
     )
     assert res_a.status_code == 200
     assert res_a.json()["status"] == "queued"
@@ -270,7 +275,9 @@ async def test_deck_gate_elo_window_shared_concepts_and_concurrent_matching(
     # 3. Player Far (1200 Elo, >100 Elo away) does NOT pair with A
     p_far = await _create_player(sf, cids, "player_far", 1200, all_slugs[0:3])
     res_far = await client.post(
-        "/api/v1/arena/matchmaking/enqueue", json={"user_id": str(p_far)}
+        "/api/v1/arena/matchmaking/enqueue",
+        json={"user_id": str(p_far)},
+        headers=auth_headers(p_far),
     )
     assert res_far.status_code == 200
     assert res_far.json()["status"] == "queued"
@@ -278,7 +285,9 @@ async def test_deck_gate_elo_window_shared_concepts_and_concurrent_matching(
     # 4. Player Disjoint (1020 Elo, slugs 3..5 -> 0 shared with A) does NOT pair with A
     p_disj = await _create_player(sf, cids, "player_disj", 1020, all_slugs[3:6])
     res_disj = await client.post(
-        "/api/v1/arena/matchmaking/enqueue", json={"user_id": str(p_disj)}
+        "/api/v1/arena/matchmaking/enqueue",
+        json={"user_id": str(p_disj)},
+        headers=auth_headers(p_disj),
     )
     assert res_disj.status_code == 200
     assert res_disj.json()["status"] == "queued"
@@ -287,8 +296,16 @@ async def test_deck_gate_elo_window_shared_concepts_and_concurrent_matching(
     p_b1 = await _create_player(sf, cids, "player_b1", 1040, all_slugs[0:3])
     p_b2 = await _create_player(sf, cids, "player_b2", 1040, all_slugs[0:3])
     r_b1, r_b2 = await asyncio.gather(
-        client.post("/api/v1/arena/matchmaking/enqueue", json={"user_id": str(p_b1)}),
-        client.post("/api/v1/arena/matchmaking/enqueue", json={"user_id": str(p_b2)}),
+        client.post(
+            "/api/v1/arena/matchmaking/enqueue",
+            json={"user_id": str(p_b1)},
+            headers=auth_headers(p_b1),
+        ),
+        client.post(
+            "/api/v1/arena/matchmaking/enqueue",
+            json={"user_id": str(p_b2)},
+            headers=auth_headers(p_b2),
+        ),
     )
     assert r_b1.status_code == 200 and r_b2.status_code == 200
     statuses = sorted([r_b1.json()["status"], r_b2.json()["status"]])
@@ -300,7 +317,10 @@ async def test_deck_gate_elo_window_shared_concepts_and_concurrent_matching(
     assert set(matched_payload["drafted_concepts"]) == set(all_slugs[0:3])
 
     # A polls status and sees the same matched room
-    poll_a = await client.get(f"/api/v1/arena/matchmaking/status?user_id={p_a}")
+    poll_a = await client.get(
+        f"/api/v1/arena/matchmaking/status?user_id={p_a}",
+        headers=auth_headers(p_a),
+    )
     assert poll_a.status_code == 200
     assert poll_a.json()["status"] == "matched"
     assert poll_a.json()["match_id"] == matched_payload["match_id"]
@@ -315,7 +335,9 @@ async def test_bot_10s_fallback_three_round_settlement_and_daily_bot_cap(
 
     p_solo = await _create_player(sf, cids, "solo_climber", 1100, all_slugs[0:3])
     enq = await client.post(
-        "/api/v1/arena/matchmaking/enqueue", json={"user_id": str(p_solo)}
+        "/api/v1/arena/matchmaking/enqueue",
+        json={"user_id": str(p_solo)},
+        headers=auth_headers(p_solo),
     )
     assert enq.json()["status"] == "queued"
 
@@ -323,7 +345,10 @@ async def test_bot_10s_fallback_three_round_settlement_and_daily_bot_cap(
     await redis_client.hset(
         f"{TICKET_PREFIX}{p_solo}", "enqueued_at", str(time.time() - 12.0)
     )
-    poll = await client.get(f"/api/v1/arena/matchmaking/status?user_id={p_solo}")
+    poll = await client.get(
+        f"/api/v1/arena/matchmaking/status?user_id={p_solo}",
+        headers=auth_headers(p_solo),
+    )
     assert poll.status_code == 200
     data = poll.json()
     assert data["status"] == "matched"
@@ -332,7 +357,12 @@ async def test_bot_10s_fallback_three_round_settlement_and_daily_bot_cap(
     match_id = data["match_id"]
 
     # Fetch match state -> 3 distinct drafted concepts and snapshot cards
-    m_state = (await client.get(f"/api/v1/arena/matches/{match_id}")).json()
+    m_state = (
+        await client.get(
+            f"/api/v1/arena/matches/{match_id}",
+            headers=auth_headers(p_solo),
+        )
+    ).json()
     assert m_state["status"] == "active"
     assert len(m_state["rounds"]) == 3
     assert len(m_state["player1_cards"]) == 3
@@ -357,6 +387,7 @@ async def test_bot_10s_fallback_three_round_settlement_and_daily_bot_cap(
                 "source_code": "# __MOCK_PASS__",
                 "elapsed_ms": 500,
             },
+            headers=auth_headers(p_solo),
         )
         assert sub.status_code == 200, sub.text
         final_resp = sub.json()
@@ -394,16 +425,25 @@ async def test_stage3_monotonic_version_duplicate_409_and_idempotent_settlement(
     p1 = await _create_player(sf, cids, "duel_p1", 1050, all_slugs[0:3])
     p2 = await _create_player(sf, cids, "duel_p2", 1060, all_slugs[0:3])
 
-    await client.post("/api/v1/arena/matchmaking/enqueue", json={"user_id": str(p1)})
+    await client.post(
+        "/api/v1/arena/matchmaking/enqueue",
+        json={"user_id": str(p1)},
+        headers=auth_headers(p1),
+    )
     enq2 = await client.post(
-        "/api/v1/arena/matchmaking/enqueue", json={"user_id": str(p2)}
+        "/api/v1/arena/matchmaking/enqueue",
+        json={"user_id": str(p2)},
+        headers=auth_headers(p2),
     )
     assert enq2.status_code == 200
     assert enq2.json()["status"] == "matched"
     match_id = enq2.json()["match_id"]
 
     init_state = (
-        await client.get(f"/api/v1/arena/matches/{match_id}?user_id={p1}")
+        await client.get(
+            f"/api/v1/arena/matches/{match_id}?user_id={p1}",
+            headers=auth_headers(p1),
+        )
     ).json()
     assert init_state["state_version"] == 1
     assert init_state["server_time"] is not None
@@ -414,6 +454,7 @@ async def test_stage3_monotonic_version_duplicate_409_and_idempotent_settlement(
     sub1 = await client.post(
         f"/api/v1/arena/matches/{match_id}/rounds/1/submit",
         json={"user_id": str(p1), "source_code": "# __MOCK_PASS__"},
+        headers=auth_headers(p1),
     )
     assert sub1.status_code == 200
     assert sub1.json()["state_version"] > last_v
@@ -424,6 +465,7 @@ async def test_stage3_monotonic_version_duplicate_409_and_idempotent_settlement(
     dup = await client.post(
         f"/api/v1/arena/matches/{match_id}/rounds/1/submit",
         json={"user_id": str(p1), "source_code": "# __MOCK_PASS__"},
+        headers=auth_headers(p1),
     )
     assert dup.status_code == 409
 
@@ -431,6 +473,7 @@ async def test_stage3_monotonic_version_duplicate_409_and_idempotent_settlement(
     sub1_p2 = await client.post(
         f"/api/v1/arena/matches/{match_id}/rounds/1/submit",
         json={"user_id": str(p2), "source_code": "# __MOCK_FAIL__"},
+        headers=auth_headers(p2),
     )
     assert sub1_p2.status_code == 200
     assert sub1_p2.json()["state_version"] > last_v
@@ -442,6 +485,7 @@ async def test_stage3_monotonic_version_duplicate_409_and_idempotent_settlement(
         r_p1 = await client.post(
             f"/api/v1/arena/matches/{match_id}/rounds/{r_num}/submit",
             json={"user_id": str(p1), "source_code": "# __MOCK_PASS__"},
+            headers=auth_headers(p1),
         )
         assert r_p1.status_code == 200
         assert r_p1.json()["state_version"] > last_v
@@ -450,6 +494,7 @@ async def test_stage3_monotonic_version_duplicate_409_and_idempotent_settlement(
         r_p2 = await client.post(
             f"/api/v1/arena/matches/{match_id}/rounds/{r_num}/submit",
             json={"user_id": str(p2), "source_code": "# __MOCK_FAIL__"},
+            headers=auth_headers(p2),
         )
         assert r_p2.status_code == 200
         assert r_p2.json()["state_version"] > last_v
@@ -514,9 +559,15 @@ async def test_stage3_disconnect_forfeit_after_15s_heartbeat_expiry(
     p1 = await _create_player(sf, cids, "stay_p1", 1100, all_slugs[0:3])
     p2 = await _create_player(sf, cids, "dc_p2", 1100, all_slugs[0:3])
 
-    await client.post("/api/v1/arena/matchmaking/enqueue", json={"user_id": str(p1)})
+    await client.post(
+        "/api/v1/arena/matchmaking/enqueue",
+        json={"user_id": str(p1)},
+        headers=auth_headers(p1),
+    )
     enq2 = await client.post(
-        "/api/v1/arena/matchmaking/enqueue", json={"user_id": str(p2)}
+        "/api/v1/arena/matchmaking/enqueue",
+        json={"user_id": str(p2)},
+        headers=auth_headers(p2),
     )
     match_id = enq2.json()["match_id"]
 
@@ -524,7 +575,10 @@ async def test_stage3_disconnect_forfeit_after_15s_heartbeat_expiry(
     await redis_client.delete(f"{HEARTBEAT_PREFIX}{match_id}:{p2}")
 
     # p1 polls match state -> triggers automatic forfeit win
-    res = await client.get(f"/api/v1/arena/matches/{match_id}?user_id={p1}")
+    res = await client.get(
+        f"/api/v1/arena/matches/{match_id}?user_id={p1}",
+        headers=auth_headers(p1),
+    )
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "forfeited"

@@ -13,9 +13,31 @@ bkt_p_s: 0.1
 youtube_playlist_id: null
 youtube_video_id: null
 video_title: null
-lecture_markdown: A singly linked list chains heap-allocated nodes where each node stores a value and
-  a `next` pointer. Unlike arrays, nodes need not be contiguous, making pointer rewiring O(1) once positioned—provided
-  you save `cur->next` before mutating links and check for `NULL` before dereferencing.
+lecture_markdown: '# Singly Linked Lists
+
+
+  A singly linked list chains heap-allocated nodes where each node stores a value and a `next` pointer.
+
+
+  ## Key Invariants
+
+  1. **Save Before Rewiring:** Before changing `cur->next`, always store `nxt = cur->next` so the remainder
+  of the list is not lost.
+
+  2. **Dummy Sentinel Head:** Using a stack-allocated dummy node (`dummy.next = head`) eliminates special
+  cases when inserting or deleting at the head.
+
+  3. **Fast & Slow Pointers:** Advancing `slow` by 1 and `fast` by 2 finds the middle node or detects
+  cycles in $O(n)$ time and $O(1)$ space.
+
+
+  ## Common Pitfalls
+
+  - Dereferencing `fast->next->next` without first checking `fast != NULL && fast->next != NULL`.
+
+  - Returning a dangling pointer or leaking removed nodes in manual-memory languages.
+
+  '
 common_pitfalls:
 - id: traversal-stops-at-next-null
   label: Linked list traversal stops at curr.next != None and drops tail node
@@ -72,6 +94,8 @@ questions:
   - null-guard
   supported_languages:
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Build a singly linked list from `N` integers, traverse it to sum all node values, and free the allocated
@@ -200,6 +224,8 @@ questions:
   - null-guard
   supported_languages:
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Implement `Node *reverse_list(Node *head)` by reversing `next` pointers in-place without losing references.
@@ -345,6 +371,8 @@ questions:
   - null-guard
   supported_languages:
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Implement `Node *remove_all(Node *head, int target)` to unlink and `free` every node with `val ==
@@ -503,6 +531,8 @@ questions:
   - null-guard
   supported_languages:
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Implement `const Node *find_middle(const Node *head)` using fast/slow pointers, returning the second

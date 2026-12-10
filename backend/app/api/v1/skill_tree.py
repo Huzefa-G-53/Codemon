@@ -9,8 +9,13 @@ import redis.asyncio as aioredis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import compute_user_skill_tree_snapshot, get_current_user
+from app.api.deps import (
+    compute_user_skill_tree_snapshot,
+    require_authenticated_user,
+    resolve_authorized_user_id,
+)
 from app.core.database import get_db
+from app.core.rate_limit import rate_limit_execution
 from app.core.redis import get_redis
 from app.models.concept import ConceptNode, PrerequisiteEdge, Question
 from app.models.user import User
@@ -98,11 +103,12 @@ async def _consume_testout_token(
 async def get_skill_tree(
     user_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> SkillTreeResponse:
     """Compute and return the learner's Concept-Node Dependency Skill Tree DAG."""
+    authorized_uid = resolve_authorized_user_id(current_user, user_id)
     user = (
-        await db.execute(select(User).where(User.id == user_id))
+        await db.execute(select(User).where(User.id == authorized_uid))
     ).scalar_one_or_none()
     if user is None:
         raise HTTPException(
@@ -221,18 +227,12 @@ async def start_diagnostic_test_out(
     payload: TestOutStartRequest | None = Body(default=None),
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> TestOutStartResponse:
     """Issue a single-use timed Diagnostic Test-Out Q4 challenge for a concept."""
-    resolved_user_id = (
-        (payload.user_id if payload and payload.user_id else None)
-        or (current_user.id if current_user is not None else None)
+    resolved_user_id = resolve_authorized_user_id(
+        current_user, payload.user_id if payload else None
     )
-    if resolved_user_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required for Diagnostic Test-Out",
-        )
 
     concept = (
         await db.execute(select(ConceptNode).where(ConceptNode.slug == slug))
@@ -298,12 +298,14 @@ async def start_diagnostic_test_out(
 @skill_tree_router.post(
     "/{slug}/test-out/submit",
     response_model=TestOutSubmitResponse,
+    dependencies=[Depends(rate_limit_execution)],
 )
 async def submit_diagnostic_test_out(
     slug: str,
     payload: TestOutSubmitRequest,
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User = Depends(require_authenticated_user),
 ) -> TestOutSubmitResponse:
     """Atomically verify a Diagnostic Test-Out Q4 submission and promote to MASTERED on pass."""
     secret, already_used = await _consume_testout_token(
@@ -326,6 +328,11 @@ async def submit_diagnostic_test_out(
         )
 
     user_id = UUID(str(secret["user_id"]))
+    if user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Test-Out token belongs to another learner",
+        )
     question_id = str(secret["question_id"])
     elapsed = time.time() - float(secret.get("started_at", 0.0))
 

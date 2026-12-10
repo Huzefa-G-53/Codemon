@@ -13,9 +13,32 @@ bkt_p_s: 0.1
 youtube_playlist_id: null
 youtube_video_id: null
 video_title: null
-lecture_markdown: Recursion solves a problem by reducing it to smaller self-similar subproblems until
-  reaching a trivial base case. Every recursive call allocates a new stack frame; without a reachable
-  base case and strictly shrinking state, the call stack overflows.
+lecture_markdown: '# Recursion & Base Cases
+
+
+  Recursion solves a problem by reducing it to smaller self-similar subproblems until reaching a trivial
+  base case.
+
+
+  ## Key Invariants
+
+  1. **Reachable Base Case:** Handle the smallest valid inputs (`n == 0`, `n == 1`, empty slice) **before**
+  making any recursive call.
+
+  2. **Strict Progress:** Every recursive branch must strictly shrink the problem measure (e.g., `n -
+  1` or `n / 2`) toward the base case so the call stack cannot overflow.
+
+  3. **Call-Stack Space:** A recursion of depth `d` uses $O(d)$ stack frames even if no heap structures
+  are allocated.
+
+
+  ## Common Pitfalls
+
+  - Missing a base case for `n == 0` or negative inputs, causing infinite recursion / stack overflow.
+
+  - Recomputing overlapping subproblems exponentially (naive `fib(n - 1) + fib(n - 2)`) without memoization.
+
+  '
 common_pitfalls:
 - id: factorial-base-case-returns-n
   label: Factorial base case returns n for n <= 1 (breaks 0!)
@@ -54,6 +77,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Compute `n!` recursively using a clear base case (`0! = 1`).
@@ -143,6 +168,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Write a recursive function `digit_sum(n)` that returns the sum of the base-10 digits of `n`.
@@ -232,6 +259,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Given `n >= 0`, recursively sum its base-10 digits until `n < 10`. Track how many recursive reductions
@@ -342,6 +371,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Recursively binary-search a sorted array `arr[0..N-1]` for `target` using `mid = lo + (hi - lo) //

@@ -13,9 +13,32 @@ bkt_p_s: 0.1
 youtube_playlist_id: null
 youtube_video_id: null
 video_title: null
-lecture_markdown: Arrays store elements contiguously in memory so index `i` maps directly to `base_address
-  + i * element_size` in O(1) time. Valid indices always span `0` through `N - 1`; guarding empty inputs
-  (`N = 0`) and loop bounds prevents out-of-bounds reads and buffer overflows.
+lecture_markdown: '# Arrays & Contiguous Memory Layout
+
+
+  Arrays store elements contiguously in memory so index `i` maps directly to `base_address + i * element_size`
+  in $O(1)$ time.
+
+
+  ## Key Invariants
+
+  1. **Valid Index Range:** For length `N`, valid indices span `0` through `N - 1`. Guard `N == 0` before
+  accessing `arr[0]` or `arr[N - 1]`.
+
+  2. **In-Place Reversal & Rotation:** Swapping symmetric pairs `(i, N - 1 - i)` for `0 <= i < N / 2`
+  reverses an array in $O(n)$ time and $O(1)$ extra space.
+
+  3. **Prefix Sums:** Precomputing `pref[i + 1] = pref[i] + arr[i]` turns arbitrary range-sum queries
+  `[l, r]` into $O(1)$ `pref[r + 1] - pref[l]`.
+
+
+  ## Common Pitfalls
+
+  - Off-by-one loops (`i <= n` instead of `i < n`) reading one element past the buffer.
+
+  - Integer overflow when summing large 32-bit integers without promoting to 64-bit (`long long`).
+
+  '
 common_pitfalls:
 - id: reverse-swaps-full-length
   label: In-place reverse swaps across full array instead of half
@@ -47,6 +70,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Given `N` integers in an array, reverse the array in-place and print its elements.
@@ -173,6 +198,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Given an array of `N` integers, compute the running prefix sums where `prefix[i] = sum(arr[0..i])`.
@@ -291,6 +318,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Given `N` integers, count how many elements are strictly greater than every element before them (index
@@ -411,6 +440,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Given `N` and `K` (`K >= 0`) followed by `N` integers, right-rotate the array by `K` positions.

@@ -11,9 +11,9 @@ bkt_p_l0: 0.25
 bkt_p_t: 0.08
 bkt_p_g: 0.15
 bkt_p_s: 0.1
-youtube_playlist_id: PL_CODEMON_DSA_DSU
-youtube_video_id: dQw4w9WgXcQ
-video_title: Union-Find with Path Compression and Kruskal's MST
+youtube_playlist_id: null
+youtube_video_id: null
+video_title: null
 lecture_markdown: '# Disjoint Set Union (Union-Find) & Kruskal MST
 
 

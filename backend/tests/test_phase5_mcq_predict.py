@@ -19,6 +19,7 @@ from app.core.database import Base, get_db
 from app.main import app
 from app.models.concept import ConceptNode, Question
 from app.models.user import User
+from tests.conftest import auth_headers
 
 
 def _test_db_url() -> str:
@@ -147,7 +148,9 @@ async def mcq_env(
 
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://testserver"
+            transport=ASGITransport(app=app),
+            base_url="http://testserver",
+            headers=auth_headers(user_id),
         ) as client:
             yield client, user_id
     finally:

@@ -20,6 +20,7 @@ from app.models.cognitive import BattleMatch, LearnerBktState, LearnerDoubt
 from app.models.concept import ConceptNode, PrerequisiteEdge
 from app.models.user import User
 from app.seed import SEED_CONCEPTS, SEED_PREREQUISITE_EDGES
+from tests.conftest import auth_headers
 
 
 def _test_db_url() -> str:
@@ -125,7 +126,10 @@ async def test_resolve_doubt_endpoint_and_overview_fields(feature5_env) -> None:
             )
             session.add(doubt)
 
-    overview_before = await client.get(f"/api/v1/cognitive/overview/{user.id}")
+    overview_before = await client.get(
+        f"/api/v1/cognitive/overview/{user.id}",
+        headers=auth_headers(user.id),
+    )
     assert overview_before.status_code == 200
     before_json = overview_before.json()
     assert before_json["open_doubts_count"] == 1
@@ -141,7 +145,8 @@ async def test_resolve_doubt_endpoint_and_overview_fields(feature5_env) -> None:
     assert item["status"] == "open"
 
     resolve_resp = await client.patch(
-        f"/api/v1/cognitive/doubts/{doubt.id}/resolve"
+        f"/api/v1/cognitive/doubts/{doubt.id}/resolve",
+        headers=auth_headers(user.id),
     )
     assert resolve_resp.status_code == 200
     resolved_json = resolve_resp.json()
@@ -149,13 +154,17 @@ async def test_resolve_doubt_endpoint_and_overview_fields(feature5_env) -> None:
     assert resolved_json["status"] == "resolved"
     assert resolved_json["resolved_at"] is not None
 
-    overview_after = await client.get(f"/api/v1/cognitive/overview/{user.id}")
+    overview_after = await client.get(
+        f"/api/v1/cognitive/overview/{user.id}",
+        headers=auth_headers(user.id),
+    )
     assert overview_after.status_code == 200
     assert overview_after.json()["open_doubts_count"] == 0
     assert overview_after.json()["recent_doubts"] == []
 
     missing_resp = await client.patch(
-        f"/api/v1/cognitive/doubts/{uuid.uuid4()}/resolve"
+        f"/api/v1/cognitive/doubts/{uuid.uuid4()}/resolve",
+        headers=auth_headers(user.id),
     )
     assert missing_resp.status_code == 404
 
@@ -257,7 +266,10 @@ async def test_skill_tree_respects_codemon_unlock_all_nodes_flag(
             session.add(user)
 
     monkeypatch.setattr(settings, "CODEMON_UNLOCK_ALL_NODES", False)
-    locked_resp = await client.get(f"/api/v1/skill-tree/{user.id}")
+    locked_resp = await client.get(
+        f"/api/v1/skill-tree/{user.id}",
+        headers=auth_headers(user.id),
+    )
     assert locked_resp.status_code == 200
     locked_data = locked_resp.json()
     assert locked_data["summary"] == {
@@ -268,7 +280,10 @@ async def test_skill_tree_respects_codemon_unlock_all_nodes_flag(
     }
 
     monkeypatch.setattr(settings, "CODEMON_UNLOCK_ALL_NODES", True)
-    unlocked_resp = await client.get(f"/api/v1/skill-tree/{user.id}")
+    unlocked_resp = await client.get(
+        f"/api/v1/skill-tree/{user.id}",
+        headers=auth_headers(user.id),
+    )
     assert unlocked_resp.status_code == 200
     unlocked_data = unlocked_resp.json()
     assert unlocked_data["summary"] == {

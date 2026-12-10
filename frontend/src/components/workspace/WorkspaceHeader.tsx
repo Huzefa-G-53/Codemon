@@ -266,21 +266,23 @@ export function WorkspaceHeader({
               role="menu"
               className="absolute top-full right-0 z-40 mt-2 w-52 rounded-[8px] bg-[var(--bg-surface)] p-1.5 text-[13px] text-[var(--fg-primary)] shadow-2xl ring-1 ring-[var(--border-strong)]"
             >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  toggleVideoPip();
-                  setShowMoreMenu(false);
-                }}
-                className="flex w-full cursor-pointer items-center justify-between rounded-[6px] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-elevated)]"
-              >
-                <span className="inline-flex items-center gap-2.5">
-                  <PlaySquare className="h-4 w-4 text-[var(--fg-secondary)]" strokeWidth={1.6} />
-                  Video
-                </span>
-                {isVideoPipOpen && <Check className="h-3.5 w-3.5 text-[var(--accent)]" />}
-              </button>
+              {Boolean(conceptData?.youtube_video_id || conceptData?.local_video_url) && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    toggleVideoPip();
+                    setShowMoreMenu(false);
+                  }}
+                  className="flex w-full cursor-pointer items-center justify-between rounded-[6px] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-elevated)]"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <PlaySquare className="h-4 w-4 text-[var(--fg-secondary)]" strokeWidth={1.6} />
+                    Video
+                  </span>
+                  {isVideoPipOpen && <Check className="h-3.5 w-3.5 text-[var(--accent)]" />}
+                </button>
+              )}
 
               {onToggleFocusMode && (
                 <button

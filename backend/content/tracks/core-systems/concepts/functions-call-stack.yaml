@@ -13,10 +13,32 @@ bkt_p_s: 0.1
 youtube_playlist_id: null
 youtube_video_id: null
 video_title: null
-lecture_markdown: Every function call pushes an isolated stack frame holding its parameters and local
-  variables, which is popped when the function returns. Understanding pass-by-value copying versus sharing
-  references clarifies why local reassignments stay scoped and prepares you for recursion and pointer
-  parameters.
+lecture_markdown: '# Functions & Call Stack Frames
+
+
+  Every function call pushes an isolated stack frame holding its parameters and local variables, which
+  is popped automatically when the function returns.
+
+
+  ## Key Invariants
+
+  1. **Pass-by-Value Isolation:** Passing a primitive (`int`, `double`) copies its value into the callee''s
+  frame. Reassigning the parameter inside the function never mutates the caller''s variable.
+
+  2. **Single Responsibility & Pure Helpers:** Helper functions should return deterministic outputs from
+  explicit inputs rather than relying on hidden global state.
+
+  3. **Stack Frame Lifetime:** Local variables live only until `return`; never return pointers or references
+  to stack-allocated locals in C/C++.
+
+
+  ## Common Pitfalls
+
+  - Expecting `swap(a, b)` with pass-by-value parameters to modify the caller''s variables.
+
+  - Forgetting a return statement on one branch of a non-void function.
+
+  '
 common_pitfalls:
 - id: clamp-missing-lower-bound
   label: Clamp only enforces upper bound and forgets lower bound
@@ -50,6 +72,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Write a function `clamp(val, lo, hi)` that returns `lo` if `val < lo`, `hi` if `val > hi`, and `val`
@@ -146,6 +170,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Implement `gcd(a, b)` using the Euclidean algorithm and print the greatest common divisor of `a` and
@@ -240,6 +266,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Write a helper `gcd_pair(a, b)` and compute the sum of GCDs across `N` positive integer pairs.
@@ -368,6 +396,8 @@ questions:
   supported_languages:
   - python
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Define `affine(x, a, b) = a * x + b`. Given `x a1 b1 a2 b2`, compute `affine(affine(x, a1, b1), a2,

@@ -28,6 +28,7 @@ from app.services.league_engine import (
     evaluate_card_league,
     is_arena_eligible,
 )
+from tests.conftest import auth_headers
 
 
 def _test_db_url() -> str:
@@ -284,7 +285,9 @@ async def league_api_env(
 
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://testserver"
+            transport=ASGITransport(app=app),
+            base_url="http://testserver",
+            headers=auth_headers(user_id),
         ) as client:
             yield client, user_id
     finally:

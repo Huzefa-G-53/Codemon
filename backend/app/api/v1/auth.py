@@ -2,16 +2,26 @@
 
 from __future__ import annotations
 
+import re
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from pydantic import BaseModel, Field, field_validator
+import redis.asyncio as aioredis
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import compute_user_skill_tree_snapshot, get_current_user
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.rate_limit import (
+    check_login_throttle,
+    clear_sliding_window,
+    login_throttle_key,
+    rate_limit_guest_creation,
+    record_sliding_window_hit,
+)
+from app.core.redis import get_redis
 from app.core.security import (
     SESSION_COOKIE_NAME,
     create_access_token,
@@ -71,10 +81,21 @@ class DemoUserCardDTO(BaseModel):
     streak_days: int = 0
 
 
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
 class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=2, max_length=50)
     email: str = Field(..., min_length=3, max_length=255)
     password: str = Field(..., min_length=6, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def _validate_email_format(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if not _EMAIL_RE.match(cleaned):
+            raise ValueError("Invalid email address")
+        return cleaned
 
 
 class LoginRequest(BaseModel):
@@ -235,8 +256,10 @@ async def list_demo_users(
 @auth_router.post("/login", response_model=AuthTokenResponse)
 async def login_user(
     payload: LoginRequest,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
+    redis_client: aioredis.Redis = Depends(get_redis),
 ) -> AuthTokenResponse:
     """Sign in via simple demo username or password credentials and issue a session token."""
     raw_ident = (payload.username or payload.username_or_email or "").strip().lower()
@@ -246,7 +269,10 @@ async def login_user(
             detail="Username is required",
         )
 
-    if raw_ident in DEMO_USERNAMES and not payload.password:
+    throttle_key = login_throttle_key(request, raw_ident)
+    await check_login_throttle(redis_client, key=throttle_key)
+
+    if raw_ident in DEMO_USERNAMES and not payload.password and settings.ENV != "production":
         await ensure_demo_users_seeded(db)
 
     user = (
@@ -260,6 +286,7 @@ async def login_user(
         )
     ).scalar_one_or_none()
     if user is None:
+        await record_sliding_window_hit(redis_client, key=throttle_key, window_sec=900.0)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid demo username or credentials",
@@ -267,15 +294,25 @@ async def login_user(
 
     if payload.password:
         if not verify_password(payload.password, user.password_hash):
+            await record_sliding_window_hit(redis_client, key=throttle_key, window_sec=900.0)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid username/email or password",
             )
     elif user.password_hash is not None:
+        await record_sliding_window_hit(redis_client, key=throttle_key, window_sec=900.0)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Password required for this account",
         )
+    elif settings.ENV == "production" or user.is_guest or user.username.lower() not in DEMO_USERNAMES:
+        await record_sliding_window_hit(redis_client, key=throttle_key, window_sec=900.0)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Password or valid session credentials required",
+        )
+
+    await clear_sliding_window(redis_client, key=throttle_key)
 
     if user.username.lower() == "huzaifa" or user.unlock_all:
         await ensure_huzaifa_full_unlock(db, user)
@@ -295,6 +332,7 @@ async def login_user(
     "/guest",
     response_model=AuthTokenResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_guest_creation)],
 )
 async def create_guest_session(
     response: Response,

@@ -28,6 +28,7 @@ from app.services.battle_engine import (
     compute_fifa_card_stats,
     resolve_turn_combat,
 )
+from tests.conftest import auth_headers
 
 CHALLENGE_BY_ID = {c.challenge_id: c for c in CODE_PATCH_CHALLENGES}
 
@@ -231,7 +232,9 @@ async def test_full_battle_api_flow_lobby_start_draw_resolve_win(
 
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://testserver"
+            transport=ASGITransport(app=app),
+            base_url="http://testserver",
+            headers=auth_headers(user_id),
         ) as client:
             # 1. Lobby
             lobby_resp = await client.get(f"/api/v1/battle/lobby/{user_id}")
@@ -304,12 +307,13 @@ async def test_full_battle_api_flow_lobby_start_draw_resolve_win(
             assert last_turn["elo_delta"] is not None and last_turn["elo_delta"] > 0
             assert last_turn["elo_after"] == 1000 + last_turn["elo_delta"]
 
-        # Verify PostgreSQL persistence (User.elo_rating & BattleMatch row)
+        # Verify PostgreSQL persistence (ranked User.elo_rating stays untouched; boss BattleMatch & XP updated)
         async with battle_session_factory() as verify_session:
             db_user = (
                 await verify_session.execute(select(User).where(User.id == user_id))
             ).scalar_one()
-            assert db_user.elo_rating == last_turn["elo_after"]
+            assert db_user.elo_rating == 1000
+            assert db_user.xp > 0
 
             matches = (
                 await verify_session.execute(
@@ -319,6 +323,7 @@ async def test_full_battle_api_flow_lobby_start_draw_resolve_win(
             assert len(matches) == 1
             assert matches[0].outcome == "WIN"
             assert matches[0].boss_slug == "null-pointer-sentinel"
+            assert matches[0].elo_after == last_turn["elo_after"]
             assert matches[0].elo_delta == last_turn["elo_delta"]
     finally:
         app.dependency_overrides.clear()
@@ -461,12 +466,14 @@ async def test_pvp_room_full_duel_flow(
 
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://testserver"
+            transport=ASGITransport(app=app),
+            base_url="http://testserver",
         ) as client:
-            # 1. Host creates room & receives secret seat_token
+            # 1. Host creates ranked room & receives secret seat_token
             create_resp = await client.post(
                 "/api/v1/battle/pvp/create",
-                json={"user_id": str(host_id)},
+                headers=auth_headers(host_id),
+                json={"user_id": str(host_id), "ranked": True},
             )
             assert create_resp.status_code == 200
             room = create_resp.json()
@@ -480,6 +487,7 @@ async def test_pvp_room_full_duel_flow(
             # 2. Distinct authenticated guest joins room -> ranked=True + guest_token
             join_resp = await client.post(
                 "/api/v1/battle/pvp/join",
+                headers=auth_headers(guest_id),
                 json={
                     "room_code": room_code,
                     "guest_name": "rival_dev",
@@ -499,6 +507,7 @@ async def test_pvp_room_full_duel_flow(
             for _ in range(4):
                 p1 = await client.post(
                     f"/api/v1/battle/pvp/{room_code}/play",
+                    headers=auth_headers(host_id),
                     json={
                         "seat": "host",
                         "seat_token": host_token,
@@ -510,6 +519,7 @@ async def test_pvp_room_full_duel_flow(
 
                 p2 = await client.post(
                     f"/api/v1/battle/pvp/{room_code}/play",
+                    headers=auth_headers(guest_id),
                     json={
                         "seat": "guest",
                         "seat_token": guest_token,
@@ -522,7 +532,10 @@ async def test_pvp_room_full_duel_flow(
                 assert "test_cases" not in chal_room["active_challenge"]
 
                 # Poll GET /pvp/{room_code} must never leak seat_token
-                poll_resp = await client.get(f"/api/v1/battle/pvp/{room_code}")
+                poll_resp = await client.get(
+                    f"/api/v1/battle/pvp/{room_code}",
+                    headers=auth_headers(host_id),
+                )
                 assert poll_resp.status_code == 200
                 assert poll_resp.json()["seat_token"] is None
 
@@ -530,6 +543,7 @@ async def test_pvp_room_full_duel_flow(
 
                 a1 = await client.post(
                     f"/api/v1/battle/pvp/{room_code}/answer",
+                    headers=auth_headers(host_id),
                     json={
                         "seat": "host",
                         "seat_token": host_token,
@@ -542,6 +556,7 @@ async def test_pvp_room_full_duel_flow(
 
                 a2 = await client.post(
                     f"/api/v1/battle/pvp/{room_code}/answer",
+                    headers=auth_headers(guest_id),
                     json={
                         "seat": "guest",
                         "seat_token": guest_token,

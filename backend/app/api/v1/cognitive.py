@@ -5,9 +5,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require_authenticated_user
 from app.core.database import get_db
 from app.models.cognitive import LearnerDoubt
 from app.models.concept import ConceptNode
+from app.models.user import User
 from app.schemas.cognitive import DoubtResolveResponse
 
 cognitive_router = APIRouter(prefix="/cognitive", tags=["cognitive"])
@@ -28,6 +30,7 @@ async def disabled_client_evaluate() -> None:
 )
 async def resolve_learner_doubt(
     doubt_id: UUID,
+    current_user: User = Depends(require_authenticated_user),
     db: AsyncSession = Depends(get_db),
 ) -> DoubtResolveResponse:
     """Mark an open conceptual doubt as resolved and record its resolution timestamp."""
@@ -42,6 +45,11 @@ async def resolve_learner_doubt(
     if doubt is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Doubt not found"
+        )
+    if doubt.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: doubt belongs to another learner",
         )
 
     concept = (

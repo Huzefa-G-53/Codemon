@@ -14,10 +14,32 @@ bkt_p_s: 0.1
 youtube_playlist_id: null
 youtube_video_id: null
 video_title: null
-lecture_markdown: Binary search eliminates half the search space every iteration whenever a monotonic
-  predicate partitions the domain. Computing `mid = low + (high - low) / 2` avoids signed overflow, and
-  explicitly choosing closed `[low, high]` vs half-open `[low, high)` loop invariants prevents infinite
-  loops and off-by-one misses at boundaries.
+lecture_markdown: '# Binary Search & Monotonic Predicates
+
+
+  Binary search eliminates half the search space every iteration whenever a monotonic predicate partitions
+  the domain.
+
+
+  ## Key Invariants
+
+  1. **Overflow-Safe Midpoint:** Compute `mid = low + (high - low) / 2` instead of `(low + high) / 2`.
+
+  2. **Explicit Interval Invariant:** Either use closed `[low, high]` (`while low <= high`, updating `low
+  = mid + 1` / `high = mid - 1`) or half-open `[low, high)` (`while low < high`, updating `low = mid +
+  1` / `high = mid`). Never mix the two.
+
+  3. **First/Last True Search:** Record `ans = mid` when searching for the leftmost/rightmost boundary
+  and continue narrowing in the target half.
+
+
+  ## Common Pitfalls
+
+  - Infinite loops when `low = mid` is used with floor division on a 2-element interval `[low, low + 1]`.
+
+  - Failing to handle empty arrays or targets smaller/larger than every element.
+
+  '
 common_pitfalls:
 - Computing `(low + high) / 2` instead of `low + (high - low) / 2` (signed integer overflow)
 - Using `while (low < high)` with inclusive `high = n - 1` and skipping the final element

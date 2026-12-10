@@ -227,9 +227,23 @@ async def grade_defense_challenge(
     *,
     defense_token: str,
     predicted_output: str,
+    expected_user_id: UUID | None = None,
 ) -> WorkspaceDefendResponse | None:
     """Atomically consume a single-use defense token, verify prediction, and update BKT/transfer credit."""
     key = f"{DEFENSE_CACHE_PREFIX}{defense_token}"
+    if expected_user_id is not None:
+        peek = await redis_client.get(key)
+        if not peek:
+            return None
+        peek_data = json.loads(peek)
+        if UUID(str(peek_data["user_id"])) != expected_user_id:
+            from fastapi import HTTPException, status
+
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Defense challenge belongs to another learner",
+            )
+
     raw: str | None = None
     try:
         raw = await redis_client.getdel(key)

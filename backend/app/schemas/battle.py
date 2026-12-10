@@ -90,7 +90,7 @@ class BattleLobbyResponse(BaseModel):
 
 
 class BattleStartRequest(BaseModel):
-    user_id: UUID
+    user_id: UUID | None = None
     boss_slug: str = Field(..., min_length=1, max_length=64)
     loadout_slugs: list[str] = Field(default_factory=list, max_length=3)
 
@@ -176,7 +176,8 @@ BattleAnswerResponse = BattleTurnResponse
 
 
 class PvpCreateRequest(BaseModel):
-    user_id: UUID
+    user_id: UUID | None = None
+    ranked: bool = False
     loadout_slugs: list[str] = Field(default_factory=list, max_length=3)
 
 
@@ -271,7 +272,6 @@ PvpRoomSnapshot = PvpRoomResponse
 
 class LeaderboardEntryDTO(BaseModel):
     rank: int
-    user_id: UUID
     username: str
     elo_rating: int
     mastered_concepts: int

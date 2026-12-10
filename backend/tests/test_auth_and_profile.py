@@ -17,6 +17,7 @@ from app.core.redis import get_redis
 from app.main import app
 from app.models.concept import ConceptNode, PrerequisiteEdge, Question
 from app.seed import SEED_CONCEPTS, SEED_PREREQUISITE_EDGES, SEED_QUESTIONS
+from tests.conftest import auth_headers
 
 
 class _OfflineRedis:
@@ -112,7 +113,7 @@ async def test_demo_users_huzaifa_full_unlock_and_isolation(
     for demo_uname in ("huzaifa", "meera", "ananya"):
         st_resp = await client.get(
             f"/api/v1/skill-tree/{by_user[demo_uname]['id']}",
-            headers={"X-CodeMon-User": demo_uname},
+            headers=auth_headers(by_user[demo_uname]["id"]),
         )
         assert st_resp.status_code == 200, f"{demo_uname} skill-tree failed: {st_resp.text}"
 
@@ -122,17 +123,22 @@ async def test_demo_users_huzaifa_full_unlock_and_isolation(
     login_data = login_resp.json()
     assert login_data["user"]["username"] == "huzaifa"
     assert login_data["user"]["unlock_all"] is True
+    huz_tok = login_data["access_token"]
+
+    aarav_login = await client.post("/api/v1/auth/login", json={"username": "aarav"})
+    assert aarav_login.status_code == 200
+    aarav_tok = aarav_login.json()["access_token"]
 
     # 3. Huzaifa can open locked-by-DAG concept while Aarav stays gated by prerequisites
     huz_dp = await client.get(
         "/api/v1/workspace/dynamic-programming",
-        headers={"X-CodeMon-User": "huzaifa"},
+        headers={"Authorization": f"Bearer {huz_tok}"},
     )
     assert huz_dp.status_code == 200
 
     aarav_dp = await client.get(
         "/api/v1/workspace/dynamic-programming",
-        headers={"X-CodeMon-User": "aarav"},
+        headers={"Authorization": f"Bearer {aarav_tok}"},
     )
     assert aarav_dp.status_code == 403
     assert aarav_dp.json()["detail"]["code"] == "CONCEPT_LOCKED"
@@ -144,12 +150,16 @@ async def test_profile_me_memory_refresh_and_delete(
 ) -> None:
     client = auth_profile_env
 
-    # Trigger demo seeding and fetch Huzaifa's profile
+    # Trigger demo seeding and fetch Huzaifa's profile via Bearer token
     seed_resp = await client.get("/api/v1/auth/demo-users")
     assert seed_resp.status_code == 200
+    by_user = {c["username"]: c["id"] for c in seed_resp.json()}
+    huz_headers = auth_headers(by_user["huzaifa"])
+    aarav_headers = auth_headers(by_user["aarav"])
+
     huz_prof_resp = await client.get(
         "/api/v1/profile/me",
-        headers={"X-CodeMon-User": "huzaifa"},
+        headers=huz_headers,
     )
     assert huz_prof_resp.status_code == 200
     huz_prof = huz_prof_resp.json()
@@ -159,10 +169,10 @@ async def test_profile_me_memory_refresh_and_delete(
     assert len(huz_prof["unlocked_concepts"]) == len(SEED_CONCEPTS)
     assert len(huz_prof["ai_memory"]["items"]) >= 4
 
-    # Switching X-CodeMon-User to aarav yields Aarav's isolated profile and memory
+    # Switching Bearer token to aarav yields Aarav's isolated profile and memory
     aarav_prof_resp = await client.get(
         "/api/v1/profile/me",
-        headers={"X-CodeMon-User": "aarav"},
+        headers=aarav_headers,
     )
     assert aarav_prof_resp.status_code == 200
     aarav_prof = aarav_prof_resp.json()
@@ -173,7 +183,7 @@ async def test_profile_me_memory_refresh_and_delete(
     # Refresh memory on Huzaifa returns concise updated statements
     refresh_resp = await client.post(
         "/api/v1/profile/memory/refresh",
-        headers={"X-CodeMon-User": "huzaifa"},
+        headers=huz_headers,
     )
     assert refresh_resp.status_code == 200
     refreshed = refresh_resp.json()
@@ -183,14 +193,14 @@ async def test_profile_me_memory_refresh_and_delete(
     # Cross-user delete must fail cleanly (404)
     wrong_del = await client.delete(
         f"/api/v1/profile/memory/{first_id}",
-        headers={"X-CodeMon-User": "aarav"},
+        headers=aarav_headers,
     )
     assert wrong_del.status_code == 404
 
     # Owner delete succeeds and reduces memory items by 1
     ok_del = await client.delete(
         f"/api/v1/profile/memory/{first_id}",
-        headers={"X-CodeMon-User": "huzaifa"},
+        headers=huz_headers,
     )
     assert ok_del.status_code == 200
     del_data = ok_del.json()

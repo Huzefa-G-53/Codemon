@@ -1,8 +1,11 @@
 import shutil
+from types import SimpleNamespace
+from uuid import uuid4
 
 from httpx import ASGITransport, AsyncClient
 import pytest
 
+from app.api.deps import get_current_user
 from app.api.v1 import workspace as workspace_api
 from app.core.config import settings
 from app.core.database import get_db
@@ -227,6 +230,9 @@ async def test_workspace_trace_endpoint_cpp_and_java_emit_checkpoints() -> None:
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_redis] = override_get_redis
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=uuid4(), username="trace_tester", is_guest=False
+    )
     workspace_api._memory_rate_buckets.clear()
     _MEMORY_CKPT_STORE.clear()
     _MEMORY_CONSUMED_IDS.clear()

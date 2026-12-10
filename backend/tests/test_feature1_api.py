@@ -25,6 +25,7 @@ from app.models.user import User
 from app.services.bkt_engine import BASE_P_TRANSIT, compute_bkt_step, get_difficulty_params
 from app.services.domain_types import ExecutionResult
 from app.services.mentor_service import MentorLLMClient
+from tests.conftest import auth_headers
 
 
 def _test_db_url() -> str:
@@ -122,7 +123,11 @@ async def api_env() -> AsyncGenerator[
 
     try:
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            headers=auth_headers(user.id),
+        ) as client:
             yield client, session_factory, user, concept, questions
     finally:
         await app.state.mentor_client.close()
@@ -411,7 +416,7 @@ async def test_get_state_404_422_and_llm_failure_no_log(api_env) -> None:
             "source_code": "int main() { return 0; }",
         },
     )
-    assert missing_user.status_code == 404
+    assert missing_user.status_code == 403
 
     missing_question = await client.post(
         "/api/v1/workspace/submit",

@@ -13,10 +13,33 @@ bkt_p_s: 0.1
 youtube_playlist_id: null
 youtube_video_id: null
 video_title: null
-lecture_markdown: Two-pointer and sliding-window techniques maintain a monotonic invariant across two
-  indices `left` and `right`. Because each pointer only moves forward (or inward), every element is visited
-  at most twice, reducing quadratic nested loops into linear $O(n)$ passes with $O(1)$ or bounded auxiliary
-  memory.
+lecture_markdown: '# Two Pointers & Sliding Window
+
+
+  Two-pointer and sliding-window techniques maintain a monotonic invariant across two indices `left` and
+  `right`.
+
+
+  ## Key Invariants
+
+  1. **Monotonic Window Bounds:** Expand `right` to include new elements, then advance `left` just enough
+  to restore validity—never reset `left` backward.
+
+  2. **Amortized Linear Time:** Each pointer moves across the array at most `N` times, guaranteeing $O(n)$
+  total runtime.
+
+  3. **Sorted Pair Pointers:** On sorted arrays, `left = 0, right = n - 1` moves inward (`left++` if sum
+  too small, `right--` if sum too large).
+
+
+  ## Common Pitfalls
+
+  - Using a variable-size sliding window when negative numbers break monotonicity (use prefix sums + hash
+  map instead).
+
+  - Advancing `left` with `if` instead of `while`, leaving the window invalid.
+
+  '
 common_pitfalls:
 - Shrinking a variable sliding window with `if` instead of `while`, leaving the invariant violated
 - Advancing the taller wall instead of the shorter wall in Container With Most Water

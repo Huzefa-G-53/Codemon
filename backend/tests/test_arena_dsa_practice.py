@@ -25,8 +25,15 @@ from app.models.user import User
 from app.schemas.cognitive import MentorChatRequest, SpeechScriptRequest
 from app.services.battle_engine import select_challenge_for_concept
 from app.services.dsa_bank import DSA_BANK_DB_PATH
+from tests.conftest import auth_headers
+
+_needs_dsa_bank = pytest.mark.skipif(
+    not DSA_BANK_DB_PATH.exists(),
+    reason="Optional dsa_bank.sqlite not installed",
+)
 
 
+@_needs_dsa_bank
 def test_dsa_sqlite_bank_counts_and_cpp_signatures() -> None:
     assert DSA_BANK_DB_PATH.exists(), f"Missing {DSA_BANK_DB_PATH}"
     conn = sqlite3.connect(str(DSA_BANK_DB_PATH))
@@ -65,6 +72,7 @@ def test_cpp_default_language_in_schemas_and_battle() -> None:
     assert ch.language == "cpp"
 
 
+@_needs_dsa_bank
 @pytest.mark.asyncio
 async def test_arena_dsa_list_detail_run_submit_cpp_and_python_telemetry() -> None:
     engine = create_async_engine(settings.DATABASE_URL)
@@ -73,6 +81,26 @@ async def test_arena_dsa_list_detail_run_submit_cpp_and_python_telemetry() -> No
     user_id = uuid4()
     uname = f"dsa_test_{uuid4().hex[:8]}"
     async with session_factory() as db:
+        existing_slugs = set((await db.execute(select(ConceptNode.slug))).scalars().all())
+        required_concepts = [
+            ("variables-control-flow", "Variables, Loops & Control Flow", 1, "foundational_logic"),
+            ("pointers-references", "Pointers, Addresses & Dereferencing", 2, "memory_and_pointers"),
+            ("arrays-memory-layout", "Arrays, Indexing & Contiguous Memory", 2, "memory_and_pointers"),
+            ("hash-maps-and-sets", "Hash Maps, Sets & Frequency Lookup", 2, "pointer_data_structures"),
+            ("stacks-queues", "Stacks, Queues & Monotonic Patterns", 2, "pointer_data_structures"),
+            ("recursion-base-cases", "Recursion, Call Stack & Base Cases", 2, "recursive_abstraction"),
+        ]
+        for slug, title, tier, ctype in required_concepts:
+            if slug not in existing_slugs:
+                db.add(
+                    ConceptNode(
+                        slug=slug,
+                        title=title,
+                        description=title,
+                        difficulty_tier=tier,
+                        concept_type=ctype,
+                    )
+                )
         db.add(User(id=user_id, username=uname, email=f"{uname}@example.com", elo_rating=1000))
         await db.commit()
 
@@ -82,7 +110,11 @@ async def test_arena_dsa_list_detail_run_submit_cpp_and_python_telemetry() -> No
 
     app.dependency_overrides[get_db] = override_get_db
     try:
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            headers=auth_headers(user_id),
+        ) as client:
             # 1. List & paginate
             res_list = await client.get(
                 "/api/v1/arena/dsa/problems",

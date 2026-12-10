@@ -448,12 +448,12 @@ async def test_bandit_steering_excludes_missed_modality_and_bridges_strong_suits
         cross_profile=cross,
         pedagogical_directives=directives,
     )
-    for prompt in (wb_prompt, sp_prompt):
-        assert "<pedagogical_directives>" in prompt
-        assert f'strategy="{chosen}"' in prompt
-        assert "arrays-memory-layout:core" in prompt
-        assert "<pivot_notice>" in prompt
-        assert "prerequisite_doubt" in prompt
+    assert "<background_learner_profile" in wb_prompt
+    assert "<bandit_advisory>" in wb_prompt
+    assert chosen in wb_prompt
+    assert "What is *p?" in wb_prompt
+    assert "<spoken_persona" in sp_prompt
+    assert f"<bandit_advisory>{chosen}</bandit_advisory>" in sp_prompt
 
 
 @pytest.mark.asyncio

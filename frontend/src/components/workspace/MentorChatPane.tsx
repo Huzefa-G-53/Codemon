@@ -341,6 +341,11 @@ export function MentorChatPane({
   const messages = useWorkspaceStore((s) => s.messages);
   const isStreamingChat = useWorkspaceStore((s) => s.isStreamingChat);
   const streamingBuffer = useWorkspaceStore((s) => s.streamingBuffer);
+  const mentorError = useWorkspaceStore((s) => s.mentorError);
+  const clearMentorError = useWorkspaceStore((s) => s.clearMentorError);
+  const retryLastMentorMessage = useWorkspaceStore(
+    (s) => s.retryLastMentorMessage,
+  );
   const isVoiceAutoSpeak = useWorkspaceStore((s) => s.isVoiceAutoSpeak);
   const activePersona = useWorkspaceStore((s) => s.activePersona);
   const speechStatus = useWorkspaceStore((s) => s.speechStatus);
@@ -799,6 +804,37 @@ export function MentorChatPane({
         >
           <div className="mx-auto flex w-full max-w-[64ch] flex-1 flex-col space-y-5">
             {activeDoubtBanner}
+            {mentorError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--danger-border)] bg-[var(--danger-soft)] px-4 py-3 text-[13px] text-[var(--fg-primary)]"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-[var(--danger)]" />
+                  <span className="truncate">
+                    Mentor is offline — {mentorError}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void retryLastMentorMessage()}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--fg-primary)] hover:bg-[var(--bg-hover)]"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Retry
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Dismiss mentor error"
+                    onClick={clearMentorError}
+                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] text-[var(--fg-secondary)] hover:bg-[var(--bg-hover)]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
             {!hasTeachMessages && !isStreamingChat && (
               <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
                 <h2 className="text-[20px] font-medium tracking-[-0.02em] text-[var(--fg-primary)]">
@@ -823,6 +859,15 @@ export function MentorChatPane({
                     </button>
                   ))}
                 </div>
+
+                {conceptData?.overview_md && (
+                  <article className="mt-8 w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-surface)] p-6 text-left">
+                    <div className="mb-2 text-[11px] font-medium tracking-wide text-[var(--fg-muted)] uppercase">
+                      Chapter Reference
+                    </div>
+                    {renderRichMessage(conceptData.overview_md, loadExampleIntoEditor)}
+                  </article>
+                )}
               </div>
             )}
 
@@ -1187,6 +1232,22 @@ export function MentorChatPane({
         className="flex-1 space-y-3 overflow-y-auto p-3.5"
       >
         {activeDoubtBanner}
+        {mentorError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--fg-primary)]"
+          >
+            <span className="min-w-0 truncate">Mentor offline: {mentorError}</span>
+            <button
+              type="button"
+              onClick={() => void retryLastMentorMessage()}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[4px] bg-[var(--bg-surface)] px-2 py-1 text-xs font-medium text-[var(--fg-primary)] hover:bg-[var(--bg-hover)]"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Retry
+            </button>
+          </div>
+        )}
         {messages.length === 0 && !isStreamingChat && (
           <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-3.5 text-sm leading-relaxed text-[var(--fg-secondary)]">
             Coach Mode is active. Run your code or step through the Hint Ladder

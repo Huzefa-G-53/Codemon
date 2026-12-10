@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { fetchCurrentUser } from "@/lib/api";
 import { useAuthStore } from "@/store/useAuthStore";
 
 const PUBLIC_ROUTES = new Set(["/", "/landing", "/login"]);
@@ -9,11 +10,28 @@ const PUBLIC_ROUTES = new Set(["/", "/landing", "/login"]);
 function AuthGuardInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { activeUser, hydrated, hydrateFromStorage } = useAuthStore();
+  const { activeUser, hydrated, hydrateFromStorage, clearActiveUser } = useAuthStore();
 
   useEffect(() => {
     hydrateFromStorage();
   }, [hydrateFromStorage]);
+
+  useEffect(() => {
+    if (!hydrated || !activeUser) return;
+    let active = true;
+    void fetchCurrentUser()
+      .then((serverUser) => {
+        if (active && !serverUser) {
+          clearActiveUser();
+        }
+      })
+      .catch(() => {
+        // Ignore transient network failures when verifying session
+      });
+    return () => {
+      active = false;
+    };
+  }, [hydrated, activeUser, clearActiveUser]);
 
   const isPublic = PUBLIC_ROUTES.has(pathname);
 

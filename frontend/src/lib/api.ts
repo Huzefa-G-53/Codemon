@@ -38,7 +38,7 @@ import type {
   WorkspaceTraceRequest,
   WorkspaceTraceResponse,
 } from "@/types/workspace";
-import { getStoredActiveUsername, setStoredActiveUser } from "./authStorage";
+import { setStoredActiveUser } from "./authStorage";
 
 export interface HealthResponse {
   status: "ok" | "error";
@@ -88,10 +88,6 @@ function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const token = getStoredAuthToken();
   if (token && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${token}`);
-  }
-  const activeUsername = getStoredActiveUsername();
-  if (activeUsername && !headers.has("X-CodeMon-User")) {
-    headers.set("X-CodeMon-User", activeUsername);
   }
   return fetch(input, {
     ...init,
@@ -149,6 +145,17 @@ export async function checkHealth(): Promise<HealthResponse> {
   }
 
   return (await response.json()) as HealthResponse;
+}
+
+export async function fetchDsaBankStatus(): Promise<{ available: boolean }> {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/arena/dsa/status`, {
+    method: "GET",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    return { available: false };
+  }
+  return (await response.json()) as { available: boolean };
 }
 
 export async function fetchDemoUser(): Promise<DemoUser> {

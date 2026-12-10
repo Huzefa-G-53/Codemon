@@ -711,6 +711,10 @@ class DualChannelParser:
         return screen_out, voice_out
 
 
+class MentorUnavailableError(RuntimeError):
+    """Raised when live Mentor LLM mode is active without valid credentials."""
+
+
 class MentorLLMClient:
     """Async OpenAI-compatible client targeting single OmniRoute combo (or deterministic mock mode)."""
 
@@ -718,22 +722,36 @@ class MentorLLMClient:
         self._settings = settings
         self._client: AsyncOpenAI | None = None
         self.last_call_metadata: dict[str, object] = {}
-        if settings.MENTOR_MODE == "live":
-            host = (urlparse(settings.OMNIROUTE_BASE_URL).hostname or "").lower()
-            is_local = host in {"localhost", "127.0.0.1", "::1"}
-            client_timeout = httpx2.Timeout(
-                float(getattr(settings, "OMNIROUTE_READ_TIMEOUT_S", 90.0)),
-                connect=float(getattr(settings, "OMNIROUTE_CONNECT_TIMEOUT_S", 15.0)),
+
+    def is_configured(self) -> bool:
+        if self._settings.MENTOR_MODE == "mock":
+            return True
+        return bool((self._settings.OMNIROUTE_API_KEY or "").strip())
+
+    def _get_or_create_client(self) -> AsyncOpenAI:
+        if self._client is not None:
+            return self._client
+        api_key = (self._settings.OMNIROUTE_API_KEY or "").strip()
+        if not api_key:
+            raise MentorUnavailableError(
+                "Mentor LLM is not configured (missing OMNIROUTE_API_KEY)."
             )
-            self._client = AsyncOpenAI(
-                base_url=settings.OMNIROUTE_BASE_URL,
-                api_key=settings.OMNIROUTE_API_KEY,
+        host = (urlparse(self._settings.OMNIROUTE_BASE_URL).hostname or "").lower()
+        is_local = host in {"localhost", "127.0.0.1", "::1"}
+        client_timeout = httpx2.Timeout(
+            float(getattr(self._settings, "OMNIROUTE_READ_TIMEOUT_S", 90.0)),
+            connect=float(getattr(self._settings, "OMNIROUTE_CONNECT_TIMEOUT_S", 15.0)),
+        )
+        self._client = AsyncOpenAI(
+            base_url=self._settings.OMNIROUTE_BASE_URL,
+            api_key=api_key,
+            timeout=client_timeout,
+            http_client=httpx2.AsyncClient(
+                trust_env=not is_local,
                 timeout=client_timeout,
-                http_client=httpx2.AsyncClient(
-                    trust_env=not is_local,
-                    timeout=client_timeout,
-                ),
-            )
+            ),
+        )
+        return self._client
 
     def _resolve_models(self, mode: MentorMode) -> tuple[str, str | None]:
         """Resolve single OmniRoute combo cleanly without mode-splitting or silent overrides."""
@@ -758,8 +776,7 @@ class MentorLLMClient:
 
     async def _create_completion(self, *, client: AsyncOpenAI | None = None, **kwargs):
         """Call OmniRoute chat.completions.create cleanly without reasoning_effort overrides."""
-        target = client or self._client
-        assert target is not None
+        target = client or self._get_or_create_client()
         kwargs.pop("reasoning_effort", None)
         return await target.chat.completions.create(**kwargs)
 
@@ -874,8 +891,7 @@ class MentorLLMClient:
                 yield f"Take a close look at {concept_title} on your screen. What happens on that line if the input is empty?"
             return
 
-        if self._client is None:
-            raise RuntimeError("MentorLLMClient live client is not initialized")
+        self._get_or_create_client()
 
         resolved_max_tokens = self._resolve_max_tokens(mode, max_tokens)
         resolved_temp = self._resolve_temperature()
@@ -1139,8 +1155,7 @@ class MentorLLMClient:
             ]
             raw_text = "".join(parts)
         else:
-            if self._client is None:
-                raise RuntimeError("MentorLLMClient live client is not initialized")
+            self._get_or_create_client()
 
             prior_messages = [
                 {"role": role, "content": content}
@@ -1223,15 +1238,14 @@ class MentorLLMClient:
                 "What value do you expect right before that step runs?"
             )
 
-        if self._client is None:
-            raise RuntimeError("MentorLLMClient live client is not initialized")
+        client = self._get_or_create_client()
 
         primary_model, fallback_model = self._resolve_models("teach")
         models_to_try = [primary_model] + ([fallback_model] if fallback_model else [])
         speech_client = (
-            self._client.with_options(max_retries=0, timeout=15.0)
-            if hasattr(self._client, "with_options")
-            else self._client
+            client.with_options(max_retries=0, timeout=15.0)
+            if hasattr(client, "with_options")
+            else client
         )
         messages = [
             {"role": "system", "content": system_prompt},
@@ -1268,12 +1282,13 @@ class MentorLLMClient:
         model: str | None = None,
     ) -> str | None:
         """Run a lightweight low-temperature JSON completion with strict timeout."""
-        if self._settings.MENTOR_MODE != "live" or self._client is None:
+        if self._settings.MENTOR_MODE != "live" or not self.is_configured():
             return None
+        client = self._get_or_create_client()
         base_model, _ = self._resolve_models("coach")
         target_model = (model or "").strip() or base_model
         try:
-            response = await self._client.chat.completions.create(
+            response = await client.chat.completions.create(
                 model=target_model,
                 max_tokens=max_tokens,
                 temperature=0.0,

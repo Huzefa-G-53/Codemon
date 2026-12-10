@@ -3,10 +3,12 @@ uvicorn[standard]
 sqlalchemy[asyncio]
 asyncpg
 alembic
+pydantic
 pydantic-settings
 redis
 openai
 python-multipart
+numpy
 pytest
 pytest-asyncio
 httpx
@@ -15,5 +17,3 @@ tree-sitter-c
 tree-sitter-cpp
 tree-sitter-java
 pyyaml
-pocket-tts==4.0.1
-soundfile==0.14.0

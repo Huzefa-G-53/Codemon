@@ -500,7 +500,7 @@ static void __cm_emit_heap_blocks(FILE *fp, int mark_leaked) {
     std::fputc('[', fp);
     for (int i = 0; i < __cm_heap_count; ++i) {
         const __CmHeapEntry *e = &__cm_heap[i];
-        int can_ser = __cm_visit_mark(e->addr);
+        int can_ser = (!e->freed) ? __cm_visit_mark(e->addr) : 0;
         if (i > 0) std::fputc(',', fp);
         char addr_hex[32];
         std::snprintf(addr_hex, sizeof(addr_hex), "0x%llx", (unsigned long long)(uintptr_t)e->addr);

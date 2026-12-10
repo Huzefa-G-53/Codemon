@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import json
 import secrets
@@ -11,8 +12,10 @@ import redis.asyncio as aioredis
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require_authenticated_user, resolve_authorized_user_id
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.rate_limit import rate_limit_execution
 from app.core.redis import get_redis
 from app.models.cognitive import (
     AttemptLog,
@@ -658,10 +661,12 @@ def _to_battle_state_response(raw: dict[str, Any]) -> BattleStateResponse:
 async def get_battle_lobby(
     user_id: UUID,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_authenticated_user),
 ) -> BattleLobbyResponse:
     """Return playable concept deck, boss catalog, and recent match history."""
+    authorized_uid = resolve_authorized_user_id(current_user, user_id)
     user = (
-        await db.execute(select(User).where(User.id == user_id))
+        await db.execute(select(User).where(User.id == authorized_uid))
     ).scalar_one_or_none()
     if user is None:
         raise HTTPException(
@@ -719,10 +724,12 @@ async def start_battle(
     payload: BattleStartRequest,
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User = Depends(require_authenticated_user),
 ) -> BattleStateResponse:
     """Initialize a new 1v1 TCG boss battle in Redis."""
+    authorized_uid = resolve_authorized_user_id(current_user, payload.user_id)
     user = (
-        await db.execute(select(User).where(User.id == payload.user_id))
+        await db.execute(select(User).where(User.id == authorized_uid))
     ).scalar_one_or_none()
     if user is None:
         raise HTTPException(
@@ -775,55 +782,101 @@ async def start_battle(
     return _to_battle_state_response(battle_state)
 
 
+_SOLO_BATTLE_LOCKS: dict[str, asyncio.Lock] = {}
+
+
+@asynccontextmanager
+async def _solo_battle_lock(
+    redis_client: aioredis.Redis, battle_id: str
+) -> AsyncIterator[None]:
+    """Serialize solo battle state mutations across local workers and Redis."""
+    local_lock = _SOLO_BATTLE_LOCKS.setdefault(battle_id, asyncio.Lock())
+    lock_key = f"codemon:battle_lock:{battle_id}"
+    lock_token = uuid4().hex
+    acquired_redis = False
+    async with local_lock:
+        try:
+            for _ in range(20):
+                if await redis_client.set(lock_key, lock_token, nx=True, ex=15):
+                    acquired_redis = True
+                    break
+                await asyncio.sleep(0.025)
+        except Exception:
+            acquired_redis = False
+        try:
+            yield
+        finally:
+            if acquired_redis:
+                try:
+                    cur = await redis_client.get(lock_key)
+                    cur_s = cur.decode("utf-8") if isinstance(cur, bytes) else cur
+                    if cur_s == lock_token:
+                        await redis_client.delete(lock_key)
+                except Exception:
+                    pass
+
+
 @battle_router.post("/{battle_id}/draw", response_model=BattleDrawResponse)
 async def draw_challenge(
     battle_id: str,
     payload: BattleDrawRequest,
     redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User = Depends(require_authenticated_user),
 ) -> BattleDrawResponse:
     """Draw a code-patch challenge for the selected concept card without leaking hidden test cases."""
-    raw_json = await redis_client.get(_battle_redis_key(battle_id))
-    if raw_json is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Battle session not found"
+    async with _solo_battle_lock(redis_client, battle_id):
+        raw_json = await redis_client.get(_battle_redis_key(battle_id))
+        if raw_json is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Battle session not found"
+            )
+
+        state = json.loads(raw_json)
+        if str(state.get("user_id")) != str(current_user.id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Forbidden: battle belongs to another learner",
+            )
+        if state.get("status") != "ACTIVE":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Battle is already completed",
+            )
+        if state.get("pending_challenge") is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A challenge is already pending; resolve it before drawing another card",
+            )
+
+        card = next(
+            (c for c in state["deck"] if c["slug"] == payload.concept_slug), None
         )
+        if card is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Selected card is not in player's deck",
+            )
 
-    state = json.loads(raw_json)
-    if state.get("status") != "ACTIVE":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Battle is already completed",
+        used_ids: list[str] = list(state.get("used_challenge_ids", []))
+        challenge = select_challenge_for_concept(payload.concept_slug, used_ids)
+        used_ids.append(challenge.challenge_id)
+
+        state["used_challenge_ids"] = used_ids
+        state["pending_challenge"] = {
+            "challenge_id": challenge.challenge_id,
+            "concept_slug": payload.concept_slug,
+            "card_attack_power": int(card["attack_power"]),
+            "card_stats": card.get("stats"),
+            "untimed": bool(payload.untimed),
+            "issued_at": datetime.now(timezone.utc).isoformat(),
+            "time_limit_seconds": challenge.time_limit_seconds,
+        }
+
+        await redis_client.set(
+            _battle_redis_key(battle_id),
+            json.dumps(state),
+            ex=BATTLE_TTL_SECONDS,
         )
-
-    card = next(
-        (c for c in state["deck"] if c["slug"] == payload.concept_slug), None
-    )
-    if card is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Selected card is not in player's deck",
-        )
-
-    used_ids: list[str] = list(state.get("used_challenge_ids", []))
-    challenge = select_challenge_for_concept(payload.concept_slug, used_ids)
-    used_ids.append(challenge.challenge_id)
-
-    state["used_challenge_ids"] = used_ids
-    state["pending_challenge"] = {
-        "challenge_id": challenge.challenge_id,
-        "concept_slug": payload.concept_slug,
-        "card_attack_power": int(card["attack_power"]),
-        "card_stats": card.get("stats"),
-        "untimed": bool(payload.untimed),
-        "issued_at": datetime.now(timezone.utc).isoformat(),
-        "time_limit_seconds": challenge.time_limit_seconds,
-    }
-
-    await redis_client.set(
-        _battle_redis_key(battle_id),
-        json.dumps(state),
-        ex=BATTLE_TTL_SECONDS,
-    )
 
     return BattleDrawResponse(
         challenge_id=challenge.challenge_id,
@@ -840,14 +893,19 @@ async def draw_challenge(
     )
 
 
-@battle_router.post("/{battle_id}/resolve", response_model=BattleTurnResponse)
+@battle_router.post(
+    "/{battle_id}/resolve",
+    response_model=BattleTurnResponse,
+    dependencies=[Depends(rate_limit_execution)],
+)
 async def resolve_turn(
     battle_id: str,
     payload: BattleResolveRequest,
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User = Depends(require_authenticated_user),
 ) -> BattleTurnResponse:
-    """Grade the submitted code patch in sandbox, resolve FIFA stat combat, and persist Elo on end."""
+    """Grade the submitted code patch in sandbox, resolve FIFA stat combat, and update boss rating."""
     raw_json = await redis_client.get(_battle_redis_key(battle_id))
     if raw_json is None:
         raise HTTPException(
@@ -855,6 +913,11 @@ async def resolve_turn(
         )
 
     state = json.loads(raw_json)
+    if str(state.get("user_id")) != str(current_user.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: battle belongs to another learner",
+        )
     if state.get("status") != "ACTIVE":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -874,116 +937,147 @@ async def resolve_turn(
         0.0, (datetime.now(timezone.utc) - issued_at).total_seconds()
     )
 
-    # Grade code in isolated sandbox before acquiring any DB locks
+    # Grade code in isolated sandbox before acquiring any Redis/DB locks
     passed, error_tag, feedback = await _grade_patch(
         challenge, payload.submitted_code
     )
 
-    boss_spec = BOSS_BY_SLUG.get(state["boss"]["slug"])
-    boss_specialty = cast(
-        ConceptType | None,
-        state["boss"].get("specialty")
-        or (boss_spec.specialty if boss_spec else None),
-    )
-
-    active_synergies = _synergies_from_dicts(state.get("active_synergies"))
-    concept_slug = str(pending.get("concept_slug", challenge.concept_slug))
-
-    combat = resolve_turn_combat(
-        attack_power=int(pending["card_attack_power"]),
-        is_correct=passed,
-        elapsed_seconds=elapsed_seconds,
-        time_limit_seconds=float(pending["time_limit_seconds"]),
-        boss_attack=int(state["boss"]["attack_power"]),
-        card_stats=_stats_from_dict(pending.get("card_stats")),
-        card_concept_slug=concept_slug,
-        boss_specialty=boss_specialty,
-        untimed=bool(pending.get("untimed", False)),
-        active_synergies=active_synergies,
-        classified_error_tag=error_tag,
-    )
-
-    user_uuid = UUID(state["user_id"])
-    remediation_url = await _record_arena_cognitive_outcome(
-        db,
-        user_id=user_uuid,
-        concept_slug=concept_slug,
-        passed=combat.is_correct,
-        timed_out=combat.timed_out,
-        elapsed_ms=int(elapsed_seconds * 1000),
-        classified_error_tag=error_tag,
-        source_mode="arena_boss",
-        challenge=challenge,
-        source_code=payload.submitted_code,
-        under_time_pressure=not bool(pending.get("untimed", False)),
-        source_ref_id=f"boss:{battle_id}:t{state['turn']}",
-        stderr_text=feedback or "",
-    )
-
-    state["boss"]["hp"] = max(0, int(state["boss"]["hp"]) - combat.damage_to_boss)
-    state["player_hp"] = max(
-        0, int(state["player_hp"]) - combat.damage_to_player
-    )
-    state["pending_challenge"] = None
-
-    turns_taken = int(state["turn"])
-    elo_before: int | None = None
-    elo_after: int | None = None
-    elo_delta: int | None = None
-
-    if state["boss"]["hp"] <= 0 or state["player_hp"] <= 0:
-        won = state["boss"]["hp"] <= 0
-        outcome: Literal["WIN", "LOSS"] = "WIN" if won else "LOSS"
-        state["status"] = outcome
-
-        user = (
-            await db.execute(
-                select(User).where(User.id == user_uuid).with_for_update()
-            )
-        ).scalar_one_or_none()
-        if user is None:
+    async with _solo_battle_lock(redis_client, battle_id):
+        latest_raw = await redis_client.get(_battle_redis_key(battle_id))
+        if latest_raw is None:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+                status_code=status.HTTP_404_NOT_FOUND, detail="Battle session not found"
+            )
+        state = json.loads(latest_raw)
+        if state.get("status") != "ACTIVE":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Battle was already completed by a concurrent request",
+            )
+        pending = state.get("pending_challenge")
+        if pending is None or pending.get("challenge_id") != payload.challenge_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Challenge was already resolved",
             )
 
-        elo_before = user.elo_rating
-        new_elo, delta = compute_elo_update(
-            player_elo=elo_before,
-            boss_elo=int(state["boss"]["boss_elo"]),
-            won=won,
+        boss_spec = BOSS_BY_SLUG.get(state["boss"]["slug"])
+        boss_specialty = cast(
+            ConceptType | None,
+            state["boss"].get("specialty")
+            or (boss_spec.specialty if boss_spec else None),
         )
-        user.elo_rating = new_elo
-        elo_after = new_elo
-        elo_delta = delta
 
-        match_row = BattleMatch(
-            user_id=user.id,
-            boss_slug=state["boss"]["slug"],
-            boss_name=state["boss"]["name"],
-            boss_elo=int(state["boss"]["boss_elo"]),
-            outcome=outcome,
-            turns_taken=turns_taken,
-            elo_before=elo_before,
-            elo_after=new_elo,
-            elo_delta=delta,
-            active_synergies_json=[s.id for s in active_synergies],
-        )
-        db.add(match_row)
-        await db.commit()
+        active_synergies = _synergies_from_dicts(state.get("active_synergies"))
+        concept_slug = str(pending.get("concept_slug", challenge.concept_slug))
 
-        await redis_client.set(
-            _battle_redis_key(battle_id),
-            json.dumps(state),
-            ex=300,
+        combat = resolve_turn_combat(
+            attack_power=int(pending["card_attack_power"]),
+            is_correct=passed,
+            elapsed_seconds=elapsed_seconds,
+            time_limit_seconds=float(pending["time_limit_seconds"]),
+            boss_attack=int(state["boss"]["attack_power"]),
+            card_stats=_stats_from_dict(pending.get("card_stats")),
+            card_concept_slug=concept_slug,
+            boss_specialty=boss_specialty,
+            untimed=bool(pending.get("untimed", False)),
+            active_synergies=active_synergies,
+            classified_error_tag=error_tag,
         )
-    else:
-        await db.commit()
-        state["turn"] = turns_taken + 1
-        await redis_client.set(
-            _battle_redis_key(battle_id),
-            json.dumps(state),
-            ex=BATTLE_TTL_SECONDS,
+
+        user_uuid = UUID(state["user_id"])
+        remediation_url = await _record_arena_cognitive_outcome(
+            db,
+            user_id=user_uuid,
+            concept_slug=concept_slug,
+            passed=combat.is_correct,
+            timed_out=combat.timed_out,
+            elapsed_ms=int(elapsed_seconds * 1000),
+            classified_error_tag=error_tag,
+            source_mode="arena_boss",
+            challenge=challenge,
+            source_code=payload.submitted_code,
+            under_time_pressure=not bool(pending.get("untimed", False)),
+            source_ref_id=f"boss:{battle_id}:t{state['turn']}",
+            stderr_text=feedback or "",
         )
+
+        state["boss"]["hp"] = max(0, int(state["boss"]["hp"]) - combat.damage_to_boss)
+        state["player_hp"] = max(
+            0, int(state["player_hp"]) - combat.damage_to_player
+        )
+        state["pending_challenge"] = None
+
+        turns_taken = int(state["turn"])
+        elo_before: int | None = None
+        elo_after: int | None = None
+        elo_delta: int | None = None
+
+        if state["boss"]["hp"] <= 0 or state["player_hp"] <= 0:
+            won = state["boss"]["hp"] <= 0
+            outcome: Literal["WIN", "LOSS"] = "WIN" if won else "LOSS"
+            state["status"] = outcome
+
+            user = (
+                await db.execute(
+                    select(User).where(User.id == user_uuid).with_for_update()
+                )
+            ).scalar_one_or_none()
+            if user is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+                )
+
+            # Boss raids track their own boss rating + XP and never inflate ranked PvP Elo.
+            last_boss_rating = (
+                await db.execute(
+                    select(BattleMatch.elo_after)
+                    .where(
+                        BattleMatch.user_id == user.id,
+                        ~BattleMatch.boss_slug.startswith("pvp-"),
+                    )
+                    .order_by(BattleMatch.created_at.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            elo_before = int(last_boss_rating) if last_boss_rating is not None else 1000
+            new_boss_elo, delta = compute_elo_update(
+                player_elo=elo_before,
+                boss_elo=int(state["boss"]["boss_elo"]),
+                won=won,
+            )
+            user.xp = int(getattr(user, "xp", 0) or 0) + (120 if won else 30)
+            elo_after = new_boss_elo
+            elo_delta = delta
+
+            match_row = BattleMatch(
+                user_id=user.id,
+                boss_slug=state["boss"]["slug"],
+                boss_name=state["boss"]["name"],
+                boss_elo=int(state["boss"]["boss_elo"]),
+                outcome=outcome,
+                turns_taken=turns_taken,
+                elo_before=elo_before,
+                elo_after=new_boss_elo,
+                elo_delta=delta,
+                active_synergies_json=[s.id for s in active_synergies],
+            )
+            db.add(match_row)
+            await db.commit()
+
+            await redis_client.set(
+                _battle_redis_key(battle_id),
+                json.dumps(state),
+                ex=300,
+            )
+        else:
+            await db.commit()
+            state["turn"] = turns_taken + 1
+            await redis_client.set(
+                _battle_redis_key(battle_id),
+                json.dumps(state),
+                ex=BATTLE_TTL_SECONDS,
+            )
 
     return BattleTurnResponse(
         passed=combat.is_correct,
@@ -1239,10 +1333,12 @@ async def create_pvp_room(
     payload: PvpCreateRequest,
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User = Depends(require_authenticated_user),
 ) -> PvpRoomResponse:
     """Create a 6-character PvP duel room in Redis and issue host's secret seat_token."""
+    authorized_uid = resolve_authorized_user_id(current_user, payload.user_id)
     user = (
-        await db.execute(select(User).where(User.id == payload.user_id))
+        await db.execute(select(User).where(User.id == authorized_uid))
     ).scalar_one_or_none()
     if user is None:
         raise HTTPException(
@@ -1269,7 +1365,7 @@ async def create_pvp_room(
     room_state: dict[str, Any] = {
         "room_code": room_code,
         "status": "WAITING",
-        "ranked": False,
+        "ranked": bool(payload.ranked) and not bool(user.is_guest),
         "round_number": 1,
         "round_phase": "PICK",
         "active_synergies": host_synergies_dicts,
@@ -1307,8 +1403,12 @@ async def join_pvp_room(
     payload: PvpJoinRequest,
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User = Depends(require_authenticated_user),
 ) -> PvpRoomResponse:
     """Join an existing WAITING PvP duel room as Guest and issue guest's secret seat_token."""
+    authorized_guest_uid = resolve_authorized_user_id(
+        current_user, payload.guest_user_id
+    )
     code = payload.room_code.strip().upper()
     raw_json = await redis_client.get(_pvp_redis_key(code))
     if raw_json is None:
@@ -1323,24 +1423,17 @@ async def join_pvp_room(
             detail="PvP room is not open for joining",
         )
 
-    guest_elo = 1200
-    guest_uid_str: str | None = None
-    if payload.guest_user_id is not None:
-        guest_user = (
-            await db.execute(
-                select(User).where(User.id == payload.guest_user_id)
-            )
-        ).scalar_one_or_none()
-        if guest_user is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Guest user not found",
-            )
-        guest_elo = guest_user.elo_rating
-        guest_uid_str = str(guest_user.id)
-        guest_deck = await _build_player_deck(db, guest_user.id)
-    else:
-        guest_deck = await _build_guest_deck(db)
+    guest_user = (
+        await db.execute(select(User).where(User.id == authorized_guest_uid))
+    ).scalar_one_or_none()
+    if guest_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Guest user not found",
+        )
+    guest_elo = guest_user.elo_rating
+    guest_uid_str = str(guest_user.id)
+    guest_deck = await _build_player_deck(db, guest_user.id)
 
     if not guest_deck:
         raise HTTPException(
@@ -1354,7 +1447,13 @@ async def join_pvp_room(
     guest_synergies_dicts = _synergies_to_dicts(guest_synergies)
     guest_token = secrets.token_urlsafe(24)
     host_uid_str = state["host"].get("user_id")
-    is_ranked = bool(guest_uid_str and host_uid_str and guest_uid_str != host_uid_str)
+    is_ranked = bool(
+        state.get("ranked", False)
+        and not guest_user.is_guest
+        and guest_uid_str
+        and host_uid_str
+        and guest_uid_str != host_uid_str
+    )
 
     state["ranked"] = is_ranked
     state["guest"] = {
@@ -1389,6 +1488,7 @@ async def join_pvp_room(
 async def get_pvp_room(
     room_code: str,
     redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User = Depends(require_authenticated_user),
 ) -> PvpRoomResponse:
     """Poll sanitized PvP room state (never exposes seat tokens or hidden test cases)."""
     raw_json = await redis_client.get(_pvp_redis_key(room_code))
@@ -1404,6 +1504,7 @@ async def play_pvp_card(
     room_code: str,
     payload: PvpPlayRequest,
     redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User = Depends(require_authenticated_user),
 ) -> PvpRoomResponse:
     """Atomically lock in a seat's card choice; once both pick, alternate topic by odd/even round."""
     code = room_code.strip().upper()
@@ -1575,12 +1676,17 @@ async def play_pvp_card(
     return _to_pvp_room_response(state)
 
 
-@battle_router.post("/pvp/{room_code}/answer", response_model=PvpRoomResponse)
+@battle_router.post(
+    "/pvp/{room_code}/answer",
+    response_model=PvpRoomResponse,
+    dependencies=[Depends(rate_limit_execution)],
+)
 async def answer_pvp_challenge(
     room_code: str,
     payload: PvpAnswerRequest,
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User = Depends(require_authenticated_user),
 ) -> PvpRoomResponse:
     """Grade a seat's code patch; atomically record answers and resolve combat once both submit."""
     code = room_code.strip().upper()
@@ -1926,6 +2032,7 @@ async def update_pvp_status(
     room_code: str,
     payload: PvpStatusUpdateRequest,
     redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User = Depends(require_authenticated_user),
 ) -> dict[str, Any]:
     """Publish live opponent telemetry ('editing' | 'compiling' | 'fault') over PvP SSE."""
     code = room_code.strip().upper()
@@ -1957,6 +2064,7 @@ async def update_pvp_status(
 async def stream_pvp_events(
     room_code: str,
     redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User = Depends(require_authenticated_user),
 ) -> StreamingResponse:
     """Server-Sent Events stream for live PvP opponent telemetry and room updates."""
     code = room_code.strip().upper()
@@ -2029,6 +2137,7 @@ async def get_battle_leaderboard(
     top_users = (
         await db.execute(
             select(User)
+            .where(User.is_guest.is_(False))
             .order_by(
                 User.elo_rating.desc(),
                 User.created_at.asc(),
@@ -2072,7 +2181,6 @@ async def get_battle_leaderboard(
     return [
         LeaderboardEntryDTO(
             rank=idx,
-            user_id=u.id,
             username=u.username,
             elo_rating=u.elo_rating,
             mastered_concepts=mastered_by_user.get(u.id, 0),

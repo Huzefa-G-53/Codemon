@@ -41,6 +41,7 @@ from app.services.learner_profile import (
     aggregate_profile,
 )
 from app.services.mentor_service import MentorLLMClient
+from tests.conftest import auth_headers
 from app.services.prompt_compiler import compile_mentor_system_prompt
 
 
@@ -107,7 +108,7 @@ async def teach_api_env() -> AsyncGenerator[
                 id="pointers-references-q1",
                 concept_node_id=concept.id,
                 title="Swap Two Integers via Pointers",
-                difficulty=1,
+                difficulty=3,
                 supported_languages=["c"],
                 prompt_markdown="## Problem\nSwap two ints via pointers.\n\n## Input Format\nx y\n\n## Output Format\ny x",
                 starter_code_json={"c": "int main(){return 0;}"},
@@ -128,7 +129,11 @@ async def teach_api_env() -> AsyncGenerator[
 
     try:
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            headers=auth_headers(user.id),
+        ) as client:
             yield client, session_factory, user, concept, q1
     finally:
         await app.state.mentor_client.close()
@@ -478,7 +483,7 @@ async def test_doubt_classification_extraction_and_auto_resolution(
             )
         ).scalars().all()
         assert len(refreshed) == 1
-        assert refreshed[0].status == "resolved"
+        assert refreshed[0].status == "resolved_by_proof"
         assert refreshed[0].resolved_at is not None
 
 

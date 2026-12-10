@@ -27,6 +27,7 @@ from app.services.speech_director import (
     direct_speech_turn,
     validate_referenced_lines,
 )
+from tests.conftest import auth_headers
 
 
 def test_speech_first_stream_parser_variants():
@@ -261,7 +262,11 @@ async def test_early_speech_turn_order_and_pre_speech_coach_guardrail(
     monkeypatch.setattr(mentor_mod, "extract_and_store_doubt", AsyncMock())
 
     try:
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            headers=auth_headers(user_id),
+        ) as client:
             resp = await client.post(
                 "/api/v1/mentor/chat",
                 json={

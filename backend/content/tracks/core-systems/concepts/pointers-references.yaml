@@ -13,9 +13,32 @@ bkt_p_s: 0.1
 youtube_playlist_id: null
 youtube_video_id: null
 video_title: null
-lecture_markdown: 'A pointer holds a memory address rather than a raw value: `&x` yields `x`''s address,
-  and `*p` dereferences the value stored at `p`. Pointers enable in-place mutation across functions and
-  dynamic structures, provided you always guard against `NULL` and invalid pointer arithmetic.'
+lecture_markdown: '# Pointers, Addresses & References
+
+
+  A pointer holds a memory address rather than a raw value: `&x` yields `x`''s address, and `*p` dereferences
+  the value stored at `p`.
+
+
+  ## Key Invariants
+
+  1. **Null Guard Before Dereference:** Always check `p != NULL` (`nullptr`) before reading or writing
+  `*p`.
+
+  2. **Pointer Arithmetic Scale:** Adding `k` to `T *p` advances by `k * sizeof(T)` bytes, matching array
+  indexing `p[k] == *(p + k)`.
+
+  3. **Aliasing Awareness:** Two pointers referencing the same address observe each other''s writes immediately;
+  save temporary values before mutating shared targets.
+
+
+  ## Common Pitfalls
+
+  - Dereferencing an uninitialized, `NULL`, or dangling pointer after a stack frame returns.
+
+  - Incrementing a pointer past the end of an array and reading unowned memory.
+
+  '
 common_pitfalls:
 - id: swap-overwrites-without-temp
   label: Swap assigns a = b without saving original value in temp
@@ -64,6 +87,8 @@ questions:
   - dangling-pointer-guard
   supported_languages:
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Complete `void swap_ints(int *a, int *b)` so that it swaps the values at the two memory addresses
@@ -156,6 +181,8 @@ questions:
   - address-aliasing
   supported_languages:
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Write `void min_max(const int *arr, int n, int *out_min, int *out_max)` using pointer traversal.
@@ -274,6 +301,8 @@ questions:
   - memory-cleanup
   supported_languages:
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Implement `void min_max(const int *arr, int n, int *out_min, int *out_max)` using pointer dereferencing
@@ -393,6 +422,8 @@ questions:
   - heap-allocation
   supported_languages:
   - c
+  - cpp
+  - java
   prompt_markdown: '## Problem
 
     Implement `void compact_zeroes(int *arr, int n)` in-place using read/write pointers so all non-zero

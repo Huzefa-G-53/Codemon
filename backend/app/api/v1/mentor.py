@@ -16,9 +16,10 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.api.deps import get_current_user
+from app.api.deps import require_authenticated_user, resolve_authorized_user_id
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.rate_limit import _memory_rate_buckets, rate_limit_mentor, rate_limit_tts
 from app.core.redis import get_redis
 from app.models.cognitive import (
     AttemptLog,
@@ -69,6 +70,7 @@ from app.schemas.lesson_beats import render_lesson_plan_markdown
 from app.services.mentor_service import (
     DualOutputStreamSplitter,
     MentorLLMClient,
+    MentorUnavailableError,
     SPOKEN_SCRIPT_DELIMITER,
     SpeechFirstStreamParser,
     SpokenSentenceStreamSplitter,
@@ -111,49 +113,7 @@ from app.services.state_mapper import (
 
 mentor_router = APIRouter()
 logger = logging.getLogger(__name__)
-
-_MENTOR_RATE_LIMIT_MAX = 30
-_MENTOR_RATE_LIMIT_WINDOW_SEC = 60.0
-_mentor_memory_buckets: dict[str, deque[float]] = defaultdict(deque)
-_mentor_rate_lock = asyncio.Lock()
-
-
-async def rate_limit_mentor(
-    request: Request,
-    redis_client: aioredis.Redis = Depends(get_redis),
-) -> None:
-    """Sliding-window rate guard: max 30 mentor chat calls per 60s per client."""
-    client_host = request.client.host if request.client else "unknown"
-    key = f"codemon:rl:mentor:{client_host}"
-    now = time.time()
-    cutoff = now - _MENTOR_RATE_LIMIT_WINDOW_SEC
-
-    try:
-        pipe = redis_client.pipeline(transaction=True)
-        pipe.zremrangebyscore(key, 0, cutoff)
-        pipe.zcard(key)
-        pipe.zadd(key, {f"{now}:{uuid4().hex}": now})
-        pipe.expire(key, int(_MENTOR_RATE_LIMIT_WINDOW_SEC) + 5)
-        results = await pipe.execute()
-        if int(results[1]) >= _MENTOR_RATE_LIMIT_MAX:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Mentor chat rate limit exceeded (max 30 per 60s)",
-            )
-        return
-    except HTTPException:
-        raise
-    except Exception:
-        async with _mentor_rate_lock:
-            bucket = _mentor_memory_buckets[key]
-            while bucket and bucket[0] <= cutoff:
-                bucket.popleft()
-            if len(bucket) >= _MENTOR_RATE_LIMIT_MAX:
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail="Mentor chat rate limit exceeded (max 30 per 60s)",
-                )
-            bucket.append(now)
+_mentor_memory_buckets = _memory_rate_buckets
 
 
 def _extract_problem_summary(prompt_markdown: str) -> str:
@@ -363,7 +323,7 @@ async def evaluate_attempt() -> None:
 )
 async def update_mentor_persona(
     payload: MentorPersonaUpdateRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
     db: AsyncSession = Depends(get_db),
 ) -> MentorPersonaResponse:
     """Persist the authenticated learner's preferred AI Mentor teaching persona."""
@@ -374,6 +334,25 @@ async def update_mentor_persona(
     )
     await db.commit()
     return MentorPersonaResponse(persona=payload.persona)
+
+
+@mentor_router.get(
+    "/mentor/status",
+    tags=["mentor"],
+)
+async def mentor_status(request: Request) -> dict[str, object]:
+    """Return Mentor LLM configuration and availability status without exposing credentials."""
+    client: MentorLLMClient | None = getattr(request.app.state, "mentor_client", None)
+    configured = (
+        getattr(client, "is_configured", lambda: True)()
+        if client is not None
+        else (settings.MENTOR_MODE == "mock")
+    )
+    return {
+        "mode": settings.MENTOR_MODE,
+        "configured": configured,
+        "available": configured,
+    }
 
 
 @mentor_router.get(
@@ -407,8 +386,13 @@ def _encode_tts_json_frame(frame_type: int, data: dict[str, object]) -> bytes:
 @mentor_router.post(
     "/mentor/tts/stream",
     tags=["mentor"],
+    dependencies=[Depends(rate_limit_tts)],
 )
-async def stream_mentor_tts(payload: MentorTtsRequest, request: Request) -> Response:
+async def stream_mentor_tts(
+    payload: MentorTtsRequest,
+    request: Request,
+    current_user: User = Depends(require_authenticated_user),
+) -> Response:
     """Stream framed 24,000 Hz pcm_s16le audio with explicit META/COMPLETE/ERROR frames."""
     cancel_event = threading.Event()
     provider = get_active_tts_provider()
@@ -583,8 +567,12 @@ async def stream_mentor_tts(payload: MentorTtsRequest, request: Request) -> Resp
 @mentor_router.post(
     "/mentor/tts",
     tags=["mentor"],
+    dependencies=[Depends(rate_limit_tts)],
 )
-async def synthesize_mentor_tts(payload: MentorTtsRequest) -> Response:
+async def synthesize_mentor_tts(
+    payload: MentorTtsRequest,
+    current_user: User = Depends(require_authenticated_user),
+) -> Response:
     """Synthesize expressive neural WAV audio for the active mentor persona."""
     provider = get_active_tts_provider()
     try:
@@ -625,7 +613,7 @@ async def generate_mentor_speech_script(
     payload: SpeechScriptRequest,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> SpeechScriptResponse:
     """Generate an ephemeral conversational spoken script (never persisted in MentorInteractionLog)."""
     concept = (
@@ -638,9 +626,7 @@ async def generate_mentor_speech_script(
             status_code=status.HTTP_404_NOT_FOUND, detail="Concept not found"
         )
 
-    resolved_user_id = payload.user_id or (
-        current_user.id if current_user is not None else None
-    )
+    resolved_user_id = resolve_authorized_user_id(current_user, payload.user_id)
     concept_snapshot = to_concept_snapshot(concept)
     if resolved_user_id is not None:
         state = await get_bkt_state_or_default(db, resolved_user_id, concept)
@@ -781,10 +767,12 @@ async def mentor_chat(
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
+    current_user: User = Depends(require_authenticated_user),
 ):
     """Compile adaptive XML system prompt and stream or return mentor guidance."""
+    authorized_uid = resolve_authorized_user_id(current_user, payload.user_id)
     user = (
-        await db.execute(select(User).where(User.id == payload.user_id))
+        await db.execute(select(User).where(User.id == authorized_uid))
     ).scalar_one_or_none()
     if user is None:
         raise HTTPException(
@@ -918,7 +906,7 @@ async def mentor_chat(
     )
 
     suspected_pitfall = await fetch_cached_suspected_pitfall(
-        redis_client, payload.user_id, concept.slug
+        redis_client, user.id, concept.slug
     )
     if suspected_pitfall is not None:
         cross_profile.suspected_pitfall = suspected_pitfall
@@ -986,6 +974,16 @@ async def mentor_chat(
     )
 
     mentor_client: MentorLLMClient = request.app.state.mentor_client
+    if settings.MENTOR_MODE == "live" and not getattr(
+        mentor_client, "is_configured", lambda: True
+    )():
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "code": "MENTOR_UNAVAILABLE",
+                "message": "Mentor LLM is not configured (missing OMNIROUTE_API_KEY).",
+            },
+        )
     session_factory: async_sessionmaker[AsyncSession] = (
         request.app.state.session_factory
     )
@@ -1020,6 +1018,11 @@ async def mentor_chat(
                 history=history_turns,
                 max_tokens=max_tokens,
             )
+        except MentorUnavailableError as exc:
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={"code": "MENTOR_UNAVAILABLE", "message": str(exc)},
+            )
         except Exception as exc:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
@@ -1040,7 +1043,7 @@ async def mentor_chat(
 
         log_id = await _persist_interaction(
             session_factory,
-            user_id=payload.user_id,
+            user_id=user.id,
             concept_node_id=concept_id,
             default_p_l0=default_p_l0,
             language=payload.language,
@@ -1061,7 +1064,7 @@ async def mentor_chat(
         background_tasks.add_task(
             extract_and_store_doubt,
             session_factory,
-            payload.user_id,
+            user.id,
             concept_id,
             payload.message,
             log_id,
@@ -1087,7 +1090,7 @@ async def mentor_chat(
         if persisted_ref["log_id"] is not None:
             await extract_and_store_doubt(
                 session_factory,
-                payload.user_id,
+                user.id,
                 concept_id,
                 payload.message,
                 persisted_ref["log_id"],
@@ -1221,7 +1224,7 @@ async def mentor_chat(
                     log_id = await asyncio.shield(
                         _persist_interaction(
                             session_factory,
-                            user_id=payload.user_id,
+                            user_id=user.id,
                             concept_node_id=concept_id,
                             default_p_l0=default_p_l0,
                             language=payload.language,
@@ -1436,7 +1439,7 @@ async def mentor_chat(
             log_id = await asyncio.shield(
                 _persist_interaction(
                     session_factory,
-                    user_id=payload.user_id,
+                    user_id=user.id,
                     concept_node_id=concept_id,
                     default_p_l0=default_p_l0,
                     language=payload.language,
@@ -1486,10 +1489,12 @@ async def get_cognitive_state(
     user_id: UUID,
     concept_slug: str,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_authenticated_user),
 ) -> CognitiveStateResponse:
     """Read-only telemetry endpoint returning current BKT and error taxonomy state."""
+    authorized_uid = resolve_authorized_user_id(current_user, user_id)
     user = (
-        await db.execute(select(User).where(User.id == user_id))
+        await db.execute(select(User).where(User.id == authorized_uid))
     ).scalar_one_or_none()
     if user is None:
         raise HTTPException(
@@ -1574,10 +1579,12 @@ async def get_cognitive_state(
 async def get_cognitive_overview(
     user_id: UUID,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_authenticated_user),
 ) -> CognitiveOverviewResponse:
     """Read-only overview of learner mastery, error patterns, open doubts, and next focus."""
+    authorized_uid = resolve_authorized_user_id(current_user, user_id)
     user = (
-        await db.execute(select(User).where(User.id == user_id))
+        await db.execute(select(User).where(User.id == authorized_uid))
     ).scalar_one_or_none()
     if user is None:
         raise HTTPException(

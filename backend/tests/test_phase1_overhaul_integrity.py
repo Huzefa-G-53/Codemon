@@ -30,6 +30,7 @@ from app.services.bkt_engine import (
 from app.services.domain_types import ConceptSnapshot, LearnerStateSnapshot
 from app.services.mentor_service import MentorLLMClient
 from app.services.state_mapper import default_error_counts
+from tests.conftest import auth_headers
 
 
 def _test_db_url() -> str:
@@ -138,7 +139,9 @@ async def overhaul_env(
 
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://testserver"
+            transport=ASGITransport(app=app),
+            base_url="http://testserver",
+            headers=auth_headers(student_a.id),
         ) as client:
             yield client, session_factory, student_a, student_b
     finally:
@@ -252,6 +255,7 @@ async def test_authentic_student_vs_external_ai_paster_and_spam_run_guard(
     for q_idx in range(1, 5):
         sub_b = await client.post(
             "/api/v1/workspace/submit",
+            headers=auth_headers(student_b.id),
             json={
                 "user_id": str(student_b.id),
                 "concept_slug": slug,
@@ -270,7 +274,10 @@ async def test_authentic_student_vs_external_ai_paster_and_spam_run_guard(
         assert cog_b["transfer_passes_count"] == 0
         assert cog_b["is_mastered"] is False
 
-    tree_b = await client.get(f"/api/v1/skill-tree/{student_b.id}")
+    tree_b = await client.get(
+        f"/api/v1/skill-tree/{student_b.id}",
+        headers=auth_headers(student_b.id),
+    )
     assert tree_b.status_code == 200
     vcf_node_b = next(n for n in tree_b.json()["nodes"] if n["slug"] == slug)
     assert vcf_node_b["status"] == "UNLOCKED"

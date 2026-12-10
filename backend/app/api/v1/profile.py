@@ -11,7 +11,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import compute_user_skill_tree_snapshot, get_current_user
+from app.api.deps import (
+    compute_user_skill_tree_snapshot,
+    require_authenticated_user,
+    resolve_authorized_user_id,
+)
 from app.core.database import get_db
 from app.models.arena import ArenaRankedMatch
 from app.models.cognitive import (
@@ -166,15 +170,8 @@ class ProfileDoubtDismissResponse(BaseModel):
     resolved_at: datetime
 
 
-def _require_user_id(explicit_id: UUID | None, current_user: User | None) -> UUID:
-    if explicit_id is not None:
-        return explicit_id
-    if current_user is not None:
-        return current_user.id
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Authentication or user_id required",
-    )
+def _require_user_id(explicit_id: UUID | None, current_user: User) -> UUID:
+    return resolve_authorized_user_id(current_user, explicit_id)
 
 
 @profile_router.get("/next-action", response_model=PrescribedAction)
@@ -182,7 +179,7 @@ async def get_profile_next_action(
     concept_slug: str | None = Query(default=None),
     user_id: UUID | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> PrescribedAction:
     """Return the highest-priority pedagogical next action from LearnerActionRouter."""
     uid = _require_user_id(user_id, current_user)
@@ -193,7 +190,7 @@ async def get_profile_next_action(
 async def get_profile_cognitive_overview(
     user_id: UUID | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> dict[str, Any]:
     """Open Learner Model overview: prescribed action, micro-skills with evidence, mistakes, doubts, and learning style."""
     uid = _require_user_id(user_id, current_user)
@@ -382,7 +379,7 @@ async def override_skill_state(
     payload: SkillOverrideRequest,
     user_id: UUID | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> SkillOverrideResponse:
     """Allow a learner to mark a skill understood or dispute/request an unassisted recheck."""
     uid = _require_user_id(user_id, current_user)
@@ -466,7 +463,7 @@ async def dismiss_user_doubt(
     doubt_id: UUID,
     user_id: UUID | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> ProfileDoubtDismissResponse:
     """Allow a learner to dismiss their own open doubt (`status = 'dismissed_by_user'`)."""
     uid = _require_user_id(user_id, current_user)
@@ -520,7 +517,7 @@ def _to_memory_dto(
 @profile_router.get("/me", response_model=ProfileMeResponse)
 async def get_profile_me(
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> ProfileMeResponse:
     """Return active learner identity, aggregate stats, unlocked concepts + mastery, and AI memory."""
     if current_user is None:
@@ -722,7 +719,7 @@ async def import_profile_memory(
     payload: MemoryImportRequest,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> MemoryImportPreviewResponse | MemoryImportCommitResponse:
     """Distill, deduplicate, and optionally persist external AI memories without touching XP/Elo/mastery."""
     if current_user is None:
@@ -778,7 +775,7 @@ async def import_profile_memory(
 async def refresh_profile_memory(
     request: Request,
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> ProfileAiMemoryDTO:
     """Recompute and condense AI Memory items from the learner's latest telemetry."""
     if current_user is None:
@@ -797,7 +794,7 @@ async def refresh_profile_memory(
 async def delete_profile_memory_item(
     item_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
 ) -> DeleteMemoryResponse:
     """Remove an individual AI Memory item for the active learner."""
     if current_user is None:

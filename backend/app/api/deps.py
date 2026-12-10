@@ -65,11 +65,11 @@ async def _resolve_user_from_token(db: AsyncSession, token: str) -> User:
     return user
 
 
-async def require_authenticated_user(
+async def get_current_user(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    """Strict dependency requiring a valid Bearer token or session cookie."""
+    """Resolve active user strictly from a valid Bearer token or HTTP-only session cookie."""
     token = extract_bearer_or_cookie_token(request)
     if not token:
         raise HTTPException(
@@ -79,45 +79,24 @@ async def require_authenticated_user(
     return await _resolve_user_from_token(db, token)
 
 
-async def get_current_user(
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-) -> User | None:
-    """Resolve active user from X-CodeMon-User header, Bearer/cookie token, or local default."""
-    header_username = request.headers.get("x-codemon-user")
-    if header_username and header_username.strip():
-        target = header_username.strip().lower()
-        user = (
-            await db.execute(
-                select(User).where(func.lower(User.username) == target)
-            )
-        ).scalar_one_or_none()
-        if user is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=f"Unknown learner '{header_username.strip()}'",
-            )
-        return user
+async def require_authenticated_user(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Strict dependency requiring a valid Bearer token or session cookie."""
+    return current_user
 
-    token = extract_bearer_or_cookie_token(request)
-    if token:
-        return await _resolve_user_from_token(db, token)
 
-    if settings.ENV == "production":
+def resolve_authorized_user_id(
+    current_user: User,
+    explicit_user_id: UUID | None = None,
+) -> UUID:
+    """Enforce ownership: reject any explicit user_id that does not match current_user.id."""
+    if explicit_user_id is not None and explicit_user_id != current_user.id:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required in production",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: cannot access or mutate another learner's data",
         )
-
-    huzaifa = (
-        await db.execute(select(User).where(User.username == "huzaifa"))
-    ).scalar_one_or_none()
-    if huzaifa is not None:
-        return huzaifa
-
-    return (
-        await db.execute(select(User).where(User.username == "huzefa"))
-    ).scalar_one_or_none()
+    return current_user.id
 
 
 async def compute_user_skill_tree_snapshot(

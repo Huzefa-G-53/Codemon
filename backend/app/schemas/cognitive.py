@@ -67,7 +67,7 @@ class ChatHistoryTurn(BaseModel):
 
 
 class MentorChatRequest(BaseModel):
-    user_id: UUID
+    user_id: UUID | None = None
     concept_slug: str = Field(..., min_length=1, max_length=100)
     question_id: str | None = Field(default=None, max_length=100)
     language: Language = "cpp"

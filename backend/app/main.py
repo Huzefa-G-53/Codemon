@@ -1,9 +1,12 @@
 import asyncio
 from contextlib import asynccontextmanager
+import logging
 from pathlib import Path
+from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.router import api_router
@@ -17,8 +20,17 @@ from app.services.tts_service import prewarm_tts
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage shared session factory, OmniRoute LLM client, and Pocket TTS pre-warm."""
-    if settings.ENV == "production" and settings.SANDBOX_MODE == "mock":
-        raise RuntimeError("SANDBOX_MODE='mock' is forbidden when ENV='production'")
+    if settings.ENV == "production":
+        if settings.SANDBOX_MODE == "mock":
+            raise RuntimeError("SANDBOX_MODE='mock' is forbidden when ENV='production'")
+        if (
+            not settings.SECRET_KEY
+            or settings.SECRET_KEY == "codemon-dev-secret-key-change-in-production"
+            or len(settings.SECRET_KEY) < 32
+        ):
+            raise RuntimeError(
+                "Insecure SECRET_KEY in production: set a secret of at least 32 characters"
+            )
     app.state.session_factory = async_session_factory
     mentor_client = MentorLLMClient(settings)
     app.state.mentor_client = mentor_client
@@ -44,13 +56,33 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 app.include_router(api_router, prefix="/api/v1")
+
+_logger = logging.getLogger(__name__)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Return structured JSON for unexpected unhandled server faults instead of raw 500 text."""
+    request_id = uuid4().hex[:12]
+    _logger.exception(
+        "Unhandled server error request_id=%s path=%s", request_id, request.url.path
+    )
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={
+            "code": "INTERNAL_SERVER_ERROR",
+            "message": "An unexpected internal error occurred.",
+            "request_id": request_id,
+        },
+    )
+
 
 UPLOADS_DIR = Path(__file__).resolve().parents[1] / "uploads"
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)

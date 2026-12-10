@@ -24,6 +24,7 @@ from app.main import app
 from app.models.concept import ConceptNode
 from app.models.user import User
 from app.services.mentor_service import MentorLLMClient, parse_coordinated_lesson_plan
+from tests.conftest import auth_headers
 
 
 def test_parse_coordinated_lesson_plan_valid_and_deterministic_repair() -> None:
@@ -146,7 +147,11 @@ async def beats_sse_env(
     app.dependency_overrides[get_db] = _override_db
     app.dependency_overrides[get_redis] = _override_redis
     try:
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://testserver",
+            headers=auth_headers(user.id),
+        ) as client:
             yield client, user, concept
     finally:
         app.dependency_overrides.clear()

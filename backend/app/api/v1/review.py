@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 import redis.asyncio as aioredis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import require_authenticated_user
 from app.core.database import get_db
 from app.core.redis import get_redis
 from app.models.user import User
@@ -21,7 +21,7 @@ review_router = APIRouter(prefix="/review", tags=["review"])
 
 @review_router.get("/daily", response_model=DailyReviewResponse)
 async def get_daily_review(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
 ) -> DailyReviewResponse:
@@ -32,7 +32,7 @@ async def get_daily_review(
 @review_router.post("/submit", response_model=DailyReviewSubmitResponse)
 async def submit_daily_review(
     payload: DailyReviewSubmitRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_authenticated_user),
     db: AsyncSession = Depends(get_db),
     redis_client: aioredis.Redis = Depends(get_redis),
 ) -> DailyReviewSubmitResponse:
