@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -571,6 +572,9 @@ class ArenaDsaAttempt(Base):
     """Per-user Arena DSA submission record for solved status, best runtime, XP, and telemetry."""
 
     __tablename__ = "arena_dsa_attempts"
+    __table_args__ = (
+        Index("ix_arena_dsa_attempts_user_slug", "user_id", "dsa_slug"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4

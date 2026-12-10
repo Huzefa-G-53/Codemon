@@ -1,15 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Layers, Play, RotateCw } from "lucide-react";
 import { useMotionPreferences } from "@/components/motion/MotionProvider";
-import {
-  LaptopCanvas3D,
-  type CodeStreamSpec,
-  type ScrollStateRef,
+import type {
+  CodeStreamSpec,
+  ScrollStateRef,
 } from "@/components/studio/LaptopCanvas3D";
+
+const LaptopCanvas3D = dynamic(
+  () =>
+    import("@/components/studio/LaptopCanvas3D").then((mod) => mod.LaptopCanvas3D),
+  { ssr: false }
+);
 
 gsap.registerPlugin(ScrollTrigger);
 

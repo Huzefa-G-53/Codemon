@@ -1,6 +1,7 @@
 slug: singly-linked-lists
 title: Singly Linked Lists & Node Manipulation
-description: Dynamic node linking, head/tail pointer updates, and safe traversal without losing references.
+description: Dynamic node linking, head/tail pointer updates, and safe traversal without
+  losing references.
 tier: 3
 concept_type: pointer_data_structures
 prerequisites:
@@ -16,24 +17,26 @@ video_title: null
 lecture_markdown: '# Singly Linked Lists
 
 
-  A singly linked list chains heap-allocated nodes where each node stores a value and a `next` pointer.
+  A singly linked list chains heap-allocated nodes where each node stores a value
+  and a `next` pointer.
 
 
   ## Key Invariants
 
-  1. **Save Before Rewiring:** Before changing `cur->next`, always store `nxt = cur->next` so the remainder
-  of the list is not lost.
+  1. **Save Before Rewiring:** Before changing `cur->next`, always store `nxt = cur->next`
+  so the remainder of the list is not lost.
 
-  2. **Dummy Sentinel Head:** Using a stack-allocated dummy node (`dummy.next = head`) eliminates special
-  cases when inserting or deleting at the head.
+  2. **Dummy Sentinel Head:** Using a stack-allocated dummy node (`dummy.next = head`)
+  eliminates special cases when inserting or deleting at the head.
 
-  3. **Fast & Slow Pointers:** Advancing `slow` by 1 and `fast` by 2 finds the middle node or detects
-  cycles in $O(n)$ time and $O(1)$ space.
+  3. **Fast & Slow Pointers:** Advancing `slow` by 1 and `fast` by 2 finds the middle
+  node or detects cycles in $O(n)$ time and $O(1)$ space.
 
 
   ## Common Pitfalls
 
-  - Dereferencing `fast->next->next` without first checking `fast != NULL && fast->next != NULL`.
+  - Dereferencing `fast->next->next` without first checking `fast != NULL && fast->next
+  != NULL`.
 
   - Returning a dangling pointer or leaking removed nodes in manual-memory languages.
 
@@ -45,8 +48,8 @@ common_pitfalls:
   failing_test_indices:
   - 0
   - 2
-  diagnostic_hint: Loop while curr is not None (not curr.next is not None) so the tail node is included
-    in the sum.
+  diagnostic_hint: Loop while curr is not None (not curr.next is not None) so the
+    tail node is included in the sum.
   buggy_code: 'import sys
 
     data = sys.stdin.read().split()
@@ -80,10 +83,11 @@ common_pitfalls:
   question_index: 2
   failing_test_indices:
   - 0
-  diagnostic_hint: After reversing next pointers, the original head is now the tail; return prev as the
-    new head.
-  buggy_code: "import sys\ndata = sys.stdin.read().split()\nn = int(data[0]) if data else 0\nif n == 0:\n\
-    \    print('EMPTY')\nelse:\n    vals = [int(x) for x in data[1:1+n]]\n    print(vals[0])\n"
+  diagnostic_hint: After reversing next pointers, the original head is now the tail;
+    return prev as the new head.
+  buggy_code: "import sys\ndata = sys.stdin.read().split()\nn = int(data[0]) if data\
+    \ else 0\nif n == 0:\n    print('EMPTY')\nelse:\n    vals = [int(x) for x in data[1:1+n]]\n\
+    \    print(vals[0])\n"
 questions:
 - id: singly-linked-lists-q1
   title: Build & Sum Singly Linked List
@@ -98,8 +102,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Build a singly linked list from `N` integers, traverse it to sum all node values, and free the allocated
-    nodes.
+    Build a singly linked list from `N` integers, traverse it to sum all node values,
+    and free the allocated nodes.
 
 
     ## Input Format
@@ -113,26 +117,30 @@ questions:
 
     Print the integer sum (`0` when `N = 0`).'
   starter_code_json:
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int val;\n    struct Node\
-      \ *next;\n} Node;\n\nint sum_list(const Node *head) {\n    // TODO: traverse linked list and sum\
-      \ values\n    return 0;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 ||\
-      \ n <= 0) {\n        printf(\"0\\n\");\n        return 0;\n    }\n    Node *head = NULL, *tail =\
-      \ NULL;\n    for (int i = 0; i < n; i++) {\n        int v = 0;\n        if (scanf(\"%d\", &v) !=\
-      \ 1) v = 0;\n        Node *node = (Node *)malloc(sizeof(Node));\n        node->val = v;\n      \
-      \  node->next = NULL;\n        if (!head) head = tail = node;\n        else { tail->next = node;\
-      \ tail = node; }\n    }\n    printf(\"%d\\n\", sum_list(head));\n    while (head) { Node *nxt =\
-      \ head->next; free(head); head = nxt; }\n    return 0;\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int\
+      \ val;\n    struct Node *next;\n} Node;\n\nint sum_list(const Node *head) {\n\
+      \    // TODO: traverse linked list and sum values\n    return 0;\n}\n\nint main(void)\
+      \ {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) {\n        printf(\"\
+      0\\n\");\n        return 0;\n    }\n    Node *head = NULL, *tail = NULL;\n \
+      \   for (int i = 0; i < n; i++) {\n        int v = 0;\n        if (scanf(\"\
+      %d\", &v) != 1) v = 0;\n        Node *node = (Node *)malloc(sizeof(Node));\n\
+      \        node->val = v;\n        node->next = NULL;\n        if (!head) head\
+      \ = tail = node;\n        else { tail->next = node; tail = node; }\n    }\n\
+      \    printf(\"%d\\n\", sum_list(head));\n    while (head) { Node *nxt = head->next;\
+      \ free(head); head = nxt; }\n    return 0;\n}\n"
   reference_solution_json:
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int val;\n    struct Node\
-      \ *next;\n} Node;\n\nint sum_list(const Node *head) {\n    int total = 0;\n    for (const Node *cur\
-      \ = head; cur != NULL; cur = cur->next) {\n        total += cur->val;\n    }\n    return total;\n\
-      }\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) {\n        printf(\"\
-      0\\n\");\n        return 0;\n    }\n    Node *head = NULL, *tail = NULL;\n    for (int i = 0; i\
-      \ < n; i++) {\n        int v = 0;\n        if (scanf(\"%d\", &v) != 1) v = 0;\n        Node *node\
-      \ = (Node *)malloc(sizeof(Node));\n        node->val = v;\n        node->next = NULL;\n        if\
-      \ (!head) head = tail = node;\n        else { tail->next = node; tail = node; }\n    }\n    printf(\"\
-      %d\\n\", sum_list(head));\n    while (head) { Node *nxt = head->next; free(head); head = nxt; }\n\
-      \    return 0;\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int\
+      \ val;\n    struct Node *next;\n} Node;\n\nint sum_list(const Node *head) {\n\
+      \    int total = 0;\n    for (const Node *cur = head; cur != NULL; cur = cur->next)\
+      \ {\n        total += cur->val;\n    }\n    return total;\n}\n\nint main(void)\
+      \ {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) {\n        printf(\"\
+      0\\n\");\n        return 0;\n    }\n    Node *head = NULL, *tail = NULL;\n \
+      \   for (int i = 0; i < n; i++) {\n        int v = 0;\n        if (scanf(\"\
+      %d\", &v) != 1) v = 0;\n        Node *node = (Node *)malloc(sizeof(Node));\n\
+      \        node->val = v;\n        node->next = NULL;\n        if (!head) head\
+      \ = tail = node;\n        else { tail->next = node; tail = node; }\n    }\n\
+      \    printf(\"%d\\n\", sum_list(head));\n    while (head) { Node *nxt = head->next;\
+      \ free(head); head = nxt; }\n    return 0;\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -163,40 +171,50 @@ questions:
     is_hidden: true
   language_variants:
     cpp:
-      starter_code: "#include <iostream>\n\nstruct Node {\n    int val;\n    Node* next;\n};\n\nint sum_list(const\
-        \ Node* head) {\n    // TODO: traverse list and sum node values\n    return 0;\n}\n\nint main()\
-        \ {\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    Node* head = nullptr;\n    Node*\
-        \ tail = nullptr;\n    for (int i = 0; i < n; ++i) {\n        int v = 0;\n        std::cin >>\
-        \ v;\n        Node* node = new Node{v, nullptr};\n        if (!head) head = tail = node;\n   \
-        \     else { tail->next = node; tail = node; }\n    }\n    std::cout << sum_list(head) << \"\\\
-        n\";\n    while (head) { Node* tmp = head->next; delete head; head = tmp; }\n    return 0;\n}\n"
-      reference_solution: "#include <iostream>\n\nstruct Node {\n    int val;\n    Node* next;\n};\n\n\
-        int sum_list(const Node* head) {\n    int total = 0;\n    for (const Node* cur = head; cur !=\
-        \ nullptr; cur = cur->next) {\n        total += cur->val;\n    }\n    return total;\n}\n\nint\
-        \ main() {\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    Node* head = nullptr;\n \
-        \   Node* tail = nullptr;\n    for (int i = 0; i < n; ++i) {\n        int v = 0;\n        std::cin\
-        \ >> v;\n        Node* node = new Node{v, nullptr};\n        if (!head) head = tail = node;\n\
-        \        else { tail->next = node; tail = node; }\n    }\n    std::cout << sum_list(head) << \"\
-        \\n\";\n    while (head) { Node* tmp = head->next; delete head; head = tmp; }\n    return 0;\n\
-        }\n"
+      starter_code: "#include <iostream>\n\nstruct Node {\n    int val;\n    Node*\
+        \ next;\n};\n\nint sum_list(const Node* head) {\n    // TODO: traverse list\
+        \ and sum node values\n    return 0;\n}\n\nint main() {\n    int n = 0;\n\
+        \    if (!(std::cin >> n)) return 0;\n    Node* head = nullptr;\n    Node*\
+        \ tail = nullptr;\n    for (int i = 0; i < n; ++i) {\n        int v = 0;\n\
+        \        std::cin >> v;\n        Node* node = new Node{v, nullptr};\n    \
+        \    if (!head) head = tail = node;\n        else { tail->next = node; tail\
+        \ = node; }\n    }\n    std::cout << sum_list(head) << \"\\n\";\n    while\
+        \ (head) { Node* tmp = head->next; delete head; head = tmp; }\n    return\
+        \ 0;\n}\n"
+      reference_solution: "#include <iostream>\n\nstruct Node {\n    int val;\n  \
+        \  Node* next;\n};\n\nint sum_list(const Node* head) {\n    int total = 0;\n\
+        \    for (const Node* cur = head; cur != nullptr; cur = cur->next) {\n   \
+        \     total += cur->val;\n    }\n    return total;\n}\n\nint main() {\n  \
+        \  int n = 0;\n    if (!(std::cin >> n)) return 0;\n    Node* head = nullptr;\n\
+        \    Node* tail = nullptr;\n    for (int i = 0; i < n; ++i) {\n        int\
+        \ v = 0;\n        std::cin >> v;\n        Node* node = new Node{v, nullptr};\n\
+        \        if (!head) head = tail = node;\n        else { tail->next = node;\
+        \ tail = node; }\n    }\n    std::cout << sum_list(head) << \"\\n\";\n   \
+        \ while (head) { Node* tmp = head->next; delete head; head = tmp; }\n    return\
+        \ 0;\n}\n"
     java:
-      starter_code: "import java.util.Scanner;\n\nclass Node {\n    int val;\n    Node next;\n    Node(int\
-        \ v) { this.val = v; }\n}\n\npublic class Main {\n    static int sumList(Node head) {\n      \
-        \  // TODO: traverse list and sum node values\n        return 0;\n    }\n\n    public static void\
-        \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
-        \ return;\n        int n = sc.nextInt();\n        Node head = null, tail = null;\n        for\
-        \ (int i = 0; i < n; i++) {\n            Node node = new Node(sc.nextInt());\n            if (head\
-        \ == null) { head = tail = node; }\n            else { tail.next = node; tail = node; }\n    \
-        \    }\n        System.out.println(sumList(head));\n    }\n}\n"
-      reference_solution: "import java.util.Scanner;\n\nclass Node {\n    int val;\n    Node next;\n \
-        \   Node(int v) { this.val = v; }\n}\n\npublic class Main {\n    static int sumList(Node head)\
-        \ {\n        int total = 0;\n        for (Node cur = head; cur != null; cur = cur.next) {\n  \
-        \          total += cur.val;\n        }\n        return total;\n    }\n\n    public static void\
-        \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
-        \ return;\n        int n = sc.nextInt();\n        Node head = null, tail = null;\n        for\
-        \ (int i = 0; i < n; i++) {\n            Node node = new Node(sc.nextInt());\n            if (head\
-        \ == null) { head = tail = node; }\n            else { tail.next = node; tail = node; }\n    \
-        \    }\n        System.out.println(sumList(head));\n    }\n}\n"
+      starter_code: "import java.util.Scanner;\n\nclass Node {\n    int val;\n   \
+        \ Node next;\n    Node(int v) { this.val = v; }\n}\n\npublic class Main {\n\
+        \    static int sumList(Node head) {\n        // TODO: traverse list and sum\
+        \ node values\n        return 0;\n    }\n\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+        \ return;\n        int n = sc.nextInt();\n        Node head = null, tail =\
+        \ null;\n        for (int i = 0; i < n; i++) {\n            Node node = new\
+        \ Node(sc.nextInt());\n            if (head == null) { head = tail = node;\
+        \ }\n            else { tail.next = node; tail = node; }\n        }\n    \
+        \    System.out.println(sumList(head));\n    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\nclass Node {\n    int val;\n\
+        \    Node next;\n    Node(int v) { this.val = v; }\n}\n\npublic class Main\
+        \ {\n    static int sumList(Node head) {\n        int total = 0;\n       \
+        \ for (Node cur = head; cur != null; cur = cur.next) {\n            total\
+        \ += cur.val;\n        }\n        return total;\n    }\n\n    public static\
+        \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
+        \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n  \
+        \      Node head = null, tail = null;\n        for (int i = 0; i < n; i++)\
+        \ {\n            Node node = new Node(sc.nextInt());\n            if (head\
+        \ == null) { head = tail = node; }\n            else { tail.next = node; tail\
+        \ = node; }\n        }\n        System.out.println(sumList(head));\n    }\n\
+        }\n"
   counterexample_spec:
     input_kind: int_list
     comparison_mode: exact
@@ -228,7 +246,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Implement `Node *reverse_list(Node *head)` by reversing `next` pointers in-place without losing references.
+    Implement `Node *reverse_list(Node *head)` by reversing `next` pointers in-place
+    without losing references.
 
 
     ## Input Format
@@ -240,30 +259,37 @@ questions:
 
     ## Output Format
 
-    Print the reversed list values separated by single spaces, or `EMPTY` when `N = 0`.'
+    Print the reversed list values separated by single spaces, or `EMPTY` when `N
+    = 0`.'
   starter_code_json:
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int val;\n    struct Node\
-      \ *next;\n} Node;\n\nNode *reverse_list(Node *head) {\n    // TODO: reverse list in-place\n    return\
-      \ head;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) {\n  \
-      \      printf(\"EMPTY\\n\");\n        return 0;\n    }\n    Node *head = NULL, *tail = NULL;\n \
-      \   for (int i = 0; i < n; i++) {\n        int v = 0;\n        if (scanf(\"%d\", &v) != 1) v = 0;\n\
-      \        Node *node = (Node *)malloc(sizeof(Node));\n        node->val = v;\n        node->next\
-      \ = NULL;\n        if (!head) head = tail = node;\n        else { tail->next = node; tail = node;\
-      \ }\n    }\n    head = reverse_list(head);\n    for (Node *cur = head; cur != NULL; cur = cur->next)\
-      \ {\n        printf(\"%s%d\", cur == head ? \"\" : \" \", cur->val);\n    }\n    printf(\"\\n\"\
-      );\n    while (head) { Node *nxt = head->next; free(head); head = nxt; }\n    return 0;\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int\
+      \ val;\n    struct Node *next;\n} Node;\n\nNode *reverse_list(Node *head) {\n\
+      \    // TODO: reverse list in-place\n    return head;\n}\n\nint main(void) {\n\
+      \    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) {\n        printf(\"\
+      EMPTY\\n\");\n        return 0;\n    }\n    Node *head = NULL, *tail = NULL;\n\
+      \    for (int i = 0; i < n; i++) {\n        int v = 0;\n        if (scanf(\"\
+      %d\", &v) != 1) v = 0;\n        Node *node = (Node *)malloc(sizeof(Node));\n\
+      \        node->val = v;\n        node->next = NULL;\n        if (!head) head\
+      \ = tail = node;\n        else { tail->next = node; tail = node; }\n    }\n\
+      \    head = reverse_list(head);\n    for (Node *cur = head; cur != NULL; cur\
+      \ = cur->next) {\n        printf(\"%s%d\", cur == head ? \"\" : \" \", cur->val);\n\
+      \    }\n    printf(\"\\n\");\n    while (head) { Node *nxt = head->next; free(head);\
+      \ head = nxt; }\n    return 0;\n}\n"
   reference_solution_json:
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int val;\n    struct Node\
-      \ *next;\n} Node;\n\nNode *reverse_list(Node *head) {\n    Node *prev = NULL;\n    Node *cur = head;\n\
-      \    while (cur != NULL) {\n        Node *nxt = cur->next;\n        cur->next = prev;\n        prev\
-      \ = cur;\n        cur = nxt;\n    }\n    return prev;\n}\n\nint main(void) {\n    int n = 0;\n \
-      \   if (scanf(\"%d\", &n) != 1 || n <= 0) {\n        printf(\"EMPTY\\n\");\n        return 0;\n\
-      \    }\n    Node *head = NULL, *tail = NULL;\n    for (int i = 0; i < n; i++) {\n        int v =\
-      \ 0;\n        if (scanf(\"%d\", &v) != 1) v = 0;\n        Node *node = (Node *)malloc(sizeof(Node));\n\
-      \        node->val = v;\n        node->next = NULL;\n        if (!head) head = tail = node;\n  \
-      \      else { tail->next = node; tail = node; }\n    }\n    head = reverse_list(head);\n    for\
-      \ (Node *cur = head; cur != NULL; cur = cur->next) {\n        printf(\"%s%d\", cur == head ? \"\"\
-      \ : \" \", cur->val);\n    }\n    printf(\"\\n\");\n    while (head) { Node *nxt = head->next; free(head);\
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int\
+      \ val;\n    struct Node *next;\n} Node;\n\nNode *reverse_list(Node *head) {\n\
+      \    Node *prev = NULL;\n    Node *cur = head;\n    while (cur != NULL) {\n\
+      \        Node *nxt = cur->next;\n        cur->next = prev;\n        prev = cur;\n\
+      \        cur = nxt;\n    }\n    return prev;\n}\n\nint main(void) {\n    int\
+      \ n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) {\n        printf(\"EMPTY\\\
+      n\");\n        return 0;\n    }\n    Node *head = NULL, *tail = NULL;\n    for\
+      \ (int i = 0; i < n; i++) {\n        int v = 0;\n        if (scanf(\"%d\", &v)\
+      \ != 1) v = 0;\n        Node *node = (Node *)malloc(sizeof(Node));\n       \
+      \ node->val = v;\n        node->next = NULL;\n        if (!head) head = tail\
+      \ = node;\n        else { tail->next = node; tail = node; }\n    }\n    head\
+      \ = reverse_list(head);\n    for (Node *cur = head; cur != NULL; cur = cur->next)\
+      \ {\n        printf(\"%s%d\", cur == head ? \"\" : \" \", cur->val);\n    }\n\
+      \    printf(\"\\n\");\n    while (head) { Node *nxt = head->next; free(head);\
       \ head = nxt; }\n    return 0;\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
@@ -295,53 +321,63 @@ questions:
     is_hidden: true
   language_variants:
     cpp:
-      starter_code: "#include <iostream>\n\nstruct Node {\n    int val;\n    Node* next;\n};\n\nNode*\
-        \ reverse_list(Node* head) {\n    // TODO: reverse linked list in-place\n    return head;\n}\n\
-        \nint main() {\n    int n = 0;\n    if (!(std::cin >> n) || n <= 0) {\n        std::cout << \"\
-        EMPTY\\n\";\n        return 0;\n    }\n    Node* head = nullptr;\n    Node* tail = nullptr;\n\
-        \    for (int i = 0; i < n; ++i) {\n        int v = 0;\n        std::cin >> v;\n        Node*\
-        \ node = new Node{v, nullptr};\n        if (!head) head = tail = node;\n        else { tail->next\
-        \ = node; tail = node; }\n    }\n    head = reverse_list(head);\n    for (Node* cur = head; cur\
-        \ != nullptr; cur = cur->next) {\n        if (cur != head) std::cout << ' ';\n        std::cout\
-        \ << cur->val;\n    }\n    std::cout << \"\\n\";\n    while (head) { Node* tmp = head->next; delete\
-        \ head; head = tmp; }\n    return 0;\n}\n"
-      reference_solution: "#include <iostream>\n\nstruct Node {\n    int val;\n    Node* next;\n};\n\n\
-        Node* reverse_list(Node* head) {\n    Node* prev = nullptr;\n    Node* cur = head;\n    while\
-        \ (cur != nullptr) {\n        Node* nxt = cur->next;\n        cur->next = prev;\n        prev\
-        \ = cur;\n        cur = nxt;\n    }\n    return prev;\n}\n\nint main() {\n    int n = 0;\n   \
-        \ if (!(std::cin >> n) || n <= 0) {\n        std::cout << \"EMPTY\\n\";\n        return 0;\n \
-        \   }\n    Node* head = nullptr;\n    Node* tail = nullptr;\n    for (int i = 0; i < n; ++i) {\n\
-        \        int v = 0;\n        std::cin >> v;\n        Node* node = new Node{v, nullptr};\n    \
-        \    if (!head) head = tail = node;\n        else { tail->next = node; tail = node; }\n    }\n\
-        \    head = reverse_list(head);\n    for (Node* cur = head; cur != nullptr; cur = cur->next) {\n\
-        \        if (cur != head) std::cout << ' ';\n        std::cout << cur->val;\n    }\n    std::cout\
-        \ << \"\\n\";\n    while (head) { Node* tmp = head->next; delete head; head = tmp; }\n    return\
-        \ 0;\n}\n"
+      starter_code: "#include <iostream>\n\nstruct Node {\n    int val;\n    Node*\
+        \ next;\n};\n\nNode* reverse_list(Node* head) {\n    // TODO: reverse linked\
+        \ list in-place\n    return head;\n}\n\nint main() {\n    int n = 0;\n   \
+        \ if (!(std::cin >> n) || n <= 0) {\n        std::cout << \"EMPTY\\n\";\n\
+        \        return 0;\n    }\n    Node* head = nullptr;\n    Node* tail = nullptr;\n\
+        \    for (int i = 0; i < n; ++i) {\n        int v = 0;\n        std::cin >>\
+        \ v;\n        Node* node = new Node{v, nullptr};\n        if (!head) head\
+        \ = tail = node;\n        else { tail->next = node; tail = node; }\n    }\n\
+        \    head = reverse_list(head);\n    for (Node* cur = head; cur != nullptr;\
+        \ cur = cur->next) {\n        if (cur != head) std::cout << ' ';\n       \
+        \ std::cout << cur->val;\n    }\n    std::cout << \"\\n\";\n    while (head)\
+        \ { Node* tmp = head->next; delete head; head = tmp; }\n    return 0;\n}\n"
+      reference_solution: "#include <iostream>\n\nstruct Node {\n    int val;\n  \
+        \  Node* next;\n};\n\nNode* reverse_list(Node* head) {\n    Node* prev = nullptr;\n\
+        \    Node* cur = head;\n    while (cur != nullptr) {\n        Node* nxt =\
+        \ cur->next;\n        cur->next = prev;\n        prev = cur;\n        cur\
+        \ = nxt;\n    }\n    return prev;\n}\n\nint main() {\n    int n = 0;\n   \
+        \ if (!(std::cin >> n) || n <= 0) {\n        std::cout << \"EMPTY\\n\";\n\
+        \        return 0;\n    }\n    Node* head = nullptr;\n    Node* tail = nullptr;\n\
+        \    for (int i = 0; i < n; ++i) {\n        int v = 0;\n        std::cin >>\
+        \ v;\n        Node* node = new Node{v, nullptr};\n        if (!head) head\
+        \ = tail = node;\n        else { tail->next = node; tail = node; }\n    }\n\
+        \    head = reverse_list(head);\n    for (Node* cur = head; cur != nullptr;\
+        \ cur = cur->next) {\n        if (cur != head) std::cout << ' ';\n       \
+        \ std::cout << cur->val;\n    }\n    std::cout << \"\\n\";\n    while (head)\
+        \ { Node* tmp = head->next; delete head; head = tmp; }\n    return 0;\n}\n"
     java:
-      starter_code: "import java.util.Scanner;\n\nclass Node {\n    int val;\n    Node next;\n    Node(int\
-        \ v) { this.val = v; }\n}\n\npublic class Main {\n    static Node reverseList(Node head) {\n \
-        \       // TODO: reverse linked list in-place\n        return head;\n    }\n\n    public static\
-        \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
-        \ return;\n        int n = sc.nextInt();\n        if (n <= 0) {\n            System.out.println(\"\
-        EMPTY\");\n            return;\n        }\n        Node head = null, tail = null;\n        for\
-        \ (int i = 0; i < n; i++) {\n            Node node = new Node(sc.nextInt());\n            if (head\
-        \ == null) { head = tail = node; }\n            else { tail.next = node; tail = node; }\n    \
-        \    }\n        head = reverseList(head);\n        StringBuilder sb = new StringBuilder();\n \
-        \       for (Node cur = head; cur != null; cur = cur.next) {\n            if (cur != head) sb.append('\
-        \ ');\n            sb.append(cur.val);\n        }\n        System.out.println(sb.toString());\n\
+      starter_code: "import java.util.Scanner;\n\nclass Node {\n    int val;\n   \
+        \ Node next;\n    Node(int v) { this.val = v; }\n}\n\npublic class Main {\n\
+        \    static Node reverseList(Node head) {\n        // TODO: reverse linked\
+        \ list in-place\n        return head;\n    }\n\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+        \ return;\n        int n = sc.nextInt();\n        if (n <= 0) {\n        \
+        \    System.out.println(\"EMPTY\");\n            return;\n        }\n    \
+        \    Node head = null, tail = null;\n        for (int i = 0; i < n; i++) {\n\
+        \            Node node = new Node(sc.nextInt());\n            if (head ==\
+        \ null) { head = tail = node; }\n            else { tail.next = node; tail\
+        \ = node; }\n        }\n        head = reverseList(head);\n        StringBuilder\
+        \ sb = new StringBuilder();\n        for (Node cur = head; cur != null; cur\
+        \ = cur.next) {\n            if (cur != head) sb.append(' ');\n          \
+        \  sb.append(cur.val);\n        }\n        System.out.println(sb.toString());\n\
         \    }\n}\n"
-      reference_solution: "import java.util.Scanner;\n\nclass Node {\n    int val;\n    Node next;\n \
-        \   Node(int v) { this.val = v; }\n}\n\npublic class Main {\n    static Node reverseList(Node\
-        \ head) {\n        Node prev = null;\n        Node cur = head;\n        while (cur != null) {\n\
-        \            Node nxt = cur.next;\n            cur.next = prev;\n            prev = cur;\n   \
-        \         cur = nxt;\n        }\n        return prev;\n    }\n\n    public static void main(String[]\
-        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
-        \        int n = sc.nextInt();\n        if (n <= 0) {\n            System.out.println(\"EMPTY\"\
-        );\n            return;\n        }\n        Node head = null, tail = null;\n        for (int i\
-        \ = 0; i < n; i++) {\n            Node node = new Node(sc.nextInt());\n            if (head ==\
-        \ null) { head = tail = node; }\n            else { tail.next = node; tail = node; }\n       \
-        \ }\n        head = reverseList(head);\n        StringBuilder sb = new StringBuilder();\n    \
-        \    for (Node cur = head; cur != null; cur = cur.next) {\n            if (cur != head) sb.append('\
+      reference_solution: "import java.util.Scanner;\n\nclass Node {\n    int val;\n\
+        \    Node next;\n    Node(int v) { this.val = v; }\n}\n\npublic class Main\
+        \ {\n    static Node reverseList(Node head) {\n        Node prev = null;\n\
+        \        Node cur = head;\n        while (cur != null) {\n            Node\
+        \ nxt = cur.next;\n            cur.next = prev;\n            prev = cur;\n\
+        \            cur = nxt;\n        }\n        return prev;\n    }\n\n    public\
+        \ static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
+        \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n  \
+        \      if (n <= 0) {\n            System.out.println(\"EMPTY\");\n       \
+        \     return;\n        }\n        Node head = null, tail = null;\n       \
+        \ for (int i = 0; i < n; i++) {\n            Node node = new Node(sc.nextInt());\n\
+        \            if (head == null) { head = tail = node; }\n            else {\
+        \ tail.next = node; tail = node; }\n        }\n        head = reverseList(head);\n\
+        \        StringBuilder sb = new StringBuilder();\n        for (Node cur =\
+        \ head; cur != null; cur = cur.next) {\n            if (cur != head) sb.append('\
         \ ');\n            sb.append(cur.val);\n        }\n        System.out.println(sb.toString());\n\
         \    }\n}\n"
   counterexample_spec:
@@ -375,8 +411,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Implement `Node *remove_all(Node *head, int target)` to unlink and `free` every node with `val ==
-    target`, including consecutive head matches.
+    Implement `Node *remove_all(Node *head, int target)` to unlink and `free` every
+    node with `val == target`, including consecutive head matches.
 
 
     ## Input Format
@@ -390,33 +426,40 @@ questions:
 
     Print remaining node values separated by spaces, or `EMPTY` if no nodes remain.'
   starter_code_json:
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int val;\n    struct Node\
-      \ *next;\n} Node;\n\nNode *remove_all(Node *head, int target) {\n    // TODO: unlink and free all\
-      \ matching nodes safely\n    return head;\n}\n\nint main(void) {\n    int n = 0, target = 0;\n \
-      \   if (scanf(\"%d %d\", &n, &target) != 2 || n <= 0) {\n        printf(\"EMPTY\\n\");\n       \
-      \ return 0;\n    }\n    Node *head = NULL, *tail = NULL;\n    for (int i = 0; i < n; i++) {\n  \
-      \      int v = 0;\n        scanf(\"%d\", &v);\n        Node *node = (Node *)malloc(sizeof(Node));\n\
-      \        node->val = v;\n        node->next = NULL;\n        if (!head) head = tail = node;\n  \
-      \      else { tail->next = node; tail = node; }\n    }\n    head = remove_all(head, target);\n \
-      \   if (!head) {\n        printf(\"EMPTY\\n\");\n        return 0;\n    }\n    for (Node *cur =\
-      \ head; cur != NULL; cur = cur->next) {\n        printf(\"%s%d\", cur == head ? \"\" : \" \", cur->val);\n\
-      \    }\n    printf(\"\\n\");\n    while (head) { Node *nxt = head->next; free(head); head = nxt;\
-      \ }\n    return 0;\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int\
+      \ val;\n    struct Node *next;\n} Node;\n\nNode *remove_all(Node *head, int\
+      \ target) {\n    // TODO: unlink and free all matching nodes safely\n    return\
+      \ head;\n}\n\nint main(void) {\n    int n = 0, target = 0;\n    if (scanf(\"\
+      %d %d\", &n, &target) != 2 || n <= 0) {\n        printf(\"EMPTY\\n\");\n   \
+      \     return 0;\n    }\n    Node *head = NULL, *tail = NULL;\n    for (int i\
+      \ = 0; i < n; i++) {\n        int v = 0;\n        scanf(\"%d\", &v);\n     \
+      \   Node *node = (Node *)malloc(sizeof(Node));\n        node->val = v;\n   \
+      \     node->next = NULL;\n        if (!head) head = tail = node;\n        else\
+      \ { tail->next = node; tail = node; }\n    }\n    head = remove_all(head, target);\n\
+      \    if (!head) {\n        printf(\"EMPTY\\n\");\n        return 0;\n    }\n\
+      \    for (Node *cur = head; cur != NULL; cur = cur->next) {\n        printf(\"\
+      %s%d\", cur == head ? \"\" : \" \", cur->val);\n    }\n    printf(\"\\n\");\n\
+      \    while (head) { Node *nxt = head->next; free(head); head = nxt; }\n    return\
+      \ 0;\n}\n"
   reference_solution_json:
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int val;\n    struct Node\
-      \ *next;\n} Node;\n\nNode *remove_all(Node *head, int target) {\n    Node dummy = {0, head};\n \
-      \   Node *prev = &dummy;\n    while (prev->next != NULL) {\n        if (prev->next->val == target)\
-      \ {\n            Node *dead = prev->next;\n            prev->next = dead->next;\n            free(dead);\n\
-      \        } else {\n            prev = prev->next;\n        }\n    }\n    return dummy.next;\n}\n\
-      \nint main(void) {\n    int n = 0, target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2 || n\
-      \ <= 0) {\n        printf(\"EMPTY\\n\");\n        return 0;\n    }\n    Node *head = NULL, *tail\
-      \ = NULL;\n    for (int i = 0; i < n; i++) {\n        int v = 0;\n        scanf(\"%d\", &v);\n \
-      \       Node *node = (Node *)malloc(sizeof(Node));\n        node->val = v;\n        node->next =\
-      \ NULL;\n        if (!head) head = tail = node;\n        else { tail->next = node; tail = node;\
-      \ }\n    }\n    head = remove_all(head, target);\n    if (!head) {\n        printf(\"EMPTY\\n\"\
-      );\n        return 0;\n    }\n    for (Node *cur = head; cur != NULL; cur = cur->next) {\n     \
-      \   printf(\"%s%d\", cur == head ? \"\" : \" \", cur->val);\n    }\n    printf(\"\\n\");\n    while\
-      \ (head) { Node *nxt = head->next; free(head); head = nxt; }\n    return 0;\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int\
+      \ val;\n    struct Node *next;\n} Node;\n\nNode *remove_all(Node *head, int\
+      \ target) {\n    Node dummy = {0, head};\n    Node *prev = &dummy;\n    while\
+      \ (prev->next != NULL) {\n        if (prev->next->val == target) {\n       \
+      \     Node *dead = prev->next;\n            prev->next = dead->next;\n     \
+      \       free(dead);\n        } else {\n            prev = prev->next;\n    \
+      \    }\n    }\n    return dummy.next;\n}\n\nint main(void) {\n    int n = 0,\
+      \ target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2 || n <= 0) {\n   \
+      \     printf(\"EMPTY\\n\");\n        return 0;\n    }\n    Node *head = NULL,\
+      \ *tail = NULL;\n    for (int i = 0; i < n; i++) {\n        int v = 0;\n   \
+      \     scanf(\"%d\", &v);\n        Node *node = (Node *)malloc(sizeof(Node));\n\
+      \        node->val = v;\n        node->next = NULL;\n        if (!head) head\
+      \ = tail = node;\n        else { tail->next = node; tail = node; }\n    }\n\
+      \    head = remove_all(head, target);\n    if (!head) {\n        printf(\"EMPTY\\\
+      n\");\n        return 0;\n    }\n    for (Node *cur = head; cur != NULL; cur\
+      \ = cur->next) {\n        printf(\"%s%d\", cur == head ? \"\" : \" \", cur->val);\n\
+      \    }\n    printf(\"\\n\");\n    while (head) { Node *nxt = head->next; free(head);\
+      \ head = nxt; }\n    return 0;\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -449,59 +492,72 @@ questions:
     is_hidden: true
   language_variants:
     cpp:
-      starter_code: "#include <iostream>\n\nstruct Node {\n    int val;\n    Node* next;\n};\n\nNode*\
-        \ remove_all(Node* head, int target) {\n    // TODO: remove all nodes with val == target and delete\
-        \ them\n    return head;\n}\n\nint main() {\n    int n = 0, target = 0;\n    if (!(std::cin >>\
-        \ n >> target)) return 0;\n    Node* head = nullptr;\n    Node* tail = nullptr;\n    for (int\
-        \ i = 0; i < n; ++i) {\n        int v = 0;\n        std::cin >> v;\n        Node* node = new Node{v,\
-        \ nullptr};\n        if (!head) head = tail = node;\n        else { tail->next = node; tail =\
-        \ node; }\n    }\n    head = remove_all(head, target);\n    if (!head) {\n        std::cout <<\
-        \ \"EMPTY\\n\";\n    } else {\n        for (Node* cur = head; cur != nullptr; cur = cur->next)\
-        \ {\n            if (cur != head) std::cout << ' ';\n            std::cout << cur->val;\n    \
-        \    }\n        std::cout << \"\\n\";\n    }\n    while (head) { Node* tmp = head->next; delete\
-        \ head; head = tmp; }\n    return 0;\n}\n"
-      reference_solution: "#include <iostream>\n\nstruct Node {\n    int val;\n    Node* next;\n};\n\n\
-        Node* remove_all(Node* head, int target) {\n    Node dummy{0, head};\n    Node* prev = &dummy;\n\
-        \    while (prev->next != nullptr) {\n        if (prev->next->val == target) {\n            Node*\
-        \ victim = prev->next;\n            prev->next = victim->next;\n            delete victim;\n \
-        \       } else {\n            prev = prev->next;\n        }\n    }\n    return dummy.next;\n}\n\
-        \nint main() {\n    int n = 0, target = 0;\n    if (!(std::cin >> n >> target)) return 0;\n  \
-        \  Node* head = nullptr;\n    Node* tail = nullptr;\n    for (int i = 0; i < n; ++i) {\n     \
-        \   int v = 0;\n        std::cin >> v;\n        Node* node = new Node{v, nullptr};\n        if\
-        \ (!head) head = tail = node;\n        else { tail->next = node; tail = node; }\n    }\n    head\
-        \ = remove_all(head, target);\n    if (!head) {\n        std::cout << \"EMPTY\\n\";\n    } else\
-        \ {\n        for (Node* cur = head; cur != nullptr; cur = cur->next) {\n            if (cur !=\
-        \ head) std::cout << ' ';\n            std::cout << cur->val;\n        }\n        std::cout <<\
-        \ \"\\n\";\n    }\n    while (head) { Node* tmp = head->next; delete head; head = tmp; }\n   \
-        \ return 0;\n}\n"
+      starter_code: "#include <iostream>\n\nstruct Node {\n    int val;\n    Node*\
+        \ next;\n};\n\nNode* remove_all(Node* head, int target) {\n    // TODO: remove\
+        \ all nodes with val == target and delete them\n    return head;\n}\n\nint\
+        \ main() {\n    int n = 0, target = 0;\n    if (!(std::cin >> n >> target))\
+        \ return 0;\n    Node* head = nullptr;\n    Node* tail = nullptr;\n    for\
+        \ (int i = 0; i < n; ++i) {\n        int v = 0;\n        std::cin >> v;\n\
+        \        Node* node = new Node{v, nullptr};\n        if (!head) head = tail\
+        \ = node;\n        else { tail->next = node; tail = node; }\n    }\n    head\
+        \ = remove_all(head, target);\n    if (!head) {\n        std::cout << \"EMPTY\\\
+        n\";\n    } else {\n        for (Node* cur = head; cur != nullptr; cur = cur->next)\
+        \ {\n            if (cur != head) std::cout << ' ';\n            std::cout\
+        \ << cur->val;\n        }\n        std::cout << \"\\n\";\n    }\n    while\
+        \ (head) { Node* tmp = head->next; delete head; head = tmp; }\n    return\
+        \ 0;\n}\n"
+      reference_solution: "#include <iostream>\n\nstruct Node {\n    int val;\n  \
+        \  Node* next;\n};\n\nNode* remove_all(Node* head, int target) {\n    Node\
+        \ dummy{0, head};\n    Node* prev = &dummy;\n    while (prev->next != nullptr)\
+        \ {\n        if (prev->next->val == target) {\n            Node* victim =\
+        \ prev->next;\n            prev->next = victim->next;\n            delete\
+        \ victim;\n        } else {\n            prev = prev->next;\n        }\n \
+        \   }\n    return dummy.next;\n}\n\nint main() {\n    int n = 0, target =\
+        \ 0;\n    if (!(std::cin >> n >> target)) return 0;\n    Node* head = nullptr;\n\
+        \    Node* tail = nullptr;\n    for (int i = 0; i < n; ++i) {\n        int\
+        \ v = 0;\n        std::cin >> v;\n        Node* node = new Node{v, nullptr};\n\
+        \        if (!head) head = tail = node;\n        else { tail->next = node;\
+        \ tail = node; }\n    }\n    head = remove_all(head, target);\n    if (!head)\
+        \ {\n        std::cout << \"EMPTY\\n\";\n    } else {\n        for (Node*\
+        \ cur = head; cur != nullptr; cur = cur->next) {\n            if (cur != head)\
+        \ std::cout << ' ';\n            std::cout << cur->val;\n        }\n     \
+        \   std::cout << \"\\n\";\n    }\n    while (head) { Node* tmp = head->next;\
+        \ delete head; head = tmp; }\n    return 0;\n}\n"
     java:
-      starter_code: "import java.util.Scanner;\n\nclass Node {\n    int val;\n    Node next;\n    Node(int\
-        \ v) { this.val = v; }\n}\n\npublic class Main {\n    static Node removeAll(Node head, int target)\
-        \ {\n        // TODO: remove all nodes with val == target\n        return head;\n    }\n\n   \
-        \ public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n   \
-        \     if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(), target = sc.nextInt();\n  \
-        \      Node head = null, tail = null;\n        for (int i = 0; i < n; i++) {\n            Node\
-        \ node = new Node(sc.nextInt());\n            if (head == null) { head = tail = node; }\n    \
-        \        else { tail.next = node; tail = node; }\n        }\n        head = removeAll(head, target);\n\
-        \        if (head == null) {\n            System.out.println(\"EMPTY\");\n            return;\n\
-        \        }\n        StringBuilder sb = new StringBuilder();\n        for (Node cur = head; cur\
-        \ != null; cur = cur.next) {\n            if (cur != head) sb.append(' ');\n            sb.append(cur.val);\n\
+      starter_code: "import java.util.Scanner;\n\nclass Node {\n    int val;\n   \
+        \ Node next;\n    Node(int v) { this.val = v; }\n}\n\npublic class Main {\n\
+        \    static Node removeAll(Node head, int target) {\n        // TODO: remove\
+        \ all nodes with val == target\n        return head;\n    }\n\n    public\
+        \ static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
+        \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(), target\
+        \ = sc.nextInt();\n        Node head = null, tail = null;\n        for (int\
+        \ i = 0; i < n; i++) {\n            Node node = new Node(sc.nextInt());\n\
+        \            if (head == null) { head = tail = node; }\n            else {\
+        \ tail.next = node; tail = node; }\n        }\n        head = removeAll(head,\
+        \ target);\n        if (head == null) {\n            System.out.println(\"\
+        EMPTY\");\n            return;\n        }\n        StringBuilder sb = new\
+        \ StringBuilder();\n        for (Node cur = head; cur != null; cur = cur.next)\
+        \ {\n            if (cur != head) sb.append(' ');\n            sb.append(cur.val);\n\
         \        }\n        System.out.println(sb.toString());\n    }\n}\n"
-      reference_solution: "import java.util.Scanner;\n\nclass Node {\n    int val;\n    Node next;\n \
-        \   Node(int v) { this.val = v; }\n}\n\npublic class Main {\n    static Node removeAll(Node head,\
-        \ int target) {\n        Node dummy = new Node(0);\n        dummy.next = head;\n        Node prev\
-        \ = dummy;\n        while (prev.next != null) {\n            if (prev.next.val == target) {\n\
-        \                prev.next = prev.next.next;\n            } else {\n                prev = prev.next;\n\
-        \            }\n        }\n        return dummy.next;\n    }\n\n    public static void main(String[]\
-        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
-        \        int n = sc.nextInt(), target = sc.nextInt();\n        Node head = null, tail = null;\n\
-        \        for (int i = 0; i < n; i++) {\n            Node node = new Node(sc.nextInt());\n    \
-        \        if (head == null) { head = tail = node; }\n            else { tail.next = node; tail\
-        \ = node; }\n        }\n        head = removeAll(head, target);\n        if (head == null) {\n\
-        \            System.out.println(\"EMPTY\");\n            return;\n        }\n        StringBuilder\
-        \ sb = new StringBuilder();\n        for (Node cur = head; cur != null; cur = cur.next) {\n  \
-        \          if (cur != head) sb.append(' ');\n            sb.append(cur.val);\n        }\n    \
-        \    System.out.println(sb.toString());\n    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\nclass Node {\n    int val;\n\
+        \    Node next;\n    Node(int v) { this.val = v; }\n}\n\npublic class Main\
+        \ {\n    static Node removeAll(Node head, int target) {\n        Node dummy\
+        \ = new Node(0);\n        dummy.next = head;\n        Node prev = dummy;\n\
+        \        while (prev.next != null) {\n            if (prev.next.val == target)\
+        \ {\n                prev.next = prev.next.next;\n            } else {\n \
+        \               prev = prev.next;\n            }\n        }\n        return\
+        \ dummy.next;\n    }\n\n    public static void main(String[] args) {\n   \
+        \     Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+        \ return;\n        int n = sc.nextInt(), target = sc.nextInt();\n        Node\
+        \ head = null, tail = null;\n        for (int i = 0; i < n; i++) {\n     \
+        \       Node node = new Node(sc.nextInt());\n            if (head == null)\
+        \ { head = tail = node; }\n            else { tail.next = node; tail = node;\
+        \ }\n        }\n        head = removeAll(head, target);\n        if (head\
+        \ == null) {\n            System.out.println(\"EMPTY\");\n            return;\n\
+        \        }\n        StringBuilder sb = new StringBuilder();\n        for (Node\
+        \ cur = head; cur != null; cur = cur.next) {\n            if (cur != head)\
+        \ sb.append(' ');\n            sb.append(cur.val);\n        }\n        System.out.println(sb.toString());\n\
+        \    }\n}\n"
   counterexample_spec:
     input_kind: custom_cases
     comparison_mode: exact
@@ -535,8 +591,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Implement `const Node *find_middle(const Node *head)` using fast/slow pointers, returning the second
-    middle node when `N` is even.
+    Implement `const Node *find_middle(const Node *head)` using fast/slow pointers,
+    returning the second middle node when `N` is even.
 
 
     ## Input Format
@@ -550,28 +606,33 @@ questions:
 
     Print the middle node''s integer value, or `EMPTY` when `N = 0`.'
   starter_code_json:
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int val;\n    struct Node\
-      \ *next;\n} Node;\n\nconst Node *find_middle(const Node *head) {\n    // TODO: advance fast by 2\
-      \ and slow by 1\n    return head;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\",\
-      \ &n) != 1 || n <= 0) {\n        printf(\"EMPTY\\n\");\n        return 0;\n    }\n    Node *head\
-      \ = NULL, *tail = NULL;\n    for (int i = 0; i < n; i++) {\n        int v = 0;\n        scanf(\"\
-      %d\", &v);\n        Node *node = (Node *)malloc(sizeof(Node));\n        node->val = v;\n       \
-      \ node->next = NULL;\n        if (!head) head = tail = node;\n        else { tail->next = node;\
-      \ tail = node; }\n    }\n    const Node *mid = find_middle(head);\n    if (!mid) printf(\"EMPTY\\\
-      n\");\n    else printf(\"%d\\n\", mid->val);\n    while (head) { Node *nxt = head->next; free(head);\
-      \ head = nxt; }\n    return 0;\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int\
+      \ val;\n    struct Node *next;\n} Node;\n\nconst Node *find_middle(const Node\
+      \ *head) {\n    // TODO: advance fast by 2 and slow by 1\n    return head;\n\
+      }\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <=\
+      \ 0) {\n        printf(\"EMPTY\\n\");\n        return 0;\n    }\n    Node *head\
+      \ = NULL, *tail = NULL;\n    for (int i = 0; i < n; i++) {\n        int v =\
+      \ 0;\n        scanf(\"%d\", &v);\n        Node *node = (Node *)malloc(sizeof(Node));\n\
+      \        node->val = v;\n        node->next = NULL;\n        if (!head) head\
+      \ = tail = node;\n        else { tail->next = node; tail = node; }\n    }\n\
+      \    const Node *mid = find_middle(head);\n    if (!mid) printf(\"EMPTY\\n\"\
+      );\n    else printf(\"%d\\n\", mid->val);\n    while (head) { Node *nxt = head->next;\
+      \ free(head); head = nxt; }\n    return 0;\n}\n"
   reference_solution_json:
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int val;\n    struct Node\
-      \ *next;\n} Node;\n\nconst Node *find_middle(const Node *head) {\n    const Node *slow = head;\n\
-      \    const Node *fast = head;\n    while (fast != NULL && fast->next != NULL) {\n        slow =\
-      \ slow->next;\n        fast = fast->next->next;\n    }\n    return slow;\n}\n\nint main(void) {\n\
-      \    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) {\n        printf(\"EMPTY\\n\");\n  \
-      \      return 0;\n    }\n    Node *head = NULL, *tail = NULL;\n    for (int i = 0; i < n; i++) {\n\
-      \        int v = 0;\n        scanf(\"%d\", &v);\n        Node *node = (Node *)malloc(sizeof(Node));\n\
-      \        node->val = v;\n        node->next = NULL;\n        if (!head) head = tail = node;\n  \
-      \      else { tail->next = node; tail = node; }\n    }\n    const Node *mid = find_middle(head);\n\
-      \    if (!mid) printf(\"EMPTY\\n\");\n    else printf(\"%d\\n\", mid->val);\n    while (head) {\
-      \ Node *nxt = head->next; free(head); head = nxt; }\n    return 0;\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int\
+      \ val;\n    struct Node *next;\n} Node;\n\nconst Node *find_middle(const Node\
+      \ *head) {\n    const Node *slow = head;\n    const Node *fast = head;\n   \
+      \ while (fast != NULL && fast->next != NULL) {\n        slow = slow->next;\n\
+      \        fast = fast->next->next;\n    }\n    return slow;\n}\n\nint main(void)\
+      \ {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) {\n        printf(\"\
+      EMPTY\\n\");\n        return 0;\n    }\n    Node *head = NULL, *tail = NULL;\n\
+      \    for (int i = 0; i < n; i++) {\n        int v = 0;\n        scanf(\"%d\"\
+      , &v);\n        Node *node = (Node *)malloc(sizeof(Node));\n        node->val\
+      \ = v;\n        node->next = NULL;\n        if (!head) head = tail = node;\n\
+      \        else { tail->next = node; tail = node; }\n    }\n    const Node *mid\
+      \ = find_middle(head);\n    if (!mid) printf(\"EMPTY\\n\");\n    else printf(\"\
+      %d\\n\", mid->val);\n    while (head) { Node *nxt = head->next; free(head);\
+      \ head = nxt; }\n    return 0;\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -602,49 +663,59 @@ questions:
     is_hidden: true
   language_variants:
     cpp:
-      starter_code: "#include <iostream>\n\nstruct Node {\n    int val;\n    Node* next;\n};\n\nconst\
-        \ Node* find_middle(const Node* head) {\n    // TODO: fast-slow pointer middle node (second middle\
-        \ for even length)\n    return head;\n}\n\nint main() {\n    int n = 0;\n    if (!(std::cin >>\
-        \ n) || n <= 0) {\n        std::cout << \"EMPTY\\n\";\n        return 0;\n    }\n    Node* head\
-        \ = nullptr;\n    Node* tail = nullptr;\n    for (int i = 0; i < n; ++i) {\n        int v = 0;\n\
-        \        std::cin >> v;\n        Node* node = new Node{v, nullptr};\n        if (!head) head =\
-        \ tail = node;\n        else { tail->next = node; tail = node; }\n    }\n    const Node* mid =\
-        \ find_middle(head);\n    if (mid) std::cout << mid->val << \"\\n\";\n    else std::cout << \"\
-        EMPTY\\n\";\n    while (head) { Node* tmp = head->next; delete head; head = tmp; }\n    return\
+      starter_code: "#include <iostream>\n\nstruct Node {\n    int val;\n    Node*\
+        \ next;\n};\n\nconst Node* find_middle(const Node* head) {\n    // TODO: fast-slow\
+        \ pointer middle node (second middle for even length)\n    return head;\n\
+        }\n\nint main() {\n    int n = 0;\n    if (!(std::cin >> n) || n <= 0) {\n\
+        \        std::cout << \"EMPTY\\n\";\n        return 0;\n    }\n    Node* head\
+        \ = nullptr;\n    Node* tail = nullptr;\n    for (int i = 0; i < n; ++i) {\n\
+        \        int v = 0;\n        std::cin >> v;\n        Node* node = new Node{v,\
+        \ nullptr};\n        if (!head) head = tail = node;\n        else { tail->next\
+        \ = node; tail = node; }\n    }\n    const Node* mid = find_middle(head);\n\
+        \    if (mid) std::cout << mid->val << \"\\n\";\n    else std::cout << \"\
+        EMPTY\\n\";\n    while (head) { Node* tmp = head->next; delete head; head\
+        \ = tmp; }\n    return 0;\n}\n"
+      reference_solution: "#include <iostream>\n\nstruct Node {\n    int val;\n  \
+        \  Node* next;\n};\n\nconst Node* find_middle(const Node* head) {\n    const\
+        \ Node* slow = head;\n    const Node* fast = head;\n    while (fast != nullptr\
+        \ && fast->next != nullptr) {\n        slow = slow->next;\n        fast =\
+        \ fast->next->next;\n    }\n    return slow;\n}\n\nint main() {\n    int n\
+        \ = 0;\n    if (!(std::cin >> n) || n <= 0) {\n        std::cout << \"EMPTY\\\
+        n\";\n        return 0;\n    }\n    Node* head = nullptr;\n    Node* tail\
+        \ = nullptr;\n    for (int i = 0; i < n; ++i) {\n        int v = 0;\n    \
+        \    std::cin >> v;\n        Node* node = new Node{v, nullptr};\n        if\
+        \ (!head) head = tail = node;\n        else { tail->next = node; tail = node;\
+        \ }\n    }\n    const Node* mid = find_middle(head);\n    if (mid) std::cout\
+        \ << mid->val << \"\\n\";\n    else std::cout << \"EMPTY\\n\";\n    while\
+        \ (head) { Node* tmp = head->next; delete head; head = tmp; }\n    return\
         \ 0;\n}\n"
-      reference_solution: "#include <iostream>\n\nstruct Node {\n    int val;\n    Node* next;\n};\n\n\
-        const Node* find_middle(const Node* head) {\n    const Node* slow = head;\n    const Node* fast\
-        \ = head;\n    while (fast != nullptr && fast->next != nullptr) {\n        slow = slow->next;\n\
-        \        fast = fast->next->next;\n    }\n    return slow;\n}\n\nint main() {\n    int n = 0;\n\
-        \    if (!(std::cin >> n) || n <= 0) {\n        std::cout << \"EMPTY\\n\";\n        return 0;\n\
-        \    }\n    Node* head = nullptr;\n    Node* tail = nullptr;\n    for (int i = 0; i < n; ++i)\
-        \ {\n        int v = 0;\n        std::cin >> v;\n        Node* node = new Node{v, nullptr};\n\
-        \        if (!head) head = tail = node;\n        else { tail->next = node; tail = node; }\n  \
-        \  }\n    const Node* mid = find_middle(head);\n    if (mid) std::cout << mid->val << \"\\n\"\
-        ;\n    else std::cout << \"EMPTY\\n\";\n    while (head) { Node* tmp = head->next; delete head;\
-        \ head = tmp; }\n    return 0;\n}\n"
     java:
-      starter_code: "import java.util.Scanner;\n\nclass Node {\n    int val;\n    Node next;\n    Node(int\
-        \ v) { this.val = v; }\n}\n\npublic class Main {\n    static Node findMiddle(Node head) {\n  \
-        \      // TODO: fast-slow pointer middle node (second middle for even length)\n        return\
-        \ head;\n    }\n\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
-        \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n        if (n <= 0) {\n\
-        \            System.out.println(\"EMPTY\");\n            return;\n        }\n        Node head\
-        \ = null, tail = null;\n        for (int i = 0; i < n; i++) {\n            Node node = new Node(sc.nextInt());\n\
-        \            if (head == null) { head = tail = node; }\n            else { tail.next = node; tail\
-        \ = node; }\n        }\n        Node mid = findMiddle(head);\n        System.out.println(mid !=\
-        \ null ? mid.val : \"EMPTY\");\n    }\n}\n"
-      reference_solution: "import java.util.Scanner;\n\nclass Node {\n    int val;\n    Node next;\n \
-        \   Node(int v) { this.val = v; }\n}\n\npublic class Main {\n    static Node findMiddle(Node head)\
-        \ {\n        Node slow = head;\n        Node fast = head;\n        while (fast != null && fast.next\
-        \ != null) {\n            slow = slow.next;\n            fast = fast.next.next;\n        }\n \
-        \       return slow;\n    }\n\n    public static void main(String[] args) {\n        Scanner sc\
-        \ = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n\
-        \        if (n <= 0) {\n            System.out.println(\"EMPTY\");\n            return;\n    \
-        \    }\n        Node head = null, tail = null;\n        for (int i = 0; i < n; i++) {\n      \
-        \      Node node = new Node(sc.nextInt());\n            if (head == null) { head = tail = node;\
-        \ }\n            else { tail.next = node; tail = node; }\n        }\n        Node mid = findMiddle(head);\n\
+      starter_code: "import java.util.Scanner;\n\nclass Node {\n    int val;\n   \
+        \ Node next;\n    Node(int v) { this.val = v; }\n}\n\npublic class Main {\n\
+        \    static Node findMiddle(Node head) {\n        // TODO: fast-slow pointer\
+        \ middle node (second middle for even length)\n        return head;\n    }\n\
+        \n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
+        \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n  \
+        \      if (n <= 0) {\n            System.out.println(\"EMPTY\");\n       \
+        \     return;\n        }\n        Node head = null, tail = null;\n       \
+        \ for (int i = 0; i < n; i++) {\n            Node node = new Node(sc.nextInt());\n\
+        \            if (head == null) { head = tail = node; }\n            else {\
+        \ tail.next = node; tail = node; }\n        }\n        Node mid = findMiddle(head);\n\
         \        System.out.println(mid != null ? mid.val : \"EMPTY\");\n    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\nclass Node {\n    int val;\n\
+        \    Node next;\n    Node(int v) { this.val = v; }\n}\n\npublic class Main\
+        \ {\n    static Node findMiddle(Node head) {\n        Node slow = head;\n\
+        \        Node fast = head;\n        while (fast != null && fast.next != null)\
+        \ {\n            slow = slow.next;\n            fast = fast.next.next;\n \
+        \       }\n        return slow;\n    }\n\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+        \ return;\n        int n = sc.nextInt();\n        if (n <= 0) {\n        \
+        \    System.out.println(\"EMPTY\");\n            return;\n        }\n    \
+        \    Node head = null, tail = null;\n        for (int i = 0; i < n; i++) {\n\
+        \            Node node = new Node(sc.nextInt());\n            if (head ==\
+        \ null) { head = tail = node; }\n            else { tail.next = node; tail\
+        \ = node; }\n        }\n        Node mid = findMiddle(head);\n        System.out.println(mid\
+        \ != null ? mid.val : \"EMPTY\");\n    }\n}\n"
   counterexample_spec:
     input_kind: int_list
     comparison_mode: exact
@@ -676,8 +747,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    When prepending a newly allocated node `n` to the front of a singly linked list `head`, which pointer
-    assignment order preserves the existing list?
+    When prepending a newly allocated node `n` to the front of a singly linked list
+    `head`, which pointer assignment order preserves the existing list?
 
     '
   options:
@@ -686,8 +757,8 @@ questions:
   - '`head->next = n; n->next = NULL;`'
   - '`free(head); head = n;`'
   correct_option_index: 1
-  explanation: Link `n->next = head` BEFORE overwriting `head = n`; reversing the order creates a self-loop
-    `n->next = n` and leaks the rest of the list.
+  explanation: Link `n->next = head` BEFORE overwriting `head = n`; reversing the
+    order creates a self-loop `n->next = n` and leaks the rest of the list.
 - id: singly-linked-lists-q6
   title: Predict Linked List Pointer Traversal
   difficulty: 2
@@ -704,18 +775,19 @@ questions:
 
     '
   starter_code_json:
-    c: "#include <stdio.h>\nstruct Node { int val; struct Node *next; };\nint main(void) {\n    struct\
-      \ Node c = {30, NULL};\n    struct Node b = {20, &c};\n    struct Node a = {10, &b};\n    a.next\
-      \ = b.next;\n    int sum = 0;\n    for (struct Node *cur = &a; cur != NULL; cur = cur->next) {\n\
-      \        sum += cur->val;\n    }\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n"
+    c: "#include <stdio.h>\nstruct Node { int val; struct Node *next; };\nint main(void)\
+      \ {\n    struct Node c = {30, NULL};\n    struct Node b = {20, &c};\n    struct\
+      \ Node a = {10, &b};\n    a.next = b.next;\n    int sum = 0;\n    for (struct\
+      \ Node *cur = &a; cur != NULL; cur = cur->next) {\n        sum += cur->val;\n\
+      \    }\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n"
   options:
   - '30'
   - '40'
   - '50'
   - '60'
   correct_option_index: 1
-  explanation: '`a.next = b.next` bypasses `b` (20), linking `a` (10) directly to `c` (30), so the traversal
-    sums `10 + 30 = 40`.'
+  explanation: '`a.next = b.next` bypasses `b` (20), linking `a` (10) directly to
+    `c` (30), so the traversal sums `10 + 30 = 40`.'
 arena_challenges:
 - challenge_id: sll-1
   title: Fix push_front Pointer Order
@@ -723,20 +795,23 @@ arena_challenges:
   skill_tags:
   - head-mutation
   - pointer-rewiring
-  prompt: Patch `push_front` so inserting at head links to the old head instead of creating a self-loop.
+  prompt: Patch `push_front` so inserting at head links to the old head instead of
+    creating a self-loop.
   language: c
-  buggy_code: "#include <stdio.h>\ntypedef struct Node { int val; struct Node *next; } Node;\nvoid push_front(Node\
-    \ **head, Node *n) {\n    *head = n;\n    n->next = *head;\n}\nint main(void) {\n    int a = 0, b\
-    \ = 0;\n    if (scanf(\"%d %d\", &a, &b) != 2) return 1;\n    Node n1 = {a, NULL}, n2 = {b, NULL};\n\
-    \    Node *head = &n1;\n    push_front(&head, &n2);\n    int steps = 0;\n    for (Node *c = head;\
-    \ c != NULL && steps < 5; c = c->next, steps++) {\n        printf(\"%d%s\", c->val, c->next ? \" \"\
-    \ : \"\\n\");\n    }\n    return 0;\n}\n"
-  reference_patch: "#include <stdio.h>\ntypedef struct Node { int val; struct Node *next; } Node;\nvoid\
-    \ push_front(Node **head, Node *n) {\n    n->next = *head;\n    *head = n;\n}\nint main(void) {\n\
-    \    int a = 0, b = 0;\n    if (scanf(\"%d %d\", &a, &b) != 2) return 1;\n    Node n1 = {a, NULL},\
-    \ n2 = {b, NULL};\n    Node *head = &n1;\n    push_front(&head, &n2);\n    int steps = 0;\n    for\
-    \ (Node *c = head; c != NULL && steps < 5; c = c->next, steps++) {\n        printf(\"%d%s\", c->val,\
-    \ c->next ? \" \" : \"\\n\");\n    }\n    return 0;\n}\n"
+  buggy_code: "#include <stdio.h>\ntypedef struct Node { int val; struct Node *next;\
+    \ } Node;\nvoid push_front(Node **head, Node *n) {\n    *head = n;\n    n->next\
+    \ = *head;\n}\nint main(void) {\n    int a = 0, b = 0;\n    if (scanf(\"%d %d\"\
+    , &a, &b) != 2) return 1;\n    Node n1 = {a, NULL}, n2 = {b, NULL};\n    Node\
+    \ *head = &n1;\n    push_front(&head, &n2);\n    int steps = 0;\n    for (Node\
+    \ *c = head; c != NULL && steps < 5; c = c->next, steps++) {\n        printf(\"\
+    %d%s\", c->val, c->next ? \" \" : \"\\n\");\n    }\n    return 0;\n}\n"
+  reference_patch: "#include <stdio.h>\ntypedef struct Node { int val; struct Node\
+    \ *next; } Node;\nvoid push_front(Node **head, Node *n) {\n    n->next = *head;\n\
+    \    *head = n;\n}\nint main(void) {\n    int a = 0, b = 0;\n    if (scanf(\"\
+    %d %d\", &a, &b) != 2) return 1;\n    Node n1 = {a, NULL}, n2 = {b, NULL};\n \
+    \   Node *head = &n1;\n    push_front(&head, &n2);\n    int steps = 0;\n    for\
+    \ (Node *c = head; c != NULL && steps < 5; c = c->next, steps++) {\n        printf(\"\
+    %d%s\", c->val, c->next ? \" \" : \"\\n\");\n    }\n    return 0;\n}\n"
   sample_input: '10 20
 
     '
@@ -760,35 +835,46 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '-4 7
+
+      '
+    expected_stdout: '7 -4
+
+      '
+    is_hidden: true
 - challenge_id: sll-2
   title: Fix Linked-List Length Traversal
   difficulty_beta: 0.2
   skill_tags:
   - node-traversal
   - null-guard
-  prompt: Patch `list_len` so it counts all nodes including the tail (and handles empty lists).
+  prompt: Patch `list_len` so it counts all nodes including the tail (and handles
+    empty lists).
   language: c
-  buggy_code: "#include <stdio.h>\ntypedef struct Node { int val; struct Node *next; } Node;\nint list_len(const\
-    \ Node *head) {\n    int count = 0;\n    const Node *cur = head;\n    while (cur != NULL && cur->next\
-    \ != NULL) {\n        count++;\n        cur = cur->next;\n    }\n    return count;\n}\nint main(void)\
-    \ {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 1;\n    Node nodes[16];\n    for (int\
-    \ i = 0; i < n; i++) {\n        nodes[i].val = i;\n        nodes[i].next = (i + 1 < n) ? &nodes[i\
-    \ + 1] : NULL;\n    }\n    printf(\"%d\\n\", list_len(n > 0 ? &nodes[0] : NULL));\n    return 0;\n\
-    }\n"
-  reference_patch: "#include <stdio.h>\ntypedef struct Node { int val; struct Node *next; } Node;\nint\
-    \ list_len(const Node *head) {\n    int count = 0;\n    const Node *cur = head;\n    while (cur !=\
-    \ NULL) {\n        count++;\n        cur = cur->next;\n    }\n    return count;\n}\nint main(void)\
-    \ {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 1;\n    Node nodes[16];\n    for (int\
-    \ i = 0; i < n; i++) {\n        nodes[i].val = i;\n        nodes[i].next = (i + 1 < n) ? &nodes[i\
-    \ + 1] : NULL;\n    }\n    printf(\"%d\\n\", list_len(n > 0 ? &nodes[0] : NULL));\n    return 0;\n\
-    }\n"
+  buggy_code: "#include <stdio.h>\ntypedef struct Node { int val; struct Node *next;\
+    \ } Node;\nint list_len(const Node *head) {\n    int count = 0;\n    const Node\
+    \ *cur = head;\n    while (cur != NULL && cur->next != NULL) {\n        count++;\n\
+    \        cur = cur->next;\n    }\n    return count;\n}\nint main(void) {\n   \
+    \ int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 1;\n    Node nodes[16];\n\
+    \    for (int i = 0; i < n; i++) {\n        nodes[i].val = i;\n        nodes[i].next\
+    \ = (i + 1 < n) ? &nodes[i + 1] : NULL;\n    }\n    printf(\"%d\\n\", list_len(n\
+    \ > 0 ? &nodes[0] : NULL));\n    return 0;\n}\n"
+  reference_patch: "#include <stdio.h>\ntypedef struct Node { int val; struct Node\
+    \ *next; } Node;\nint list_len(const Node *head) {\n    int count = 0;\n    const\
+    \ Node *cur = head;\n    while (cur != NULL) {\n        count++;\n        cur\
+    \ = cur->next;\n    }\n    return count;\n}\nint main(void) {\n    int n = 0;\n\
+    \    if (scanf(\"%d\", &n) != 1) return 1;\n    Node nodes[16];\n    for (int\
+    \ i = 0; i < n; i++) {\n        nodes[i].val = i;\n        nodes[i].next = (i\
+    \ + 1 < n) ? &nodes[i + 1] : NULL;\n    }\n    printf(\"%d\\n\", list_len(n >\
+    \ 0 ? &nodes[0] : NULL));\n    return 0;\n}\n"
   sample_input: '3
 
     '
   expected_output: '3
 
     '
-  explanation: Loop `while (cur != NULL)` so the final node (where `cur->next == NULL`) is counted.
+  explanation: Loop `while (cur != NULL)` so the final node (where `cur->next == NULL`)
+    is counted.
   time_limit_seconds: 45
   test_cases:
   - stdin: '3
@@ -818,21 +904,25 @@ arena_challenges:
   skill_tags:
   - node-traversal
   - null-guard
-  prompt: Patch `list_sum` so it sums every node's `val` without dereferencing `cur->next` when NULL.
+  prompt: Patch `list_sum` so it sums every node's `val` without dereferencing `cur->next`
+    when NULL.
   language: c
-  buggy_code: "#include <stdio.h>\ntypedef struct Node { int val; struct Node *next; } Node;\nint list_sum(const\
-    \ Node *head) {\n    int total = 0;\n    for (const Node *cur = head; cur != NULL; cur = cur->next)\
-    \ {\n        total += cur->next->val;\n    }\n    return total;\n}\nint main(void) {\n    int n =\
-    \ 0;\n    if (scanf(\"%d\", &n) != 1) return 1;\n    Node nodes[16];\n    for (int i = 0; i < n; i++)\
-    \ {\n        scanf(\"%d\", &nodes[i].val);\n        nodes[i].next = (i + 1 < n) ? &nodes[i + 1] :\
-    \ NULL;\n    }\n    printf(\"%d\\n\", list_sum(n > 0 ? &nodes[0] : NULL));\n    return 0;\n}\n"
-  reference_patch: "#include <stdio.h>\ntypedef struct Node { int val; struct Node *next; } Node;\nint\
-    \ list_sum(const Node *head) {\n    int total = 0;\n    for (const Node *cur = head; cur != NULL;\
-    \ cur = cur->next) {\n        total += cur->val;\n    }\n    return total;\n}\nint main(void) {\n\
-    \    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 1;\n    Node nodes[16];\n    for (int i =\
-    \ 0; i < n; i++) {\n        scanf(\"%d\", &nodes[i].val);\n        nodes[i].next = (i + 1 < n) ? &nodes[i\
-    \ + 1] : NULL;\n    }\n    printf(\"%d\\n\", list_sum(n > 0 ? &nodes[0] : NULL));\n    return 0;\n\
-    }\n"
+  buggy_code: "#include <stdio.h>\ntypedef struct Node { int val; struct Node *next;\
+    \ } Node;\nint list_sum(const Node *head) {\n    int total = 0;\n    for (const\
+    \ Node *cur = head; cur != NULL; cur = cur->next) {\n        total += cur->next->val;\n\
+    \    }\n    return total;\n}\nint main(void) {\n    int n = 0;\n    if (scanf(\"\
+    %d\", &n) != 1) return 1;\n    Node nodes[16];\n    for (int i = 0; i < n; i++)\
+    \ {\n        scanf(\"%d\", &nodes[i].val);\n        nodes[i].next = (i + 1 < n)\
+    \ ? &nodes[i + 1] : NULL;\n    }\n    printf(\"%d\\n\", list_sum(n > 0 ? &nodes[0]\
+    \ : NULL));\n    return 0;\n}\n"
+  reference_patch: "#include <stdio.h>\ntypedef struct Node { int val; struct Node\
+    \ *next; } Node;\nint list_sum(const Node *head) {\n    int total = 0;\n    for\
+    \ (const Node *cur = head; cur != NULL; cur = cur->next) {\n        total += cur->val;\n\
+    \    }\n    return total;\n}\nint main(void) {\n    int n = 0;\n    if (scanf(\"\
+    %d\", &n) != 1) return 1;\n    Node nodes[16];\n    for (int i = 0; i < n; i++)\
+    \ {\n        scanf(\"%d\", &nodes[i].val);\n        nodes[i].next = (i + 1 < n)\
+    \ ? &nodes[i + 1] : NULL;\n    }\n    printf(\"%d\\n\", list_sum(n > 0 ? &nodes[0]\
+    \ : NULL));\n    return 0;\n}\n"
   sample_input: '3
 
     5 10 15
@@ -841,7 +931,8 @@ arena_challenges:
   expected_output: '30
 
     '
-  explanation: Accumulate `cur->val` directly instead of `cur->next->val`, which segfaults on the tail.
+  explanation: Accumulate `cur->val` directly instead of `cur->next->val`, which segfaults
+    on the tail.
   time_limit_seconds: 45
   test_cases:
   - stdin: '3
@@ -862,34 +953,48 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '4
+
+      10 -2 5 7
+
+      '
+    expected_stdout: '20
+
+      '
+    is_hidden: true
 - challenge_id: sll-4
   title: C++20 Linked List Tail Pointer Crash
   difficulty_beta: 0.4
   skill_tags:
   - node-traversal
   - null-guard
-  prompt: Fix `count_nodes` so it stops when `cur == nullptr` instead of dereferencing `cur->next` on
-    a null pointer.
+  prompt: Fix `count_nodes` so it stops when `cur == nullptr` instead of dereferencing
+    `cur->next` on a null pointer.
   language: cpp
-  buggy_code: "#include <iostream>\nstruct Node { int val; Node* next; };\nint count_nodes(const Node*\
-    \ head) {\n    int c = 0;\n    const Node* cur = head;\n    while (cur->next != nullptr) {\n     \
-    \   ++c;\n        cur = cur->next;\n    }\n    return c;\n}\nint main() {\n    int n = 0;\n    std::cin\
-    \ >> n;\n    Node* head = nullptr;\n    for (int i = 0; i < n; ++i) {\n        int v = 0; std::cin\
-    \ >> v;\n        head = new Node{v, head};\n    }\n    std::cout << count_nodes(head) << \"\\n\";\n\
-    \    while (head) { Node* t = head->next; delete head; head = t; }\n    return 0;\n}\n"
-  reference_patch: "#include <iostream>\nstruct Node { int val; Node* next; };\nint count_nodes(const\
-    \ Node* head) {\n    int c = 0;\n    const Node* cur = head;\n    while (cur != nullptr) {\n     \
-    \   ++c;\n        cur = cur->next;\n    }\n    return c;\n}\nint main() {\n    int n = 0;\n    std::cin\
-    \ >> n;\n    Node* head = nullptr;\n    for (int i = 0; i < n; ++i) {\n        int v = 0; std::cin\
-    \ >> v;\n        head = new Node{v, head};\n    }\n    std::cout << count_nodes(head) << \"\\n\";\n\
-    \    while (head) { Node* t = head->next; delete head; head = t; }\n    return 0;\n}\n"
+  buggy_code: "#include <iostream>\nstruct Node { int val; Node* next; };\nint count_nodes(const\
+    \ Node* head) {\n    int c = 0;\n    const Node* cur = head;\n    while (cur->next\
+    \ != nullptr) {\n        ++c;\n        cur = cur->next;\n    }\n    return c;\n\
+    }\nint main() {\n    int n = 0;\n    std::cin >> n;\n    Node* head = nullptr;\n\
+    \    for (int i = 0; i < n; ++i) {\n        int v = 0; std::cin >> v;\n      \
+    \  head = new Node{v, head};\n    }\n    std::cout << count_nodes(head) << \"\\\
+    n\";\n    while (head) { Node* t = head->next; delete head; head = t; }\n    return\
+    \ 0;\n}\n"
+  reference_patch: "#include <iostream>\nstruct Node { int val; Node* next; };\nint\
+    \ count_nodes(const Node* head) {\n    int c = 0;\n    const Node* cur = head;\n\
+    \    while (cur != nullptr) {\n        ++c;\n        cur = cur->next;\n    }\n\
+    \    return c;\n}\nint main() {\n    int n = 0;\n    std::cin >> n;\n    Node*\
+    \ head = nullptr;\n    for (int i = 0; i < n; ++i) {\n        int v = 0; std::cin\
+    \ >> v;\n        head = new Node{v, head};\n    }\n    std::cout << count_nodes(head)\
+    \ << \"\\n\";\n    while (head) { Node* t = head->next; delete head; head = t;\
+    \ }\n    return 0;\n}\n"
   sample_input: '3
 
     1 2 3
 
     '
   expected_output: '3'
-  explanation: Loop while `cur != nullptr` so the tail node is counted and empty lists do not crash.
+  explanation: Loop while `cur != nullptr` so the tail node is counted and empty lists
+    do not crash.
   time_limit_seconds: 45
   test_cases:
   - stdin: '3
@@ -908,37 +1013,51 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '4
+
+      9 4 2 11
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: true
 - challenge_id: sll-5
   title: Java Linked List Reversal Link Fix
   difficulty_beta: 0.6
   skill_tags:
   - pointer-rewiring
   - head-mutation
-  prompt: Fix `reverse` so it saves `cur.next` before overwriting `cur.next = prev` (currently loses the
-    rest of the list).
+  prompt: Fix `reverse` so it saves `cur.next` before overwriting `cur.next = prev`
+    (currently loses the rest of the list).
   language: java
-  buggy_code: "import java.util.Scanner;\nclass Node {\n    int val;\n    Node next;\n    Node(int v)\
-    \ { this.val = v; }\n}\npublic class Main {\n    static Node reverse(Node head) {\n        Node prev\
-    \ = null, cur = head;\n        while (cur != null) {\n            cur.next = prev;\n            prev\
-    \ = cur;\n            cur = cur.next;\n        }\n        return prev;\n    }\n    public static void\
-    \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n\
-    \        Node head = null, tail = null;\n        for (int i = 0; i < n; i++) {\n            Node node\
-    \ = new Node(sc.nextInt());\n            if (head == null) head = tail = node;\n            else {\
-    \ tail.next = node; tail = node; }\n        }\n        head = reverse(head);\n        StringBuilder\
-    \ sb = new StringBuilder();\n        for (Node c = head; c != null; c = c.next) {\n            if\
-    \ (c != head) sb.append(' ');\n            sb.append(c.val);\n        }\n        System.out.println(sb.toString());\n\
+  buggy_code: "import java.util.Scanner;\nclass Node {\n    int val;\n    Node next;\n\
+    \    Node(int v) { this.val = v; }\n}\npublic class Main {\n    static Node reverse(Node\
+    \ head) {\n        Node prev = null, cur = head;\n        while (cur != null)\
+    \ {\n            cur.next = prev;\n            prev = cur;\n            cur =\
+    \ cur.next;\n        }\n        return prev;\n    }\n    public static void main(String[]\
+    \ args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n\
+    \        Node head = null, tail = null;\n        for (int i = 0; i < n; i++) {\n\
+    \            Node node = new Node(sc.nextInt());\n            if (head == null)\
+    \ head = tail = node;\n            else { tail.next = node; tail = node; }\n \
+    \       }\n        head = reverse(head);\n        StringBuilder sb = new StringBuilder();\n\
+    \        for (Node c = head; c != null; c = c.next) {\n            if (c != head)\
+    \ sb.append(' ');\n            sb.append(c.val);\n        }\n        System.out.println(sb.toString());\n\
     \    }\n}\n"
-  reference_patch: "import java.util.Scanner;\nclass Node {\n    int val;\n    Node next;\n    Node(int\
-    \ v) { this.val = v; }\n}\npublic class Main {\n    static Node reverse(Node head) {\n        Node\
-    \ prev = null, cur = head;\n        while (cur != null) {\n            Node nxt = cur.next;\n    \
-    \        cur.next = prev;\n            prev = cur;\n            cur = nxt;\n        }\n        return\
-    \ prev;\n    }\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
-    \        int n = sc.nextInt();\n        Node head = null, tail = null;\n        for (int i = 0; i\
-    \ < n; i++) {\n            Node node = new Node(sc.nextInt());\n            if (head == null) head\
-    \ = tail = node;\n            else { tail.next = node; tail = node; }\n        }\n        head = reverse(head);\n\
-    \        StringBuilder sb = new StringBuilder();\n        for (Node c = head; c != null; c = c.next)\
-    \ {\n            if (c != head) sb.append(' ');\n            sb.append(c.val);\n        }\n      \
-    \  System.out.println(sb.toString());\n    }\n}\n"
+  reference_patch: "import java.util.Scanner;\nclass Node {\n    int val;\n    Node\
+    \ next;\n    Node(int v) { this.val = v; }\n}\npublic class Main {\n    static\
+    \ Node reverse(Node head) {\n        Node prev = null, cur = head;\n        while\
+    \ (cur != null) {\n            Node nxt = cur.next;\n            cur.next = prev;\n\
+    \            prev = cur;\n            cur = nxt;\n        }\n        return prev;\n\
+    \    }\n    public static void main(String[] args) {\n        Scanner sc = new\
+    \ Scanner(System.in);\n        int n = sc.nextInt();\n        Node head = null,\
+    \ tail = null;\n        for (int i = 0; i < n; i++) {\n            Node node =\
+    \ new Node(sc.nextInt());\n            if (head == null) head = tail = node;\n\
+    \            else { tail.next = node; tail = node; }\n        }\n        head\
+    \ = reverse(head);\n        StringBuilder sb = new StringBuilder();\n        for\
+    \ (Node c = head; c != null; c = c.next) {\n            if (c != head) sb.append('\
+    \ ');\n            sb.append(c.val);\n        }\n        System.out.println(sb.toString());\n\
+    \    }\n}\n"
   sample_input: '3
 
     10 20 30
@@ -963,6 +1082,15 @@ arena_challenges:
 
       '
     expected_stdout: '4 3 2 1
+
+      '
+    is_hidden: true
+  - stdin: '5
+
+      5 4 3 2 1
+
+      '
+    expected_stdout: '1 2 3 4 5
 
       '
     is_hidden: true

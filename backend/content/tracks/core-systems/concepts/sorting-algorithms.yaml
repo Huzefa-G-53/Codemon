@@ -1,8 +1,8 @@
 slug: sorting-algorithms
 title: Divide & Conquer Sorting & Partitioning
-description: Divide-and-conquer sorting fundamentals covering Merge Sort vs. Quicksort contrast, Merge
-  Sort with half-open bounds and hoisted buffer, Quicksort partitioning, Quickselect, and Dutch National
-  Flag 3-way partitioning.
+description: Divide-and-conquer sorting fundamentals covering Merge Sort vs. Quicksort
+  contrast, Merge Sort with half-open bounds and hoisted buffer, Quicksort partitioning,
+  Quickselect, and Dutch National Flag 3-way partitioning.
 tier: 4
 concept_type: recursive_abstraction
 prerequisites:
@@ -22,44 +22,49 @@ subtopics:
 - Quicksort & Partitioning (Lomuto / Hoare & Pivot Choice)
 - Quickselect & Dutch National Flag 3-Way Partitioning
 core_invariants:
-- Merge Sort performs trivial splitting in O(1) and does real sorted-combination work during the bottom-up
-  merge phase.
-- Quicksort performs real work during partitioning before recursion and trivial combination afterward.
-- Half-open bounds [left, mid) and [mid, right) keep subproblem lengths as (right - left) and eliminate
-  off-by-one overlaps.
-- During 3-way Dutch National Flag partitioning, decrement high-- after swapping mid with high without
-  advancing mid++.
+- Merge Sort performs trivial splitting in O(1) and does real sorted-combination work
+  during the bottom-up merge phase.
+- Quicksort performs real work during partitioning before recursion and trivial combination
+  afterward.
+- Half-open bounds [left, mid) and [mid, right) keep subproblem lengths as (right
+  - left) and eliminate off-by-one overlaps.
+- During 3-way Dutch National Flag partitioning, decrement high-- after swapping mid
+  with high without advancing mid++.
 verified_facts:
-- Allocating a temporary merge buffer inside every recursive merge() call performs O(n) allocation operations
-  (one per merge call, n - 1 total) with O(n log n) cumulative allocated bytes across recursion levels;
-  hoisting a single O(n) buffer outside recursion reduces this to 1 allocation.
-- Merge Sort runs in O(n log n) guaranteed worst-case time using O(n) auxiliary space and is stable when
-  choosing <= on left vs right halves.
-- Quicksort averages O(n log n) time with O(log n) average stack depth, but unbalanced pivots degrade
-  to O(n^2) time and O(n) recursion stack depth.
+- Allocating a temporary merge buffer inside every recursive merge() call performs
+  O(n) allocation operations (one per merge call, n - 1 total) with O(n log n) cumulative
+  allocated bytes across recursion levels; hoisting a single O(n) buffer outside recursion
+  reduces this to 1 allocation.
+- Merge Sort runs in O(n log n) guaranteed worst-case time using O(n) auxiliary space
+  and is stable when choosing <= on left vs right halves.
+- Quicksort averages O(n log n) time with O(log n) average stack depth, but unbalanced
+  pivots degrade to O(n^2) time and O(n) recursion stack depth.
 lecture_markdown: '# Divide & Conquer Sorting & Partitioning
 
 
-  Divide-and-conquer sorting splits arrays into subproblems, reducing quadratic `O(n^2)` comparisons to
-  `O(n log n)` — and `O(n)` expected time for order statistics via Quickselect.
+  Divide-and-conquer sorting splits arrays into subproblems, reducing quadratic `O(n^2)`
+  comparisons to `O(n log n)` — and `O(n)` expected time for order statistics via
+  Quickselect.
 
 
   ## Key Invariants
 
-  1. **Merge Sort & Inversions:** Whenever `right[j] < left[i]` during the merge step, every remaining
-  element in `left[i..mid]` forms an inversion with `right[j]`, adding `(mid - i + 1)` inversions in `O(1)`.
+  1. **Merge Sort & Inversions:** Whenever `right[j] < left[i]` during the merge step,
+  every remaining element in `left[i..mid]` forms an inversion with `right[j]`, adding
+  `(mid - i + 1)` inversions in `O(1)`.
 
-  2. **Pre-Allocated Scratch Buffer (C17):** Allocate one `tmp` buffer of size `n` outside the recursion
-  and `free(tmp)` once after sorting, avoiding repeated `malloc`/`free` overhead and leaks.
+  2. **Pre-Allocated Scratch Buffer (C17):** Allocate one `tmp` buffer of size `n`
+  outside the recursion and `free(tmp)` once after sorting, avoiding repeated `malloc`/`free`
+  overhead and leaks.
 
-  3. **Dutch National Flag (`low`, `mid`, `high`):** When swapping `arr[mid]` with `arr[high]`, decrement
-  `high--` **without** incrementing `mid++`, because the swapped-in element from `high` has not been inspected
-  yet.
+  3. **Dutch National Flag (`low`, `mid`, `high`):** When swapping `arr[mid]` with
+  `arr[high]`, decrement `high--` **without** incrementing `mid++`, because the swapped-in
+  element from `high` has not been inspected yet.
 
   '
 common_pitfalls:
-- Copying merged elements back into `arr[0..len-1]` instead of `arr[left..right]`, or leaking temporary
-  merge buffers in C.
+- Copying merged elements back into `arr[0..len-1]` instead of `arr[left..right]`,
+  or leaking temporary merge buffers in C.
 - Incrementing `mid++` after swapping with `high` in Dutch National Flag 3-way partition.
 - Forgetting to use 64-bit integers for inversion counts when `n` is large.
 questions:
@@ -75,53 +80,61 @@ questions:
   - c
   - cpp
   - java
-  prompt_markdown: "## Problem\nGiven two sorted arrays `A` (length `n`) and `B` (length `m`), merge them\
-    \ into a single sorted array in `O(n + m)` time.\n\n## Input Format\n\n- Line 1: integers `n` and\
-    \ `m`.\n- Line 2: `n` sorted integers (may be empty if `n == 0`).\n- Line 3: `m` sorted integers (may\
-    \ be empty if `m == 0`).\n\n## Output Format\n Space-separated merged sorted elements.\n"
+  prompt_markdown: "## Problem\nGiven two sorted arrays `A` (length `n`) and `B` (length\
+    \ `m`), merge them into a single sorted array in `O(n + m)` time.\n\n## Input\
+    \ Format\n\n- Line 1: integers `n` and `m`.\n- Line 2: `n` sorted integers (may\
+    \ be empty if `n == 0`).\n- Line 3: `m` sorted integers (may be empty if `m ==\
+    \ 0`).\n\n## Output Format\n Space-separated merged sorted elements.\n"
   starter_code_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    # TODO: merge two sorted arrays in O(n + m)\n\nif __name__ == \"__main__\":\n  \
-      \  solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO: merge two sorted arrays\
-      \ */\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\n\nint main() {\n    // TODO: merge two sorted arrays\n\
-      \    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        // TODO: merge two sorted arrays\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    # TODO: merge two sorted arrays in O(n +\
+      \ m)\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO:\
+      \ merge two sorted arrays */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\n\nint main() {\n    // TODO: merge\
+      \ two sorted arrays\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: merge two sorted arrays\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n = int(data[0])\n    m = int(data[1])\n    a = [int(x) for x in data[2:2 + n]]\n\
-      \    b = [int(x) for x in data[2 + n:2 + n + m]]\n    i = j = 0\n    out = []\n    while i < n and\
-      \ j < m:\n        if a[i] <= b[j]:\n            out.append(str(a[i])); i += 1\n        else:\n \
-      \           out.append(str(b[j])); j += 1\n    while i < n:\n        out.append(str(a[i])); i +=\
-      \ 1\n    while j < m:\n        out.append(str(b[j])); j += 1\n    print(\" \".join(out))\n\nif __name__\
-      \ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0, m = 0;\n    if (scanf(\"\
-      %d %d\", &n, &m) != 2) return 0;\n    int *a = n > 0 ? (int *)malloc((size_t)n * sizeof(int)) :\
-      \ NULL;\n    int *b = m > 0 ? (int *)malloc((size_t)m * sizeof(int)) : NULL;\n    for (int i = 0;\
-      \ i < n; i++) scanf(\"%d\", &a[i]);\n    for (int j = 0; j < m; j++) scanf(\"%d\", &b[j]);\n   \
-      \ int i = 0, j = 0, printed = 0;\n    while (i < n && j < m) {\n        if (printed++) printf(\"\
-      \ \");\n        if (a[i] <= b[j]) printf(\"%d\", a[i++]);\n        else printf(\"%d\", b[j++]);\n\
-      \    }\n    while (i < n) {\n        if (printed++) printf(\" \");\n        printf(\"%d\", a[i++]);\n\
-      \    }\n    while (j < m) {\n        if (printed++) printf(\" \");\n        printf(\"%d\", b[j++]);\n\
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n = int(data[0])\n    m = int(data[1])\n\
+      \    a = [int(x) for x in data[2:2 + n]]\n    b = [int(x) for x in data[2 +\
+      \ n:2 + n + m]]\n    i = j = 0\n    out = []\n    while i < n and j < m:\n \
+      \       if a[i] <= b[j]:\n            out.append(str(a[i])); i += 1\n      \
+      \  else:\n            out.append(str(b[j])); j += 1\n    while i < n:\n    \
+      \    out.append(str(a[i])); i += 1\n    while j < m:\n        out.append(str(b[j]));\
+      \ j += 1\n    print(\" \".join(out))\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0,\
+      \ m = 0;\n    if (scanf(\"%d %d\", &n, &m) != 2) return 0;\n    int *a = n >\
+      \ 0 ? (int *)malloc((size_t)n * sizeof(int)) : NULL;\n    int *b = m > 0 ? (int\
+      \ *)malloc((size_t)m * sizeof(int)) : NULL;\n    for (int i = 0; i < n; i++)\
+      \ scanf(\"%d\", &a[i]);\n    for (int j = 0; j < m; j++) scanf(\"%d\", &b[j]);\n\
+      \    int i = 0, j = 0, printed = 0;\n    while (i < n && j < m) {\n        if\
+      \ (printed++) printf(\" \");\n        if (a[i] <= b[j]) printf(\"%d\", a[i++]);\n\
+      \        else printf(\"%d\", b[j++]);\n    }\n    while (i < n) {\n        if\
+      \ (printed++) printf(\" \");\n        printf(\"%d\", a[i++]);\n    }\n    while\
+      \ (j < m) {\n        if (printed++) printf(\" \");\n        printf(\"%d\", b[j++]);\n\
       \    }\n    printf(\"\\n\");\n    free(a);\n    free(b);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0, m = 0;\n    if (!(std::cin\
-      \ >> n >> m)) return 0;\n    std::vector<int> a(n), b(m);\n    for (int i = 0; i < n; i++) std::cin\
-      \ >> a[i];\n    for (int j = 0; j < m; j++) std::cin >> b[j];\n    int i = 0, j = 0;\n    bool first\
-      \ = true;\n    auto emit = [&](int v) {\n        if (!first) std::cout << \" \";\n        first\
-      \ = false;\n        std::cout << v;\n    };\n    while (i < n && j < m) {\n        if (a[i] <= b[j])\
-      \ emit(a[i++]);\n        else emit(b[j++]);\n    }\n    while (i < n) emit(a[i++]);\n    while (j\
-      \ < m) emit(b[j++]);\n    std::cout << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ n = sc.nextInt();\n        int m = sc.nextInt();\n        int[] a = new int[n];\n        int[]\
-      \ b = new int[m];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n        for (int j\
-      \ = 0; j < m; j++) b[j] = sc.nextInt();\n        int i = 0, j = 0;\n        StringBuilder sb = new\
-      \ StringBuilder();\n        while (i < n && j < m) {\n            if (sb.length() > 0) sb.append('\
-      \ ');\n            sb.append(a[i] <= b[j] ? a[i++] : b[j++]);\n        }\n        while (i < n)\
-      \ {\n            if (sb.length() > 0) sb.append(' ');\n            sb.append(a[i++]);\n        }\n\
-      \        while (j < m) {\n            if (sb.length() > 0) sb.append(' ');\n            sb.append(b[j++]);\n\
+    cpp: "#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0, m\
+      \ = 0;\n    if (!(std::cin >> n >> m)) return 0;\n    std::vector<int> a(n),\
+      \ b(m);\n    for (int i = 0; i < n; i++) std::cin >> a[i];\n    for (int j =\
+      \ 0; j < m; j++) std::cin >> b[j];\n    int i = 0, j = 0;\n    bool first =\
+      \ true;\n    auto emit = [&](int v) {\n        if (!first) std::cout << \" \"\
+      ;\n        first = false;\n        std::cout << v;\n    };\n    while (i < n\
+      \ && j < m) {\n        if (a[i] <= b[j]) emit(a[i++]);\n        else emit(b[j++]);\n\
+      \    }\n    while (i < n) emit(a[i++]);\n    while (j < m) emit(b[j++]);\n \
+      \   std::cout << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt();\n        int m = sc.nextInt();\n  \
+      \      int[] a = new int[n];\n        int[] b = new int[m];\n        for (int\
+      \ i = 0; i < n; i++) a[i] = sc.nextInt();\n        for (int j = 0; j < m; j++)\
+      \ b[j] = sc.nextInt();\n        int i = 0, j = 0;\n        StringBuilder sb\
+      \ = new StringBuilder();\n        while (i < n && j < m) {\n            if (sb.length()\
+      \ > 0) sb.append(' ');\n            sb.append(a[i] <= b[j] ? a[i++] : b[j++]);\n\
+      \        }\n        while (i < n) {\n            if (sb.length() > 0) sb.append('\
+      \ ');\n            sb.append(a[i++]);\n        }\n        while (j < m) {\n\
+      \            if (sb.length() > 0) sb.append(' ');\n            sb.append(b[j++]);\n\
       \        }\n        System.out.println(sb.toString());\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
@@ -194,8 +207,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Sort an integer array of length `n` using Merge Sort and count the number of **inversions** (pairs
-    `i < j` with `arr[i] > arr[j]`).
+    Sort an integer array of length `n` using Merge Sort and count the number of **inversions**
+    (pairs `i < j` with `arr[i] > arr[j]`).
 
 
     ## Input Format
@@ -215,66 +228,80 @@ questions:
 
     '
   starter_code_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    # TODO: merge sort + inversion count\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO: merge sort + inversion\
-      \ count */\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\n\nint main() {\n    // TODO: merge sort + inversion\
-      \ count\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        // TODO: merge sort + inversion count\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    # TODO: merge sort + inversion count\n\n\
+      if __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO:\
+      \ merge sort + inversion count */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\n\nint main() {\n    // TODO: merge\
+      \ sort + inversion count\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: merge sort + inversion count\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef merge_sort(arr, tmp, left, right):\n    if left >= right:\n        return\
-      \ 0\n    mid = (left + right) // 2\n    inv = merge_sort(arr, tmp, left, mid)\n    inv += merge_sort(arr,\
-      \ tmp, mid + 1, right)\n    i, j, k = left, mid + 1, left\n    while i <= mid and j <= right:\n\
-      \        if arr[i] <= arr[j]:\n            tmp[k] = arr[i]; i += 1\n        else:\n            tmp[k]\
-      \ = arr[j]; j += 1\n            inv += (mid - i + 1)\n        k += 1\n    while i <= mid:\n    \
-      \    tmp[k] = arr[i]; i += 1; k += 1\n    while j <= right:\n        tmp[k] = arr[j]; j += 1; k\
-      \ += 1\n    for p in range(left, right + 1):\n        arr[p] = tmp[p]\n    return inv\n\ndef solve():\n\
-      \    data = sys.stdin.read().split()\n    if not data:\n        return\n    n = int(data[0])\n \
-      \   arr = [int(x) for x in data[1:1 + n]]\n    tmp = [0] * n\n    inv = merge_sort(arr, tmp, 0,\
-      \ n - 1) if n > 0 else 0\n    print(\" \".join(str(x) for x in arr))\n    print(inv)\n\nif __name__\
-      \ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nstatic long long merge_sort(int *arr, int *tmp, int\
-      \ left, int right) {\n    if (left >= right) return 0;\n    int mid = left + (right - left) / 2;\n\
-      \    long long inv = merge_sort(arr, tmp, left, mid);\n    inv += merge_sort(arr, tmp, mid + 1,\
-      \ right);\n    int i = left, j = mid + 1, k = left;\n    while (i <= mid && j <= right) {\n    \
-      \    if (arr[i] <= arr[j]) {\n            tmp[k++] = arr[i++];\n        } else {\n            tmp[k++]\
-      \ = arr[j++];\n            inv += (long long)(mid - i + 1);\n        }\n    }\n    while (i <= mid)\
-      \ tmp[k++] = arr[i++];\n    while (j <= right) tmp[k++] = arr[j++];\n    for (int p = left; p <=\
-      \ right; p++) arr[p] = tmp[p];\n    return inv;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"\
-      %d\", &n) != 1) return 0;\n    int *arr = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));\n\
-      \    int *tmp = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));\n    for (int i = 0; i < n;\
-      \ i++) scanf(\"%d\", &arr[i]);\n    long long inv = n > 0 ? merge_sort(arr, tmp, 0, n - 1) : 0;\n\
-      \    for (int i = 0; i < n; i++) {\n        if (i) printf(\" \");\n        printf(\"%d\", arr[i]);\n\
-      \    }\n    printf(\"\\n%lld\\n\", inv);\n    free(arr);\n    free(tmp);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\n\nstatic long long merge_sort(std::vector<int> &arr,\
-      \ std::vector<int> &tmp, int left, int right) {\n    if (left >= right) return 0;\n    int mid =\
-      \ left + (right - left) / 2;\n    long long inv = merge_sort(arr, tmp, left, mid);\n    inv += merge_sort(arr,\
-      \ tmp, mid + 1, right);\n    int i = left, j = mid + 1, k = left;\n    while (i <= mid && j <= right)\
-      \ {\n        if (arr[i] <= arr[j]) {\n            tmp[k++] = arr[i++];\n        } else {\n     \
-      \       tmp[k++] = arr[j++];\n            inv += (long long)(mid - i + 1);\n        }\n    }\n \
-      \   while (i <= mid) tmp[k++] = arr[i++];\n    while (j <= right) tmp[k++] = arr[j++];\n    for\
-      \ (int p = left; p <= right; p++) arr[p] = tmp[p];\n    return inv;\n}\n\nint main() {\n    int\
-      \ n = 0;\n    if (!(std::cin >> n)) return 0;\n    std::vector<int> arr(n), tmp(n);\n    for (int\
-      \ i = 0; i < n; i++) std::cin >> arr[i];\n    long long inv = n > 0 ? merge_sort(arr, tmp, 0, n\
-      \ - 1) : 0;\n    for (int i = 0; i < n; i++) {\n        if (i) std::cout << \" \";\n        std::cout\
-      \ << arr[i];\n    }\n    std::cout << \"\\n\" << inv << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    static long mergeSort(int[] arr, int[] tmp,\
-      \ int left, int right) {\n        if (left >= right) return 0;\n        int mid = left + (right\
-      \ - left) / 2;\n        long inv = mergeSort(arr, tmp, left, mid);\n        inv += mergeSort(arr,\
-      \ tmp, mid + 1, right);\n        int i = left, j = mid + 1, k = left;\n        while (i <= mid &&\
-      \ j <= right) {\n            if (arr[i] <= arr[j]) {\n                tmp[k++] = arr[i++];\n   \
-      \         } else {\n                tmp[k++] = arr[j++];\n                inv += (long)(mid - i\
-      \ + 1);\n            }\n        }\n        while (i <= mid) tmp[k++] = arr[i++];\n        while\
-      \ (j <= right) tmp[k++] = arr[j++];\n        for (int p = left; p <= right; p++) arr[p] = tmp[p];\n\
-      \        return inv;\n    }\n\n    public static void main(String[] args) {\n        Scanner sc\
-      \ = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n\
-      \        int[] arr = new int[n];\n        int[] tmp = new int[n];\n        for (int i = 0; i < n;\
-      \ i++) arr[i] = sc.nextInt();\n        long inv = n > 0 ? mergeSort(arr, tmp, 0, n - 1) : 0;\n \
-      \       StringBuilder sb = new StringBuilder();\n        for (int i = 0; i < n; i++) {\n       \
-      \     if (i > 0) sb.append(' ');\n            sb.append(arr[i]);\n        }\n        System.out.println(sb.toString());\n\
-      \        System.out.println(inv);\n    }\n}\n"
+    python: "import sys\n\ndef merge_sort(arr, tmp, left, right):\n    if left >=\
+      \ right:\n        return 0\n    mid = (left + right) // 2\n    inv = merge_sort(arr,\
+      \ tmp, left, mid)\n    inv += merge_sort(arr, tmp, mid + 1, right)\n    i, j,\
+      \ k = left, mid + 1, left\n    while i <= mid and j <= right:\n        if arr[i]\
+      \ <= arr[j]:\n            tmp[k] = arr[i]; i += 1\n        else:\n         \
+      \   tmp[k] = arr[j]; j += 1\n            inv += (mid - i + 1)\n        k +=\
+      \ 1\n    while i <= mid:\n        tmp[k] = arr[i]; i += 1; k += 1\n    while\
+      \ j <= right:\n        tmp[k] = arr[j]; j += 1; k += 1\n    for p in range(left,\
+      \ right + 1):\n        arr[p] = tmp[p]\n    return inv\n\ndef solve():\n   \
+      \ data = sys.stdin.read().split()\n    if not data:\n        return\n    n =\
+      \ int(data[0])\n    arr = [int(x) for x in data[1:1 + n]]\n    tmp = [0] * n\n\
+      \    inv = merge_sort(arr, tmp, 0, n - 1) if n > 0 else 0\n    print(\" \".join(str(x)\
+      \ for x in arr))\n    print(inv)\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nstatic long long merge_sort(int\
+      \ *arr, int *tmp, int left, int right) {\n    if (left >= right) return 0;\n\
+      \    int mid = left + (right - left) / 2;\n    long long inv = merge_sort(arr,\
+      \ tmp, left, mid);\n    inv += merge_sort(arr, tmp, mid + 1, right);\n    int\
+      \ i = left, j = mid + 1, k = left;\n    while (i <= mid && j <= right) {\n \
+      \       if (arr[i] <= arr[j]) {\n            tmp[k++] = arr[i++];\n        }\
+      \ else {\n            tmp[k++] = arr[j++];\n            inv += (long long)(mid\
+      \ - i + 1);\n        }\n    }\n    while (i <= mid) tmp[k++] = arr[i++];\n \
+      \   while (j <= right) tmp[k++] = arr[j++];\n    for (int p = left; p <= right;\
+      \ p++) arr[p] = tmp[p];\n    return inv;\n}\n\nint main(void) {\n    int n =\
+      \ 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    int *arr = (int *)malloc((size_t)(n\
+      \ > 0 ? n : 1) * sizeof(int));\n    int *tmp = (int *)malloc((size_t)(n > 0\
+      \ ? n : 1) * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n\
+      \    long long inv = n > 0 ? merge_sort(arr, tmp, 0, n - 1) : 0;\n    for (int\
+      \ i = 0; i < n; i++) {\n        if (i) printf(\" \");\n        printf(\"%d\"\
+      , arr[i]);\n    }\n    printf(\"\\n%lld\\n\", inv);\n    free(arr);\n    free(tmp);\n\
+      \    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\n\nstatic long long merge_sort(std::vector<int>\
+      \ &arr, std::vector<int> &tmp, int left, int right) {\n    if (left >= right)\
+      \ return 0;\n    int mid = left + (right - left) / 2;\n    long long inv = merge_sort(arr,\
+      \ tmp, left, mid);\n    inv += merge_sort(arr, tmp, mid + 1, right);\n    int\
+      \ i = left, j = mid + 1, k = left;\n    while (i <= mid && j <= right) {\n \
+      \       if (arr[i] <= arr[j]) {\n            tmp[k++] = arr[i++];\n        }\
+      \ else {\n            tmp[k++] = arr[j++];\n            inv += (long long)(mid\
+      \ - i + 1);\n        }\n    }\n    while (i <= mid) tmp[k++] = arr[i++];\n \
+      \   while (j <= right) tmp[k++] = arr[j++];\n    for (int p = left; p <= right;\
+      \ p++) arr[p] = tmp[p];\n    return inv;\n}\n\nint main() {\n    int n = 0;\n\
+      \    if (!(std::cin >> n)) return 0;\n    std::vector<int> arr(n), tmp(n);\n\
+      \    for (int i = 0; i < n; i++) std::cin >> arr[i];\n    long long inv = n\
+      \ > 0 ? merge_sort(arr, tmp, 0, n - 1) : 0;\n    for (int i = 0; i < n; i++)\
+      \ {\n        if (i) std::cout << \" \";\n        std::cout << arr[i];\n    }\n\
+      \    std::cout << \"\\n\" << inv << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    static long mergeSort(int[]\
+      \ arr, int[] tmp, int left, int right) {\n        if (left >= right) return\
+      \ 0;\n        int mid = left + (right - left) / 2;\n        long inv = mergeSort(arr,\
+      \ tmp, left, mid);\n        inv += mergeSort(arr, tmp, mid + 1, right);\n  \
+      \      int i = left, j = mid + 1, k = left;\n        while (i <= mid && j <=\
+      \ right) {\n            if (arr[i] <= arr[j]) {\n                tmp[k++] =\
+      \ arr[i++];\n            } else {\n                tmp[k++] = arr[j++];\n  \
+      \              inv += (long)(mid - i + 1);\n            }\n        }\n     \
+      \   while (i <= mid) tmp[k++] = arr[i++];\n        while (j <= right) tmp[k++]\
+      \ = arr[j++];\n        for (int p = left; p <= right; p++) arr[p] = tmp[p];\n\
+      \        return inv;\n    }\n\n    public static void main(String[] args) {\n\
+      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt();\n        int[] arr = new int[n];\n\
+      \        int[] tmp = new int[n];\n        for (int i = 0; i < n; i++) arr[i]\
+      \ = sc.nextInt();\n        long inv = n > 0 ? mergeSort(arr, tmp, 0, n - 1)\
+      \ : 0;\n        StringBuilder sb = new StringBuilder();\n        for (int i\
+      \ = 0; i < n; i++) {\n            if (i > 0) sb.append(' ');\n            sb.append(arr[i]);\n\
+      \        }\n        System.out.println(sb.toString());\n        System.out.println(inv);\n\
+      \    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -342,62 +369,71 @@ questions:
   - c
   - cpp
   - java
-  prompt_markdown: "## Problem\nGiven an unsorted array of `n` integers and an integer `k` (`1 <= k <=\
-    \ n`), find the `k`-th smallest element using Quickselect partitioning.\n\n## Input Format\n\n- Line\
-    \ 1: integers `n` and `k`.\n- Line 2: `n` space-separated integers.\n\n## Output Format\n Single integer\
-    \ (the `k`-th smallest element).\n"
+  prompt_markdown: "## Problem\nGiven an unsorted array of `n` integers and an integer\
+    \ `k` (`1 <= k <= n`), find the `k`-th smallest element using Quickselect partitioning.\n\
+    \n## Input Format\n\n- Line 1: integers `n` and `k`.\n- Line 2: `n` space-separated\
+    \ integers.\n\n## Output Format\n Single integer (the `k`-th smallest element).\n"
   starter_code_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    # TODO: Lomuto/Hoare partition Quickselect\n\nif __name__ == \"__main__\":\n   \
-      \ solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO: Quickselect k-th smallest\
-      \ */\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <utility>\n#include <vector>\n\nint main() {\n    // TODO: Quickselect\
-      \ k-th smallest\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        // TODO: Quickselect k-th smallest\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    # TODO: Lomuto/Hoare partition Quickselect\n\
+      \nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO:\
+      \ Quickselect k-th smallest */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <utility>\n#include <vector>\n\nint main()\
+      \ {\n    // TODO: Quickselect k-th smallest\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: Quickselect k-th smallest\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef quickselect(arr, target_idx):\n    lo, hi = 0, len(arr) - 1\n    while\
-      \ lo <= hi:\n        mid = (lo + hi) // 2\n        arr[mid], arr[hi] = arr[hi], arr[mid]\n     \
-      \   pivot = arr[hi]\n        store = lo\n        for i in range(lo, hi):\n            if arr[i]\
-      \ < pivot:\n                arr[store], arr[i] = arr[i], arr[store]\n                store += 1\n\
-      \        arr[store], arr[hi] = arr[hi], arr[store]\n        if store == target_idx:\n          \
-      \  return arr[store]\n        if store < target_idx:\n            lo = store + 1\n        else:\n\
-      \            hi = store - 1\n    return arr[target_idx]\n\ndef solve():\n    data = sys.stdin.read().split()\n\
-      \    if not data:\n        return\n    n = int(data[0])\n    k = int(data[1])\n    arr = [int(x)\
-      \ for x in data[2:2 + n]]\n    print(quickselect(arr, k - 1))\n\nif __name__ == \"__main__\":\n\
-      \    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nstatic void swap_int(int *a, int *b) {\n    int t =\
-      \ *a;\n    *a = *b;\n    *b = t;\n}\n\nint main(void) {\n    int n = 0, k = 0;\n    if (scanf(\"\
-      %d %d\", &n, &k) != 2) return 0;\n    int *arr = (int *)malloc((size_t)n * sizeof(int));\n    for\
-      \ (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    int lo = 0, hi = n - 1, target = k - 1;\n\
-      \    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        swap_int(&arr[mid], &arr[hi]);\n\
-      \        int pivot = arr[hi];\n        int store = lo;\n        for (int i = lo; i < hi; i++) {\n\
-      \            if (arr[i] < pivot) {\n                swap_int(&arr[store], &arr[i]);\n          \
-      \      store++;\n            }\n        }\n        swap_int(&arr[store], &arr[hi]);\n        if\
-      \ (store == target) break;\n        if (store < target) lo = store + 1;\n        else hi = store\
-      \ - 1;\n    }\n    printf(\"%d\\n\", arr[target]);\n    free(arr);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <utility>\n#include <vector>\n\nint main() {\n    int n = 0, k\
-      \ = 0;\n    if (!(std::cin >> n >> k)) return 0;\n    std::vector<int> arr(n);\n    for (int i =\
-      \ 0; i < n; i++) std::cin >> arr[i];\n    int lo = 0, hi = n - 1, target = k - 1;\n    while (lo\
-      \ <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        std::swap(arr[mid], arr[hi]);\n     \
-      \   int pivot = arr[hi];\n        int store = lo;\n        for (int i = lo; i < hi; i++) {\n   \
-      \         if (arr[i] < pivot) {\n                std::swap(arr[store], arr[i]);\n              \
-      \  store++;\n            }\n        }\n        std::swap(arr[store], arr[hi]);\n        if (store\
-      \ == target) break;\n        if (store < target) lo = store + 1;\n        else hi = store - 1;\n\
-      \    }\n    std::cout << arr[target] << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    static void swap(int[] a, int i, int j) {\n\
-      \        int t = a[i]; a[i] = a[j]; a[j] = t;\n    }\n\n    public static void main(String[] args)\
-      \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n     \
-      \   int n = sc.nextInt();\n        int k = sc.nextInt();\n        int[] arr = new int[n];\n    \
-      \    for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n        int lo = 0, hi = n - 1, target\
-      \ = k - 1;\n        while (lo <= hi) {\n            int mid = lo + (hi - lo) / 2;\n            swap(arr,\
-      \ mid, hi);\n            int pivot = arr[hi];\n            int store = lo;\n            for (int\
-      \ i = lo; i < hi; i++) {\n                if (arr[i] < pivot) {\n                    swap(arr, store,\
-      \ i);\n                    store++;\n                }\n            }\n            swap(arr, store,\
-      \ hi);\n            if (store == target) break;\n            if (store < target) lo = store + 1;\n\
-      \            else hi = store - 1;\n        }\n        System.out.println(arr[target]);\n    }\n\
-      }\n"
+    python: "import sys\n\ndef quickselect(arr, target_idx):\n    lo, hi = 0, len(arr)\
+      \ - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        arr[mid],\
+      \ arr[hi] = arr[hi], arr[mid]\n        pivot = arr[hi]\n        store = lo\n\
+      \        for i in range(lo, hi):\n            if arr[i] < pivot:\n         \
+      \       arr[store], arr[i] = arr[i], arr[store]\n                store += 1\n\
+      \        arr[store], arr[hi] = arr[hi], arr[store]\n        if store == target_idx:\n\
+      \            return arr[store]\n        if store < target_idx:\n           \
+      \ lo = store + 1\n        else:\n            hi = store - 1\n    return arr[target_idx]\n\
+      \ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n    \
+      \    return\n    n = int(data[0])\n    k = int(data[1])\n    arr = [int(x) for\
+      \ x in data[2:2 + n]]\n    print(quickselect(arr, k - 1))\n\nif __name__ ==\
+      \ \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nstatic void swap_int(int *a, int\
+      \ *b) {\n    int t = *a;\n    *a = *b;\n    *b = t;\n}\n\nint main(void) {\n\
+      \    int n = 0, k = 0;\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n \
+      \   int *arr = (int *)malloc((size_t)n * sizeof(int));\n    for (int i = 0;\
+      \ i < n; i++) scanf(\"%d\", &arr[i]);\n    int lo = 0, hi = n - 1, target =\
+      \ k - 1;\n    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n  \
+      \      swap_int(&arr[mid], &arr[hi]);\n        int pivot = arr[hi];\n      \
+      \  int store = lo;\n        for (int i = lo; i < hi; i++) {\n            if\
+      \ (arr[i] < pivot) {\n                swap_int(&arr[store], &arr[i]);\n    \
+      \            store++;\n            }\n        }\n        swap_int(&arr[store],\
+      \ &arr[hi]);\n        if (store == target) break;\n        if (store < target)\
+      \ lo = store + 1;\n        else hi = store - 1;\n    }\n    printf(\"%d\\n\"\
+      , arr[target]);\n    free(arr);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <utility>\n#include <vector>\n\nint main()\
+      \ {\n    int n = 0, k = 0;\n    if (!(std::cin >> n >> k)) return 0;\n    std::vector<int>\
+      \ arr(n);\n    for (int i = 0; i < n; i++) std::cin >> arr[i];\n    int lo =\
+      \ 0, hi = n - 1, target = k - 1;\n    while (lo <= hi) {\n        int mid =\
+      \ lo + (hi - lo) / 2;\n        std::swap(arr[mid], arr[hi]);\n        int pivot\
+      \ = arr[hi];\n        int store = lo;\n        for (int i = lo; i < hi; i++)\
+      \ {\n            if (arr[i] < pivot) {\n                std::swap(arr[store],\
+      \ arr[i]);\n                store++;\n            }\n        }\n        std::swap(arr[store],\
+      \ arr[hi]);\n        if (store == target) break;\n        if (store < target)\
+      \ lo = store + 1;\n        else hi = store - 1;\n    }\n    std::cout << arr[target]\
+      \ << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    static void swap(int[]\
+      \ a, int i, int j) {\n        int t = a[i]; a[i] = a[j]; a[j] = t;\n    }\n\n\
+      \    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
+      \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n    \
+      \    int k = sc.nextInt();\n        int[] arr = new int[n];\n        for (int\
+      \ i = 0; i < n; i++) arr[i] = sc.nextInt();\n        int lo = 0, hi = n - 1,\
+      \ target = k - 1;\n        while (lo <= hi) {\n            int mid = lo + (hi\
+      \ - lo) / 2;\n            swap(arr, mid, hi);\n            int pivot = arr[hi];\n\
+      \            int store = lo;\n            for (int i = lo; i < hi; i++) {\n\
+      \                if (arr[i] < pivot) {\n                    swap(arr, store,\
+      \ i);\n                    store++;\n                }\n            }\n    \
+      \        swap(arr, store, hi);\n            if (store == target) break;\n  \
+      \          if (store < target) lo = store + 1;\n            else hi = store\
+      \ - 1;\n        }\n        System.out.println(arr[target]);\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -459,55 +495,64 @@ questions:
   - c
   - cpp
   - java
-  prompt_markdown: "## Problem\nGiven an array of `n` integers containing only `0`, `1`, and `2`, sort\
-    \ it in-place in a single pass using Dijkstra's 3-way partition (`low`, `mid`, `high`).\n\n## Input\
-    \ Format\n\n- Line 1: integer `n`.\n- Line 2: `n` space-separated values from `{0, 1, 2}`.\n\n## Output\
-    \ Format\n Space-separated sorted array.\n"
+  prompt_markdown: "## Problem\nGiven an array of `n` integers containing only `0`,\
+    \ `1`, and `2`, sort it in-place in a single pass using Dijkstra's 3-way partition\
+    \ (`low`, `mid`, `high`).\n\n## Input Format\n\n- Line 1: integer `n`.\n- Line\
+    \ 2: `n` space-separated values from `{0, 1, 2}`.\n\n## Output Format\n Space-separated\
+    \ sorted array.\n"
   starter_code_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    # TODO: 3-way partition (low, mid, high)\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO: 3-way partition */\n\
-      \    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <utility>\n#include <vector>\n\nint main() {\n    // TODO: 3-way\
-      \ partition\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        // TODO: 3-way partition\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    # TODO: 3-way partition (low, mid, high)\n\
+      \nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO:\
+      \ 3-way partition */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <utility>\n#include <vector>\n\nint main()\
+      \ {\n    // TODO: 3-way partition\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: 3-way partition\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n = int(data[0])\n    arr = [int(x) for x in data[1:1 + n]]\n    low, mid, high\
-      \ = 0, 0, n - 1\n    while mid <= high:\n        if arr[mid] == 0:\n            arr[low], arr[mid]\
-      \ = arr[mid], arr[low]\n            low += 1\n            mid += 1\n        elif arr[mid] == 1:\n\
-      \            mid += 1\n        else:\n            arr[mid], arr[high] = arr[high], arr[mid]\n  \
-      \          high -= 1\n    print(\" \".join(str(x) for x in arr))\n\nif __name__ == \"__main__\"\
-      :\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nstatic void swap_int(int *a, int *b) {\n    int t =\
-      \ *a; *a = *b; *b = t;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return\
-      \ 0;\n    int *arr = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));\n    for (int i = 0;\
-      \ i < n; i++) scanf(\"%d\", &arr[i]);\n    int low = 0, mid = 0, high = n - 1;\n    while (mid <=\
-      \ high) {\n        if (arr[mid] == 0) {\n            swap_int(&arr[low], &arr[mid]);\n         \
-      \   low++;\n            mid++;\n        } else if (arr[mid] == 1) {\n            mid++;\n      \
-      \  } else {\n            swap_int(&arr[mid], &arr[high]);\n            high--;\n        }\n    }\n\
-      \    for (int i = 0; i < n; i++) {\n        if (i) printf(\" \");\n        printf(\"%d\", arr[i]);\n\
-      \    }\n    printf(\"\\n\");\n    free(arr);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <utility>\n#include <vector>\n\nint main() {\n    int n = 0;\n\
-      \    if (!(std::cin >> n)) return 0;\n    std::vector<int> arr(n);\n    for (int i = 0; i < n; i++)\
-      \ std::cin >> arr[i];\n    int low = 0, mid = 0, high = n - 1;\n    while (mid <= high) {\n    \
-      \    if (arr[mid] == 0) {\n            std::swap(arr[low], arr[mid]);\n            low++;\n    \
-      \        mid++;\n        } else if (arr[mid] == 1) {\n            mid++;\n        } else {\n   \
-      \         std::swap(arr[mid], arr[high]);\n            high--;\n        }\n    }\n    for (int i\
-      \ = 0; i < n; i++) {\n        if (i) std::cout << \" \";\n        std::cout << arr[i];\n    }\n\
-      \    std::cout << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    static void swap(int[] a, int i, int j) {\n\
-      \        int t = a[i]; a[i] = a[j]; a[j] = t;\n    }\n\n    public static void main(String[] args)\
-      \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n     \
-      \   int n = sc.nextInt();\n        int[] arr = new int[n];\n        for (int i = 0; i < n; i++)\
-      \ arr[i] = sc.nextInt();\n        int low = 0, mid = 0, high = n - 1;\n        while (mid <= high)\
-      \ {\n            if (arr[mid] == 0) {\n                swap(arr, low, mid);\n                low++;\n\
-      \                mid++;\n            } else if (arr[mid] == 1) {\n                mid++;\n     \
-      \       } else {\n                swap(arr, mid, high);\n                high--;\n            }\n\
-      \        }\n        StringBuilder sb = new StringBuilder();\n        for (int i = 0; i < n; i++)\
-      \ {\n            if (i > 0) sb.append(' ');\n            sb.append(arr[i]);\n        }\n       \
-      \ System.out.println(sb.toString());\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n = int(data[0])\n    arr = [int(x) for\
+      \ x in data[1:1 + n]]\n    low, mid, high = 0, 0, n - 1\n    while mid <= high:\n\
+      \        if arr[mid] == 0:\n            arr[low], arr[mid] = arr[mid], arr[low]\n\
+      \            low += 1\n            mid += 1\n        elif arr[mid] == 1:\n \
+      \           mid += 1\n        else:\n            arr[mid], arr[high] = arr[high],\
+      \ arr[mid]\n            high -= 1\n    print(\" \".join(str(x) for x in arr))\n\
+      \nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nstatic void swap_int(int *a, int\
+      \ *b) {\n    int t = *a; *a = *b; *b = t;\n}\n\nint main(void) {\n    int n\
+      \ = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    int *arr = (int *)malloc((size_t)(n\
+      \ > 0 ? n : 1) * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"%d\"\
+      , &arr[i]);\n    int low = 0, mid = 0, high = n - 1;\n    while (mid <= high)\
+      \ {\n        if (arr[mid] == 0) {\n            swap_int(&arr[low], &arr[mid]);\n\
+      \            low++;\n            mid++;\n        } else if (arr[mid] == 1) {\n\
+      \            mid++;\n        } else {\n            swap_int(&arr[mid], &arr[high]);\n\
+      \            high--;\n        }\n    }\n    for (int i = 0; i < n; i++) {\n\
+      \        if (i) printf(\" \");\n        printf(\"%d\", arr[i]);\n    }\n   \
+      \ printf(\"\\n\");\n    free(arr);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <utility>\n#include <vector>\n\nint main()\
+      \ {\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    std::vector<int>\
+      \ arr(n);\n    for (int i = 0; i < n; i++) std::cin >> arr[i];\n    int low\
+      \ = 0, mid = 0, high = n - 1;\n    while (mid <= high) {\n        if (arr[mid]\
+      \ == 0) {\n            std::swap(arr[low], arr[mid]);\n            low++;\n\
+      \            mid++;\n        } else if (arr[mid] == 1) {\n            mid++;\n\
+      \        } else {\n            std::swap(arr[mid], arr[high]);\n           \
+      \ high--;\n        }\n    }\n    for (int i = 0; i < n; i++) {\n        if (i)\
+      \ std::cout << \" \";\n        std::cout << arr[i];\n    }\n    std::cout <<\
+      \ \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    static void swap(int[]\
+      \ a, int i, int j) {\n        int t = a[i]; a[i] = a[j]; a[j] = t;\n    }\n\n\
+      \    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
+      \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n    \
+      \    int[] arr = new int[n];\n        for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n\
+      \        int low = 0, mid = 0, high = n - 1;\n        while (mid <= high) {\n\
+      \            if (arr[mid] == 0) {\n                swap(arr, low, mid);\n  \
+      \              low++;\n                mid++;\n            } else if (arr[mid]\
+      \ == 1) {\n                mid++;\n            } else {\n                swap(arr,\
+      \ mid, high);\n                high--;\n            }\n        }\n        StringBuilder\
+      \ sb = new StringBuilder();\n        for (int i = 0; i < n; i++) {\n       \
+      \     if (i > 0) sb.append(' ');\n            sb.append(arr[i]);\n        }\n\
+      \        System.out.println(sb.toString());\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -564,43 +609,50 @@ arena_challenges:
   skill_tags:
   - merge-buffer-cleanup
   - sorted-merge-combine
-  prompt: 'This C17 Merge Sort allocates a temporary buffer `tmp` inside `merge` without freeing it AND
-    copies merged values back into `arr[0..len-1]` instead of `arr[left..right]`.
+  prompt: 'This C17 Merge Sort allocates a temporary buffer `tmp` inside `merge` without
+    freeing it AND copies merged values back into `arr[0..len-1]` instead of `arr[left..right]`.
 
 
     Fix the copy-back offset and ensure `tmp` is freed cleanly with zero memory leaks.'
   language: c
-  buggy_code: "#include <stdio.h>\n#include <stdlib.h>\n\nstatic void merge(int *arr, int left, int mid,\
-    \ int right) {\n    int len = right - left + 1;\n    int *tmp = (int *)malloc((size_t)len * sizeof(int));\n\
-    \    int i = left, j = mid + 1, k = 0;\n    while (i <= mid && j <= right) {\n        tmp[k++] = (arr[i]\
-    \ <= arr[j]) ? arr[i++] : arr[j++];\n    }\n    while (i <= mid) tmp[k++] = arr[i++];\n    while (j\
-    \ <= right) tmp[k++] = arr[j++];\n    for (int p = 0; p < len; p++) arr[p] = tmp[p];\n}\n\nstatic\
-    \ void msort(int *arr, int left, int right) {\n    if (left >= right) return;\n    int mid = left\
-    \ + (right - left) / 2;\n    msort(arr, left, mid);\n    msort(arr, mid + 1, right);\n    merge(arr,\
-    \ left, mid, right);\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return\
-    \ 0;\n    int *arr = (int *)malloc((size_t)n * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"\
-    %d\", &arr[i]);\n    msort(arr, 0, n - 1);\n    for (int i = 0; i < n; i++) {\n        if (i) printf(\"\
-    \ \");\n        printf(\"%d\", arr[i]);\n    }\n    printf(\"\\n\");\n    free(arr);\n    return 0;\n\
-    }\n"
-  reference_patch: "#include <stdio.h>\n#include <stdlib.h>\n\nstatic void merge(int *arr, int left, int\
-    \ mid, int right) {\n    int len = right - left + 1;\n    int *tmp = (int *)malloc((size_t)len * sizeof(int));\n\
-    \    int i = left, j = mid + 1, k = 0;\n    while (i <= mid && j <= right) {\n        tmp[k++] = (arr[i]\
-    \ <= arr[j]) ? arr[i++] : arr[j++];\n    }\n    while (i <= mid) tmp[k++] = arr[i++];\n    while (j\
-    \ <= right) tmp[k++] = arr[j++];\n    for (int p = 0; p < len; p++) arr[left + p] = tmp[p];\n    free(tmp);\n\
-    }\n\nstatic void msort(int *arr, int left, int right) {\n    if (left >= right) return;\n    int mid\
-    \ = left + (right - left) / 2;\n    msort(arr, left, mid);\n    msort(arr, mid + 1, right);\n    merge(arr,\
-    \ left, mid, right);\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return\
-    \ 0;\n    int *arr = (int *)malloc((size_t)n * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"\
-    %d\", &arr[i]);\n    msort(arr, 0, n - 1);\n    for (int i = 0; i < n; i++) {\n        if (i) printf(\"\
-    \ \");\n        printf(\"%d\", arr[i]);\n    }\n    printf(\"\\n\");\n    free(arr);\n    return 0;\n\
-    }\n"
+  buggy_code: "#include <stdio.h>\n#include <stdlib.h>\n\nstatic void merge(int *arr,\
+    \ int left, int mid, int right) {\n    int len = right - left + 1;\n    int *tmp\
+    \ = (int *)malloc((size_t)len * sizeof(int));\n    int i = left, j = mid + 1,\
+    \ k = 0;\n    while (i <= mid && j <= right) {\n        tmp[k++] = (arr[i] <=\
+    \ arr[j]) ? arr[i++] : arr[j++];\n    }\n    while (i <= mid) tmp[k++] = arr[i++];\n\
+    \    while (j <= right) tmp[k++] = arr[j++];\n    for (int p = 0; p < len; p++)\
+    \ arr[p] = tmp[p];\n}\n\nstatic void msort(int *arr, int left, int right) {\n\
+    \    if (left >= right) return;\n    int mid = left + (right - left) / 2;\n  \
+    \  msort(arr, left, mid);\n    msort(arr, mid + 1, right);\n    merge(arr, left,\
+    \ mid, right);\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n)\
+    \ != 1) return 0;\n    int *arr = (int *)malloc((size_t)n * sizeof(int));\n  \
+    \  for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    msort(arr, 0, n -\
+    \ 1);\n    for (int i = 0; i < n; i++) {\n        if (i) printf(\" \");\n    \
+    \    printf(\"%d\", arr[i]);\n    }\n    printf(\"\\n\");\n    free(arr);\n  \
+    \  return 0;\n}\n"
+  reference_patch: "#include <stdio.h>\n#include <stdlib.h>\n\nstatic void merge(int\
+    \ *arr, int left, int mid, int right) {\n    int len = right - left + 1;\n   \
+    \ int *tmp = (int *)malloc((size_t)len * sizeof(int));\n    int i = left, j =\
+    \ mid + 1, k = 0;\n    while (i <= mid && j <= right) {\n        tmp[k++] = (arr[i]\
+    \ <= arr[j]) ? arr[i++] : arr[j++];\n    }\n    while (i <= mid) tmp[k++] = arr[i++];\n\
+    \    while (j <= right) tmp[k++] = arr[j++];\n    for (int p = 0; p < len; p++)\
+    \ arr[left + p] = tmp[p];\n    free(tmp);\n}\n\nstatic void msort(int *arr, int\
+    \ left, int right) {\n    if (left >= right) return;\n    int mid = left + (right\
+    \ - left) / 2;\n    msort(arr, left, mid);\n    msort(arr, mid + 1, right);\n\
+    \    merge(arr, left, mid, right);\n}\n\nint main(void) {\n    int n = 0;\n  \
+    \  if (scanf(\"%d\", &n) != 1) return 0;\n    int *arr = (int *)malloc((size_t)n\
+    \ * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n \
+    \   msort(arr, 0, n - 1);\n    for (int i = 0; i < n; i++) {\n        if (i) printf(\"\
+    \ \");\n        printf(\"%d\", arr[i]);\n    }\n    printf(\"\\n\");\n    free(arr);\n\
+    \    return 0;\n}\n"
   sample_input: '5
 
     5 1 4 2 8
 
     '
   expected_output: 1 2 4 5 8
-  explanation: Fix Fix Merge Sort Buffer Leak & Copy-Back Offset to satisfy all edge cases cleanly.
+  explanation: Fix Fix Merge Sort Buffer Leak & Copy-Back Offset to satisfy all edge
+    cases cleanly.
   time_limit_seconds: 45
   test_cases:
   - stdin: '5
@@ -621,40 +673,54 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '4
+
+      0 -5 8 2
+
+      '
+    expected_stdout: '-5 0 2 8
+
+      '
+    is_hidden: true
 - challenge_id: sorting-dnf-mid-increment
   title: Fix 3-Way Partition Premature mid++
   difficulty_beta: 0.8
   skill_tags:
   - three-way-partition
   - lomuto-hoare-partition
-  prompt: 'This Dutch National Flag 3-way partition increments `mid++` after swapping `arr[mid]` with
-    `arr[high]`, skipping inspection of the element swapped in from the right.
+  prompt: 'This Dutch National Flag 3-way partition increments `mid++` after swapping
+    `arr[mid]` with `arr[high]`, skipping inspection of the element swapped in from
+    the right.
 
 
     Remove the premature `mid++` in the `arr[mid] == 2` branch.'
   language: java
-  buggy_code: "import java.util.*;\n\npublic class Main {\n    static void swap(int[] a, int i, int j)\
-    \ {\n        int t = a[i]; a[i] = a[j]; a[j] = t;\n    }\n\n    public static void main(String[] args)\
-    \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n       \
-    \ int n = sc.nextInt();\n        int[] arr = new int[n];\n        for (int i = 0; i < n; i++) arr[i]\
-    \ = sc.nextInt();\n        int low = 0, mid = 0, high = n - 1;\n        while (mid <= high) {\n  \
-    \          if (arr[mid] == 0) {\n                swap(arr, low, mid);\n                low++;\n  \
-    \              mid++;\n            } else if (arr[mid] == 1) {\n                mid++;\n         \
-    \   } else {\n                swap(arr, mid, high);\n                high--;\n                mid++;\n\
-    \            }\n        }\n        StringBuilder sb = new StringBuilder();\n        for (int i = 0;\
-    \ i < n; i++) {\n            if (i > 0) sb.append(' ');\n            sb.append(arr[i]);\n        }\n\
-    \        System.out.println(sb.toString());\n    }\n}\n"
-  reference_patch: "import java.util.*;\n\npublic class Main {\n    static void swap(int[] a, int i, int\
-    \ j) {\n        int t = a[i]; a[i] = a[j]; a[j] = t;\n    }\n\n    public static void main(String[]\
-    \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n \
-    \       int n = sc.nextInt();\n        int[] arr = new int[n];\n        for (int i = 0; i < n; i++)\
-    \ arr[i] = sc.nextInt();\n        int low = 0, mid = 0, high = n - 1;\n        while (mid <= high)\
-    \ {\n            if (arr[mid] == 0) {\n                swap(arr, low, mid);\n                low++;\n\
-    \                mid++;\n            } else if (arr[mid] == 1) {\n                mid++;\n       \
-    \     } else {\n                swap(arr, mid, high);\n                high--;\n            }\n  \
-    \      }\n        StringBuilder sb = new StringBuilder();\n        for (int i = 0; i < n; i++) {\n\
-    \            if (i > 0) sb.append(' ');\n            sb.append(arr[i]);\n        }\n        System.out.println(sb.toString());\n\
-    \    }\n}\n"
+  buggy_code: "import java.util.*;\n\npublic class Main {\n    static void swap(int[]\
+    \ a, int i, int j) {\n        int t = a[i]; a[i] = a[j]; a[j] = t;\n    }\n\n\
+    \    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
+    \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n      \
+    \  int[] arr = new int[n];\n        for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n\
+    \        int low = 0, mid = 0, high = n - 1;\n        while (mid <= high) {\n\
+    \            if (arr[mid] == 0) {\n                swap(arr, low, mid);\n    \
+    \            low++;\n                mid++;\n            } else if (arr[mid] ==\
+    \ 1) {\n                mid++;\n            } else {\n                swap(arr,\
+    \ mid, high);\n                high--;\n                mid++;\n            }\n\
+    \        }\n        StringBuilder sb = new StringBuilder();\n        for (int\
+    \ i = 0; i < n; i++) {\n            if (i > 0) sb.append(' ');\n            sb.append(arr[i]);\n\
+    \        }\n        System.out.println(sb.toString());\n    }\n}\n"
+  reference_patch: "import java.util.*;\n\npublic class Main {\n    static void swap(int[]\
+    \ a, int i, int j) {\n        int t = a[i]; a[i] = a[j]; a[j] = t;\n    }\n\n\
+    \    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
+    \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n      \
+    \  int[] arr = new int[n];\n        for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n\
+    \        int low = 0, mid = 0, high = n - 1;\n        while (mid <= high) {\n\
+    \            if (arr[mid] == 0) {\n                swap(arr, low, mid);\n    \
+    \            low++;\n                mid++;\n            } else if (arr[mid] ==\
+    \ 1) {\n                mid++;\n            } else {\n                swap(arr,\
+    \ mid, high);\n                high--;\n            }\n        }\n        StringBuilder\
+    \ sb = new StringBuilder();\n        for (int i = 0; i < n; i++) {\n         \
+    \   if (i > 0) sb.append(' ');\n            sb.append(arr[i]);\n        }\n  \
+    \      System.out.println(sb.toString());\n    }\n}\n"
   sample_input: '3
 
     1 2 0
@@ -679,6 +745,209 @@ arena_challenges:
 
       '
     expected_stdout: '0 0 1 1 2 2
+
+      '
+    is_hidden: true
+  - stdin: '5
+
+      2 0 1 2 0
+
+      '
+    expected_stdout: '0 0 1 2 2
+
+      '
+    is_hidden: true
+- challenge_id: sorting-quicksort-pivot-bound
+  title: Quicksort Partition High-Pivot Swap
+  difficulty_beta: 0.5
+  skill_tags:
+  - lomuto-hoare-partition
+  - divide-conquer-inversions
+  prompt: Fix the Python Lomuto partition so equal-or-smaller elements advance `i`
+    and the pivot swaps to `i`, never `i + 1`.
+  language: python
+  buggy_code: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn = d[0];\
+    \ a = d[1:1+n]\ndef qs(l, r):\n    if l >= r: return\n    piv = a[r]; i = l\n\
+    \    for j in range(l, r):\n        if a[j] <= piv:\n            a[i], a[j] =\
+    \ a[j], a[i]\n            i += 1\n    a[i + 1], a[r] = a[r], a[i + 1]\n    qs(l,\
+    \ i - 1); qs(i + 1, r)\nqs(0, n - 1)\nprint(' '.join(map(str, a)))\n"
+  reference_patch: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn =\
+    \ d[0]; a = d[1:1+n]\ndef qs(l, r):\n    if l >= r: return\n    piv = a[r]; i\
+    \ = l\n    for j in range(l, r):\n        if a[j] <= piv:\n            a[i], a[j]\
+    \ = a[j], a[i]\n            i += 1\n    a[i], a[r] = a[r], a[i]\n    qs(l, i -\
+    \ 1); qs(i + 1, r)\nqs(0, n - 1)\nprint(' '.join(map(str, a)))\n"
+  sample_input: '5
+
+    3 1 4 1 5
+
+    '
+  expected_output: 1 1 3 4 5
+  explanation: Swap the pivot into index `i` (the boundary after `<=-pivot` elements),
+    not `i + 1`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '5
+
+      3 1 4 1 5
+
+      '
+    expected_stdout: '1 1 3 4 5
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      9 7 5 3
+
+      '
+    expected_stdout: '3 5 7 9
+
+      '
+    is_hidden: true
+  - stdin: '3
+
+      2 2 2
+
+      '
+    expected_stdout: '2 2 2
+
+      '
+    is_hidden: true
+- challenge_id: sorting-inversion-count-mid-span
+  title: Inversion Count Left-Subarray Span
+  difficulty_beta: 0.8
+  skill_tags:
+  - divide-conquer-inversions
+  - sorted-merge-combine
+  prompt: Fix the C++20 merge-sort inversion counter so choosing `a[j] < a[i]` adds
+    all remaining elements in `[i, mid]` (`mid - i + 1`).
+  language: cpp
+  buggy_code: "#include <iostream>\n#include <vector>\nlong long ms(std::vector<int>&\
+    \ a, int l, int r){\n    if(l>=r) return 0;\n    int m=l+(r-l)/2;\n    long long\
+    \ inv=ms(a,l,m)+ms(a,m+1,r);\n    std::vector<int> tmp; int i=l, j=m+1;\n    while(i<=m\
+    \ && j<=r){\n        if(a[i]<=a[j]) tmp.push_back(a[i++]);\n        else{ tmp.push_back(a[j++]);\
+    \ inv += 1; }\n    }\n    while(i<=m) tmp.push_back(a[i++]);\n    while(j<=r)\
+    \ tmp.push_back(a[j++]);\n    for(int k=0;k<(int)tmp.size();++k) a[l+k]=tmp[k];\n\
+    \    return inv;\n}\nint main(){ int n; std::cin>>n; std::vector<int> a(n); for(int\
+    \ i=0;i<n;++i) std::cin>>a[i]; std::cout<<ms(a,0,n-1)<<\"\\n\"; }\n"
+  reference_patch: "#include <iostream>\n#include <vector>\nlong long ms(std::vector<int>&\
+    \ a, int l, int r){\n    if(l>=r) return 0;\n    int m=l+(r-l)/2;\n    long long\
+    \ inv=ms(a,l,m)+ms(a,m+1,r);\n    std::vector<int> tmp; int i=l, j=m+1;\n    while(i<=m\
+    \ && j<=r){\n        if(a[i]<=a[j]) tmp.push_back(a[i++]);\n        else{ tmp.push_back(a[j++]);\
+    \ inv += (m - i + 1); }\n    }\n    while(i<=m) tmp.push_back(a[i++]);\n    while(j<=r)\
+    \ tmp.push_back(a[j++]);\n    for(int k=0;k<(int)tmp.size();++k) a[l+k]=tmp[k];\n\
+    \    return inv;\n}\nint main(){ int n; std::cin>>n; std::vector<int> a(n); for(int\
+    \ i=0;i<n;++i) std::cin>>a[i]; std::cout<<ms(a,0,n-1)<<\"\\n\"; }\n"
+  sample_input: '4
+
+    4 3 2 1
+
+    '
+  expected_output: '6'
+  explanation: Every element from `a[i]` through `a[m]` is greater than `a[j]`, adding
+    `m - i + 1` inversions.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '4
+
+      4 3 2 1
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      2 4 1 3 5
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: true
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: true
+- challenge_id: sorting-counting-stable-prefix
+  title: Counting Sort Reverse Stability Pass
+  difficulty_beta: 0.6
+  skill_tags:
+  - sorted-merge-combine
+  - merge-buffer-cleanup
+  prompt: Fix the Python key-value counting sort so elements with equal keys preserve
+    their original input order (`reverse` placement pass).
+  language: python
+  buggy_code: "import sys\nlines = sys.stdin.read().strip().splitlines()\nn = int(lines[0])\n\
+    items = [(int(p[0]), p[1]) for p in (l.split() for l in lines[1:1+n])]\ncnt =\
+    \ [0] * 11\nfor k, _ in items: cnt[k] += 1\nfor k in range(1, 11): cnt[k] += cnt[k\
+    \ - 1]\nout = [None] * n\nfor k, v in items:\n    cnt[k] -= 1\n    out[cnt[k]]\
+    \ = v\nprint(' '.join(out))\n"
+  reference_patch: "import sys\nlines = sys.stdin.read().strip().splitlines()\nn =\
+    \ int(lines[0])\nitems = [(int(p[0]), p[1]) for p in (l.split() for l in lines[1:1+n])]\n\
+    cnt = [0] * 11\nfor k, _ in items: cnt[k] += 1\nfor k in range(1, 11): cnt[k]\
+    \ += cnt[k - 1]\nout = [None] * n\nfor k, v in reversed(items):\n    cnt[k] -=\
+    \ 1\n    out[cnt[k]] = v\nprint(' '.join(out))\n"
+  sample_input: '4
+
+    2 a
+
+    1 b
+
+    2 c
+
+    1 d
+
+    '
+  expected_output: b d a c
+  explanation: Iterate `reversed(items)` when decrementing prefix counts so earlier
+    duplicates take lower indices.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '4
+
+      2 a
+
+      1 b
+
+      2 c
+
+      1 d
+
+      '
+    expected_stdout: 'b d a c
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      3 x
+
+      3 y
+
+      3 z
+
+      '
+    expected_stdout: 'x y z
+
+      '
+    is_hidden: true
+  - stdin: '3
+
+      5 p
+
+      1 q
+
+      5 r
+
+      '
+    expected_stdout: 'q p r
 
       '
     is_hidden: true

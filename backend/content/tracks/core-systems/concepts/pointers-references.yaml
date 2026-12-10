@@ -16,25 +16,26 @@ video_title: null
 lecture_markdown: '# Pointers, Addresses & References
 
 
-  A pointer holds a memory address rather than a raw value: `&x` yields `x`''s address, and `*p` dereferences
-  the value stored at `p`.
+  A pointer holds a memory address rather than a raw value: `&x` yields `x`''s address,
+  and `*p` dereferences the value stored at `p`.
 
 
   ## Key Invariants
 
-  1. **Null Guard Before Dereference:** Always check `p != NULL` (`nullptr`) before reading or writing
-  `*p`.
+  1. **Null Guard Before Dereference:** Always check `p != NULL` (`nullptr`) before
+  reading or writing `*p`.
 
-  2. **Pointer Arithmetic Scale:** Adding `k` to `T *p` advances by `k * sizeof(T)` bytes, matching array
-  indexing `p[k] == *(p + k)`.
+  2. **Pointer Arithmetic Scale:** Adding `k` to `T *p` advances by `k * sizeof(T)`
+  bytes, matching array indexing `p[k] == *(p + k)`.
 
-  3. **Aliasing Awareness:** Two pointers referencing the same address observe each other''s writes immediately;
-  save temporary values before mutating shared targets.
+  3. **Aliasing Awareness:** Two pointers referencing the same address observe each
+  other''s writes immediately; save temporary values before mutating shared targets.
 
 
   ## Common Pitfalls
 
-  - Dereferencing an uninitialized, `NULL`, or dangling pointer after a stack frame returns.
+  - Dereferencing an uninitialized, `NULL`, or dangling pointer after a stack frame
+  returns.
 
   - Incrementing a pointer past the end of an array and reading unowned memory.
 
@@ -46,7 +47,8 @@ common_pitfalls:
   failing_test_indices:
   - 0
   - 1
-  diagnostic_hint: Assigning a = b before saving a overwrites the original value; use a temporary variable.
+  diagnostic_hint: Assigning a = b before saving a overwrites the original value;
+    use a temporary variable.
   buggy_code: 'import sys
 
     a, b = map(int, sys.stdin.read().split())
@@ -64,18 +66,20 @@ common_pitfalls:
   failing_test_indices:
   - 1
   diagnostic_hint: Handle n == 0 before dereferencing or reading the first element.
-  buggy_code: "import sys\ndata = sys.stdin.read().split()\nn = int(data[0]) if data else 0\nif n == 0:\n\
-    \    print('0 0')\nelse:\n    a = [int(x) for x in data[1:1+n]]\n    print(min(a), max(a))\n"
+  buggy_code: "import sys\ndata = sys.stdin.read().split()\nn = int(data[0]) if data\
+    \ else 0\nif n == 0:\n    print('0 0')\nelse:\n    a = [int(x) for x in data[1:1+n]]\n\
+    \    print(min(a), max(a))\n"
 - id: minmax-init-zero-instead-of-first
   label: Initializing min/max to 0 instead of the first element
   question_index: 2
   failing_test_indices:
   - 2
-  diagnostic_hint: If all elements are positive (like [42]), initializing mn = 0 wrongly keeps 0 as the
-    minimum.
-  buggy_code: "import sys\ndata = sys.stdin.read().split()\nn = int(data[0]) if data else 0\nif n == 0:\n\
-    \    print('EMPTY')\nelse:\n    a = [int(x) for x in data[1:1+n]]\n    mn, mx = 0, 0\n    for x in\
-    \ a:\n        if x < mn: mn = x\n        if x > mx: mx = x\n    print(mn, mx)\n"
+  diagnostic_hint: If all elements are positive (like [42]), initializing mn = 0 wrongly
+    keeps 0 as the minimum.
+  buggy_code: "import sys\ndata = sys.stdin.read().split()\nn = int(data[0]) if data\
+    \ else 0\nif n == 0:\n    print('EMPTY')\nelse:\n    a = [int(x) for x in data[1:1+n]]\n\
+    \    mn, mx = 0, 0\n    for x in a:\n        if x < mn: mn = x\n        if x >\
+    \ mx: mx = x\n    print(mn, mx)\n"
 questions:
 - id: pointers-references-q1
   title: Swap Two Integers via Pointers
@@ -91,8 +95,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Complete `void swap_ints(int *a, int *b)` so that it swaps the values at the two memory addresses
-    (guarding against `NULL`).
+    Complete `void swap_ints(int *a, int *b)` so that it swaps the values at the two
+    memory addresses (guarding against `NULL`).
 
 
     ## Input Format
@@ -104,14 +108,15 @@ questions:
 
     Print the swapped values `x y`.'
   starter_code_json:
-    c: "#include <stdio.h>\n\nvoid swap_ints(int *a, int *b) {\n    // TODO: swap *a and *b safely\n}\n\
-      \nint main(void) {\n    int x = 0, y = 0;\n    if (scanf(\"%d %d\", &x, &y) != 2) return 0;\n  \
-      \  swap_ints(&x, &y);\n    printf(\"%d %d\\n\", x, y);\n    return 0;\n}\n"
+    c: "#include <stdio.h>\n\nvoid swap_ints(int *a, int *b) {\n    // TODO: swap\
+      \ *a and *b safely\n}\n\nint main(void) {\n    int x = 0, y = 0;\n    if (scanf(\"\
+      %d %d\", &x, &y) != 2) return 0;\n    swap_ints(&x, &y);\n    printf(\"%d %d\\\
+      n\", x, y);\n    return 0;\n}\n"
   reference_solution_json:
-    c: "#include <stdio.h>\n\nvoid swap_ints(int *a, int *b) {\n    if (!a || !b) return;\n    int tmp\
-      \ = *a;\n    *a = *b;\n    *b = tmp;\n}\n\nint main(void) {\n    int x = 0, y = 0;\n    if (scanf(\"\
-      %d %d\", &x, &y) != 2) return 0;\n    swap_ints(&x, &y);\n    printf(\"%d %d\\n\", x, y);\n    return\
-      \ 0;\n}\n"
+    c: "#include <stdio.h>\n\nvoid swap_ints(int *a, int *b) {\n    if (!a || !b)\
+      \ return;\n    int tmp = *a;\n    *a = *b;\n    *b = tmp;\n}\n\nint main(void)\
+      \ {\n    int x = 0, y = 0;\n    if (scanf(\"%d %d\", &x, &y) != 2) return 0;\n\
+      \    swap_ints(&x, &y);\n    printf(\"%d %d\\n\", x, y);\n    return 0;\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -138,27 +143,31 @@ questions:
     is_hidden: true
   language_variants:
     cpp:
-      starter_code: "#include <iostream>\n\nvoid swap_ints(int& a, int& b) {\n    // TODO: swap a and\
-        \ b via C++ references\n}\n\nint main() {\n    int x = 0, y = 0;\n    if (std::cin >> x >> y)\
-        \ {\n        swap_ints(x, y);\n        std::cout << x << \" \" << y << \"\\n\";\n    }\n    return\
-        \ 0;\n}\n"
-      reference_solution: "#include <iostream>\n\nvoid swap_ints(int& a, int& b) {\n    int tmp = a;\n\
-        \    a = b;\n    b = tmp;\n}\n\nint main() {\n    int x = 0, y = 0;\n    if (std::cin >> x >>\
-        \ y) {\n        swap_ints(x, y);\n        std::cout << x << \" \" << y << \"\\n\";\n    }\n  \
-        \  return 0;\n}\n"
+      starter_code: "#include <iostream>\n\nvoid swap_ints(int& a, int& b) {\n   \
+        \ // TODO: swap a and b via C++ references\n}\n\nint main() {\n    int x =\
+        \ 0, y = 0;\n    if (std::cin >> x >> y) {\n        swap_ints(x, y);\n   \
+        \     std::cout << x << \" \" << y << \"\\n\";\n    }\n    return 0;\n}\n"
+      reference_solution: "#include <iostream>\n\nvoid swap_ints(int& a, int& b) {\n\
+        \    int tmp = a;\n    a = b;\n    b = tmp;\n}\n\nint main() {\n    int x\
+        \ = 0, y = 0;\n    if (std::cin >> x >> y) {\n        swap_ints(x, y);\n \
+        \       std::cout << x << \" \" << y << \"\\n\";\n    }\n    return 0;\n}\n"
     java:
-      starter_code: "import java.util.Scanner;\n\nclass IntBox {\n    int val;\n    IntBox(int v) { this.val\
-        \ = v; }\n}\n\npublic class Main {\n    static void swapBoxes(IntBox a, IntBox b) {\n        //\
-        \ TODO: swap a.val and b.val through object references\n    }\n\n    public static void main(String[]\
-        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
-        \        IntBox x = new IntBox(sc.nextInt());\n        IntBox y = new IntBox(sc.nextInt());\n\
-        \        swapBoxes(x, y);\n        System.out.println(x.val + \" \" + y.val);\n    }\n}\n"
-      reference_solution: "import java.util.Scanner;\n\nclass IntBox {\n    int val;\n    IntBox(int v)\
-        \ { this.val = v; }\n}\n\npublic class Main {\n    static void swapBoxes(IntBox a, IntBox b) {\n\
-        \        int tmp = a.val;\n        a.val = b.val;\n        b.val = tmp;\n    }\n\n    public static\
-        \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
-        \ return;\n        IntBox x = new IntBox(sc.nextInt());\n        IntBox y = new IntBox(sc.nextInt());\n\
-        \        swapBoxes(x, y);\n        System.out.println(x.val + \" \" + y.val);\n    }\n}\n"
+      starter_code: "import java.util.Scanner;\n\nclass IntBox {\n    int val;\n \
+        \   IntBox(int v) { this.val = v; }\n}\n\npublic class Main {\n    static\
+        \ void swapBoxes(IntBox a, IntBox b) {\n        // TODO: swap a.val and b.val\
+        \ through object references\n    }\n\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+        \ return;\n        IntBox x = new IntBox(sc.nextInt());\n        IntBox y\
+        \ = new IntBox(sc.nextInt());\n        swapBoxes(x, y);\n        System.out.println(x.val\
+        \ + \" \" + y.val);\n    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\nclass IntBox {\n    int val;\n\
+        \    IntBox(int v) { this.val = v; }\n}\n\npublic class Main {\n    static\
+        \ void swapBoxes(IntBox a, IntBox b) {\n        int tmp = a.val;\n       \
+        \ a.val = b.val;\n        b.val = tmp;\n    }\n\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+        \ return;\n        IntBox x = new IntBox(sc.nextInt());\n        IntBox y\
+        \ = new IntBox(sc.nextInt());\n        swapBoxes(x, y);\n        System.out.println(x.val\
+        \ + \" \" + y.val);\n    }\n}\n"
   counterexample_spec:
     input_kind: int_pair
     comparison_mode: exact
@@ -185,7 +194,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Write `void min_max(const int *arr, int n, int *out_min, int *out_max)` using pointer traversal.
+    Write `void min_max(const int *arr, int n, int *out_min, int *out_max)` using
+    pointer traversal.
 
 
     ## Input Format
@@ -199,20 +209,24 @@ questions:
 
     Print `min max` when `N > 0`, or `EMPTY` when `N = 0`.'
   starter_code_json:
-    c: "#include <stdio.h>\n\nvoid min_max(const int *arr, int n, int *out_min, int *out_max) {\n    //\
-      \ TODO: compute min and max via pointer traversal\n}\n\nint main(void) {\n    int n = 0;\n    if\
-      \ (scanf(\"%d\", &n) != 1 || n <= 0) {\n        printf(\"EMPTY\\n\");\n        return 0;\n    }\n\
-      \    int arr[1000];\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    int mn = 0, mx\
-      \ = 0;\n    min_max(arr, n, &mn, &mx);\n    printf(\"%d %d\\n\", mn, mx);\n    return 0;\n}\n"
+    c: "#include <stdio.h>\n\nvoid min_max(const int *arr, int n, int *out_min, int\
+      \ *out_max) {\n    // TODO: compute min and max via pointer traversal\n}\n\n\
+      int main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0)\
+      \ {\n        printf(\"EMPTY\\n\");\n        return 0;\n    }\n    int arr[1000];\n\
+      \    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    int mn = 0, mx\
+      \ = 0;\n    min_max(arr, n, &mn, &mx);\n    printf(\"%d %d\\n\", mn, mx);\n\
+      \    return 0;\n}\n"
   reference_solution_json:
-    c: "#include <stdio.h>\n\nvoid min_max(const int *arr, int n, int *out_min, int *out_max) {\n    if\
-      \ (!arr || n <= 0 || !out_min || !out_max) return;\n    int mn = *arr;\n    int mx = *arr;\n   \
-      \ for (const int *p = arr + 1; p < arr + n; p++) {\n        if (*p < mn) mn = *p;\n        if (*p\
-      \ > mx) mx = *p;\n    }\n    *out_min = mn;\n    *out_max = mx;\n}\n\nint main(void) {\n    int\
-      \ n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) {\n        printf(\"EMPTY\\n\");\n        return\
-      \ 0;\n    }\n    int arr[1000];\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i])\
-      \ != 1) arr[i] = 0;\n    }\n    int mn = 0, mx = 0;\n    min_max(arr, n, &mn, &mx);\n    printf(\"\
-      %d %d\\n\", mn, mx);\n    return 0;\n}\n"
+    c: "#include <stdio.h>\n\nvoid min_max(const int *arr, int n, int *out_min, int\
+      \ *out_max) {\n    if (!arr || n <= 0 || !out_min || !out_max) return;\n   \
+      \ int mn = *arr;\n    int mx = *arr;\n    for (const int *p = arr + 1; p < arr\
+      \ + n; p++) {\n        if (*p < mn) mn = *p;\n        if (*p > mx) mx = *p;\n\
+      \    }\n    *out_min = mn;\n    *out_max = mx;\n}\n\nint main(void) {\n    int\
+      \ n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) {\n        printf(\"EMPTY\\\
+      n\");\n        return 0;\n    }\n    int arr[1000];\n    for (int i = 0; i <\
+      \ n; i++) {\n        if (scanf(\"%d\", &arr[i]) != 1) arr[i] = 0;\n    }\n \
+      \   int mn = 0, mx = 0;\n    min_max(arr, n, &mn, &mx);\n    printf(\"%d %d\\\
+      n\", mn, mx);\n    return 0;\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -243,37 +257,46 @@ questions:
     is_hidden: true
   language_variants:
     cpp:
-      starter_code: "#include <iostream>\n#include <vector>\n\nvoid min_max(const std::vector<int>& arr,\
-        \ int& out_min, int& out_max) {\n    // TODO: populate out_min and out_max via references\n}\n\
-        \nint main() {\n    int n = 0;\n    if (!(std::cin >> n) || n <= 0) {\n        std::cout << \"\
-        EMPTY\\n\";\n        return 0;\n    }\n    std::vector<int> arr(n);\n    for (int i = 0; i < n;\
-        \ ++i) std::cin >> arr[i];\n    int mn = 0, mx = 0;\n    min_max(arr, mn, mx);\n    std::cout\
-        \ << mn << \" \" << mx << \"\\n\";\n    return 0;\n}\n"
-      reference_solution: "#include <iostream>\n#include <vector>\n\nvoid min_max(const std::vector<int>&\
-        \ arr, int& out_min, int& out_max) {\n    out_min = arr[0];\n    out_max = arr[0];\n    for (int\
-        \ v : arr) {\n        if (v < out_min) out_min = v;\n        if (v > out_max) out_max = v;\n \
-        \   }\n}\n\nint main() {\n    int n = 0;\n    if (!(std::cin >> n) || n <= 0) {\n        std::cout\
-        \ << \"EMPTY\\n\";\n        return 0;\n    }\n    std::vector<int> arr(n);\n    for (int i = 0;\
-        \ i < n; ++i) std::cin >> arr[i];\n    int mn = 0, mx = 0;\n    min_max(arr, mn, mx);\n    std::cout\
-        \ << mn << \" \" << mx << \"\\n\";\n    return 0;\n}\n"
+      starter_code: "#include <iostream>\n#include <vector>\n\nvoid min_max(const\
+        \ std::vector<int>& arr, int& out_min, int& out_max) {\n    // TODO: populate\
+        \ out_min and out_max via references\n}\n\nint main() {\n    int n = 0;\n\
+        \    if (!(std::cin >> n) || n <= 0) {\n        std::cout << \"EMPTY\\n\"\
+        ;\n        return 0;\n    }\n    std::vector<int> arr(n);\n    for (int i\
+        \ = 0; i < n; ++i) std::cin >> arr[i];\n    int mn = 0, mx = 0;\n    min_max(arr,\
+        \ mn, mx);\n    std::cout << mn << \" \" << mx << \"\\n\";\n    return 0;\n\
+        }\n"
+      reference_solution: "#include <iostream>\n#include <vector>\n\nvoid min_max(const\
+        \ std::vector<int>& arr, int& out_min, int& out_max) {\n    out_min = arr[0];\n\
+        \    out_max = arr[0];\n    for (int v : arr) {\n        if (v < out_min)\
+        \ out_min = v;\n        if (v > out_max) out_max = v;\n    }\n}\n\nint main()\
+        \ {\n    int n = 0;\n    if (!(std::cin >> n) || n <= 0) {\n        std::cout\
+        \ << \"EMPTY\\n\";\n        return 0;\n    }\n    std::vector<int> arr(n);\n\
+        \    for (int i = 0; i < n; ++i) std::cin >> arr[i];\n    int mn = 0, mx =\
+        \ 0;\n    min_max(arr, mn, mx);\n    std::cout << mn << \" \" << mx << \"\\\
+        n\";\n    return 0;\n}\n"
     java:
-      starter_code: "import java.util.Scanner;\n\nclass MinMax {\n    int min;\n    int max;\n}\n\npublic\
-        \ class Main {\n    static void computeMinMax(int[] arr, MinMax out) {\n        // TODO: populate\
-        \ out.min and out.max\n    }\n\n    public static void main(String[] args) {\n        Scanner\
-        \ sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n\
-        \        if (n <= 0) {\n            System.out.println(\"EMPTY\");\n            return;\n    \
-        \    }\n        int[] arr = new int[n];\n        for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n\
-        \        MinMax out = new MinMax();\n        computeMinMax(arr, out);\n        System.out.println(out.min\
-        \ + \" \" + out.max);\n    }\n}\n"
-      reference_solution: "import java.util.Scanner;\n\nclass MinMax {\n    int min;\n    int max;\n}\n\
-        \npublic class Main {\n    static void computeMinMax(int[] arr, MinMax out) {\n        out.min\
-        \ = arr[0];\n        out.max = arr[0];\n        for (int v : arr) {\n            if (v < out.min)\
-        \ out.min = v;\n            if (v > out.max) out.max = v;\n        }\n    }\n\n    public static\
-        \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
-        \ return;\n        int n = sc.nextInt();\n        if (n <= 0) {\n            System.out.println(\"\
-        EMPTY\");\n            return;\n        }\n        int[] arr = new int[n];\n        for (int i\
-        \ = 0; i < n; i++) arr[i] = sc.nextInt();\n        MinMax out = new MinMax();\n        computeMinMax(arr,\
-        \ out);\n        System.out.println(out.min + \" \" + out.max);\n    }\n}\n"
+      starter_code: "import java.util.Scanner;\n\nclass MinMax {\n    int min;\n \
+        \   int max;\n}\n\npublic class Main {\n    static void computeMinMax(int[]\
+        \ arr, MinMax out) {\n        // TODO: populate out.min and out.max\n    }\n\
+        \n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
+        \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n  \
+        \      if (n <= 0) {\n            System.out.println(\"EMPTY\");\n       \
+        \     return;\n        }\n        int[] arr = new int[n];\n        for (int\
+        \ i = 0; i < n; i++) arr[i] = sc.nextInt();\n        MinMax out = new MinMax();\n\
+        \        computeMinMax(arr, out);\n        System.out.println(out.min + \"\
+        \ \" + out.max);\n    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\nclass MinMax {\n    int min;\n\
+        \    int max;\n}\n\npublic class Main {\n    static void computeMinMax(int[]\
+        \ arr, MinMax out) {\n        out.min = arr[0];\n        out.max = arr[0];\n\
+        \        for (int v : arr) {\n            if (v < out.min) out.min = v;\n\
+        \            if (v > out.max) out.max = v;\n        }\n    }\n\n    public\
+        \ static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
+        \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n  \
+        \      if (n <= 0) {\n            System.out.println(\"EMPTY\");\n       \
+        \     return;\n        }\n        int[] arr = new int[n];\n        for (int\
+        \ i = 0; i < n; i++) arr[i] = sc.nextInt();\n        MinMax out = new MinMax();\n\
+        \        computeMinMax(arr, out);\n        System.out.println(out.min + \"\
+        \ \" + out.max);\n    }\n}\n"
   counterexample_spec:
     input_kind: int_list
     comparison_mode: exact
@@ -305,8 +328,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Implement `void min_max(const int *arr, int n, int *out_min, int *out_max)` using pointer dereferencing
-    without bracket indexing.
+    Implement `void min_max(const int *arr, int n, int *out_min, int *out_max)` using
+    pointer dereferencing without bracket indexing.
 
 
     ## Input Format
@@ -320,21 +343,24 @@ questions:
 
     Print `<min> <max>`, or `EMPTY` when `N = 0`.'
   starter_code_json:
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nvoid min_max(const int *arr, int n, int *out_min, int\
-      \ *out_max) {\n    // TODO: populate *out_min and *out_max via pointer arithmetic\n}\n\nint main(void)\
-      \ {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) {\n        printf(\"EMPTY\\n\");\n\
-      \        return 0;\n    }\n    int *arr = (int *)malloc((size_t)n * sizeof(int));\n    for (int\
-      \ i = 0; i < n; i++) scanf(\"%d\", arr + i);\n    int lo = 0, hi = 0;\n    min_max(arr, n, &lo,\
-      \ &hi);\n    printf(\"%d %d\\n\", lo, hi);\n    free(arr);\n    return 0;\n}\n"
-  reference_solution_json:
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nvoid min_max(const int *arr, int n, int *out_min, int\
-      \ *out_max) {\n    *out_min = *arr;\n    *out_max = *arr;\n    for (const int *p = arr + 1; p <\
-      \ arr + n; p++) {\n        if (*p < *out_min) *out_min = *p;\n        if (*p > *out_max) *out_max\
-      \ = *p;\n    }\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0)\
-      \ {\n        printf(\"EMPTY\\n\");\n        return 0;\n    }\n    int *arr = (int *)malloc((size_t)n\
-      \ * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"%d\", arr + i);\n    int lo = 0, hi =\
-      \ 0;\n    min_max(arr, n, &lo, &hi);\n    printf(\"%d %d\\n\", lo, hi);\n    free(arr);\n    return\
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nvoid min_max(const int *arr, int\
+      \ n, int *out_min, int *out_max) {\n    // TODO: populate *out_min and *out_max\
+      \ via pointer arithmetic\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"\
+      %d\", &n) != 1 || n <= 0) {\n        printf(\"EMPTY\\n\");\n        return 0;\n\
+      \    }\n    int *arr = (int *)malloc((size_t)n * sizeof(int));\n    for (int\
+      \ i = 0; i < n; i++) scanf(\"%d\", arr + i);\n    int lo = 0, hi = 0;\n    min_max(arr,\
+      \ n, &lo, &hi);\n    printf(\"%d %d\\n\", lo, hi);\n    free(arr);\n    return\
       \ 0;\n}\n"
+  reference_solution_json:
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nvoid min_max(const int *arr, int\
+      \ n, int *out_min, int *out_max) {\n    *out_min = *arr;\n    *out_max = *arr;\n\
+      \    for (const int *p = arr + 1; p < arr + n; p++) {\n        if (*p < *out_min)\
+      \ *out_min = *p;\n        if (*p > *out_max) *out_max = *p;\n    }\n}\n\nint\
+      \ main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) {\n\
+      \        printf(\"EMPTY\\n\");\n        return 0;\n    }\n    int *arr = (int\
+      \ *)malloc((size_t)n * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"\
+      %d\", arr + i);\n    int lo = 0, hi = 0;\n    min_max(arr, n, &lo, &hi);\n \
+      \   printf(\"%d %d\\n\", lo, hi);\n    free(arr);\n    return 0;\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -365,35 +391,44 @@ questions:
     is_hidden: true
   language_variants:
     cpp:
-      starter_code: "#include <iostream>\n#include <memory>\n\nvoid min_max(const int* arr, int n, int&\
-        \ out_min, int& out_max) {\n    // TODO: traverse arr[0..n-1] and set out_min, out_max\n}\n\n\
-        int main() {\n    int n = 0;\n    if (!(std::cin >> n) || n <= 0) {\n        std::cout << \"EMPTY\\\
-        n\";\n        return 0;\n    }\n    auto arr = std::make_unique<int[]>(n);\n    for (int i = 0;\
-        \ i < n; ++i) std::cin >> arr[i];\n    int mn = 0, mx = 0;\n    min_max(arr.get(), n, mn, mx);\n\
-        \    std::cout << mn << \" \" << mx << \"\\n\";\n    return 0;\n}\n"
-      reference_solution: "#include <iostream>\n#include <memory>\n\nvoid min_max(const int* arr, int\
-        \ n, int& out_min, int& out_max) {\n    out_min = arr[0];\n    out_max = arr[0];\n    for (const\
-        \ int* p = arr + 1; p < arr + n; ++p) {\n        if (*p < out_min) out_min = *p;\n        if (*p\
-        \ > out_max) out_max = *p;\n    }\n}\n\nint main() {\n    int n = 0;\n    if (!(std::cin >> n)\
-        \ || n <= 0) {\n        std::cout << \"EMPTY\\n\";\n        return 0;\n    }\n    auto arr = std::make_unique<int[]>(n);\n\
-        \    for (int i = 0; i < n; ++i) std::cin >> arr[i];\n    int mn = 0, mx = 0;\n    min_max(arr.get(),\
-        \ n, mn, mx);\n    std::cout << mn << \" \" << mx << \"\\n\";\n    return 0;\n}\n"
+      starter_code: "#include <iostream>\n#include <memory>\n\nvoid min_max(const\
+        \ int* arr, int n, int& out_min, int& out_max) {\n    // TODO: traverse arr[0..n-1]\
+        \ and set out_min, out_max\n}\n\nint main() {\n    int n = 0;\n    if (!(std::cin\
+        \ >> n) || n <= 0) {\n        std::cout << \"EMPTY\\n\";\n        return 0;\n\
+        \    }\n    auto arr = std::make_unique<int[]>(n);\n    for (int i = 0; i\
+        \ < n; ++i) std::cin >> arr[i];\n    int mn = 0, mx = 0;\n    min_max(arr.get(),\
+        \ n, mn, mx);\n    std::cout << mn << \" \" << mx << \"\\n\";\n    return\
+        \ 0;\n}\n"
+      reference_solution: "#include <iostream>\n#include <memory>\n\nvoid min_max(const\
+        \ int* arr, int n, int& out_min, int& out_max) {\n    out_min = arr[0];\n\
+        \    out_max = arr[0];\n    for (const int* p = arr + 1; p < arr + n; ++p)\
+        \ {\n        if (*p < out_min) out_min = *p;\n        if (*p > out_max) out_max\
+        \ = *p;\n    }\n}\n\nint main() {\n    int n = 0;\n    if (!(std::cin >> n)\
+        \ || n <= 0) {\n        std::cout << \"EMPTY\\n\";\n        return 0;\n  \
+        \  }\n    auto arr = std::make_unique<int[]>(n);\n    for (int i = 0; i <\
+        \ n; ++i) std::cin >> arr[i];\n    int mn = 0, mx = 0;\n    min_max(arr.get(),\
+        \ n, mn, mx);\n    std::cout << mn << \" \" << mx << \"\\n\";\n    return\
+        \ 0;\n}\n"
     java:
-      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static void minMax(int[] arr,\
-        \ int[] out) {\n        // TODO: set out[0] = min, out[1] = max\n    }\n\n    public static void\
-        \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
-        \ return;\n        int n = sc.nextInt();\n        if (n <= 0) {\n            System.out.println(\"\
-        EMPTY\");\n            return;\n        }\n        int[] arr = new int[n];\n        for (int i\
-        \ = 0; i < n; i++) arr[i] = sc.nextInt();\n        int[] out = new int[2];\n        minMax(arr,\
-        \ out);\n        System.out.println(out[0] + \" \" + out[1]);\n    }\n}\n"
-      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static void minMax(int[]\
-        \ arr, int[] out) {\n        out[0] = arr[0];\n        out[1] = arr[0];\n        for (int i =\
-        \ 1; i < arr.length; i++) {\n            if (arr[i] < out[0]) out[0] = arr[i];\n            if\
-        \ (arr[i] > out[1]) out[1] = arr[i];\n        }\n    }\n\n    public static void main(String[]\
-        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n\
-        \        int n = sc.nextInt();\n        if (n <= 0) {\n            System.out.println(\"EMPTY\"\
-        );\n            return;\n        }\n        int[] arr = new int[n];\n        for (int i = 0; i\
-        \ < n; i++) arr[i] = sc.nextInt();\n        int[] out = new int[2];\n        minMax(arr, out);\n\
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static\
+        \ void minMax(int[] arr, int[] out) {\n        // TODO: set out[0] = min,\
+        \ out[1] = max\n    }\n\n    public static void main(String[] args) {\n  \
+        \      Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+        \ return;\n        int n = sc.nextInt();\n        if (n <= 0) {\n        \
+        \    System.out.println(\"EMPTY\");\n            return;\n        }\n    \
+        \    int[] arr = new int[n];\n        for (int i = 0; i < n; i++) arr[i] =\
+        \ sc.nextInt();\n        int[] out = new int[2];\n        minMax(arr, out);\n\
+        \        System.out.println(out[0] + \" \" + out[1]);\n    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static\
+        \ void minMax(int[] arr, int[] out) {\n        out[0] = arr[0];\n        out[1]\
+        \ = arr[0];\n        for (int i = 1; i < arr.length; i++) {\n            if\
+        \ (arr[i] < out[0]) out[0] = arr[i];\n            if (arr[i] > out[1]) out[1]\
+        \ = arr[i];\n        }\n    }\n\n    public static void main(String[] args)\
+        \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+        \ return;\n        int n = sc.nextInt();\n        if (n <= 0) {\n        \
+        \    System.out.println(\"EMPTY\");\n            return;\n        }\n    \
+        \    int[] arr = new int[n];\n        for (int i = 0; i < n; i++) arr[i] =\
+        \ sc.nextInt();\n        int[] out = new int[2];\n        minMax(arr, out);\n\
         \        System.out.println(out[0] + \" \" + out[1]);\n    }\n}\n"
   counterexample_spec:
     input_kind: int_list
@@ -426,8 +461,9 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Implement `void compact_zeroes(int *arr, int n)` in-place using read/write pointers so all non-zero
-    values keep their relative order at the front and zeroes move to the end.
+    Implement `void compact_zeroes(int *arr, int n)` in-place using read/write pointers
+    so all non-zero values keep their relative order at the front and zeroes move
+    to the end.
 
 
     ## Input Format
@@ -441,21 +477,25 @@ questions:
 
     Print the compacted array separated by spaces, or `EMPTY` when `N = 0`.'
   starter_code_json:
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nvoid compact_zeroes(int *arr, int n) {\n    // TODO:\
-      \ compact non-zero elements in-place via pointers\n}\n\nint main(void) {\n    int n = 0;\n    if\
-      \ (scanf(\"%d\", &n) != 1 || n <= 0) {\n        printf(\"EMPTY\\n\");\n        return 0;\n    }\n\
-      \    int *arr = (int *)malloc((size_t)n * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"\
-      %d\", arr + i);\n    compact_zeroes(arr, n);\n    for (int i = 0; i < n; i++) printf(\"%s%d\", i\
-      \ == 0 ? \"\" : \" \", *(arr + i));\n    printf(\"\\n\");\n    free(arr);\n    return 0;\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nvoid compact_zeroes(int *arr, int\
+      \ n) {\n    // TODO: compact non-zero elements in-place via pointers\n}\n\n\
+      int main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0)\
+      \ {\n        printf(\"EMPTY\\n\");\n        return 0;\n    }\n    int *arr =\
+      \ (int *)malloc((size_t)n * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"\
+      %d\", arr + i);\n    compact_zeroes(arr, n);\n    for (int i = 0; i < n; i++)\
+      \ printf(\"%s%d\", i == 0 ? \"\" : \" \", *(arr + i));\n    printf(\"\\n\");\n\
+      \    free(arr);\n    return 0;\n}\n"
   reference_solution_json:
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nvoid compact_zeroes(int *arr, int n) {\n    int *write\
-      \ = arr;\n    for (int *read = arr; read < arr + n; read++) {\n        if (*read != 0) {\n     \
-      \       *write = *read;\n            write++;\n        }\n    }\n    while (write < arr + n) {\n\
-      \        *write = 0;\n        write++;\n    }\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"\
-      %d\", &n) != 1 || n <= 0) {\n        printf(\"EMPTY\\n\");\n        return 0;\n    }\n    int *arr\
-      \ = (int *)malloc((size_t)n * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"%d\", arr +\
-      \ i);\n    compact_zeroes(arr, n);\n    for (int i = 0; i < n; i++) printf(\"%s%d\", i == 0 ? \"\
-      \" : \" \", *(arr + i));\n    printf(\"\\n\");\n    free(arr);\n    return 0;\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nvoid compact_zeroes(int *arr, int\
+      \ n) {\n    int *write = arr;\n    for (int *read = arr; read < arr + n; read++)\
+      \ {\n        if (*read != 0) {\n            *write = *read;\n            write++;\n\
+      \        }\n    }\n    while (write < arr + n) {\n        *write = 0;\n    \
+      \    write++;\n    }\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"\
+      %d\", &n) != 1 || n <= 0) {\n        printf(\"EMPTY\\n\");\n        return 0;\n\
+      \    }\n    int *arr = (int *)malloc((size_t)n * sizeof(int));\n    for (int\
+      \ i = 0; i < n; i++) scanf(\"%d\", arr + i);\n    compact_zeroes(arr, n);\n\
+      \    for (int i = 0; i < n; i++) printf(\"%s%d\", i == 0 ? \"\" : \" \", *(arr\
+      \ + i));\n    printf(\"\\n\");\n    free(arr);\n    return 0;\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -486,41 +526,47 @@ questions:
     is_hidden: true
   language_variants:
     cpp:
-      starter_code: "#include <iostream>\n#include <vector>\n\nvoid compact_zeroes(std::vector<int>& arr)\
-        \ {\n    // TODO: move all non-zero values forward preserving order, fill tail with 0\n}\n\nint\
-        \ main() {\n    int n = 0;\n    if (!(std::cin >> n) || n <= 0) {\n        std::cout << \"EMPTY\\\
-        n\";\n        return 0;\n    }\n    std::vector<int> arr(n);\n    for (int i = 0; i < n; ++i)\
-        \ std::cin >> arr[i];\n    compact_zeroes(arr);\n    for (int i = 0; i < n; ++i) {\n        if\
-        \ (i > 0) std::cout << ' ';\n        std::cout << arr[i];\n    }\n    std::cout << \"\\n\";\n\
-        \    return 0;\n}\n"
+      starter_code: "#include <iostream>\n#include <vector>\n\nvoid compact_zeroes(std::vector<int>&\
+        \ arr) {\n    // TODO: move all non-zero values forward preserving order,\
+        \ fill tail with 0\n}\n\nint main() {\n    int n = 0;\n    if (!(std::cin\
+        \ >> n) || n <= 0) {\n        std::cout << \"EMPTY\\n\";\n        return 0;\n\
+        \    }\n    std::vector<int> arr(n);\n    for (int i = 0; i < n; ++i) std::cin\
+        \ >> arr[i];\n    compact_zeroes(arr);\n    for (int i = 0; i < n; ++i) {\n\
+        \        if (i > 0) std::cout << ' ';\n        std::cout << arr[i];\n    }\n\
+        \    std::cout << \"\\n\";\n    return 0;\n}\n"
       reference_solution: "#include <iostream>\n#include <vector>\n\nvoid compact_zeroes(std::vector<int>&\
-        \ arr) {\n    int write = 0;\n    for (int v : arr) {\n        if (v != 0) arr[write++] = v;\n\
-        \    }\n    while (write < static_cast<int>(arr.size())) arr[write++] = 0;\n}\n\nint main() {\n\
-        \    int n = 0;\n    if (!(std::cin >> n) || n <= 0) {\n        std::cout << \"EMPTY\\n\";\n \
-        \       return 0;\n    }\n    std::vector<int> arr(n);\n    for (int i = 0; i < n; ++i) std::cin\
-        \ >> arr[i];\n    compact_zeroes(arr);\n    for (int i = 0; i < n; ++i) {\n        if (i > 0)\
-        \ std::cout << ' ';\n        std::cout << arr[i];\n    }\n    std::cout << \"\\n\";\n    return\
-        \ 0;\n}\n"
+        \ arr) {\n    int write = 0;\n    for (int v : arr) {\n        if (v != 0)\
+        \ arr[write++] = v;\n    }\n    while (write < static_cast<int>(arr.size()))\
+        \ arr[write++] = 0;\n}\n\nint main() {\n    int n = 0;\n    if (!(std::cin\
+        \ >> n) || n <= 0) {\n        std::cout << \"EMPTY\\n\";\n        return 0;\n\
+        \    }\n    std::vector<int> arr(n);\n    for (int i = 0; i < n; ++i) std::cin\
+        \ >> arr[i];\n    compact_zeroes(arr);\n    for (int i = 0; i < n; ++i) {\n\
+        \        if (i > 0) std::cout << ' ';\n        std::cout << arr[i];\n    }\n\
+        \    std::cout << \"\\n\";\n    return 0;\n}\n"
     java:
-      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static void compactZeroes(int[]\
-        \ arr) {\n        // TODO: move all non-zero values forward preserving order, fill tail with 0\n\
-        \    }\n\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
-        \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n        if (n <= 0) {\n\
-        \            System.out.println(\"EMPTY\");\n            return;\n        }\n        int[] arr\
-        \ = new int[n];\n        for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n        compactZeroes(arr);\n\
-        \        StringBuilder sb = new StringBuilder();\n        for (int i = 0; i < n; i++) {\n    \
-        \        if (i > 0) sb.append(' ');\n            sb.append(arr[i]);\n        }\n        System.out.println(sb.toString());\n\
-        \    }\n}\n"
-      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static void compactZeroes(int[]\
-        \ arr) {\n        int write = 0;\n        for (int v : arr) {\n            if (v != 0) arr[write++]\
-        \ = v;\n        }\n        while (write < arr.length) arr[write++] = 0;\n    }\n\n    public static\
-        \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
-        \ return;\n        int n = sc.nextInt();\n        if (n <= 0) {\n            System.out.println(\"\
-        EMPTY\");\n            return;\n        }\n        int[] arr = new int[n];\n        for (int i\
-        \ = 0; i < n; i++) arr[i] = sc.nextInt();\n        compactZeroes(arr);\n        StringBuilder\
-        \ sb = new StringBuilder();\n        for (int i = 0; i < n; i++) {\n            if (i > 0) sb.append('\
-        \ ');\n            sb.append(arr[i]);\n        }\n        System.out.println(sb.toString());\n\
-        \    }\n}\n"
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static\
+        \ void compactZeroes(int[] arr) {\n        // TODO: move all non-zero values\
+        \ forward preserving order, fill tail with 0\n    }\n\n    public static void\
+        \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n  \
+        \      if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n    \
+        \    if (n <= 0) {\n            System.out.println(\"EMPTY\");\n         \
+        \   return;\n        }\n        int[] arr = new int[n];\n        for (int\
+        \ i = 0; i < n; i++) arr[i] = sc.nextInt();\n        compactZeroes(arr);\n\
+        \        StringBuilder sb = new StringBuilder();\n        for (int i = 0;\
+        \ i < n; i++) {\n            if (i > 0) sb.append(' ');\n            sb.append(arr[i]);\n\
+        \        }\n        System.out.println(sb.toString());\n    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static\
+        \ void compactZeroes(int[] arr) {\n        int write = 0;\n        for (int\
+        \ v : arr) {\n            if (v != 0) arr[write++] = v;\n        }\n     \
+        \   while (write < arr.length) arr[write++] = 0;\n    }\n\n    public static\
+        \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
+        \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n  \
+        \      if (n <= 0) {\n            System.out.println(\"EMPTY\");\n       \
+        \     return;\n        }\n        int[] arr = new int[n];\n        for (int\
+        \ i = 0; i < n; i++) arr[i] = sc.nextInt();\n        compactZeroes(arr);\n\
+        \        StringBuilder sb = new StringBuilder();\n        for (int i = 0;\
+        \ i < n; i++) {\n            if (i > 0) sb.append(' ');\n            sb.append(arr[i]);\n\
+        \        }\n        System.out.println(sb.toString());\n    }\n}\n"
   counterexample_spec:
     input_kind: int_list
     comparison_mode: exact
@@ -552,7 +598,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given `int x = 10; int *p = &x;`, which statement modifies `x` to `25` through pointer `p`?
+    Given `int x = 10; int *p = &x;`, which statement modifies `x` to `25` through
+    pointer `p`?
 
     '
   options:
@@ -561,8 +608,8 @@ questions:
   - '`&p = 25;`'
   - '`*x = 25;`'
   correct_option_index: 1
-  explanation: Dereferencing `p` with `*p` accesses the `int` stored at address `&x`, so `*p = 25;` updates
-    `x` directly.
+  explanation: Dereferencing `p` with `*p` accesses the `int` stored at address `&x`,
+    so `*p = 25;` updates `x` directly.
 - id: pointers-references-q6
   title: Predict C Pointer Aliasing Output
   difficulty: 2
@@ -579,16 +626,17 @@ questions:
 
     '
   starter_code_json:
-    c: "#include <stdio.h>\nint main(void) {\n    int a = 4, b = 9;\n    int *p = &a;\n    *p += 3;\n\
-      \    p = &b;\n    *p -= a;\n    printf(\"%d %d\\n\", a, b);\n    return 0;\n}\n"
+    c: "#include <stdio.h>\nint main(void) {\n    int a = 4, b = 9;\n    int *p =\
+      \ &a;\n    *p += 3;\n    p = &b;\n    *p -= a;\n    printf(\"%d %d\\n\", a,\
+      \ b);\n    return 0;\n}\n"
   options:
   - 4 5
   - 7 2
   - 7 5
   - 4 2
   correct_option_index: 1
-  explanation: '`*p += 3` updates `a` from 4 to 7. Repointing `p = &b` and running `*p -= a` computes
-    `9 - 7 = 2`, printing `7 2`.'
+  explanation: '`*p += 3` updates `a` from 4 to 7. Repointing `p = &b` and running
+    `*p -= a` computes `9 - 7 = 2`, printing `7 2`.'
 arena_challenges:
 - challenge_id: ptr-1
   title: Fix Pointer Swap Overwrite
@@ -598,19 +646,22 @@ arena_challenges:
   - address-aliasing
   prompt: Patch `swap` so it exchanges `*a` and `*b` without losing `*a`.
   language: c
-  buggy_code: "#include <stdio.h>\nvoid swap(int *a, int *b) {\n    *a = *b;\n    *b = *a;\n}\nint main(void)\
-    \ {\n    int x = 0, y = 0;\n    if (scanf(\"%d %d\", &x, &y) != 2) return 1;\n    swap(&x, &y);\n\
-    \    printf(\"%d %d\\n\", x, y);\n    return 0;\n}\n"
-  reference_patch: "#include <stdio.h>\nvoid swap(int *a, int *b) {\n    int tmp = *a;\n    *a = *b;\n\
-    \    *b = tmp;\n}\nint main(void) {\n    int x = 0, y = 0;\n    if (scanf(\"%d %d\", &x, &y) != 2)\
-    \ return 1;\n    swap(&x, &y);\n    printf(\"%d %d\\n\", x, y);\n    return 0;\n}\n"
+  buggy_code: "#include <stdio.h>\nvoid swap(int *a, int *b) {\n    *a = *b;\n   \
+    \ *b = *a;\n}\nint main(void) {\n    int x = 0, y = 0;\n    if (scanf(\"%d %d\"\
+    , &x, &y) != 2) return 1;\n    swap(&x, &y);\n    printf(\"%d %d\\n\", x, y);\n\
+    \    return 0;\n}\n"
+  reference_patch: "#include <stdio.h>\nvoid swap(int *a, int *b) {\n    int tmp =\
+    \ *a;\n    *a = *b;\n    *b = tmp;\n}\nint main(void) {\n    int x = 0, y = 0;\n\
+    \    if (scanf(\"%d %d\", &x, &y) != 2) return 1;\n    swap(&x, &y);\n    printf(\"\
+    %d %d\\n\", x, y);\n    return 0;\n}\n"
   sample_input: '3 9
 
     '
   expected_output: '9 3
 
     '
-  explanation: Save `int tmp = *a;` before overwriting `*a = *b;`, then set `*b = tmp;`.
+  explanation: Save `int tmp = *a;` before overwriting `*a = *b;`, then set `*b =
+    tmp;`.
   time_limit_seconds: 45
   test_cases:
   - stdin: '3 9
@@ -627,6 +678,13 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '0 100
+
+      '
+    expected_stdout: '100 0
+
+      '
+    is_hidden: true
 - challenge_id: ptr-2
   title: Guard NULL Pointer Dereference
   difficulty_beta: 0.3
@@ -635,13 +693,15 @@ arena_challenges:
   - dangling-pointer-guard
   prompt: Patch `read_or_zero` so it returns 0 when `p` is NULL instead of segfaulting.
   language: c
-  buggy_code: "#include <stdio.h>\nint read_or_zero(const int *p) {\n    return *p;\n}\nint main(void)\
-    \ {\n    int flag = 0, val = 0;\n    if (scanf(\"%d %d\", &flag, &val) != 2) return 1;\n    int *ptr\
-    \ = flag ? &val : NULL;\n    printf(\"%d\\n\", read_or_zero(ptr));\n    return 0;\n}\n"
-  reference_patch: "#include <stdio.h>\nint read_or_zero(const int *p) {\n    if (p == NULL) return 0;\n\
-    \    return *p;\n}\nint main(void) {\n    int flag = 0, val = 0;\n    if (scanf(\"%d %d\", &flag,\
-    \ &val) != 2) return 1;\n    int *ptr = flag ? &val : NULL;\n    printf(\"%d\\n\", read_or_zero(ptr));\n\
-    \    return 0;\n}\n"
+  buggy_code: "#include <stdio.h>\nint read_or_zero(const int *p) {\n    return *p;\n\
+    }\nint main(void) {\n    int flag = 0, val = 0;\n    if (scanf(\"%d %d\", &flag,\
+    \ &val) != 2) return 1;\n    int *ptr = flag ? &val : NULL;\n    printf(\"%d\\\
+    n\", read_or_zero(ptr));\n    return 0;\n}\n"
+  reference_patch: "#include <stdio.h>\nint read_or_zero(const int *p) {\n    if (p\
+    \ == NULL) return 0;\n    return *p;\n}\nint main(void) {\n    int flag = 0, val\
+    \ = 0;\n    if (scanf(\"%d %d\", &flag, &val) != 2) return 1;\n    int *ptr =\
+    \ flag ? &val : NULL;\n    printf(\"%d\\n\", read_or_zero(ptr));\n    return 0;\n\
+    }\n"
   sample_input: '0 42
 
     '
@@ -665,22 +725,31 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '1 -99
+
+      '
+    expected_stdout: '-99
+
+      '
+    is_hidden: true
 - challenge_id: ptr-3
   title: Fix Pointer Walk Increment
   difficulty_beta: 0.4
   skill_tags:
   - pointer-dereference
   - address-aliasing
-  prompt: Patch the pointer loop so `p` advances across all N elements to compute their sum.
+  prompt: Patch the pointer loop so `p` advances across all N elements to compute
+    their sum.
   language: c
-  buggy_code: "#include <stdio.h>\nint main(void) {\n    int n = 0, arr[16] = {0};\n    if (scanf(\"%d\"\
-    , &n) != 1) return 1;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    int *p = arr,\
-    \ sum = 0;\n    for (int i = 0; i < n; i++) {\n        sum += *p;\n    }\n    printf(\"%d\\n\", sum);\n\
-    \    return 0;\n}\n"
-  reference_patch: "#include <stdio.h>\nint main(void) {\n    int n = 0, arr[16] = {0};\n    if (scanf(\"\
-    %d\", &n) != 1) return 1;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    int *p = arr,\
-    \ sum = 0;\n    for (int i = 0; i < n; i++) {\n        sum += *p;\n        p++;\n    }\n    printf(\"\
-    %d\\n\", sum);\n    return 0;\n}\n"
+  buggy_code: "#include <stdio.h>\nint main(void) {\n    int n = 0, arr[16] = {0};\n\
+    \    if (scanf(\"%d\", &n) != 1) return 1;\n    for (int i = 0; i < n; i++) scanf(\"\
+    %d\", &arr[i]);\n    int *p = arr, sum = 0;\n    for (int i = 0; i < n; i++) {\n\
+    \        sum += *p;\n    }\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n"
+  reference_patch: "#include <stdio.h>\nint main(void) {\n    int n = 0, arr[16] =\
+    \ {0};\n    if (scanf(\"%d\", &n) != 1) return 1;\n    for (int i = 0; i < n;\
+    \ i++) scanf(\"%d\", &arr[i]);\n    int *p = arr, sum = 0;\n    for (int i = 0;\
+    \ i < n; i++) {\n        sum += *p;\n        p++;\n    }\n    printf(\"%d\\n\"\
+    , sum);\n    return 0;\n}\n"
   sample_input: '3
 
     5 10 15
@@ -689,7 +758,8 @@ arena_challenges:
   expected_output: '30
 
     '
-  explanation: Advance `p++` (or index `*(p + i)`) each iteration so `*p` reads every element.
+  explanation: Advance `p++` (or index `*(p + i)`) each iteration so `*p` reads every
+    element.
   time_limit_seconds: 45
   test_cases:
   - stdin: '3
@@ -710,20 +780,32 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '5
+
+      1 3 5 7 9
+
+      '
+    expected_stdout: '25
+
+      '
+    is_hidden: true
 - challenge_id: ptr-4
   title: C++20 Nullptr Dereference Guard
   difficulty_beta: 0.5
   skill_tags:
   - pointer-dereference
   - dangling-pointer-guard
-  prompt: Fix `safe_read` so passing `nullptr` returns `-1` instead of dereferencing a null pointer.
+  prompt: Fix `safe_read` so passing `nullptr` returns `-1` instead of dereferencing
+    a null pointer.
   language: cpp
-  buggy_code: "#include <iostream>\nint safe_read(const int* p) {\n    return *p;\n}\nint main() {\n \
-    \   int flag = 0, v = 0;\n    std::cin >> flag >> v;\n    const int* ptr = (flag == 1) ? &v : nullptr;\n\
-    \    std::cout << safe_read(ptr) << \"\\n\";\n    return 0;\n}\n"
-  reference_patch: "#include <iostream>\nint safe_read(const int* p) {\n    return p != nullptr ? *p :\
-    \ -1;\n}\nint main() {\n    int flag = 0, v = 0;\n    std::cin >> flag >> v;\n    const int* ptr =\
-    \ (flag == 1) ? &v : nullptr;\n    std::cout << safe_read(ptr) << \"\\n\";\n    return 0;\n}\n"
+  buggy_code: "#include <iostream>\nint safe_read(const int* p) {\n    return *p;\n\
+    }\nint main() {\n    int flag = 0, v = 0;\n    std::cin >> flag >> v;\n    const\
+    \ int* ptr = (flag == 1) ? &v : nullptr;\n    std::cout << safe_read(ptr) << \"\
+    \\n\";\n    return 0;\n}\n"
+  reference_patch: "#include <iostream>\nint safe_read(const int* p) {\n    return\
+    \ p != nullptr ? *p : -1;\n}\nint main() {\n    int flag = 0, v = 0;\n    std::cin\
+    \ >> flag >> v;\n    const int* ptr = (flag == 1) ? &v : nullptr;\n    std::cout\
+    \ << safe_read(ptr) << \"\\n\";\n    return 0;\n}\n"
   sample_input: '0 42
 
     '
@@ -745,22 +827,32 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '1 77
+
+      '
+    expected_stdout: '77
+
+      '
+    is_hidden: true
 - challenge_id: ptr-5
   title: Java NullPointerException Guard
   difficulty_beta: 0.4
   skill_tags:
   - pointer-dereference
   - dangling-pointer-guard
-  prompt: Fix `safeLength` so a `null` String reference returns `0` instead of throwing `NullPointerException`.
+  prompt: Fix `safeLength` so a `null` String reference returns `0` instead of throwing
+    `NullPointerException`.
   language: java
-  buggy_code: "import java.util.Scanner;\npublic class Main {\n    static int safeLength(String s) {\n\
-    \        return s.length();\n    }\n    public static void main(String[] args) {\n        Scanner\
-    \ sc = new Scanner(System.in);\n        String tok = sc.next();\n        String s = tok.equals(\"\
-    NULL\") ? null : tok;\n        System.out.println(safeLength(s));\n    }\n}\n"
-  reference_patch: "import java.util.Scanner;\npublic class Main {\n    static int safeLength(String s)\
-    \ {\n        return s == null ? 0 : s.length();\n    }\n    public static void main(String[] args)\
-    \ {\n        Scanner sc = new Scanner(System.in);\n        String tok = sc.next();\n        String\
-    \ s = tok.equals(\"NULL\") ? null : tok;\n        System.out.println(safeLength(s));\n    }\n}\n"
+  buggy_code: "import java.util.Scanner;\npublic class Main {\n    static int safeLength(String\
+    \ s) {\n        return s.length();\n    }\n    public static void main(String[]\
+    \ args) {\n        Scanner sc = new Scanner(System.in);\n        String tok =\
+    \ sc.next();\n        String s = tok.equals(\"NULL\") ? null : tok;\n        System.out.println(safeLength(s));\n\
+    \    }\n}\n"
+  reference_patch: "import java.util.Scanner;\npublic class Main {\n    static int\
+    \ safeLength(String s) {\n        return s == null ? 0 : s.length();\n    }\n\
+    \    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
+    \        String tok = sc.next();\n        String s = tok.equals(\"NULL\") ? null\
+    \ : tok;\n        System.out.println(safeLength(s));\n    }\n}\n"
   sample_input: 'NULL
 
     '
@@ -779,6 +871,13 @@ arena_challenges:
 
       '
     expected_stdout: '7
+
+      '
+    is_hidden: true
+  - stdin: 'arena
+
+      '
+    expected_stdout: '5
 
       '
     is_hidden: true

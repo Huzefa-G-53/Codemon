@@ -1,7 +1,7 @@
 slug: backtracking
 title: Backtracking & Constraint Search
-description: State-space exploration with choose-explore-unchoose rollback for subsets, permutations,
-  combination sum, and N-Queens.
+description: State-space exploration with choose-explore-unchoose rollback for subsets,
+  permutations, combination sum, and N-Queens.
 tier: 5
 concept_type: recursive_abstraction
 prerequisites:
@@ -18,28 +18,31 @@ video_title: null
 lecture_markdown: '# Backtracking & Constraint Search
 
 
-  **Backtracking** explores a decision tree depth-first using the **Choose -> Explore -> Unchoose** invariant:
-  every mutation to shared state (`path`, `used[]`, diagonal bitmasks) MUST be undone immediately when
-  returning from a recursive call.
+  **Backtracking** explores a decision tree depth-first using the **Choose -> Explore
+  -> Unchoose** invariant: every mutation to shared state (`path`, `used[]`, diagonal
+  bitmasks) MUST be undone immediately when returning from a recursive call.
 
 
   ## Key Invariants
 
-  1. **Symmetric State Rollback:** Every `path.push(x)` has a matching `path.pop()`, and every `used[i]
-  = true` has a matching `used[i] = false`.
+  1. **Symmetric State Rollback:** Every `path.push(x)` has a matching `path.pop()`,
+  and every `used[i] = true` has a matching `used[i] = false`.
 
-  2. **N-Queens Dual Diagonals:** Two queens share a diagonal iff `row - col` matches (main diagonal)
-  **or** `row + col` matches (anti-diagonal). Track columns, `diag1[row - col + n]`, and `diag2[row +
-  col]` in `O(1)`.
+  2. **N-Queens Dual Diagonals:** Two queens share a diagonal iff `row - col` matches
+  (main diagonal) **or** `row + col` matches (anti-diagonal). Track columns, `diag1[row
+  - col + n]`, and `diag2[row + col]` in `O(1)`.
 
-  3. **Reusable Combination Sum:** Pass index `i` (not `i + 1`) when reusing candidate `arr[i]` and prune
-  immediately when `arr[i] > remaining`.
+  3. **Reusable Combination Sum:** Pass index `i` (not `i + 1`) when reusing candidate
+  `arr[i]` and prune immediately when `arr[i] > remaining`.
 
   '
 common_pitfalls:
-- Forgetting to pop from `path` or reset `used[i] = false` after a recursive call returns.
-- Checking only main diagonals (`row - col`) in N-Queens while forgetting anti-diagonals (`row + col`).
-- Generating duplicate combinations in Combination Sum by restarting the loop at `0` instead of `start`.
+- Forgetting to pop from `path` or reset `used[i] = false` after a recursive call
+  returns.
+- Checking only main diagonals (`row - col`) in N-Queens while forgetting anti-diagonals
+  (`row + col`).
+- Generating duplicate combinations in Combination Sum by restarting the loop at `0`
+  instead of `start`.
 questions:
 - id: backtracking-q1
   title: Subsets (Lexicographical Power Set)
@@ -56,8 +59,9 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given `N` (`1 <= N <= 10`) sorted distinct integers, print all `2^N` subsets in lexicographical order
-    (depth-first prefix order: empty set first as `EMPTY`, then include-before-skip on each element).
+    Given `N` (`1 <= N <= 10`) sorted distinct integers, print all `2^N` subsets in
+    lexicographical order (depth-first prefix order: empty set first as `EMPTY`, then
+    include-before-skip on each element).
 
 
     ## Input Format
@@ -78,45 +82,51 @@ questions:
       # TODO: lexicographical subsets
 
       '
-    c: "#include <stdio.h>\nint main(void) {\n    /* TODO: lexicographical subsets */\n    return 0;\n\
-      }\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: lexicographical subsets\n\
-      \    return 0;\n}\n"
-    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
-      \      // TODO: lexicographical subsets\n    }\n}\n"
+    c: "#include <stdio.h>\nint main(void) {\n    /* TODO: lexicographical subsets\
+      \ */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: lexicographical\
+      \ subsets\n    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: lexicographical subsets\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n = int(data[0])\n    arr = [int(x) for x in data[1:1 + n]]\n    path = []\n   \
-      \ out = []\n    def dfs(start):\n        out.append(\" \".join(str(x) for x in path) if path else\
-      \ \"EMPTY\")\n        for i in range(start, n):\n            path.append(arr[i])\n            dfs(i\
-      \ + 1)\n            path.pop()\n    dfs(0)\n    print(\"\\n\".join(out))\n\nif __name__ == \"__main__\"\
-      :\n    solve()\n"
-    c: "#include <stdio.h>\n\nstatic int arr[16], path[16], n;\n\nstatic void dfs(int start, int depth)\
-      \ {\n    if (depth == 0) {\n        printf(\"EMPTY\\n\");\n    } else {\n        for (int i = 0;\
-      \ i < depth; i++) {\n            if (i) printf(\" \");\n            printf(\"%d\", path[i]);\n \
-      \       }\n        printf(\"\\n\");\n    }\n    for (int i = start; i < n; i++) {\n        path[depth]\
-      \ = arr[i];\n        dfs(i + 1, depth + 1);\n    }\n}\n\nint main(void) {\n    if (scanf(\"%d\"\
-      , &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    dfs(0, 0);\n\
-      \    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\n\nstatic void dfs(const std::vector<int> &arr, int start,\
-      \ std::vector<int> &path) {\n    if (path.empty()) {\n        std::cout << \"EMPTY\\n\";\n    }\
-      \ else {\n        for (size_t i = 0; i < path.size(); i++) {\n            if (i) std::cout << \"\
-      \ \";\n            std::cout << path[i];\n        }\n        std::cout << \"\\n\";\n    }\n    for\
-      \ (int i = start; i < (int)arr.size(); i++) {\n        path.push_back(arr[i]);\n        dfs(arr,\
-      \ i + 1, path);\n        path.pop_back();\n    }\n}\n\nint main() {\n    int n = 0;\n    if (!(std::cin\
-      \ >> n)) return 0;\n    std::vector<int> arr(n), path;\n    for (int i = 0; i < n; i++) std::cin\
-      \ >> arr[i];\n    dfs(arr, 0, path);\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    static void dfs(int[] arr, int start, List<Integer>\
-      \ path, StringBuilder sb) {\n        if (path.isEmpty()) {\n            sb.append(\"EMPTY\\n\");\n\
-      \        } else {\n            for (int i = 0; i < path.size(); i++) {\n                if (i >\
-      \ 0) sb.append(' ');\n                sb.append(path.get(i));\n            }\n            sb.append('\\\
-      n');\n        }\n        for (int i = start; i < arr.length; i++) {\n            path.add(arr[i]);\n\
-      \            dfs(arr, i + 1, path, sb);\n            path.remove(path.size() - 1);\n        }\n\
-      \    }\n\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
-      \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n        int[] arr = new int[n];\n\
-      \        for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n        StringBuilder sb = new StringBuilder();\n\
-      \        dfs(arr, 0, new ArrayList<>(), sb);\n        System.out.print(sb.toString());\n    }\n\
-      }\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n = int(data[0])\n    arr = [int(x) for\
+      \ x in data[1:1 + n]]\n    path = []\n    out = []\n    def dfs(start):\n  \
+      \      out.append(\" \".join(str(x) for x in path) if path else \"EMPTY\")\n\
+      \        for i in range(start, n):\n            path.append(arr[i])\n      \
+      \      dfs(i + 1)\n            path.pop()\n    dfs(0)\n    print(\"\\n\".join(out))\n\
+      \nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n\nstatic int arr[16], path[16], n;\n\nstatic void dfs(int\
+      \ start, int depth) {\n    if (depth == 0) {\n        printf(\"EMPTY\\n\");\n\
+      \    } else {\n        for (int i = 0; i < depth; i++) {\n            if (i)\
+      \ printf(\" \");\n            printf(\"%d\", path[i]);\n        }\n        printf(\"\
+      \\n\");\n    }\n    for (int i = start; i < n; i++) {\n        path[depth] =\
+      \ arr[i];\n        dfs(i + 1, depth + 1);\n    }\n}\n\nint main(void) {\n  \
+      \  if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"\
+      %d\", &arr[i]);\n    dfs(0, 0);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\n\nstatic void dfs(const std::vector<int>\
+      \ &arr, int start, std::vector<int> &path) {\n    if (path.empty()) {\n    \
+      \    std::cout << \"EMPTY\\n\";\n    } else {\n        for (size_t i = 0; i\
+      \ < path.size(); i++) {\n            if (i) std::cout << \" \";\n          \
+      \  std::cout << path[i];\n        }\n        std::cout << \"\\n\";\n    }\n\
+      \    for (int i = start; i < (int)arr.size(); i++) {\n        path.push_back(arr[i]);\n\
+      \        dfs(arr, i + 1, path);\n        path.pop_back();\n    }\n}\n\nint main()\
+      \ {\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    std::vector<int>\
+      \ arr(n), path;\n    for (int i = 0; i < n; i++) std::cin >> arr[i];\n    dfs(arr,\
+      \ 0, path);\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    static void dfs(int[] arr,\
+      \ int start, List<Integer> path, StringBuilder sb) {\n        if (path.isEmpty())\
+      \ {\n            sb.append(\"EMPTY\\n\");\n        } else {\n            for\
+      \ (int i = 0; i < path.size(); i++) {\n                if (i > 0) sb.append('\
+      \ ');\n                sb.append(path.get(i));\n            }\n            sb.append('\\\
+      n');\n        }\n        for (int i = start; i < arr.length; i++) {\n      \
+      \      path.add(arr[i]);\n            dfs(arr, i + 1, path, sb);\n         \
+      \   path.remove(path.size() - 1);\n        }\n    }\n\n    public static void\
+      \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n    \
+      \    if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n        int[]\
+      \ arr = new int[n];\n        for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n\
+      \        StringBuilder sb = new StringBuilder();\n        dfs(arr, 0, new ArrayList<>(),\
+      \ sb);\n        System.out.print(sb.toString());\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -202,8 +212,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given `N` (`1 <= N <= 7`) sorted distinct integers, print all `N!` permutations in lexicographical
-    order.
+    Given `N` (`1 <= N <= 7`) sorted distinct integers, print all `N!` permutations
+    in lexicographical order.
 
 
     ## Input Format
@@ -224,48 +234,57 @@ questions:
       # TODO: lexicographical permutations
 
       '
-    c: "#include <stdio.h>\nint main(void) {\n    /* TODO: lexicographical permutations */\n    return\
-      \ 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: lexicographical permutations\n\
-      \    return 0;\n}\n"
-    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
-      \      // TODO: lexicographical permutations\n    }\n}\n"
+    c: "#include <stdio.h>\nint main(void) {\n    /* TODO: lexicographical permutations\
+      \ */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: lexicographical\
+      \ permutations\n    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: lexicographical permutations\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n = int(data[0])\n    arr = [int(x) for x in data[1:1 + n]]\n    used = [False]\
-      \ * n\n    path = []\n    out = []\n    def dfs():\n        if len(path) == n:\n            out.append(\"\
-      \ \".join(str(x) for x in path))\n            return\n        for i in range(n):\n            if\
-      \ not used[i]:\n                used[i] = True\n                path.append(arr[i])\n          \
-      \      dfs()\n                path.pop()\n                used[i] = False\n    dfs()\n    print(\"\
-      \\n\".join(out))\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n\nstatic int arr[10], path[10], used[10], n;\n\nstatic void dfs(int depth)\
-      \ {\n    if (depth == n) {\n        for (int i = 0; i < n; i++) {\n            if (i) printf(\"\
-      \ \");\n            printf(\"%d\", path[i]);\n        }\n        printf(\"\\n\");\n        return;\n\
-      \    }\n    for (int i = 0; i < n; i++) {\n        if (!used[i]) {\n            used[i] = 1;\n \
-      \           path[depth] = arr[i];\n            dfs(depth + 1);\n            used[i] = 0;\n     \
-      \   }\n    }\n}\n\nint main(void) {\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i =\
-      \ 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    dfs(0);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\n\nstatic void dfs(const std::vector<int> &arr, std::vector<bool>\
-      \ &used, std::vector<int> &path) {\n    int n = (int)arr.size();\n    if ((int)path.size() == n)\
-      \ {\n        for (int i = 0; i < n; i++) {\n            if (i) std::cout << \" \";\n           \
-      \ std::cout << path[i];\n        }\n        std::cout << \"\\n\";\n        return;\n    }\n    for\
-      \ (int i = 0; i < n; i++) {\n        if (!used[i]) {\n            used[i] = true;\n            path.push_back(arr[i]);\n\
-      \            dfs(arr, used, path);\n            path.pop_back();\n            used[i] = false;\n\
-      \        }\n    }\n}\n\nint main() {\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    std::vector<int>\
-      \ arr(n), path;\n    std::vector<bool> used(n, false);\n    for (int i = 0; i < n; i++) std::cin\
-      \ >> arr[i];\n    dfs(arr, used, path);\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    static void dfs(int[] arr, boolean[] used,\
-      \ int[] path, int depth, StringBuilder sb) {\n        if (depth == arr.length) {\n            for\
-      \ (int i = 0; i < arr.length; i++) {\n                if (i > 0) sb.append(' ');\n             \
-      \   sb.append(path[i]);\n            }\n            sb.append('\\n');\n            return;\n   \
-      \     }\n        for (int i = 0; i < arr.length; i++) {\n            if (!used[i]) {\n         \
-      \       used[i] = true;\n                path[depth] = arr[i];\n                dfs(arr, used, path,\
-      \ depth + 1, sb);\n                used[i] = false;\n            }\n        }\n    }\n\n    public\
-      \ static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
-      \ return;\n        int n = sc.nextInt();\n        int[] arr = new int[n];\n        for (int i =\
-      \ 0; i < n; i++) arr[i] = sc.nextInt();\n        StringBuilder sb = new StringBuilder();\n     \
-      \   dfs(arr, new boolean[n], new int[n], 0, sb);\n        System.out.print(sb.toString());\n   \
-      \ }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n = int(data[0])\n    arr = [int(x) for\
+      \ x in data[1:1 + n]]\n    used = [False] * n\n    path = []\n    out = []\n\
+      \    def dfs():\n        if len(path) == n:\n            out.append(\" \".join(str(x)\
+      \ for x in path))\n            return\n        for i in range(n):\n        \
+      \    if not used[i]:\n                used[i] = True\n                path.append(arr[i])\n\
+      \                dfs()\n                path.pop()\n                used[i]\
+      \ = False\n    dfs()\n    print(\"\\n\".join(out))\n\nif __name__ == \"__main__\"\
+      :\n    solve()\n"
+    c: "#include <stdio.h>\n\nstatic int arr[10], path[10], used[10], n;\n\nstatic\
+      \ void dfs(int depth) {\n    if (depth == n) {\n        for (int i = 0; i <\
+      \ n; i++) {\n            if (i) printf(\" \");\n            printf(\"%d\", path[i]);\n\
+      \        }\n        printf(\"\\n\");\n        return;\n    }\n    for (int i\
+      \ = 0; i < n; i++) {\n        if (!used[i]) {\n            used[i] = 1;\n  \
+      \          path[depth] = arr[i];\n            dfs(depth + 1);\n            used[i]\
+      \ = 0;\n        }\n    }\n}\n\nint main(void) {\n    if (scanf(\"%d\", &n) !=\
+      \ 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n  \
+      \  dfs(0);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\n\nstatic void dfs(const std::vector<int>\
+      \ &arr, std::vector<bool> &used, std::vector<int> &path) {\n    int n = (int)arr.size();\n\
+      \    if ((int)path.size() == n) {\n        for (int i = 0; i < n; i++) {\n \
+      \           if (i) std::cout << \" \";\n            std::cout << path[i];\n\
+      \        }\n        std::cout << \"\\n\";\n        return;\n    }\n    for (int\
+      \ i = 0; i < n; i++) {\n        if (!used[i]) {\n            used[i] = true;\n\
+      \            path.push_back(arr[i]);\n            dfs(arr, used, path);\n  \
+      \          path.pop_back();\n            used[i] = false;\n        }\n    }\n\
+      }\n\nint main() {\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n   \
+      \ std::vector<int> arr(n), path;\n    std::vector<bool> used(n, false);\n  \
+      \  for (int i = 0; i < n; i++) std::cin >> arr[i];\n    dfs(arr, used, path);\n\
+      \    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    static void dfs(int[] arr,\
+      \ boolean[] used, int[] path, int depth, StringBuilder sb) {\n        if (depth\
+      \ == arr.length) {\n            for (int i = 0; i < arr.length; i++) {\n   \
+      \             if (i > 0) sb.append(' ');\n                sb.append(path[i]);\n\
+      \            }\n            sb.append('\\n');\n            return;\n       \
+      \ }\n        for (int i = 0; i < arr.length; i++) {\n            if (!used[i])\
+      \ {\n                used[i] = true;\n                path[depth] = arr[i];\n\
+      \                dfs(arr, used, path, depth + 1, sb);\n                used[i]\
+      \ = false;\n            }\n        }\n    }\n\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt();\n        int[] arr = new int[n];\n\
+      \        for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n        StringBuilder\
+      \ sb = new StringBuilder();\n        dfs(arr, new boolean[n], new int[n], 0,\
+      \ sb);\n        System.out.print(sb.toString());\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -341,9 +360,9 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given `N` sorted distinct positive integers and a `target`, print all unique non-decreasing combinations
-    summing to `target` (each candidate may be used unlimited times) in lexicographical order, or `NONE`
-    if impossible.
+    Given `N` sorted distinct positive integers and a `target`, print all unique non-decreasing
+    combinations summing to `target` (each candidate may be used unlimited times)
+    in lexicographical order, or `NONE` if impossible.
 
 
     ## Input Format
@@ -364,48 +383,59 @@ questions:
       # TODO: Combination Sum backtracking
 
       '
-    c: "#include <stdio.h>\nint main(void) {\n    /* TODO: Combination Sum */\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: Combination Sum\n    return\
-      \ 0;\n}\n"
-    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
-      \      // TODO: Combination Sum\n    }\n}\n"
+    c: "#include <stdio.h>\nint main(void) {\n    /* TODO: Combination Sum */\n  \
+      \  return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: Combination\
+      \ Sum\n    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: Combination Sum\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n, target = int(data[0]), int(data[1])\n    arr = [int(x) for x in data[2:2 + n]]\n\
-      \    path = []\n    out = []\n    def dfs(start, rem):\n        if rem == 0:\n            out.append(\"\
-      \ \".join(str(x) for x in path))\n            return\n        for i in range(start, n):\n      \
-      \      if arr[i] > rem:\n                break\n            path.append(arr[i])\n            dfs(i,\
-      \ rem - arr[i])\n            path.pop()\n    dfs(0, target)\n    print(\"\\n\".join(out) if out\
-      \ else \"NONE\")\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n\nstatic int arr[32], path[128], n, found;\n\nstatic void dfs(int start, int\
-      \ rem, int depth) {\n    if (rem == 0) {\n        found = 1;\n        for (int i = 0; i < depth;\
-      \ i++) {\n            if (i) printf(\" \");\n            printf(\"%d\", path[i]);\n        }\n \
-      \       printf(\"\\n\");\n        return;\n    }\n    for (int i = start; i < n; i++) {\n      \
-      \  if (arr[i] > rem) break;\n        path[depth] = arr[i];\n        dfs(i, rem - arr[i], depth +\
-      \ 1);\n    }\n}\n\nint main(void) {\n    int target = 0;\n    if (scanf(\"%d %d\", &n, &target)\
-      \ != 2) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    found = 0;\n   \
-      \ dfs(0, target, 0);\n    if (!found) printf(\"NONE\\n\");\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\n\nstatic void dfs(const std::vector<int> &arr, int start,\
-      \ int rem, std::vector<int> &path, bool &found) {\n    if (rem == 0) {\n        found = true;\n\
-      \        for (size_t i = 0; i < path.size(); i++) {\n            if (i) std::cout << \" \";\n  \
-      \          std::cout << path[i];\n        }\n        std::cout << \"\\n\";\n        return;\n  \
-      \  }\n    for (int i = start; i < (int)arr.size(); i++) {\n        if (arr[i] > rem) break;\n  \
-      \      path.push_back(arr[i]);\n        dfs(arr, i, rem - arr[i], path, found);\n        path.pop_back();\n\
-      \    }\n}\n\nint main() {\n    int n = 0, target = 0;\n    if (!(std::cin >> n >> target)) return\
-      \ 0;\n    std::vector<int> arr(n), path;\n    for (int i = 0; i < n; i++) std::cin >> arr[i];\n\
-      \    bool found = false;\n    dfs(arr, 0, target, path, found);\n    if (!found) std::cout << \"\
-      NONE\\n\";\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    static void dfs(int[] arr, int start, int rem,\
-      \ List<Integer> path, StringBuilder sb) {\n        if (rem == 0) {\n            for (int i = 0;\
-      \ i < path.size(); i++) {\n                if (i > 0) sb.append(' ');\n                sb.append(path.get(i));\n\
-      \            }\n            sb.append('\\n');\n            return;\n        }\n        for (int\
-      \ i = start; i < arr.length; i++) {\n            if (arr[i] > rem) break;\n            path.add(arr[i]);\n\
-      \            dfs(arr, i, rem - arr[i], path, sb);\n            path.remove(path.size() - 1);\n \
-      \       }\n    }\n\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
-      \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(), target = sc.nextInt();\n \
-      \       int[] arr = new int[n];\n        for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n  \
-      \      StringBuilder sb = new StringBuilder();\n        dfs(arr, 0, target, new ArrayList<>(), sb);\n\
-      \        System.out.print(sb.length() > 0 ? sb.toString() : \"NONE\\n\");\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n, target = int(data[0]), int(data[1])\n\
+      \    arr = [int(x) for x in data[2:2 + n]]\n    path = []\n    out = []\n  \
+      \  def dfs(start, rem):\n        if rem == 0:\n            out.append(\" \"\
+      .join(str(x) for x in path))\n            return\n        for i in range(start,\
+      \ n):\n            if arr[i] > rem:\n                break\n            path.append(arr[i])\n\
+      \            dfs(i, rem - arr[i])\n            path.pop()\n    dfs(0, target)\n\
+      \    print(\"\\n\".join(out) if out else \"NONE\")\n\nif __name__ == \"__main__\"\
+      :\n    solve()\n"
+    c: "#include <stdio.h>\n\nstatic int arr[32], path[128], n, found;\n\nstatic void\
+      \ dfs(int start, int rem, int depth) {\n    if (rem == 0) {\n        found =\
+      \ 1;\n        for (int i = 0; i < depth; i++) {\n            if (i) printf(\"\
+      \ \");\n            printf(\"%d\", path[i]);\n        }\n        printf(\"\\\
+      n\");\n        return;\n    }\n    for (int i = start; i < n; i++) {\n     \
+      \   if (arr[i] > rem) break;\n        path[depth] = arr[i];\n        dfs(i,\
+      \ rem - arr[i], depth + 1);\n    }\n}\n\nint main(void) {\n    int target =\
+      \ 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return 0;\n    for (int i\
+      \ = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    found = 0;\n    dfs(0, target,\
+      \ 0);\n    if (!found) printf(\"NONE\\n\");\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\n\nstatic void dfs(const std::vector<int>\
+      \ &arr, int start, int rem, std::vector<int> &path, bool &found) {\n    if (rem\
+      \ == 0) {\n        found = true;\n        for (size_t i = 0; i < path.size();\
+      \ i++) {\n            if (i) std::cout << \" \";\n            std::cout << path[i];\n\
+      \        }\n        std::cout << \"\\n\";\n        return;\n    }\n    for (int\
+      \ i = start; i < (int)arr.size(); i++) {\n        if (arr[i] > rem) break;\n\
+      \        path.push_back(arr[i]);\n        dfs(arr, i, rem - arr[i], path, found);\n\
+      \        path.pop_back();\n    }\n}\n\nint main() {\n    int n = 0, target =\
+      \ 0;\n    if (!(std::cin >> n >> target)) return 0;\n    std::vector<int> arr(n),\
+      \ path;\n    for (int i = 0; i < n; i++) std::cin >> arr[i];\n    bool found\
+      \ = false;\n    dfs(arr, 0, target, path, found);\n    if (!found) std::cout\
+      \ << \"NONE\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    static void dfs(int[] arr,\
+      \ int start, int rem, List<Integer> path, StringBuilder sb) {\n        if (rem\
+      \ == 0) {\n            for (int i = 0; i < path.size(); i++) {\n           \
+      \     if (i > 0) sb.append(' ');\n                sb.append(path.get(i));\n\
+      \            }\n            sb.append('\\n');\n            return;\n       \
+      \ }\n        for (int i = start; i < arr.length; i++) {\n            if (arr[i]\
+      \ > rem) break;\n            path.add(arr[i]);\n            dfs(arr, i, rem\
+      \ - arr[i], path, sb);\n            path.remove(path.size() - 1);\n        }\n\
+      \    }\n\n    public static void main(String[] args) {\n        Scanner sc =\
+      \ new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
+      \ n = sc.nextInt(), target = sc.nextInt();\n        int[] arr = new int[n];\n\
+      \        for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n        StringBuilder\
+      \ sb = new StringBuilder();\n        dfs(arr, 0, target, new ArrayList<>(),\
+      \ sb);\n        System.out.print(sb.length() > 0 ? sb.toString() : \"NONE\\\
+      n\");\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -475,8 +505,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given `N` (`1 <= N <= 12`), count the total number of valid ways to place `N` non-attacking queens
-    on an `N x N` chessboard.
+    Given `N` (`1 <= N <= 12`), count the total number of valid ways to place `N`
+    non-attacking queens on an `N x N` chessboard.
 
 
     ## Input Format
@@ -495,39 +525,49 @@ questions:
       # TODO: N-Queens placement counter
 
       '
-    c: "#include <stdio.h>\nint main(void) {\n    /* TODO: N-Queens */\n    return 0;\n}\n"
-    cpp: "#include <iostream>\nint main() {\n    // TODO: N-Queens\n    return 0;\n}\n"
-    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
-      \      // TODO: N-Queens\n    }\n}\n"
+    c: "#include <stdio.h>\nint main(void) {\n    /* TODO: N-Queens */\n    return\
+      \ 0;\n}\n"
+    cpp: "#include <iostream>\nint main() {\n    // TODO: N-Queens\n    return 0;\n\
+      }\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: N-Queens\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n = int(data[0])\n    cols = [False] * n\n    d1 = [False] * (2 * n)\n    d2 = [False]\
-      \ * (2 * n)\n    ans = 0\n    def dfs(r):\n        nonlocal ans\n        if r == n:\n          \
-      \  ans += 1\n            return\n        for c in range(n):\n            i1, i2 = r - c + n, r +\
-      \ c\n            if not cols[c] and not d1[i1] and not d2[i2]:\n                cols[c] = d1[i1]\
-      \ = d2[i2] = True\n                dfs(r + 1)\n                cols[c] = d1[i1] = d2[i2] = False\n\
-      \    dfs(0)\n    print(ans)\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n\nstatic int n, ans;\nstatic int cols[16], d1[32], d2[32];\n\nstatic void\
-      \ dfs(int r) {\n    if (r == n) { ans++; return; }\n    for (int c = 0; c < n; c++) {\n        int\
-      \ i1 = r - c + n, i2 = r + c;\n        if (!cols[c] && !d1[i1] && !d2[i2]) {\n            cols[c]\
-      \ = d1[i1] = d2[i2] = 1;\n            dfs(r + 1);\n            cols[c] = d1[i1] = d2[i2] = 0;\n\
-      \        }\n    }\n}\n\nint main(void) {\n    if (scanf(\"%d\", &n) != 1) return 0;\n    ans = 0;\n\
-      \    dfs(0);\n    printf(\"%d\\n\", ans);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n\nstatic int n, ans;\nstatic bool cols[16], d1[32], d2[32];\n\nstatic void\
-      \ dfs(int r) {\n    if (r == n) { ans++; return; }\n    for (int c = 0; c < n; c++) {\n        int\
-      \ i1 = r - c + n, i2 = r + c;\n        if (!cols[c] && !d1[i1] && !d2[i2]) {\n            cols[c]\
-      \ = d1[i1] = d2[i2] = true;\n            dfs(r + 1);\n            cols[c] = d1[i1] = d2[i2] = false;\n\
-      \        }\n    }\n}\n\nint main() {\n    if (!(std::cin >> n)) return 0;\n    ans = 0;\n    dfs(0);\n\
-      \    std::cout << ans << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    static int n, ans;\n    static boolean[] cols,\
-      \ d1, d2;\n\n    static void dfs(int r) {\n        if (r == n) { ans++; return; }\n        for (int\
-      \ c = 0; c < n; c++) {\n            int i1 = r - c + n, i2 = r + c;\n            if (!cols[c] &&\
-      \ !d1[i1] && !d2[i2]) {\n                cols[c] = d1[i1] = d2[i2] = true;\n                dfs(r\
-      \ + 1);\n                cols[c] = d1[i1] = d2[i2] = false;\n            }\n        }\n    }\n\n\
-      \    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n  \
-      \      if (!sc.hasNextInt()) return;\n        n = sc.nextInt();\n        cols = new boolean[n];\n\
-      \        d1 = new boolean[2 * n];\n        d2 = new boolean[2 * n];\n        ans = 0;\n        dfs(0);\n\
-      \        System.out.println(ans);\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n = int(data[0])\n    cols = [False] * n\n\
+      \    d1 = [False] * (2 * n)\n    d2 = [False] * (2 * n)\n    ans = 0\n    def\
+      \ dfs(r):\n        nonlocal ans\n        if r == n:\n            ans += 1\n\
+      \            return\n        for c in range(n):\n            i1, i2 = r - c\
+      \ + n, r + c\n            if not cols[c] and not d1[i1] and not d2[i2]:\n  \
+      \              cols[c] = d1[i1] = d2[i2] = True\n                dfs(r + 1)\n\
+      \                cols[c] = d1[i1] = d2[i2] = False\n    dfs(0)\n    print(ans)\n\
+      \nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n\nstatic int n, ans;\nstatic int cols[16], d1[32], d2[32];\n\
+      \nstatic void dfs(int r) {\n    if (r == n) { ans++; return; }\n    for (int\
+      \ c = 0; c < n; c++) {\n        int i1 = r - c + n, i2 = r + c;\n        if\
+      \ (!cols[c] && !d1[i1] && !d2[i2]) {\n            cols[c] = d1[i1] = d2[i2]\
+      \ = 1;\n            dfs(r + 1);\n            cols[c] = d1[i1] = d2[i2] = 0;\n\
+      \        }\n    }\n}\n\nint main(void) {\n    if (scanf(\"%d\", &n) != 1) return\
+      \ 0;\n    ans = 0;\n    dfs(0);\n    printf(\"%d\\n\", ans);\n    return 0;\n\
+      }\n"
+    cpp: "#include <iostream>\n\nstatic int n, ans;\nstatic bool cols[16], d1[32],\
+      \ d2[32];\n\nstatic void dfs(int r) {\n    if (r == n) { ans++; return; }\n\
+      \    for (int c = 0; c < n; c++) {\n        int i1 = r - c + n, i2 = r + c;\n\
+      \        if (!cols[c] && !d1[i1] && !d2[i2]) {\n            cols[c] = d1[i1]\
+      \ = d2[i2] = true;\n            dfs(r + 1);\n            cols[c] = d1[i1] =\
+      \ d2[i2] = false;\n        }\n    }\n}\n\nint main() {\n    if (!(std::cin >>\
+      \ n)) return 0;\n    ans = 0;\n    dfs(0);\n    std::cout << ans << \"\\n\"\
+      ;\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    static int n, ans;\n  \
+      \  static boolean[] cols, d1, d2;\n\n    static void dfs(int r) {\n        if\
+      \ (r == n) { ans++; return; }\n        for (int c = 0; c < n; c++) {\n     \
+      \       int i1 = r - c + n, i2 = r + c;\n            if (!cols[c] && !d1[i1]\
+      \ && !d2[i2]) {\n                cols[c] = d1[i1] = d2[i2] = true;\n       \
+      \         dfs(r + 1);\n                cols[c] = d1[i1] = d2[i2] = false;\n\
+      \            }\n        }\n    }\n\n    public static void main(String[] args)\
+      \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        n = sc.nextInt();\n        cols = new boolean[n];\n     \
+      \   d1 = new boolean[2 * n];\n        d2 = new boolean[2 * n];\n        ans\
+      \ = 0;\n        dfs(0);\n        System.out.println(ans);\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -572,19 +612,22 @@ arena_challenges:
   skill_tags:
   - choice-explore-rollback
   - reusable-candidate-index
-  prompt: This Python subset generator appends `arr[i]` to `path` before recursing but forgets `path.pop()`
-    on return, leaking earlier branches into sibling subsets.
+  prompt: This Python subset generator appends `arr[i]` to `path` before recursing
+    but forgets `path.pop()` on return, leaking earlier branches into sibling subsets.
   language: python
-  buggy_code: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    n = int(data[0])\n\
-    \    arr = [int(x) for x in data[1:1 + n]]\n    path = []\n    out = []\n    def dfs(start):\n   \
-    \     out.append(\" \".join(str(x) for x in path) if path else \"EMPTY\")\n        for i in range(start,\
-    \ n):\n            path.append(arr[i])\n            dfs(i + 1)\n    dfs(0)\n    print(\"\\n\".join(out))\n\
-    \nif __name__ == \"__main__\":\n    solve()\n"
-  reference_patch: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    n = int(data[0])\n\
-    \    arr = [int(x) for x in data[1:1 + n]]\n    path = []\n    out = []\n    def dfs(start):\n   \
-    \     out.append(\" \".join(str(x) for x in path) if path else \"EMPTY\")\n        for i in range(start,\
-    \ n):\n            path.append(arr[i])\n            dfs(i + 1)\n            path.pop()\n    dfs(0)\n\
-    \    print(\"\\n\".join(out))\n\nif __name__ == \"__main__\":\n    solve()\n"
+  buggy_code: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n \
+    \   n = int(data[0])\n    arr = [int(x) for x in data[1:1 + n]]\n    path = []\n\
+    \    out = []\n    def dfs(start):\n        out.append(\" \".join(str(x) for x\
+    \ in path) if path else \"EMPTY\")\n        for i in range(start, n):\n      \
+    \      path.append(arr[i])\n            dfs(i + 1)\n    dfs(0)\n    print(\"\\\
+    n\".join(out))\n\nif __name__ == \"__main__\":\n    solve()\n"
+  reference_patch: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n\
+    \    n = int(data[0])\n    arr = [int(x) for x in data[1:1 + n]]\n    path = []\n\
+    \    out = []\n    def dfs(start):\n        out.append(\" \".join(str(x) for x\
+    \ in path) if path else \"EMPTY\")\n        for i in range(start, n):\n      \
+    \      path.append(arr[i])\n            dfs(i + 1)\n            path.pop()\n \
+    \   dfs(0)\n    print(\"\\n\".join(out))\n\nif __name__ == \"__main__\":\n   \
+    \ solve()\n"
   sample_input: '2
 
     1 2
@@ -597,8 +640,8 @@ arena_challenges:
     1 2
 
     2'
-  explanation: Pop the last element from `path` after `dfs(i + 1)` returns to restore state for sibling
-    branches.
+  explanation: Pop the last element from `path` after `dfs(i + 1)` returns to restore
+    state for sibling branches.
   time_limit_seconds: 45
   test_cases:
   - stdin: '2
@@ -639,32 +682,48 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '1
+
+      42
+
+      '
+    expected_stdout: 'EMPTY
+
+      42
+
+      '
+    is_hidden: true
 - challenge_id: bt-nqueens-missing-antidiag
   title: Fix N-Queens Missing Anti-Diagonal Check
   difficulty_beta: 1.7
   skill_tags:
   - diagonal-constraint-mask
   - branch-pruning
-  prompt: This C++20 N-Queens solver checks columns and main diagonals (`r - c + n`) but omits anti-diagonals
-    (`r + c`), overcounting invalid boards. Add the anti-diagonal constraint.
+  prompt: This C++20 N-Queens solver checks columns and main diagonals (`r - c + n`)
+    but omits anti-diagonals (`r + c`), overcounting invalid boards. Add the anti-diagonal
+    constraint.
   language: cpp
-  buggy_code: "#include <iostream>\n\nstatic int n, ans;\nstatic bool cols[16], d1[32];\n\nstatic void\
-    \ dfs(int r) {\n    if (r == n) { ans++; return; }\n    for (int c = 0; c < n; c++) {\n        int\
-    \ i1 = r - c + n;\n        if (!cols[c] && !d1[i1]) {\n            cols[c] = d1[i1] = true;\n    \
-    \        dfs(r + 1);\n            cols[c] = d1[i1] = false;\n        }\n    }\n}\n\nint main() {\n\
-    \    if (!(std::cin >> n)) return 0;\n    ans = 0;\n    dfs(0);\n    std::cout << ans << \"\\n\";\n\
-    \    return 0;\n}\n"
-  reference_patch: "#include <iostream>\n\nstatic int n, ans;\nstatic bool cols[16], d1[32], d2[32];\n\
-    \nstatic void dfs(int r) {\n    if (r == n) { ans++; return; }\n    for (int c = 0; c < n; c++) {\n\
-    \        int i1 = r - c + n, i2 = r + c;\n        if (!cols[c] && !d1[i1] && !d2[i2]) {\n        \
-    \    cols[c] = d1[i1] = d2[i2] = true;\n            dfs(r + 1);\n            cols[c] = d1[i1] = d2[i2]\
-    \ = false;\n        }\n    }\n}\n\nint main() {\n    if (!(std::cin >> n)) return 0;\n    ans = 0;\n\
-    \    dfs(0);\n    std::cout << ans << \"\\n\";\n    return 0;\n}\n"
+  buggy_code: "#include <iostream>\n\nstatic int n, ans;\nstatic bool cols[16], d1[32];\n\
+    \nstatic void dfs(int r) {\n    if (r == n) { ans++; return; }\n    for (int c\
+    \ = 0; c < n; c++) {\n        int i1 = r - c + n;\n        if (!cols[c] && !d1[i1])\
+    \ {\n            cols[c] = d1[i1] = true;\n            dfs(r + 1);\n         \
+    \   cols[c] = d1[i1] = false;\n        }\n    }\n}\n\nint main() {\n    if (!(std::cin\
+    \ >> n)) return 0;\n    ans = 0;\n    dfs(0);\n    std::cout << ans << \"\\n\"\
+    ;\n    return 0;\n}\n"
+  reference_patch: "#include <iostream>\n\nstatic int n, ans;\nstatic bool cols[16],\
+    \ d1[32], d2[32];\n\nstatic void dfs(int r) {\n    if (r == n) { ans++; return;\
+    \ }\n    for (int c = 0; c < n; c++) {\n        int i1 = r - c + n, i2 = r + c;\n\
+    \        if (!cols[c] && !d1[i1] && !d2[i2]) {\n            cols[c] = d1[i1] =\
+    \ d2[i2] = true;\n            dfs(r + 1);\n            cols[c] = d1[i1] = d2[i2]\
+    \ = false;\n        }\n    }\n}\n\nint main() {\n    if (!(std::cin >> n)) return\
+    \ 0;\n    ans = 0;\n    dfs(0);\n    std::cout << ans << \"\\n\";\n    return\
+    \ 0;\n}\n"
   sample_input: '4
 
     '
   expected_output: '2'
-  explanation: Track anti-diagonals `d2[r + c]` alongside columns and main diagonals `d1[r - c + n]`.
+  explanation: Track anti-diagonals `d2[r + c]` alongside columns and main diagonals
+    `d1[r - c + n]`.
   time_limit_seconds: 45
   test_cases:
   - stdin: '4
@@ -678,6 +737,169 @@ arena_challenges:
 
       '
     expected_stdout: '10
+
+      '
+    is_hidden: true
+  - stdin: '6
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: true
+- challenge_id: bt-perm-used-reset
+  title: Permutation Count Missing Unmark
+  difficulty_beta: 0.5
+  skill_tags:
+  - choice-explore-rollback
+  - lexicographical-branching
+  prompt: Fix the Python permutation generator so `used[i]` is reset to `False` after
+    returning from recursion.
+  language: python
+  buggy_code: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn = d[0];\
+    \ a = sorted(d[1:1+n])\nused = [False]*n; cur = []; out = []\ndef bt():\n    if\
+    \ len(cur) == n: out.append(' '.join(map(str, cur))); return\n    for i in range(n):\n\
+    \        if used[i]: continue\n        used[i] = True; cur.append(a[i])\n    \
+    \    bt()\n        cur.pop()\nbt()\nprint(len(out))\n"
+  reference_patch: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn =\
+    \ d[0]; a = sorted(d[1:1+n])\nused = [False]*n; cur = []; out = []\ndef bt():\n\
+    \    if len(cur) == n: out.append(' '.join(map(str, cur))); return\n    for i\
+    \ in range(n):\n        if used[i]: continue\n        used[i] = True; cur.append(a[i])\n\
+    \        bt()\n        cur.pop(); used[i] = False\nbt()\nprint(len(out))\n"
+  sample_input: '3
+
+    1 2 3
+
+    '
+  expected_output: '6'
+  explanation: Reset `used[i] = False` after exploring child branches so `a[i]` is
+    reusable in sibling permutations.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      1 2 3 4
+
+      '
+    expected_stdout: '24
+
+      '
+    is_hidden: true
+  - stdin: '1
+
+      9
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: true
+- challenge_id: bt-combo-sum-reuse-index
+  title: Combination Sum Unbounded Index Advance
+  difficulty_beta: 0.6
+  skill_tags:
+  - reusable-candidate-index
+  - branch-pruning
+  prompt: Fix the C++20 Combination Sum counter (where each candidate may be reused
+    infinitely) so recursion keeps `i` rather than forcing `i + 1`.
+  language: cpp
+  buggy_code: "#include <iostream>\n#include <vector>\nint n, target, ans=0; std::vector<int>\
+    \ c;\nvoid dfs(int idx, int rem){\n    if(rem==0){ ++ans; return; }\n    if(rem<0)\
+    \ return;\n    for(int i=idx;i<n;++i) dfs(i+1, rem-c[i]);\n}\nint main(){ std::cin>>n>>target;\
+    \ c.resize(n); for(int i=0;i<n;++i) std::cin>>c[i]; dfs(0, target); std::cout<<ans<<\"\
+    \\n\"; }\n"
+  reference_patch: "#include <iostream>\n#include <vector>\nint n, target, ans=0;\
+    \ std::vector<int> c;\nvoid dfs(int idx, int rem){\n    if(rem==0){ ++ans; return;\
+    \ }\n    if(rem<0) return;\n    for(int i=idx;i<n;++i) dfs(i, rem-c[i]);\n}\n\
+    int main(){ std::cin>>n>>target; c.resize(n); for(int i=0;i<n;++i) std::cin>>c[i];\
+    \ dfs(0, target); std::cout<<ans<<\"\\n\"; }\n"
+  sample_input: '3 7
+
+    2 3 6
+
+    '
+  expected_output: '1'
+  explanation: Pass `i` (not `i + 1`) to allow reusing the same coin/candidate multiple
+    times without duplicate permutations.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '3 7
+
+      2 3 6
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '2 4
+
+      2 4
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: true
+  - stdin: '3 5
+
+      2 3 5
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: true
+- challenge_id: bt-paren-close-bound
+  title: Generate Parentheses Close Count Guard
+  difficulty_beta: 0.5
+  skill_tags:
+  - branch-pruning
+  - choice-explore-rollback
+  prompt: Fix the Python balanced-parentheses counter so `')'` is only appended when
+    `close_cnt < open_cnt` (never exceeding `open_cnt`).
+  language: python
+  buggy_code: "import sys\nn = int(sys.stdin.read().strip())\nres = []\ndef bt(s,\
+    \ op, cl):\n    if len(s) == 2*n: res.append(s); return\n    if op < n: bt(s +\
+    \ '(', op + 1, cl)\n    if cl < n: bt(s + ')', op, cl + 1)\nbt('', 0, 0)\nprint(len(res))\n"
+  reference_patch: "import sys\nn = int(sys.stdin.read().strip())\nres = []\ndef bt(s,\
+    \ op, cl):\n    if len(s) == 2*n: res.append(s); return\n    if op < n: bt(s +\
+    \ '(', op + 1, cl)\n    if cl < op: bt(s + ')', op, cl + 1)\nbt('', 0, 0)\nprint(len(res))\n"
+  sample_input: '3
+
+    '
+  expected_output: '5'
+  explanation: Checking `cl < op` guarantees every closing parenthesis matches an
+    earlier opening one.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '3
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: true
+  - stdin: '4
+
+      '
+    expected_stdout: '14
 
       '
     is_hidden: true

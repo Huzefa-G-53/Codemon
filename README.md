@@ -125,10 +125,11 @@ Runs automatically against an isolated `codemon_test` PostgreSQL database (confi
 
 ```bash
 cd backend
+.venv/bin/alembic check
 .venv/bin/pytest -q --tb=short
 ```
 
-Includes security, authorization, IDOR, rate-limit, and resilience regression checks in [backend/tests/test_security_regression.py](backend/tests/test_security_regression.py).
+Includes security, authorization, IDOR, rate-limit, guest-cleanup, and resilience regression checks in [backend/tests/test_security_regression.py](backend/tests/test_security_regression.py).
 
 ### Frontend
 
@@ -138,6 +139,7 @@ npx tsc --noEmit
 npm run lint
 npm test
 npm run build
+npm run test:e2e   # Optional Playwright E2E smoke suite (requires API + built app)
 ```
 
 CI checks both backend and frontend workflows on push/PR to `main` in [.github/workflows/ci.yml](.github/workflows/ci.yml).

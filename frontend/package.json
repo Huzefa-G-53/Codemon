@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/__tests__/lessonBeatDeckSync.test.ts src/__tests__/speechLifecycle.test.ts src/__tests__/webAudioStreamPlayer.test.ts"
+    "test": "node --experimental-strip-types --test src/__tests__/apiClient.test.ts src/__tests__/authStore.test.ts src/__tests__/workspaceStore.test.ts src/__tests__/lessonBeatDeckSync.test.ts src/__tests__/speechLifecycle.test.ts src/__tests__/webAudioStreamPlayer.test.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.4",
@@ -27,6 +28,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",

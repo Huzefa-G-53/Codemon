@@ -47,8 +47,8 @@ Codemon pairs an **editorial developer studio** with a **high-craft collectible 
 ## Typography (Offline-Safe Local Stacks)
 
 Defined in `frontend/src/app/globals.css` (`:root` + `@theme inline`) without `next/font/google`:
-- `--font-jakarta`: `'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif` (`font-sans`)
-- `--font-jetbrains`: `'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace` (`font-mono`)
+- `--font-inter`: `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif` (`font-sans`)
+- `--font-jetbrains-mono`: `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace` (`font-mono`)
 
 ### Scale
 - **Display Hero:** `text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.04]`

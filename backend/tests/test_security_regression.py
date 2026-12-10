@@ -536,3 +536,72 @@ async def test_daily_review_single_attempt_and_battle_draw_409() -> None:
             await db.execute(delete(User).where(User.id == uid))
             await db.commit()
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_cleanup_stale_guests_deletes_only_expired_guests() -> None:
+    """Verify cleanup_stale_guests removes old anonymous guests while keeping fresh guests and registered accounts."""
+    from datetime import timedelta
+    from app.services.guest_cleanup import cleanup_stale_guests
+
+    now = datetime.now(timezone.utc)
+    stale_guest_id = uuid.uuid4()
+    fresh_guest_id = uuid.uuid4()
+    registered_id = uuid.uuid4()
+
+    engine = create_async_engine(settings.DATABASE_URL)
+    sf = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with sf() as db:
+            db.add(
+                User(
+                    id=stale_guest_id,
+                    username=f"stale_g_{stale_guest_id.hex[:8]}",
+                    email=f"sg_{stale_guest_id.hex[:8]}@example.com",
+                    is_guest=True,
+                    created_at=now - timedelta(days=10),
+                )
+            )
+            db.add(
+                User(
+                    id=fresh_guest_id,
+                    username=f"fresh_g_{fresh_guest_id.hex[:8]}",
+                    email=f"fg_{fresh_guest_id.hex[:8]}@example.com",
+                    is_guest=True,
+                    created_at=now - timedelta(hours=2),
+                )
+            )
+            db.add(
+                User(
+                    id=registered_id,
+                    username=f"reg_old_{registered_id.hex[:8]}",
+                    email=f"ro_{registered_id.hex[:8]}@example.com",
+                    is_guest=False,
+                    created_at=now - timedelta(days=30),
+                )
+            )
+            await db.commit()
+
+        async with sf() as db:
+            removed = await cleanup_stale_guests(db, max_age_hours=168, now=now)
+            assert removed >= 1
+
+        async with sf() as check_db:
+            remaining = set(
+                (
+                    await check_db.execute(
+                        select(User.id).where(User.id.in_([stale_guest_id, fresh_guest_id, registered_id]))
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert stale_guest_id not in remaining
+            assert fresh_guest_id in remaining
+            assert registered_id in remaining
+    finally:
+        async with sf() as db:
+            await db.execute(delete(User).where(User.id.in_([stale_guest_id, fresh_guest_id, registered_id])))
+            await db.commit()
+        await engine.dispose()
+

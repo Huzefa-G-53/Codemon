@@ -1,7 +1,7 @@
 slug: stacks
 title: Stacks & Monotonic Stack Patterns
-description: LIFO discipline for nested syntax validation, expression evaluation, O(1) min tracking, and
-  next-greater queries.
+description: LIFO discipline for nested syntax validation, expression evaluation,
+  O(1) min tracking, and next-greater queries.
 tier: 4
 concept_type: pointer_data_structures
 prerequisites:
@@ -17,30 +17,36 @@ video_title: null
 lecture_markdown: '# Stacks & Monotonic Patterns
 
 
-  A stack enforces Last-In, First-Out (LIFO) access in $O(1)$ amortized time per push and pop.
+  A stack enforces Last-In, First-Out (LIFO) access in $O(1)$ amortized time per push
+  and pop.
 
 
   ## Key Invariants
 
-  1. **Underflow Guard:** Always verify `!stack.empty()` before reading `top()` or calling `pop()`.
+  1. **Underflow Guard:** Always verify `!stack.empty()` before reading `top()` or
+  calling `pop()`.
 
-  2. **Bracket & Expression Matching:** Push opening tokens (or operands); on a closing token, verify
-  the stack is non-empty and its top matches the expected opener.
+  2. **Bracket & Expression Matching:** Push opening tokens (or operands); on a closing
+  token, verify the stack is non-empty and its top matches the expected opener.
 
-  3. **Monotonic Stack:** Pop elements that violate the monotonic order when inserting index `i`; each
-  element is pushed once and popped at most once, yielding $O(n)$ total time.
+  3. **Monotonic Stack:** Pop elements that violate the monotonic order when inserting
+  index `i`; each element is pushed once and popped at most once, yielding $O(n)$
+  total time.
 
 
   ## Common Pitfalls
 
-  - Returning `true` for unmatched opening delimiters left on the stack at the end of input.
+  - Returning `true` for unmatched opening delimiters left on the stack at the end
+  of input.
 
   - Pushing values instead of indices when distance/span calculations are required.
 
   '
 common_pitfalls:
-- Calling `top()` or `pop()` on an empty stack when encountering an unmatched closing delimiter
-- Pushing values instead of indices onto a monotonic stack, breaking duplicate-element resolution
+- Calling `top()` or `pop()` on an empty stack when encountering an unmatched closing
+  delimiter
+- Pushing values instead of indices onto a monotonic stack, breaking duplicate-element
+  resolution
 - Forgetting to check that the stack is empty at the end of bracket validation
 questions:
 - id: stacks-q1
@@ -57,8 +63,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given a string consisting of `()[]{}`, print `VALID` if every opening bracket is closed in the correct
-    LIFO order, otherwise print `INVALID`.
+    Given a string consisting of `()[]{}`, print `VALID` if every opening bracket
+    is closed in the correct LIFO order, otherwise print `INVALID`.
 
 
     ## Input Format
@@ -79,43 +85,53 @@ questions:
       print("INVALID")
 
       '
-    c: "#include <stdio.h>\n#include <string.h>\nint main(void) {\n    char s[4096];\n    if (scanf(\"\
-      %4095s\", s) != 1) return 0;\n    // TODO: validate brackets using a stack\n    printf(\"INVALID\\\
-      n\");\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <stack>\n#include <string>\nint main() {\n    std::string s;\n\
-      \    if (!(std::cin >> s)) return 0;\n    // TODO: validate brackets using std::stack\n    std::cout\
-      \ << \"INVALID\\n\";\n    return 0;\n}\n"
-    java: "import java.util.ArrayDeque;\nimport java.util.Scanner;\npublic class Main {\n    public static\
-      \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNext())\
-      \ return;\n        String s = sc.next();\n        // TODO: validate brackets using ArrayDeque\n\
-      \        System.out.println(\"INVALID\");\n    }\n}\n"
+    c: "#include <stdio.h>\n#include <string.h>\nint main(void) {\n    char s[4096];\n\
+      \    if (scanf(\"%4095s\", s) != 1) return 0;\n    // TODO: validate brackets\
+      \ using a stack\n    printf(\"INVALID\\n\");\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <stack>\n#include <string>\nint main() {\n\
+      \    std::string s;\n    if (!(std::cin >> s)) return 0;\n    // TODO: validate\
+      \ brackets using std::stack\n    std::cout << \"INVALID\\n\";\n    return 0;\n\
+      }\n"
+    java: "import java.util.ArrayDeque;\nimport java.util.Scanner;\npublic class Main\
+      \ {\n    public static void main(String[] args) {\n        Scanner sc = new\
+      \ Scanner(System.in);\n        if (!sc.hasNext()) return;\n        String s\
+      \ = sc.next();\n        // TODO: validate brackets using ArrayDeque\n      \
+      \  System.out.println(\"INVALID\");\n    }\n}\n"
   reference_solution_json:
-    python: "s = input().strip()\npairs = {')': '(', ']': '[', '}': '{'}\nst = []\nok = True\nfor ch in\
-      \ s:\n    if ch in '([{': st.append(ch)\n    elif not st or st[-1] != pairs.get(ch): ok = False;\
-      \ break\n    else: st.pop()\nprint(\"VALID\" if ok and not st else \"INVALID\")\n"
-    c: "#include <stdio.h>\n#include <string.h>\nint main(void) {\n    char s[4096], st[4096];\n    if\
-      \ (scanf(\"%4095s\", s) != 1) return 0;\n    int top = 0, ok = 1, n = (int)strlen(s);\n    for (int\
-      \ i = 0; i < n; i++) {\n        char c = s[i];\n        if (c == '(' || c == '[' || c == '{') st[top++]\
-      \ = c;\n        else {\n            if (top == 0) { ok = 0; break; }\n            char o = st[--top];\n\
-      \            if ((c == ')' && o != '(') || (c == ']' && o != '[') || (c == '}' && o != '{')) {\n\
-      \                ok = 0; break;\n            }\n        }\n    }\n    printf(\"%s\\n\", (ok && top\
-      \ == 0) ? \"VALID\" : \"INVALID\");\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <stack>\n#include <string>\nint main() {\n    std::string s;\n\
-      \    if (!(std::cin >> s)) return 0;\n    std::stack<char> st;\n    bool ok = true;\n    for (char\
-      \ c : s) {\n        if (c == '(' || c == '[' || c == '{') st.push(c);\n        else {\n        \
-      \    if (st.empty()) { ok = false; break; }\n            char o = st.top(); st.pop();\n        \
-      \    if ((c == ')' && o != '(') || (c == ']' && o != '[') || (c == '}' && o != '{')) {\n       \
-      \         ok = false; break;\n            }\n        }\n    }\n    std::cout << ((ok && st.empty())\
-      \ ? \"VALID\" : \"INVALID\") << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.ArrayDeque;\nimport java.util.Scanner;\npublic class Main {\n    public static\
-      \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNext())\
-      \ return;\n        String s = sc.next();\n        ArrayDeque<Character> st = new ArrayDeque<>();\n\
-      \        boolean ok = true;\n        for (int i = 0; i < s.length(); i++) {\n            char c\
-      \ = s.charAt(i);\n            if (c == '(' || c == '[' || c == '{') st.push(c);\n            else\
-      \ {\n                if (st.isEmpty()) { ok = false; break; }\n                char o = st.pop();\n\
-      \                if ((c == ')' && o != '(') || (c == ']' && o != '[') || (c == '}' && o != '{'))\
-      \ {\n                    ok = false; break;\n                }\n            }\n        }\n     \
-      \   System.out.println((ok && st.isEmpty()) ? \"VALID\" : \"INVALID\");\n    }\n}\n"
+    python: "s = input().strip()\npairs = {')': '(', ']': '[', '}': '{'}\nst = []\n\
+      ok = True\nfor ch in s:\n    if ch in '([{': st.append(ch)\n    elif not st\
+      \ or st[-1] != pairs.get(ch): ok = False; break\n    else: st.pop()\nprint(\"\
+      VALID\" if ok and not st else \"INVALID\")\n"
+    c: "#include <stdio.h>\n#include <string.h>\nint main(void) {\n    char s[4096],\
+      \ st[4096];\n    if (scanf(\"%4095s\", s) != 1) return 0;\n    int top = 0,\
+      \ ok = 1, n = (int)strlen(s);\n    for (int i = 0; i < n; i++) {\n        char\
+      \ c = s[i];\n        if (c == '(' || c == '[' || c == '{') st[top++] = c;\n\
+      \        else {\n            if (top == 0) { ok = 0; break; }\n            char\
+      \ o = st[--top];\n            if ((c == ')' && o != '(') || (c == ']' && o !=\
+      \ '[') || (c == '}' && o != '{')) {\n                ok = 0; break;\n      \
+      \      }\n        }\n    }\n    printf(\"%s\\n\", (ok && top == 0) ? \"VALID\"\
+      \ : \"INVALID\");\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <stack>\n#include <string>\nint main() {\n\
+      \    std::string s;\n    if (!(std::cin >> s)) return 0;\n    std::stack<char>\
+      \ st;\n    bool ok = true;\n    for (char c : s) {\n        if (c == '(' ||\
+      \ c == '[' || c == '{') st.push(c);\n        else {\n            if (st.empty())\
+      \ { ok = false; break; }\n            char o = st.top(); st.pop();\n       \
+      \     if ((c == ')' && o != '(') || (c == ']' && o != '[') || (c == '}' && o\
+      \ != '{')) {\n                ok = false; break;\n            }\n        }\n\
+      \    }\n    std::cout << ((ok && st.empty()) ? \"VALID\" : \"INVALID\") << \"\
+      \\n\";\n    return 0;\n}\n"
+    java: "import java.util.ArrayDeque;\nimport java.util.Scanner;\npublic class Main\
+      \ {\n    public static void main(String[] args) {\n        Scanner sc = new\
+      \ Scanner(System.in);\n        if (!sc.hasNext()) return;\n        String s\
+      \ = sc.next();\n        ArrayDeque<Character> st = new ArrayDeque<>();\n   \
+      \     boolean ok = true;\n        for (int i = 0; i < s.length(); i++) {\n \
+      \           char c = s.charAt(i);\n            if (c == '(' || c == '[' || c\
+      \ == '{') st.push(c);\n            else {\n                if (st.isEmpty())\
+      \ { ok = false; break; }\n                char o = st.pop();\n             \
+      \   if ((c == ')' && o != '(') || (c == ']' && o != '[') || (c == '}' && o !=\
+      \ '{')) {\n                    ok = false; break;\n                }\n     \
+      \       }\n        }\n        System.out.println((ok && st.isEmpty()) ? \"VALID\"\
+      \ : \"INVALID\");\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -167,8 +183,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Evaluate an arithmetic expression in Reverse Polish Notation (postfix). Supported operators are `+`,
-    `-`, `*`, and `/` (integer division truncating toward zero).
+    Evaluate an arithmetic expression in Reverse Polish Notation (postfix). Supported
+    operators are `+`, `-`, `*`, and `/` (integer division truncating toward zero).
 
 
     ## Input Format
@@ -197,47 +213,55 @@ questions:
       print(0)
 
       '
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\"\
-      , &n) != 1) return 0;\n    // TODO: evaluate RPN expression\n    printf(\"0\\n\");\n    return 0;\n\
-      }\n"
-    cpp: "#include <iostream>\n#include <stack>\n#include <string>\nint main() {\n    int n = 0;\n   \
-      \ if (!(std::cin >> n)) return 0;\n    // TODO: evaluate RPN expression\n    std::cout << 0 << \"\
-      \\n\";\n    return 0;\n}\n"
-    java: "import java.util.ArrayDeque;\nimport java.util.Scanner;\npublic class Main {\n    public static\
-      \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
-      \ return;\n        int n = sc.nextInt();\n        // TODO: evaluate RPN expression\n        System.out.println(0);\n\
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0;\n\
+      \    if (scanf(\"%d\", &n) != 1) return 0;\n    // TODO: evaluate RPN expression\n\
+      \    printf(\"0\\n\");\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <stack>\n#include <string>\nint main() {\n\
+      \    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    // TODO: evaluate\
+      \ RPN expression\n    std::cout << 0 << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.ArrayDeque;\nimport java.util.Scanner;\npublic class Main\
+      \ {\n    public static void main(String[] args) {\n        Scanner sc = new\
+      \ Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int n\
+      \ = sc.nextInt();\n        // TODO: evaluate RPN expression\n        System.out.println(0);\n\
       \    }\n}\n"
   reference_solution_json:
-    python: "import sys\ntoks = sys.stdin.read().split()\nn = int(toks[0])\nst = []\nfor t in toks[1:1+n]:\n\
-      \    if t in ('+', '-', '*', '/'):\n        b, a = st.pop(), st.pop()\n        if t == '+': st.append(a\
-      \ + b)\n        elif t == '-': st.append(a - b)\n        elif t == '*': st.append(a * b)\n     \
-      \   else: st.append(int(a / b))\n    else:\n        st.append(int(t))\nprint(st[-1])\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nint main(void) {\n    int n = 0;\n\
-      \    if (scanf(\"%d\", &n) != 1) return 0;\n    long long *st = (long long *)malloc((size_t)(n +\
-      \ 1) * sizeof(long long));\n    int top = 0;\n    char tok[64];\n    for (int i = 0; i < n; i++)\
-      \ {\n        scanf(\"%63s\", tok);\n        if (strlen(tok) == 1 && (tok[0] == '+' || tok[0] ==\
-      \ '-' || tok[0] == '*' || tok[0] == '/')) {\n            long long b = st[--top], a = st[--top];\n\
-      \            if (tok[0] == '+') st[top++] = a + b;\n            else if (tok[0] == '-') st[top++]\
-      \ = a - b;\n            else if (tok[0] == '*') st[top++] = a * b;\n            else st[top++] =\
-      \ a / b;\n        } else {\n            st[top++] = strtoll(tok, NULL, 10);\n        }\n    }\n\
+    python: "import sys\ntoks = sys.stdin.read().split()\nn = int(toks[0])\nst = []\n\
+      for t in toks[1:1+n]:\n    if t in ('+', '-', '*', '/'):\n        b, a = st.pop(),\
+      \ st.pop()\n        if t == '+': st.append(a + b)\n        elif t == '-': st.append(a\
+      \ - b)\n        elif t == '*': st.append(a * b)\n        else: st.append(int(a\
+      \ / b))\n    else:\n        st.append(int(t))\nprint(st[-1])\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nint main(void)\
+      \ {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    long long\
+      \ *st = (long long *)malloc((size_t)(n + 1) * sizeof(long long));\n    int top\
+      \ = 0;\n    char tok[64];\n    for (int i = 0; i < n; i++) {\n        scanf(\"\
+      %63s\", tok);\n        if (strlen(tok) == 1 && (tok[0] == '+' || tok[0] == '-'\
+      \ || tok[0] == '*' || tok[0] == '/')) {\n            long long b = st[--top],\
+      \ a = st[--top];\n            if (tok[0] == '+') st[top++] = a + b;\n      \
+      \      else if (tok[0] == '-') st[top++] = a - b;\n            else if (tok[0]\
+      \ == '*') st[top++] = a * b;\n            else st[top++] = a / b;\n        }\
+      \ else {\n            st[top++] = strtoll(tok, NULL, 10);\n        }\n    }\n\
       \    printf(\"%lld\\n\", st[top - 1]);\n    free(st);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <stack>\n#include <string>\nint main() {\n    int n = 0;\n   \
-      \ if (!(std::cin >> n)) return 0;\n    std::stack<long long> st;\n    for (int i = 0; i < n; ++i)\
-      \ {\n        std::string t;\n        std::cin >> t;\n        if (t == \"+\" || t == \"-\" || t ==\
-      \ \"*\" || t == \"/\") {\n            long long b = st.top(); st.pop();\n            long long a\
-      \ = st.top(); st.pop();\n            if (t == \"+\") st.push(a + b);\n            else if (t ==\
-      \ \"-\") st.push(a - b);\n            else if (t == \"*\") st.push(a * b);\n            else st.push(a\
-      \ / b);\n        } else {\n            st.push(std::stoll(t));\n        }\n    }\n    std::cout\
-      \ << st.top() << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.ArrayDeque;\nimport java.util.Scanner;\npublic class Main {\n    public static\
-      \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
-      \ return;\n        int n = sc.nextInt();\n        ArrayDeque<Long> st = new ArrayDeque<>();\n  \
-      \      for (int i = 0; i < n; i++) {\n            String t = sc.next();\n            if (t.equals(\"\
-      +\") || t.equals(\"-\") || t.equals(\"*\") || t.equals(\"/\")) {\n                long b = st.pop(),\
-      \ a = st.pop();\n                if (t.equals(\"+\")) st.push(a + b);\n                else if (t.equals(\"\
-      -\")) st.push(a - b);\n                else if (t.equals(\"*\")) st.push(a * b);\n             \
-      \   else st.push(a / b);\n            } else {\n                st.push(Long.parseLong(t));\n  \
-      \          }\n        }\n        System.out.println(st.peek());\n    }\n}\n"
+    cpp: "#include <iostream>\n#include <stack>\n#include <string>\nint main() {\n\
+      \    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    std::stack<long long>\
+      \ st;\n    for (int i = 0; i < n; ++i) {\n        std::string t;\n        std::cin\
+      \ >> t;\n        if (t == \"+\" || t == \"-\" || t == \"*\" || t == \"/\") {\n\
+      \            long long b = st.top(); st.pop();\n            long long a = st.top();\
+      \ st.pop();\n            if (t == \"+\") st.push(a + b);\n            else if\
+      \ (t == \"-\") st.push(a - b);\n            else if (t == \"*\") st.push(a *\
+      \ b);\n            else st.push(a / b);\n        } else {\n            st.push(std::stoll(t));\n\
+      \        }\n    }\n    std::cout << st.top() << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.ArrayDeque;\nimport java.util.Scanner;\npublic class Main\
+      \ {\n    public static void main(String[] args) {\n        Scanner sc = new\
+      \ Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int n\
+      \ = sc.nextInt();\n        ArrayDeque<Long> st = new ArrayDeque<>();\n     \
+      \   for (int i = 0; i < n; i++) {\n            String t = sc.next();\n     \
+      \       if (t.equals(\"+\") || t.equals(\"-\") || t.equals(\"*\") || t.equals(\"\
+      /\")) {\n                long b = st.pop(), a = st.pop();\n                if\
+      \ (t.equals(\"+\")) st.push(a + b);\n                else if (t.equals(\"-\"\
+      )) st.push(a - b);\n                else if (t.equals(\"*\")) st.push(a * b);\n\
+      \                else st.push(a / b);\n            } else {\n              \
+      \  st.push(Long.parseLong(t));\n            }\n        }\n        System.out.println(st.peek());\n\
+      \    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -301,7 +325,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Implement a stack supporting `PUSH x`, `POP`, `TOP`, and `MIN` in $O(1)$ time per operation.
+    Implement a stack supporting `PUSH x`, `POP`, `TOP`, and `MIN` in $O(1)$ time
+    per operation.
 
 
     ## Input Format
@@ -326,47 +351,56 @@ questions:
       # TODO: implement O(1) MinStack
 
       '
-    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nint main(void) {\n    int q = 0;\n\
-      \    if (scanf(\"%d\", &q) != 1) return 0;\n    // TODO: implement O(1) MinStack\n    return 0;\n\
-      }\n"
-    cpp: "#include <iostream>\n#include <stack>\n#include <string>\nint main() {\n    int q = 0;\n   \
-      \ if (!(std::cin >> q)) return 0;\n    // TODO: implement O(1) MinStack\n    return 0;\n}\n"
-    java: "import java.util.ArrayDeque;\nimport java.util.Scanner;\npublic class Main {\n    public static\
-      \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
-      \ return;\n        int q = sc.nextInt();\n        // TODO: implement O(1) MinStack\n    }\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nint main(void)\
+      \ {\n    int q = 0;\n    if (scanf(\"%d\", &q) != 1) return 0;\n    // TODO:\
+      \ implement O(1) MinStack\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <stack>\n#include <string>\nint main() {\n\
+      \    int q = 0;\n    if (!(std::cin >> q)) return 0;\n    // TODO: implement\
+      \ O(1) MinStack\n    return 0;\n}\n"
+    java: "import java.util.ArrayDeque;\nimport java.util.Scanner;\npublic class Main\
+      \ {\n    public static void main(String[] args) {\n        Scanner sc = new\
+      \ Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int q\
+      \ = sc.nextInt();\n        // TODO: implement O(1) MinStack\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\nlines = sys.stdin.read().strip().splitlines()\nq = int(lines[0])\nst, mn = [],\
-      \ []\nfor line in lines[1:1+q]:\n    parts = line.split()\n    op = parts[0]\n    if op == \"PUSH\"\
-      :\n        v = int(parts[1])\n        st.append(v)\n        mn.append(v if not mn or v < mn[-1]\
-      \ else mn[-1])\n    elif op == \"POP\":\n        st.pop(); mn.pop()\n    elif op == \"TOP\":\n \
-      \       print(st[-1])\n    elif op == \"MIN\":\n        print(mn[-1])\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nint main(void) {\n    int q = 0;\n\
-      \    if (scanf(\"%d\", &q) != 1) return 0;\n    int *st = (int *)malloc((size_t)(q + 1) * sizeof(int));\n\
-      \    int *mn = (int *)malloc((size_t)(q + 1) * sizeof(int));\n    int top = 0;\n    char op[16];\n\
-      \    for (int i = 0; i < q; i++) {\n        scanf(\"%15s\", op);\n        if (strcmp(op, \"PUSH\"\
-      ) == 0) {\n            int v = 0; scanf(\"%d\", &v);\n            st[top] = v;\n            mn[top]\
-      \ = (top == 0 || v < mn[top - 1]) ? v : mn[top - 1];\n            top++;\n        } else if (strcmp(op,\
-      \ \"POP\") == 0) {\n            if (top > 0) top--;\n        } else if (strcmp(op, \"TOP\") == 0)\
-      \ {\n            printf(\"%d\\n\", st[top - 1]);\n        } else if (strcmp(op, \"MIN\") == 0) {\n\
-      \            printf(\"%d\\n\", mn[top - 1]);\n        }\n    }\n    free(st); free(mn);\n    return\
-      \ 0;\n}\n"
-    cpp: "#include <algorithm>\n#include <iostream>\n#include <stack>\n#include <string>\nint main() {\n\
-      \    int q = 0;\n    if (!(std::cin >> q)) return 0;\n    std::stack<int> st, mn;\n    for (int\
-      \ i = 0; i < q; ++i) {\n        std::string op; std::cin >> op;\n        if (op == \"PUSH\") {\n\
-      \            int v = 0; std::cin >> v;\n            st.push(v);\n            mn.push(mn.empty()\
-      \ ? v : std::min(v, mn.top()));\n        } else if (op == \"POP\") {\n            st.pop(); mn.pop();\n\
-      \        } else if (op == \"TOP\") {\n            std::cout << st.top() << \"\\n\";\n        } else\
-      \ if (op == \"MIN\") {\n            std::cout << mn.top() << \"\\n\";\n        }\n    }\n    return\
-      \ 0;\n}\n"
-    java: "import java.util.ArrayDeque;\nimport java.util.Scanner;\npublic class Main {\n    public static\
-      \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
-      \ return;\n        int q = sc.nextInt();\n        ArrayDeque<Integer> st = new ArrayDeque<>(), mn\
-      \ = new ArrayDeque<>();\n        for (int i = 0; i < q; i++) {\n            String op = sc.next();\n\
-      \            if (op.equals(\"PUSH\")) {\n                int v = sc.nextInt();\n               \
-      \ st.push(v);\n                mn.push(mn.isEmpty() ? v : Math.min(v, mn.peek()));\n           \
-      \ } else if (op.equals(\"POP\")) {\n                st.pop(); mn.pop();\n            } else if (op.equals(\"\
-      TOP\")) {\n                System.out.println(st.peek());\n            } else if (op.equals(\"MIN\"\
-      )) {\n                System.out.println(mn.peek());\n            }\n        }\n    }\n}\n"
+    python: "import sys\nlines = sys.stdin.read().strip().splitlines()\nq = int(lines[0])\n\
+      st, mn = [], []\nfor line in lines[1:1+q]:\n    parts = line.split()\n    op\
+      \ = parts[0]\n    if op == \"PUSH\":\n        v = int(parts[1])\n        st.append(v)\n\
+      \        mn.append(v if not mn or v < mn[-1] else mn[-1])\n    elif op == \"\
+      POP\":\n        st.pop(); mn.pop()\n    elif op == \"TOP\":\n        print(st[-1])\n\
+      \    elif op == \"MIN\":\n        print(mn[-1])\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nint main(void)\
+      \ {\n    int q = 0;\n    if (scanf(\"%d\", &q) != 1) return 0;\n    int *st\
+      \ = (int *)malloc((size_t)(q + 1) * sizeof(int));\n    int *mn = (int *)malloc((size_t)(q\
+      \ + 1) * sizeof(int));\n    int top = 0;\n    char op[16];\n    for (int i =\
+      \ 0; i < q; i++) {\n        scanf(\"%15s\", op);\n        if (strcmp(op, \"\
+      PUSH\") == 0) {\n            int v = 0; scanf(\"%d\", &v);\n            st[top]\
+      \ = v;\n            mn[top] = (top == 0 || v < mn[top - 1]) ? v : mn[top - 1];\n\
+      \            top++;\n        } else if (strcmp(op, \"POP\") == 0) {\n      \
+      \      if (top > 0) top--;\n        } else if (strcmp(op, \"TOP\") == 0) {\n\
+      \            printf(\"%d\\n\", st[top - 1]);\n        } else if (strcmp(op,\
+      \ \"MIN\") == 0) {\n            printf(\"%d\\n\", mn[top - 1]);\n        }\n\
+      \    }\n    free(st); free(mn);\n    return 0;\n}\n"
+    cpp: "#include <algorithm>\n#include <iostream>\n#include <stack>\n#include <string>\n\
+      int main() {\n    int q = 0;\n    if (!(std::cin >> q)) return 0;\n    std::stack<int>\
+      \ st, mn;\n    for (int i = 0; i < q; ++i) {\n        std::string op; std::cin\
+      \ >> op;\n        if (op == \"PUSH\") {\n            int v = 0; std::cin >>\
+      \ v;\n            st.push(v);\n            mn.push(mn.empty() ? v : std::min(v,\
+      \ mn.top()));\n        } else if (op == \"POP\") {\n            st.pop(); mn.pop();\n\
+      \        } else if (op == \"TOP\") {\n            std::cout << st.top() << \"\
+      \\n\";\n        } else if (op == \"MIN\") {\n            std::cout << mn.top()\
+      \ << \"\\n\";\n        }\n    }\n    return 0;\n}\n"
+    java: "import java.util.ArrayDeque;\nimport java.util.Scanner;\npublic class Main\
+      \ {\n    public static void main(String[] args) {\n        Scanner sc = new\
+      \ Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int q\
+      \ = sc.nextInt();\n        ArrayDeque<Integer> st = new ArrayDeque<>(), mn =\
+      \ new ArrayDeque<>();\n        for (int i = 0; i < q; i++) {\n            String\
+      \ op = sc.next();\n            if (op.equals(\"PUSH\")) {\n                int\
+      \ v = sc.nextInt();\n                st.push(v);\n                mn.push(mn.isEmpty()\
+      \ ? v : Math.min(v, mn.peek()));\n            } else if (op.equals(\"POP\"))\
+      \ {\n                st.pop(); mn.pop();\n            } else if (op.equals(\"\
+      TOP\")) {\n                System.out.println(st.peek());\n            } else\
+      \ if (op.equals(\"MIN\")) {\n                System.out.println(mn.peek());\n\
+      \            }\n        }\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -488,8 +522,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given `N` integers, for each position `i` find the first strictly greater element to its right (`j
-    > i`, `a[j] > a[i]`), or `-1` if none exists.
+    Given `N` integers, for each position `i` find the first strictly greater element
+    to its right (`j > i`, `a[j] > a[i]`), or `-1` if none exists.
 
 
     ## Input Format
@@ -518,40 +552,50 @@ questions:
       print(" ".join(["-1"] * n))
 
       '
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\"\
-      , &n) != 1) return 0;\n    // TODO: monotonic stack next greater element\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0;\n    if (!(std::cin >>\
-      \ n)) return 0;\n    std::vector<int> a(n);\n    for (int i = 0; i < n; ++i) std::cin >> a[i];\n\
-      \    // TODO: monotonic stack next greater element\n    return 0;\n}\n"
-    java: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args)\
-      \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n     \
-      \   int n = sc.nextInt();\n        int[] a = new int[n];\n        for (int i = 0; i < n; i++) a[i]\
-      \ = sc.nextInt();\n        // TODO: monotonic stack next greater element\n    }\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0;\n\
+      \    if (scanf(\"%d\", &n) != 1) return 0;\n    // TODO: monotonic stack next\
+      \ greater element\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0;\n \
+      \   if (!(std::cin >> n)) return 0;\n    std::vector<int> a(n);\n    for (int\
+      \ i = 0; i < n; ++i) std::cin >> a[i];\n    // TODO: monotonic stack next greater\
+      \ element\n    return 0;\n}\n"
+    java: "import java.util.Scanner;\npublic class Main {\n    public static void\
+      \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n    \
+      \    if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n        int[]\
+      \ a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n\
+      \        // TODO: monotonic stack next greater element\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0]\na = data[1:1+n]\n\
-      ans = [-1] * n\nst = []\nfor i, v in enumerate(a):\n    while st and a[st[-1]] < v:\n        ans[st.pop()]\
-      \ = v\n    st.append(i)\nprint(\" \".join(map(str, ans)))\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\"\
-      , &n) != 1) return 0;\n    int *a = (int *)malloc((size_t)n * sizeof(int));\n    int *ans = (int\
-      \ *)malloc((size_t)n * sizeof(int));\n    int *st = (int *)malloc((size_t)n * sizeof(int));\n  \
-      \  int top = 0;\n    for (int i = 0; i < n; i++) { scanf(\"%d\", &a[i]); ans[i] = -1; }\n    for\
-      \ (int i = 0; i < n; i++) {\n        while (top > 0 && a[st[top - 1]] < a[i]) ans[st[--top]] = a[i];\n\
-      \        st[top++] = i;\n    }\n    for (int i = 0; i < n; i++) printf(\"%s%d\", i ? \" \" : \"\"\
-      , ans[i]);\n    printf(\"\\n\");\n    free(a); free(ans); free(st);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0;\n    if (!(std::cin >>\
-      \ n)) return 0;\n    std::vector<int> a(n), ans(n, -1), st;\n    for (int i = 0; i < n; ++i) std::cin\
-      \ >> a[i];\n    for (int i = 0; i < n; ++i) {\n        while (!st.empty() && a[st.back()] < a[i])\
-      \ {\n            ans[st.back()] = a[i];\n            st.pop_back();\n        }\n        st.push_back(i);\n\
-      \    }\n    for (int i = 0; i < n; ++i) std::cout << (i ? \" \" : \"\") << ans[i];\n    std::cout\
-      \ << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.ArrayDeque;\nimport java.util.Arrays;\nimport java.util.Scanner;\npublic class\
-      \ Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
-      \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n        int[] a = new int[n],\
-      \ ans = new int[n];\n        Arrays.fill(ans, -1);\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n\
-      \        ArrayDeque<Integer> st = new ArrayDeque<>();\n        for (int i = 0; i < n; i++) {\n \
-      \           while (!st.isEmpty() && a[st.peek()] < a[i]) ans[st.pop()] = a[i];\n            st.push(i);\n\
-      \        }\n        StringBuilder sb = new StringBuilder();\n        for (int i = 0; i < n; i++)\
-      \ { if (i > 0) sb.append(' '); sb.append(ans[i]); }\n        System.out.println(sb.toString());\n\
+    python: "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0]\n\
+      a = data[1:1+n]\nans = [-1] * n\nst = []\nfor i, v in enumerate(a):\n    while\
+      \ st and a[st[-1]] < v:\n        ans[st.pop()] = v\n    st.append(i)\nprint(\"\
+      \ \".join(map(str, ans)))\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0;\n\
+      \    if (scanf(\"%d\", &n) != 1) return 0;\n    int *a = (int *)malloc((size_t)n\
+      \ * sizeof(int));\n    int *ans = (int *)malloc((size_t)n * sizeof(int));\n\
+      \    int *st = (int *)malloc((size_t)n * sizeof(int));\n    int top = 0;\n \
+      \   for (int i = 0; i < n; i++) { scanf(\"%d\", &a[i]); ans[i] = -1; }\n   \
+      \ for (int i = 0; i < n; i++) {\n        while (top > 0 && a[st[top - 1]] <\
+      \ a[i]) ans[st[--top]] = a[i];\n        st[top++] = i;\n    }\n    for (int\
+      \ i = 0; i < n; i++) printf(\"%s%d\", i ? \" \" : \"\", ans[i]);\n    printf(\"\
+      \\n\");\n    free(a); free(ans); free(st);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0;\n \
+      \   if (!(std::cin >> n)) return 0;\n    std::vector<int> a(n), ans(n, -1),\
+      \ st;\n    for (int i = 0; i < n; ++i) std::cin >> a[i];\n    for (int i = 0;\
+      \ i < n; ++i) {\n        while (!st.empty() && a[st.back()] < a[i]) {\n    \
+      \        ans[st.back()] = a[i];\n            st.pop_back();\n        }\n   \
+      \     st.push_back(i);\n    }\n    for (int i = 0; i < n; ++i) std::cout <<\
+      \ (i ? \" \" : \"\") << ans[i];\n    std::cout << \"\\n\";\n    return 0;\n\
+      }\n"
+    java: "import java.util.ArrayDeque;\nimport java.util.Arrays;\nimport java.util.Scanner;\n\
+      public class Main {\n    public static void main(String[] args) {\n        Scanner\
+      \ sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n    \
+      \    int n = sc.nextInt();\n        int[] a = new int[n], ans = new int[n];\n\
+      \        Arrays.fill(ans, -1);\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n\
+      \        ArrayDeque<Integer> st = new ArrayDeque<>();\n        for (int i =\
+      \ 0; i < n; i++) {\n            while (!st.isEmpty() && a[st.peek()] < a[i])\
+      \ ans[st.pop()] = a[i];\n            st.push(i);\n        }\n        StringBuilder\
+      \ sb = new StringBuilder();\n        for (int i = 0; i < n; i++) { if (i > 0)\
+      \ sb.append(' '); sb.append(ans[i]); }\n        System.out.println(sb.toString());\n\
       \    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
@@ -609,20 +653,22 @@ arena_challenges:
   skill_tags:
   - empty-stack-guard
   - postfix-evaluation
-  prompt: Fix the C++20 bracket validator so an unmatched closing bracket checks `st.empty()` before calling
-    `st.top()`/`st.pop()`.
+  prompt: Fix the C++20 bracket validator so an unmatched closing bracket checks `st.empty()`
+    before calling `st.top()`/`st.pop()`.
   language: cpp
-  buggy_code: "#include <iostream>\n#include <stack>\n#include <string>\nint main() {\n    std::string\
-    \ s; std::cin >> s;\n    std::stack<char> st;\n    bool ok = true;\n    for (char c : s) {\n     \
-    \   if (c == '(') st.push(c);\n        else {\n            char o = st.top(); st.pop();\n        \
-    \    if (o != '(') { ok = false; break; }\n        }\n    }\n    std::cout << ((ok && st.empty())\
+  buggy_code: "#include <iostream>\n#include <stack>\n#include <string>\nint main()\
+    \ {\n    std::string s; std::cin >> s;\n    std::stack<char> st;\n    bool ok\
+    \ = true;\n    for (char c : s) {\n        if (c == '(') st.push(c);\n       \
+    \ else {\n            char o = st.top(); st.pop();\n            if (o != '(')\
+    \ { ok = false; break; }\n        }\n    }\n    std::cout << ((ok && st.empty())\
     \ ? \"VALID\" : \"INVALID\") << \"\\n\";\n    return 0;\n}\n"
-  reference_patch: "#include <iostream>\n#include <stack>\n#include <string>\nint main() {\n    std::string\
-    \ s; std::cin >> s;\n    std::stack<char> st;\n    bool ok = true;\n    for (char c : s) {\n     \
-    \   if (c == '(') st.push(c);\n        else {\n            if (st.empty()) { ok = false; break; }\n\
-    \            char o = st.top(); st.pop();\n            if (o != '(') { ok = false; break; }\n    \
-    \    }\n    }\n    std::cout << ((ok && st.empty()) ? \"VALID\" : \"INVALID\") << \"\\n\";\n    return\
-    \ 0;\n}\n"
+  reference_patch: "#include <iostream>\n#include <stack>\n#include <string>\nint\
+    \ main() {\n    std::string s; std::cin >> s;\n    std::stack<char> st;\n    bool\
+    \ ok = true;\n    for (char c : s) {\n        if (c == '(') st.push(c);\n    \
+    \    else {\n            if (st.empty()) { ok = false; break; }\n            char\
+    \ o = st.top(); st.pop();\n            if (o != '(') { ok = false; break; }\n\
+    \        }\n    }\n    std::cout << ((ok && st.empty()) ? \"VALID\" : \"INVALID\"\
+    ) << \"\\n\";\n    return 0;\n}\n"
   sample_input: ')
 
     '
@@ -644,29 +690,38 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '(()(
+
+      '
+    expected_stdout: 'INVALID
+
+      '
+    is_hidden: true
 - challenge_id: stk-2
   title: Monotonic Stack Values-vs-Indices Bug
   difficulty_beta: 0.8
   skill_tags:
   - monotonic-index-stack
   - lifo-state-matching
-  prompt: Fix the Python next-greater-element solution so the stack stores indices instead of values,
-    resolving duplicate elements properly.
+  prompt: Fix the Python next-greater-element solution so the stack stores indices
+    instead of values, resolving duplicate elements properly.
   language: python
-  buggy_code: "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0]; a = data[1:1+n]\n\
-    ans = [-1] * n\nst = []\nfor v in a:\n    while st and st[-1] < v:\n        ans[a.index(st.pop())]\
-    \ = v\n    st.append(v)\nprint(\" \".join(map(str, ans)))\n"
-  reference_patch: "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0]; a = data[1:1+n]\n\
-    ans = [-1] * n\nst = []\nfor i, v in enumerate(a):\n    while st and a[st[-1]] < v:\n        ans[st.pop()]\
-    \ = v\n    st.append(i)\nprint(\" \".join(map(str, ans)))\n"
+  buggy_code: "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0];\
+    \ a = data[1:1+n]\nans = [-1] * n\nst = []\nfor v in a:\n    while st and st[-1]\
+    \ < v:\n        ans[a.index(st.pop())] = v\n    st.append(v)\nprint(\" \".join(map(str,\
+    \ ans)))\n"
+  reference_patch: "import sys\ndata = list(map(int, sys.stdin.read().split()))\n\
+    n = data[0]; a = data[1:1+n]\nans = [-1] * n\nst = []\nfor i, v in enumerate(a):\n\
+    \    while st and a[st[-1]] < v:\n        ans[st.pop()] = v\n    st.append(i)\n\
+    print(\" \".join(map(str, ans)))\n"
   sample_input: '4
 
     2 1 2 4
 
     '
   expected_output: 4 2 4 -1
-  explanation: Push indices `i` onto the monotonic stack so duplicate values write to their own exact
-    positions.
+  explanation: Push indices `i` onto the monotonic stack so duplicate values write
+    to their own exact positions.
   time_limit_seconds: 45
   test_cases:
   - stdin: '4
@@ -684,6 +739,222 @@ arena_challenges:
 
       '
     expected_stdout: '5 5 -1
+
+      '
+    is_hidden: true
+  - stdin: '5
+
+      5 4 3 2 1
+
+      '
+    expected_stdout: '-1 -1 -1 -1 -1
+
+      '
+    is_hidden: true
+- challenge_id: stk-3
+  title: Min-Stack Equal-Min Pop Sync
+  difficulty_beta: 0.5
+  skill_tags:
+  - auxiliary-min-tracking
+  - lifo-state-matching
+  prompt: Fix the Python Min-Stack so pushing an element equal to the current minimum
+    also pushes onto `mins`, preventing premature pop.
+  language: python
+  buggy_code: "import sys\nlines = sys.stdin.read().strip().splitlines()\nq = int(lines[0])\n\
+    st, mins, out = [], [], []\nfor ln in lines[1:1+q]:\n    p = ln.split()\n    if\
+    \ p[0] == 'PUSH':\n        x = int(p[1]); st.append(x)\n        if not mins or\
+    \ x < mins[-1]: mins.append(x)\n    elif p[0] == 'POP':\n        v = st.pop()\n\
+    \        if mins and v == mins[-1]: mins.pop()\n    else:\n        out.append(str(mins[-1]))\n\
+    print('\\n'.join(out))\n"
+  reference_patch: "import sys\nlines = sys.stdin.read().strip().splitlines()\nq =\
+    \ int(lines[0])\nst, mins, out = [], [], []\nfor ln in lines[1:1+q]:\n    p =\
+    \ ln.split()\n    if p[0] == 'PUSH':\n        x = int(p[1]); st.append(x)\n  \
+    \      if not mins or x <= mins[-1]: mins.append(x)\n    elif p[0] == 'POP':\n\
+    \        v = st.pop()\n        if mins and v == mins[-1]: mins.pop()\n    else:\n\
+    \        out.append(str(mins[-1]))\nprint('\\n'.join(out))\n"
+  sample_input: '6
+
+    PUSH 2
+
+    PUSH 0
+
+    PUSH 0
+
+    POP
+
+    MIN
+
+    POP
+
+    '
+  expected_output: '0'
+  explanation: Use `x <= mins[-1]` so duplicate minimums remain tracked when one copy
+    is popped.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '6
+
+      PUSH 2
+
+      PUSH 0
+
+      PUSH 0
+
+      POP
+
+      MIN
+
+      POP
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      PUSH 3
+
+      PUSH 3
+
+      POP
+
+      MIN
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: true
+  - stdin: '5
+
+      PUSH 5
+
+      PUSH 1
+
+      MIN
+
+      POP
+
+      MIN
+
+      '
+    expected_stdout: '1
+
+      5
+
+      '
+    is_hidden: true
+- challenge_id: stk-4
+  title: RPN Operand Subtraction Order
+  difficulty_beta: 0.4
+  skill_tags:
+  - postfix-evaluation
+  - lifo-state-matching
+  prompt: Fix the C++20 Reverse Polish Notation evaluator so binary subtraction computes
+    `a - b` (first pushed minus second pushed), not `b - a`.
+  language: cpp
+  buggy_code: "#include <iostream>\n#include <stack>\n#include <string>\nint main(){\n\
+    \    int n; std::cin>>n; std::stack<int> st;\n    for(int i=0;i<n;++i){\n    \
+    \    std::string t; std::cin>>t;\n        if(t==\"-\" || t==\"+\"){\n        \
+    \    int b=st.top(); st.pop(); int a=st.top(); st.pop();\n            st.push(t==\"\
+    +\" ? a+b : b-a);\n        } else st.push(std::stoi(t));\n    }\n    std::cout<<st.top()<<\"\
+    \\n\";\n}\n"
+  reference_patch: "#include <iostream>\n#include <stack>\n#include <string>\nint\
+    \ main(){\n    int n; std::cin>>n; std::stack<int> st;\n    for(int i=0;i<n;++i){\n\
+    \        std::string t; std::cin>>t;\n        if(t==\"-\" || t==\"+\"){\n    \
+    \        int b=st.top(); st.pop(); int a=st.top(); st.pop();\n            st.push(t==\"\
+    +\" ? a+b : a-b);\n        } else st.push(std::stoi(t));\n    }\n    std::cout<<st.top()<<\"\
+    \\n\";\n}\n"
+  sample_input: '3
+
+    10 3 -
+
+    '
+  expected_output: '7'
+  explanation: The top of stack is the right-hand operand `b`, so subtraction must
+    compute `a - b`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '3
+
+      10 3 -
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      8 2 - 3 +
+
+      '
+    expected_stdout: '9
+
+      '
+    is_hidden: true
+  - stdin: '5
+
+      2 9 4 - +
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: true
+- challenge_id: stk-5
+  title: Histogram Left-Boundary Final Flush
+  difficulty_beta: 0.8
+  skill_tags:
+  - monotonic-index-stack
+  - empty-stack-guard
+  prompt: Fix the Python largest-rectangle-in-histogram solver by appending a `0`
+    sentinel height so bars remaining on the stack are flushed.
+  language: python
+  buggy_code: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn = d[0];\
+    \ h = d[1:1+n]\nst = []; best = 0\nfor i, x in enumerate(h):\n    while st and\
+    \ h[st[-1]] > x:\n        ht = h[st.pop()]\n        w = i if not st else i - st[-1]\
+    \ - 1\n        best = max(best, ht * w)\n    st.append(i)\nprint(best)\n"
+  reference_patch: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn =\
+    \ d[0]; h = d[1:1+n] + [0]\nst = []; best = 0\nfor i, x in enumerate(h):\n   \
+    \ while st and h[st[-1]] > x:\n        ht = h[st.pop()]\n        w = i if not\
+    \ st else i - st[-1] - 1\n        best = max(best, ht * w)\n    st.append(i)\n\
+    print(best)\n"
+  sample_input: '4
+
+    1 2 3 4
+
+    '
+  expected_output: '6'
+  explanation: Appending a `0` sentinel height forces every monotonic ascending bar
+    to be evaluated at the end.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '4
+
+      1 2 3 4
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '6
+
+      2 1 5 6 2 3
+
+      '
+    expected_stdout: '10
+
+      '
+    is_hidden: true
+  - stdin: '2
+
+      5 5
+
+      '
+    expected_stdout: '10
 
       '
     is_hidden: true

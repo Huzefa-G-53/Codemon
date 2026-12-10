@@ -1,7 +1,7 @@
 slug: queues-and-deques
 title: Queues, Circular Buffers & Monotonic Deques
-description: FIFO ring buffers, two-stack amortized queues, stream deduplication, and O(n) sliding window
-  extrema with monotonic deques.
+description: FIFO ring buffers, two-stack amortized queues, stream deduplication,
+  and O(n) sliding window extrema with monotonic deques.
 tier: 4
 concept_type: pointer_data_structures
 prerequisites:
@@ -17,27 +17,32 @@ video_title: null
 lecture_markdown: '# Queues, Circular Buffers & Monotonic Deques
 
 
-  A **queue** enforces First-In, First-Out (FIFO) ordering. Naive array queues shift elements on every
-  dequeue (`O(n)`), whereas a **circular ring buffer** wraps `head` and `tail` modulo `capacity` for `O(1)`
-  enqueue and dequeue.
+  A **queue** enforces First-In, First-Out (FIFO) ordering. Naive array queues shift
+  elements on every dequeue (`O(n)`), whereas a **circular ring buffer** wraps `head`
+  and `tail` modulo `capacity` for `O(1)` enqueue and dequeue.
 
 
   ## Key Invariants
 
-  1. **Ring Buffer State:** Track an explicit `size` counter alongside `head` and `tail` so `head == tail`
-  never creates ambiguity between empty (`size == 0`) and full (`size == capacity`).
+  1. **Ring Buffer State:** Track an explicit `size` counter alongside `head` and
+  `tail` so `head == tail` never creates ambiguity between empty (`size == 0`) and
+  full (`size == capacity`).
 
-  2. **Two-Stack Amortized Queue:** Push to `in_stack`, pop from `out_stack`. Transfer `in_stack` to `out_stack`
-  only when `out_stack` is empty — every element moves at most twice (`O(1)` amortized).
+  2. **Two-Stack Amortized Queue:** Push to `in_stack`, pop from `out_stack`. Transfer
+  `in_stack` to `out_stack` only when `out_stack` is empty — every element moves at
+  most twice (`O(1)` amortized).
 
-  3. **Monotonic Deque:** Store **indices** (not values) in decreasing value order. Evict from the front
-  when `dq[front] <= i - k`, and evict from the back while `arr[dq[back]] <= arr[i]`.
+  3. **Monotonic Deque:** Store **indices** (not values) in decreasing value order.
+  Evict from the front when `dq[front] <= i - k`, and evict from the back while `arr[dq[back]]
+  <= arr[i]`.
 
   '
 common_pitfalls:
 - Confusing empty and full states in a ring buffer when head == tail.
-- Evicting stale sliding-window deque elements by value instead of by index (dq[front] <= i - k).
-- Transferring elements between two stacks on every dequeue instead of only when out_stack is empty.
+- Evicting stale sliding-window deque elements by value instead of by index (dq[front]
+  <= i - k).
+- Transferring elements between two stacks on every dequeue instead of only when out_stack
+  is empty.
 questions:
 - id: queues-and-deques-q1
   title: Circular Ring Buffer
@@ -51,70 +56,87 @@ questions:
   - c
   - cpp
   - java
-  prompt_markdown: "## Problem\nImplement a fixed-capacity circular ring buffer supporting `ENQ x`, `DEQ`,\
-    \ and `PEEK`.\n\n## Input Format\n\n- Line 1: integers `cap` and `q` (capacity and number of operations).\n\
-    - Next `q` lines: one operation per line:\n  - `ENQ x`: enqueue `x` if not full (print `OK`), else\
-    \ print `FULL`.\n  - `DEQ`: remove and print front element, or `EMPTY` if empty.\n  - `PEEK`: print\
-    \ front element without removing, or `EMPTY` if empty.\n\n## Output Format\n One line per operation.\n"
+  prompt_markdown: "## Problem\nImplement a fixed-capacity circular ring buffer supporting\
+    \ `ENQ x`, `DEQ`, and `PEEK`.\n\n## Input Format\n\n- Line 1: integers `cap` and\
+    \ `q` (capacity and number of operations).\n- Next `q` lines: one operation per\
+    \ line:\n  - `ENQ x`: enqueue `x` if not full (print `OK`), else print `FULL`.\n\
+    \  - `DEQ`: remove and print front element, or `EMPTY` if empty.\n  - `PEEK`:\
+    \ print front element without removing, or `EMPTY` if empty.\n\n## Output Format\n\
+    \ One line per operation.\n"
   starter_code_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    # TODO: implement circular ring buffer\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void) {\n    /* TODO:\
-      \ implement circular ring buffer */\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <string>\n#include <vector>\n\nint main() {\n    // TODO: implement\
-      \ circular ring buffer\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        // TODO: implement circular ring buffer\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    # TODO: implement circular ring buffer\n\
+      \nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void)\
+      \ {\n    /* TODO: implement circular ring buffer */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <string>\n#include <vector>\n\nint main()\
+      \ {\n    // TODO: implement circular ring buffer\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: implement circular ring buffer\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    cap = int(data[0])\n    q = int(data[1])\n    buf = [0] * cap\n    head = 0\n  \
-      \  tail = 0\n    size = 0\n    idx = 2\n    out = []\n    for _ in range(q):\n        op = data[idx]\n\
-      \        idx += 1\n        if op == \"ENQ\":\n            val = int(data[idx])\n            idx\
-      \ += 1\n            if size == cap:\n                out.append(\"FULL\")\n            else:\n \
-      \               buf[tail] = val\n                tail = (tail + 1) % cap\n                size +=\
-      \ 1\n                out.append(\"OK\")\n        elif op == \"DEQ\":\n            if size == 0:\n\
-      \                out.append(\"EMPTY\")\n            else:\n                out.append(str(buf[head]))\n\
-      \                head = (head + 1) % cap\n                size -= 1\n        elif op == \"PEEK\"\
-      :\n            out.append(\"EMPTY\" if size == 0 else str(buf[head]))\n    sys.stdout.write(\"\\\
-      n\".join(out) + \"\\n\")\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void) {\n    int cap\
-      \ = 0, q = 0;\n    if (scanf(\"%d %d\", &cap, &q) != 2) return 0;\n    int *buf = (int *)calloc((size_t)cap,\
-      \ sizeof(int));\n    int head = 0, tail = 0, size = 0;\n    char op[16];\n    for (int i = 0; i\
-      \ < q; i++) {\n        scanf(\"%15s\", op);\n        if (strcmp(op, \"ENQ\") == 0) {\n         \
-      \   int x = 0;\n            scanf(\"%d\", &x);\n            if (size == cap) {\n               \
-      \ printf(\"FULL\\n\");\n            } else {\n                buf[tail] = x;\n                tail\
-      \ = (tail + 1) % cap;\n                size++;\n                printf(\"OK\\n\");\n           \
-      \ }\n        } else if (strcmp(op, \"DEQ\") == 0) {\n            if (size == 0) {\n            \
-      \    printf(\"EMPTY\\n\");\n            } else {\n                printf(\"%d\\n\", buf[head]);\n\
-      \                head = (head + 1) % cap;\n                size--;\n            }\n        } else\
-      \ if (strcmp(op, \"PEEK\") == 0) {\n            if (size == 0) printf(\"EMPTY\\n\");\n         \
-      \   else printf(\"%d\\n\", buf[head]);\n        }\n    }\n    free(buf);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <string>\n#include <vector>\n\nint main() {\n    int cap = 0,\
-      \ q = 0;\n    if (!(std::cin >> cap >> q)) return 0;\n    std::vector<int> buf(cap, 0);\n    int\
-      \ head = 0, tail = 0, size = 0;\n    std::string op;\n    for (int i = 0; i < q; i++) {\n      \
-      \  std::cin >> op;\n        if (op == \"ENQ\") {\n            int x = 0;\n            std::cin >>\
-      \ x;\n            if (size == cap) {\n                std::cout << \"FULL\\n\";\n            } else\
-      \ {\n                buf[tail] = x;\n                tail = (tail + 1) % cap;\n                size++;\n\
-      \                std::cout << \"OK\\n\";\n            }\n        } else if (op == \"DEQ\") {\n \
-      \           if (size == 0) {\n                std::cout << \"EMPTY\\n\";\n            } else {\n\
-      \                std::cout << buf[head] << \"\\n\";\n                head = (head + 1) % cap;\n\
-      \                size--;\n            }\n        } else if (op == \"PEEK\") {\n            if (size\
-      \ == 0) std::cout << \"EMPTY\\n\";\n            else std::cout << buf[head] << \"\\n\";\n      \
-      \  }\n    }\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ cap = sc.nextInt();\n        int q = sc.nextInt();\n        int[] buf = new int[cap];\n      \
-      \  int head = 0, tail = 0, size = 0;\n        StringBuilder sb = new StringBuilder();\n        for\
-      \ (int i = 0; i < q; i++) {\n            String op = sc.next();\n            if (op.equals(\"ENQ\"\
-      )) {\n                int x = sc.nextInt();\n                if (size == cap) {\n              \
-      \      sb.append(\"FULL\\n\");\n                } else {\n                    buf[tail] = x;\n \
-      \                   tail = (tail + 1) % cap;\n                    size++;\n                    sb.append(\"\
-      OK\\n\");\n                }\n            } else if (op.equals(\"DEQ\")) {\n                if (size\
-      \ == 0) {\n                    sb.append(\"EMPTY\\n\");\n                } else {\n            \
-      \        sb.append(buf[head]).append(\"\\n\");\n                    head = (head + 1) % cap;\n \
-      \                   size--;\n                }\n            } else if (op.equals(\"PEEK\")) {\n\
-      \                sb.append(size == 0 ? \"EMPTY\" : String.valueOf(buf[head])).append(\"\\n\");\n\
-      \            }\n        }\n        System.out.print(sb.toString());\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    cap = int(data[0])\n    q = int(data[1])\n\
+      \    buf = [0] * cap\n    head = 0\n    tail = 0\n    size = 0\n    idx = 2\n\
+      \    out = []\n    for _ in range(q):\n        op = data[idx]\n        idx +=\
+      \ 1\n        if op == \"ENQ\":\n            val = int(data[idx])\n         \
+      \   idx += 1\n            if size == cap:\n                out.append(\"FULL\"\
+      )\n            else:\n                buf[tail] = val\n                tail\
+      \ = (tail + 1) % cap\n                size += 1\n                out.append(\"\
+      OK\")\n        elif op == \"DEQ\":\n            if size == 0:\n            \
+      \    out.append(\"EMPTY\")\n            else:\n                out.append(str(buf[head]))\n\
+      \                head = (head + 1) % cap\n                size -= 1\n      \
+      \  elif op == \"PEEK\":\n            out.append(\"EMPTY\" if size == 0 else\
+      \ str(buf[head]))\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\nif __name__\
+      \ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void)\
+      \ {\n    int cap = 0, q = 0;\n    if (scanf(\"%d %d\", &cap, &q) != 2) return\
+      \ 0;\n    int *buf = (int *)calloc((size_t)cap, sizeof(int));\n    int head\
+      \ = 0, tail = 0, size = 0;\n    char op[16];\n    for (int i = 0; i < q; i++)\
+      \ {\n        scanf(\"%15s\", op);\n        if (strcmp(op, \"ENQ\") == 0) {\n\
+      \            int x = 0;\n            scanf(\"%d\", &x);\n            if (size\
+      \ == cap) {\n                printf(\"FULL\\n\");\n            } else {\n  \
+      \              buf[tail] = x;\n                tail = (tail + 1) % cap;\n  \
+      \              size++;\n                printf(\"OK\\n\");\n            }\n\
+      \        } else if (strcmp(op, \"DEQ\") == 0) {\n            if (size == 0)\
+      \ {\n                printf(\"EMPTY\\n\");\n            } else {\n         \
+      \       printf(\"%d\\n\", buf[head]);\n                head = (head + 1) % cap;\n\
+      \                size--;\n            }\n        } else if (strcmp(op, \"PEEK\"\
+      ) == 0) {\n            if (size == 0) printf(\"EMPTY\\n\");\n            else\
+      \ printf(\"%d\\n\", buf[head]);\n        }\n    }\n    free(buf);\n    return\
+      \ 0;\n}\n"
+    cpp: "#include <iostream>\n#include <string>\n#include <vector>\n\nint main()\
+      \ {\n    int cap = 0, q = 0;\n    if (!(std::cin >> cap >> q)) return 0;\n \
+      \   std::vector<int> buf(cap, 0);\n    int head = 0, tail = 0, size = 0;\n \
+      \   std::string op;\n    for (int i = 0; i < q; i++) {\n        std::cin >>\
+      \ op;\n        if (op == \"ENQ\") {\n            int x = 0;\n            std::cin\
+      \ >> x;\n            if (size == cap) {\n                std::cout << \"FULL\\\
+      n\";\n            } else {\n                buf[tail] = x;\n               \
+      \ tail = (tail + 1) % cap;\n                size++;\n                std::cout\
+      \ << \"OK\\n\";\n            }\n        } else if (op == \"DEQ\") {\n      \
+      \      if (size == 0) {\n                std::cout << \"EMPTY\\n\";\n      \
+      \      } else {\n                std::cout << buf[head] << \"\\n\";\n      \
+      \          head = (head + 1) % cap;\n                size--;\n            }\n\
+      \        } else if (op == \"PEEK\") {\n            if (size == 0) std::cout\
+      \ << \"EMPTY\\n\";\n            else std::cout << buf[head] << \"\\n\";\n  \
+      \      }\n    }\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int cap = sc.nextInt();\n        int q = sc.nextInt();\n\
+      \        int[] buf = new int[cap];\n        int head = 0, tail = 0, size = 0;\n\
+      \        StringBuilder sb = new StringBuilder();\n        for (int i = 0; i\
+      \ < q; i++) {\n            String op = sc.next();\n            if (op.equals(\"\
+      ENQ\")) {\n                int x = sc.nextInt();\n                if (size ==\
+      \ cap) {\n                    sb.append(\"FULL\\n\");\n                } else\
+      \ {\n                    buf[tail] = x;\n                    tail = (tail +\
+      \ 1) % cap;\n                    size++;\n                    sb.append(\"OK\\\
+      n\");\n                }\n            } else if (op.equals(\"DEQ\")) {\n   \
+      \             if (size == 0) {\n                    sb.append(\"EMPTY\\n\");\n\
+      \                } else {\n                    sb.append(buf[head]).append(\"\
+      \\n\");\n                    head = (head + 1) % cap;\n                    size--;\n\
+      \                }\n            } else if (op.equals(\"PEEK\")) {\n        \
+      \        sb.append(size == 0 ? \"EMPTY\" : String.valueOf(buf[head])).append(\"\
+      \\n\");\n            }\n        }\n        System.out.print(sb.toString());\n\
+      \    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -260,61 +282,73 @@ questions:
   - c
   - cpp
   - java
-  prompt_markdown: "## Problem\nImplement a FIFO queue using two LIFO stacks supporting `ENQ x`, `DEQ`,\
-    \ and `PEEK`.\n\n## Input Format\n\n- Line 1: integer `q` (number of operations).\n- Next `q` lines:\
-    \ `ENQ x`, `DEQ`, or `PEEK`.\n\n## Output Format\n Print the result of every `DEQ` and `PEEK` (`EMPTY`\
-    \ if the queue is empty). `ENQ` prints nothing.\n"
+  prompt_markdown: "## Problem\nImplement a FIFO queue using two LIFO stacks supporting\
+    \ `ENQ x`, `DEQ`, and `PEEK`.\n\n## Input Format\n\n- Line 1: integer `q` (number\
+    \ of operations).\n- Next `q` lines: `ENQ x`, `DEQ`, or `PEEK`.\n\n## Output Format\n\
+    \ Print the result of every `DEQ` and `PEEK` (`EMPTY` if the queue is empty).\
+    \ `ENQ` prints nothing.\n"
   starter_code_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    # TODO: implement two-stack queue\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void) {\n    /* TODO:\
-      \ implement two-stack queue */\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <stack>\n#include <string>\n\nint main() {\n    // TODO: implement\
-      \ two-stack queue\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        // TODO: implement two-stack queue\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    # TODO: implement two-stack queue\n\nif\
+      \ __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void)\
+      \ {\n    /* TODO: implement two-stack queue */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <stack>\n#include <string>\n\nint main() {\n\
+      \    // TODO: implement two-stack queue\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: implement two-stack queue\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    q = int(data[0])\n    in_st = []\n    out_st = []\n    idx = 1\n    out = []\n \
-      \   for _ in range(q):\n        op = data[idx]\n        idx += 1\n        if op == \"ENQ\":\n  \
-      \          in_st.append(int(data[idx]))\n            idx += 1\n        else:\n            if not\
-      \ out_st:\n                while in_st:\n                    out_st.append(in_st.pop())\n      \
-      \      if not out_st:\n                out.append(\"EMPTY\")\n            elif op == \"DEQ\":\n\
-      \                out.append(str(out_st.pop()))\n            else:\n                out.append(str(out_st[-1]))\n\
-      \    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void) {\n    int q =\
-      \ 0;\n    if (scanf(\"%d\", &q) != 1) return 0;\n    int *in_st = (int *)malloc((size_t)(q + 1)\
-      \ * sizeof(int));\n    int *out_st = (int *)malloc((size_t)(q + 1) * sizeof(int));\n    int in_top\
-      \ = 0, out_top = 0;\n    char op[16];\n    for (int i = 0; i < q; i++) {\n        scanf(\"%15s\"\
-      , op);\n        if (strcmp(op, \"ENQ\") == 0) {\n            int x = 0;\n            scanf(\"%d\"\
-      , &x);\n            in_st[in_top++] = x;\n        } else {\n            if (out_top == 0) {\n  \
-      \              while (in_top > 0) {\n                    out_st[out_top++] = in_st[--in_top];\n\
-      \                }\n            }\n            if (out_top == 0) {\n                printf(\"EMPTY\\\
-      n\");\n            } else if (strcmp(op, \"DEQ\") == 0) {\n                printf(\"%d\\n\", out_st[--out_top]);\n\
-      \            } else {\n                printf(\"%d\\n\", out_st[out_top - 1]);\n            }\n\
-      \        }\n    }\n    free(in_st);\n    free(out_st);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <stack>\n#include <string>\n\nint main() {\n    int q = 0;\n \
-      \   if (!(std::cin >> q)) return 0;\n    std::stack<int> in_st, out_st;\n    std::string op;\n \
-      \   for (int i = 0; i < q; i++) {\n        std::cin >> op;\n        if (op == \"ENQ\") {\n     \
-      \       int x = 0;\n            std::cin >> x;\n            in_st.push(x);\n        } else {\n \
-      \           if (out_st.empty()) {\n                while (!in_st.empty()) {\n                  \
-      \  out_st.push(in_st.top());\n                    in_st.pop();\n                }\n            }\n\
-      \            if (out_st.empty()) {\n                std::cout << \"EMPTY\\n\";\n            } else\
-      \ if (op == \"DEQ\") {\n                std::cout << out_st.top() << \"\\n\";\n                out_st.pop();\n\
-      \            } else {\n                std::cout << out_st.top() << \"\\n\";\n            }\n  \
-      \      }\n    }\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ q = sc.nextInt();\n        Deque<Integer> inSt = new ArrayDeque<>();\n        Deque<Integer> outSt\
-      \ = new ArrayDeque<>();\n        StringBuilder sb = new StringBuilder();\n        for (int i = 0;\
-      \ i < q; i++) {\n            String op = sc.next();\n            if (op.equals(\"ENQ\")) {\n   \
-      \             inSt.push(sc.nextInt());\n            } else {\n                if (outSt.isEmpty())\
-      \ {\n                    while (!inSt.isEmpty()) {\n                        outSt.push(inSt.pop());\n\
-      \                    }\n                }\n                if (outSt.isEmpty()) {\n            \
-      \        sb.append(\"EMPTY\\n\");\n                } else if (op.equals(\"DEQ\")) {\n          \
-      \          sb.append(outSt.pop()).append(\"\\n\");\n                } else {\n                 \
-      \   sb.append(outSt.peek()).append(\"\\n\");\n                }\n            }\n        }\n    \
-      \    System.out.print(sb.toString());\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    q = int(data[0])\n    in_st = []\n    out_st\
+      \ = []\n    idx = 1\n    out = []\n    for _ in range(q):\n        op = data[idx]\n\
+      \        idx += 1\n        if op == \"ENQ\":\n            in_st.append(int(data[idx]))\n\
+      \            idx += 1\n        else:\n            if not out_st:\n         \
+      \       while in_st:\n                    out_st.append(in_st.pop())\n     \
+      \       if not out_st:\n                out.append(\"EMPTY\")\n            elif\
+      \ op == \"DEQ\":\n                out.append(str(out_st.pop()))\n          \
+      \  else:\n                out.append(str(out_st[-1]))\n    sys.stdout.write(\"\
+      \\n\".join(out) + \"\\n\")\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void)\
+      \ {\n    int q = 0;\n    if (scanf(\"%d\", &q) != 1) return 0;\n    int *in_st\
+      \ = (int *)malloc((size_t)(q + 1) * sizeof(int));\n    int *out_st = (int *)malloc((size_t)(q\
+      \ + 1) * sizeof(int));\n    int in_top = 0, out_top = 0;\n    char op[16];\n\
+      \    for (int i = 0; i < q; i++) {\n        scanf(\"%15s\", op);\n        if\
+      \ (strcmp(op, \"ENQ\") == 0) {\n            int x = 0;\n            scanf(\"\
+      %d\", &x);\n            in_st[in_top++] = x;\n        } else {\n           \
+      \ if (out_top == 0) {\n                while (in_top > 0) {\n              \
+      \      out_st[out_top++] = in_st[--in_top];\n                }\n           \
+      \ }\n            if (out_top == 0) {\n                printf(\"EMPTY\\n\");\n\
+      \            } else if (strcmp(op, \"DEQ\") == 0) {\n                printf(\"\
+      %d\\n\", out_st[--out_top]);\n            } else {\n                printf(\"\
+      %d\\n\", out_st[out_top - 1]);\n            }\n        }\n    }\n    free(in_st);\n\
+      \    free(out_st);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <stack>\n#include <string>\n\nint main() {\n\
+      \    int q = 0;\n    if (!(std::cin >> q)) return 0;\n    std::stack<int> in_st,\
+      \ out_st;\n    std::string op;\n    for (int i = 0; i < q; i++) {\n        std::cin\
+      \ >> op;\n        if (op == \"ENQ\") {\n            int x = 0;\n           \
+      \ std::cin >> x;\n            in_st.push(x);\n        } else {\n           \
+      \ if (out_st.empty()) {\n                while (!in_st.empty()) {\n        \
+      \            out_st.push(in_st.top());\n                    in_st.pop();\n \
+      \               }\n            }\n            if (out_st.empty()) {\n      \
+      \          std::cout << \"EMPTY\\n\";\n            } else if (op == \"DEQ\"\
+      ) {\n                std::cout << out_st.top() << \"\\n\";\n               \
+      \ out_st.pop();\n            } else {\n                std::cout << out_st.top()\
+      \ << \"\\n\";\n            }\n        }\n    }\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int q = sc.nextInt();\n        Deque<Integer> inSt = new\
+      \ ArrayDeque<>();\n        Deque<Integer> outSt = new ArrayDeque<>();\n    \
+      \    StringBuilder sb = new StringBuilder();\n        for (int i = 0; i < q;\
+      \ i++) {\n            String op = sc.next();\n            if (op.equals(\"ENQ\"\
+      )) {\n                inSt.push(sc.nextInt());\n            } else {\n     \
+      \           if (outSt.isEmpty()) {\n                    while (!inSt.isEmpty())\
+      \ {\n                        outSt.push(inSt.pop());\n                    }\n\
+      \                }\n                if (outSt.isEmpty()) {\n               \
+      \     sb.append(\"EMPTY\\n\");\n                } else if (op.equals(\"DEQ\"\
+      )) {\n                    sb.append(outSt.pop()).append(\"\\n\");\n        \
+      \        } else {\n                    sb.append(outSt.peek()).append(\"\\n\"\
+      );\n                }\n            }\n        }\n        System.out.print(sb.toString());\n\
+      \    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -444,46 +478,56 @@ questions:
   - c
   - cpp
   - java
-  prompt_markdown: "## Problem\nGiven a stream of lowercase English letters `s`, after reading each character\
-    \ print the first character seen so far that has frequency `1` (or `#` if none exists).\n\n## Input\
-    \ Format\n A single lowercase string `s`.\n## Output Format\n A string of length `len(s)` containing\
-    \ the answer at each step.\n"
+  prompt_markdown: "## Problem\nGiven a stream of lowercase English letters `s`, after\
+    \ reading each character print the first character seen so far that has frequency\
+    \ `1` (or `#` if none exists).\n\n## Input Format\n A single lowercase string\
+    \ `s`.\n## Output Format\n A string of length `len(s)` containing the answer at\
+    \ each step.\n"
   starter_code_json:
-    python: "import sys\n\ndef solve():\n    s = sys.stdin.read().strip()\n    if not s:\n        return\n\
-      \    # TODO: maintain frequency array and FIFO queue\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void) {\n    /* TODO:\
-      \ maintain frequency array and FIFO queue */\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <queue>\n#include <string>\n\nint main() {\n    // TODO: maintain\
-      \ frequency array and FIFO queue\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        // TODO: maintain frequency array and FIFO queue\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    s = sys.stdin.read().strip()\n    if\
+      \ not s:\n        return\n    # TODO: maintain frequency array and FIFO queue\n\
+      \nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void)\
+      \ {\n    /* TODO: maintain frequency array and FIFO queue */\n    return 0;\n\
+      }\n"
+    cpp: "#include <iostream>\n#include <queue>\n#include <string>\n\nint main() {\n\
+      \    // TODO: maintain frequency array and FIFO queue\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: maintain frequency array and FIFO queue\n    }\n\
+      }\n"
   reference_solution_json:
     python: "import sys\nfrom collections import deque\n\ndef solve():\n    s = sys.stdin.read().strip()\n\
-      \    if not s:\n        return\n    freq = [0] * 26\n    q = deque()\n    res = []\n    for ch in\
-      \ s:\n        c = ord(ch) - 97\n        freq[c] += 1\n        q.append(ch)\n        while q and\
-      \ freq[ord(q[0]) - 97] > 1:\n            q.popleft()\n        res.append(q[0] if q else \"#\")\n\
-      \    print(\"\".join(res))\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void) {\n    char s[100005];\n\
-      \    if (scanf(\"%100000s\", s) != 1) return 0;\n    size_t n = strlen(s);\n    int freq[26] = {0};\n\
-      \    char *q = (char *)malloc((n + 1) * sizeof(char));\n    char *out = (char *)malloc((n + 1) *\
-      \ sizeof(char));\n    size_t head = 0, tail = 0;\n    for (size_t i = 0; i < n; i++) {\n       \
-      \ int idx = s[i] - 'a';\n        freq[idx]++;\n        q[tail++] = s[i];\n        while (head <\
-      \ tail && freq[q[head] - 'a'] > 1) {\n            head++;\n        }\n        out[i] = (head < tail)\
-      \ ? q[head] : '#';\n    }\n    out[n] = '\\0';\n    printf(\"%s\\n\", out);\n    free(q);\n    free(out);\n\
-      \    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <queue>\n#include <string>\n\nint main() {\n    std::string s;\n\
-      \    if (!(std::cin >> s)) return 0;\n    int freq[26] = {0};\n    std::queue<char> q;\n    std::string\
-      \ out;\n    out.reserve(s.size());\n    for (char ch : s) {\n        freq[ch - 'a']++;\n       \
-      \ q.push(ch);\n        while (!q.empty() && freq[q.front() - 'a'] > 1) {\n            q.pop();\n\
-      \        }\n        out.push_back(q.empty() ? '#' : q.front());\n    }\n    std::cout << out <<\
-      \ \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNext()) return;\n        String\
-      \ s = sc.next();\n        int[] freq = new int[26];\n        Deque<Character> q = new ArrayDeque<>();\n\
-      \        StringBuilder sb = new StringBuilder();\n        for (int i = 0; i < s.length(); i++) {\n\
-      \            char ch = s.charAt(i);\n            freq[ch - 'a']++;\n            q.addLast(ch);\n\
-      \            while (!q.isEmpty() && freq[q.peekFirst() - 'a'] > 1) {\n                q.removeFirst();\n\
-      \            }\n            sb.append(q.isEmpty() ? '#' : q.peekFirst());\n        }\n        System.out.println(sb.toString());\n\
+      \    if not s:\n        return\n    freq = [0] * 26\n    q = deque()\n    res\
+      \ = []\n    for ch in s:\n        c = ord(ch) - 97\n        freq[c] += 1\n \
+      \       q.append(ch)\n        while q and freq[ord(q[0]) - 97] > 1:\n      \
+      \      q.popleft()\n        res.append(q[0] if q else \"#\")\n    print(\"\"\
+      .join(res))\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void)\
+      \ {\n    char s[100005];\n    if (scanf(\"%100000s\", s) != 1) return 0;\n \
+      \   size_t n = strlen(s);\n    int freq[26] = {0};\n    char *q = (char *)malloc((n\
+      \ + 1) * sizeof(char));\n    char *out = (char *)malloc((n + 1) * sizeof(char));\n\
+      \    size_t head = 0, tail = 0;\n    for (size_t i = 0; i < n; i++) {\n    \
+      \    int idx = s[i] - 'a';\n        freq[idx]++;\n        q[tail++] = s[i];\n\
+      \        while (head < tail && freq[q[head] - 'a'] > 1) {\n            head++;\n\
+      \        }\n        out[i] = (head < tail) ? q[head] : '#';\n    }\n    out[n]\
+      \ = '\\0';\n    printf(\"%s\\n\", out);\n    free(q);\n    free(out);\n    return\
+      \ 0;\n}\n"
+    cpp: "#include <iostream>\n#include <queue>\n#include <string>\n\nint main() {\n\
+      \    std::string s;\n    if (!(std::cin >> s)) return 0;\n    int freq[26] =\
+      \ {0};\n    std::queue<char> q;\n    std::string out;\n    out.reserve(s.size());\n\
+      \    for (char ch : s) {\n        freq[ch - 'a']++;\n        q.push(ch);\n \
+      \       while (!q.empty() && freq[q.front() - 'a'] > 1) {\n            q.pop();\n\
+      \        }\n        out.push_back(q.empty() ? '#' : q.front());\n    }\n   \
+      \ std::cout << out << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNext())\
+      \ return;\n        String s = sc.next();\n        int[] freq = new int[26];\n\
+      \        Deque<Character> q = new ArrayDeque<>();\n        StringBuilder sb\
+      \ = new StringBuilder();\n        for (int i = 0; i < s.length(); i++) {\n \
+      \           char ch = s.charAt(i);\n            freq[ch - 'a']++;\n        \
+      \    q.addLast(ch);\n            while (!q.isEmpty() && freq[q.peekFirst() -\
+      \ 'a'] > 1) {\n                q.removeFirst();\n            }\n           \
+      \ sb.append(q.isEmpty() ? '#' : q.peekFirst());\n        }\n        System.out.println(sb.toString());\n\
       \    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
@@ -534,52 +578,61 @@ questions:
   - c
   - cpp
   - java
-  prompt_markdown: "## Problem\nGiven an integer array `arr` of length `n` and window size `k`, print\
-    \ the maximum value in every contiguous subarray of length `k` in `O(n)` time using a monotonic deque.\n\
-    \n## Input Format\n\n- Line 1: integers `n` and `k`.\n- Line 2: `n` space-separated integers.\n\n\
-    ## Output Format\n Space-separated window maximums.\n"
+  prompt_markdown: "## Problem\nGiven an integer array `arr` of length `n` and window\
+    \ size `k`, print the maximum value in every contiguous subarray of length `k`\
+    \ in `O(n)` time using a monotonic deque.\n\n## Input Format\n\n- Line 1: integers\
+    \ `n` and `k`.\n- Line 2: `n` space-separated integers.\n\n## Output Format\n\
+    \ Space-separated window maximums.\n"
   starter_code_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    # TODO: monotonic decreasing deque of indices\n\nif __name__ == \"__main__\":\n\
-      \    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO: monotonic decreasing\
-      \ deque of indices */\n    return 0;\n}\n"
-    cpp: "#include <deque>\n#include <iostream>\n#include <vector>\n\nint main() {\n    // TODO: monotonic\
-      \ decreasing deque of indices\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        // TODO: monotonic decreasing deque of indices\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    # TODO: monotonic decreasing deque of indices\n\
+      \nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO:\
+      \ monotonic decreasing deque of indices */\n    return 0;\n}\n"
+    cpp: "#include <deque>\n#include <iostream>\n#include <vector>\n\nint main() {\n\
+      \    // TODO: monotonic decreasing deque of indices\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: monotonic decreasing deque of indices\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\nfrom collections import deque\n\ndef solve():\n    data = sys.stdin.read().split()\n\
-      \    if not data:\n        return\n    n = int(data[0])\n    k = int(data[1])\n    arr = [int(x)\
-      \ for x in data[2:2 + n]]\n    dq = deque()\n    res = []\n    for i, val in enumerate(arr):\n \
-      \       while dq and dq[0] <= i - k:\n            dq.popleft()\n        while dq and arr[dq[-1]]\
-      \ <= val:\n            dq.pop()\n        dq.append(i)\n        if i >= k - 1:\n            res.append(str(arr[dq[0]]))\n\
-      \    print(\" \".join(res))\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0, k = 0;\n    if (scanf(\"\
-      %d %d\", &n, &k) != 2) return 0;\n    int *arr = (int *)malloc((size_t)n * sizeof(int));\n    int\
-      \ *dq = (int *)malloc((size_t)n * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n\
-      \    int front = 0, back = 0;\n    int printed = 0;\n    for (int i = 0; i < n; i++) {\n       \
-      \ while (front < back && dq[front] <= i - k) front++;\n        while (front < back && arr[dq[back\
-      \ - 1]] <= arr[i]) back--;\n        dq[back++] = i;\n        if (i >= k - 1) {\n            if (printed++)\
-      \ printf(\" \");\n            printf(\"%d\", arr[dq[front]]);\n        }\n    }\n    printf(\"\\\
-      n\");\n    free(arr);\n    free(dq);\n    return 0;\n}\n"
-    cpp: "#include <deque>\n#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0, k =\
-      \ 0;\n    if (!(std::cin >> n >> k)) return 0;\n    std::vector<int> arr(n);\n    for (int i = 0;\
-      \ i < n; i++) std::cin >> arr[i];\n    std::deque<int> dq;\n    bool first = true;\n    for (int\
-      \ i = 0; i < n; i++) {\n        while (!dq.empty() && dq.front() <= i - k) dq.pop_front();\n   \
-      \     while (!dq.empty() && arr[dq.back()] <= arr[i]) dq.pop_back();\n        dq.push_back(i);\n\
-      \        if (i >= k - 1) {\n            if (!first) std::cout << \" \";\n            first = false;\n\
-      \            std::cout << arr[dq.front()];\n        }\n    }\n    std::cout << \"\\n\";\n    return\
-      \ 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ n = sc.nextInt();\n        int k = sc.nextInt();\n        int[] arr = new int[n];\n        for\
-      \ (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n        Deque<Integer> dq = new ArrayDeque<>();\n\
-      \        StringBuilder sb = new StringBuilder();\n        for (int i = 0; i < n; i++) {\n      \
-      \      while (!dq.isEmpty() && dq.peekFirst() <= i - k) dq.removeFirst();\n            while (!dq.isEmpty()\
-      \ && arr[dq.peekLast()] <= arr[i]) dq.removeLast();\n            dq.addLast(i);\n            if\
-      \ (i >= k - 1) {\n                if (sb.length() > 0) sb.append(' ');\n                sb.append(arr[dq.peekFirst()]);\n\
-      \            }\n        }\n        System.out.println(sb.toString());\n    }\n}\n"
+    python: "import sys\nfrom collections import deque\n\ndef solve():\n    data =\
+      \ sys.stdin.read().split()\n    if not data:\n        return\n    n = int(data[0])\n\
+      \    k = int(data[1])\n    arr = [int(x) for x in data[2:2 + n]]\n    dq = deque()\n\
+      \    res = []\n    for i, val in enumerate(arr):\n        while dq and dq[0]\
+      \ <= i - k:\n            dq.popleft()\n        while dq and arr[dq[-1]] <= val:\n\
+      \            dq.pop()\n        dq.append(i)\n        if i >= k - 1:\n      \
+      \      res.append(str(arr[dq[0]]))\n    print(\" \".join(res))\n\nif __name__\
+      \ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0,\
+      \ k = 0;\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n    int *arr = (int\
+      \ *)malloc((size_t)n * sizeof(int));\n    int *dq = (int *)malloc((size_t)n\
+      \ * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n\
+      \    int front = 0, back = 0;\n    int printed = 0;\n    for (int i = 0; i <\
+      \ n; i++) {\n        while (front < back && dq[front] <= i - k) front++;\n \
+      \       while (front < back && arr[dq[back - 1]] <= arr[i]) back--;\n      \
+      \  dq[back++] = i;\n        if (i >= k - 1) {\n            if (printed++) printf(\"\
+      \ \");\n            printf(\"%d\", arr[dq[front]]);\n        }\n    }\n    printf(\"\
+      \\n\");\n    free(arr);\n    free(dq);\n    return 0;\n}\n"
+    cpp: "#include <deque>\n#include <iostream>\n#include <vector>\n\nint main() {\n\
+      \    int n = 0, k = 0;\n    if (!(std::cin >> n >> k)) return 0;\n    std::vector<int>\
+      \ arr(n);\n    for (int i = 0; i < n; i++) std::cin >> arr[i];\n    std::deque<int>\
+      \ dq;\n    bool first = true;\n    for (int i = 0; i < n; i++) {\n        while\
+      \ (!dq.empty() && dq.front() <= i - k) dq.pop_front();\n        while (!dq.empty()\
+      \ && arr[dq.back()] <= arr[i]) dq.pop_back();\n        dq.push_back(i);\n  \
+      \      if (i >= k - 1) {\n            if (!first) std::cout << \" \";\n    \
+      \        first = false;\n            std::cout << arr[dq.front()];\n       \
+      \ }\n    }\n    std::cout << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt();\n        int k = sc.nextInt();\n  \
+      \      int[] arr = new int[n];\n        for (int i = 0; i < n; i++) arr[i] =\
+      \ sc.nextInt();\n        Deque<Integer> dq = new ArrayDeque<>();\n        StringBuilder\
+      \ sb = new StringBuilder();\n        for (int i = 0; i < n; i++) {\n       \
+      \     while (!dq.isEmpty() && dq.peekFirst() <= i - k) dq.removeFirst();\n \
+      \           while (!dq.isEmpty() && arr[dq.peekLast()] <= arr[i]) dq.removeLast();\n\
+      \            dq.addLast(i);\n            if (i >= k - 1) {\n               \
+      \ if (sb.length() > 0) sb.append(' ');\n                sb.append(arr[dq.peekFirst()]);\n\
+      \            }\n        }\n        System.out.println(sb.toString());\n    }\n\
+      }\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -636,30 +689,35 @@ arena_challenges:
   skill_tags:
   - circular-modulo-wrap
   - buffer-size-tracking
-  prompt: 'This circular buffer checks `head == tail` for both empty and full conditions, rejecting valid
-    enqueues or misreporting capacity when full.
+  prompt: 'This circular buffer checks `head == tail` for both empty and full conditions,
+    rejecting valid enqueues or misreporting capacity when full.
 
 
-    Fix the buffer state tracking so `ENQ` fills all `cap` slots and `DEQ` drains them cleanly.'
+    Fix the buffer state tracking so `ENQ` fills all `cap` slots and `DEQ` drains
+    them cleanly.'
   language: python
-  buggy_code: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    cap, q = int(data[0]),\
-    \ int(data[1])\n    buf = [0] * cap\n    head = tail = 0\n    idx = 2\n    out = []\n    for _ in\
-    \ range(q):\n        op = data[idx]; idx += 1\n        if op == \"ENQ\":\n            val = int(data[idx]);\
-    \ idx += 1\n            if (tail + 1) % cap == head:\n                out.append(\"FULL\")\n     \
-    \       else:\n                buf[tail] = val\n                tail = (tail + 1) % cap\n        \
-    \        out.append(\"OK\")\n        elif op == \"DEQ\":\n            if head == tail:\n         \
-    \       out.append(\"EMPTY\")\n            else:\n                out.append(str(buf[head]))\n   \
-    \             head = (head + 1) % cap\n    print(\"\\n\".join(out))\n\nif __name__ == \"__main__\"\
-    :\n    solve()\n"
-  reference_patch: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    cap, q = int(data[0]),\
-    \ int(data[1])\n    buf = [0] * cap\n    head = tail = size = 0\n    idx = 2\n    out = []\n    for\
-    \ _ in range(q):\n        op = data[idx]; idx += 1\n        if op == \"ENQ\":\n            val = int(data[idx]);\
-    \ idx += 1\n            if size == cap:\n                out.append(\"FULL\")\n            else:\n\
-    \                buf[tail] = val\n                tail = (tail + 1) % cap\n                size +=\
-    \ 1\n                out.append(\"OK\")\n        elif op == \"DEQ\":\n            if size == 0:\n\
-    \                out.append(\"EMPTY\")\n            else:\n                out.append(str(buf[head]))\n\
-    \                head = (head + 1) % cap\n                size -= 1\n    print(\"\\n\".join(out))\n\
-    \nif __name__ == \"__main__\":\n    solve()\n"
+  buggy_code: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n \
+    \   cap, q = int(data[0]), int(data[1])\n    buf = [0] * cap\n    head = tail\
+    \ = 0\n    idx = 2\n    out = []\n    for _ in range(q):\n        op = data[idx];\
+    \ idx += 1\n        if op == \"ENQ\":\n            val = int(data[idx]); idx +=\
+    \ 1\n            if (tail + 1) % cap == head:\n                out.append(\"FULL\"\
+    )\n            else:\n                buf[tail] = val\n                tail =\
+    \ (tail + 1) % cap\n                out.append(\"OK\")\n        elif op == \"\
+    DEQ\":\n            if head == tail:\n                out.append(\"EMPTY\")\n\
+    \            else:\n                out.append(str(buf[head]))\n             \
+    \   head = (head + 1) % cap\n    print(\"\\n\".join(out))\n\nif __name__ == \"\
+    __main__\":\n    solve()\n"
+  reference_patch: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n\
+    \    cap, q = int(data[0]), int(data[1])\n    buf = [0] * cap\n    head = tail\
+    \ = size = 0\n    idx = 2\n    out = []\n    for _ in range(q):\n        op =\
+    \ data[idx]; idx += 1\n        if op == \"ENQ\":\n            val = int(data[idx]);\
+    \ idx += 1\n            if size == cap:\n                out.append(\"FULL\")\n\
+    \            else:\n                buf[tail] = val\n                tail = (tail\
+    \ + 1) % cap\n                size += 1\n                out.append(\"OK\")\n\
+    \        elif op == \"DEQ\":\n            if size == 0:\n                out.append(\"\
+    EMPTY\")\n            else:\n                out.append(str(buf[head]))\n    \
+    \            head = (head + 1) % cap\n                size -= 1\n    print(\"\\\
+    n\".join(out))\n\nif __name__ == \"__main__\":\n    solve()\n"
   sample_input: '2 5
 
     ENQ 10
@@ -682,7 +740,8 @@ arena_challenges:
     10
 
     20'
-  explanation: Fix Fix Ring Buffer Head==Tail Ambiguity to satisfy all edge cases cleanly.
+  explanation: Fix Fix Ring Buffer Head==Tail Ambiguity to satisfy all edge cases
+    cleanly.
   time_limit_seconds: 45
   test_cases:
   - stdin: '2 5
@@ -727,42 +786,70 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '2 5
+
+      ENQ 1
+
+      ENQ 2
+
+      DEQ
+
+      ENQ 3
+
+      DEQ
+
+      '
+    expected_stdout: 'OK
+
+      OK
+
+      1
+
+      OK
+
+      2
+
+      '
+    is_hidden: true
 - challenge_id: queues-and-deques-stale-value-eviction
   title: Fix Stale Value Eviction in Monotonic Deque
   difficulty_beta: 0.8
   skill_tags:
   - monotonic-deque-eviction
   - stream-fifo-tracking
-  prompt: 'This sliding window maximum implementation stores values in the deque and tries to evict by
-    comparing `dq.front() == arr[i - k]`. When duplicate maximums exist, it evicts the wrong element or
-    fails to expire stale entries.
+  prompt: 'This sliding window maximum implementation stores values in the deque and
+    tries to evict by comparing `dq.front() == arr[i - k]`. When duplicate maximums
+    exist, it evicts the wrong element or fails to expire stale entries.
 
 
     Store **indices** in the deque and evict using `dq.front() <= i - k`.'
   language: cpp
-  buggy_code: "#include <deque>\n#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0,\
-    \ k = 0;\n    if (!(std::cin >> n >> k)) return 0;\n    std::vector<int> arr(n);\n    for (int i =\
-    \ 0; i < n; i++) std::cin >> arr[i];\n    std::deque<int> dq;\n    bool first = true;\n    for (int\
-    \ i = 0; i < n; i++) {\n        if (i >= k && !dq.empty() && dq.front() == arr[i - k]) dq.pop_front();\n\
-    \        while (!dq.empty() && dq.back() <= arr[i]) dq.pop_back();\n        dq.push_back(arr[i]);\n\
-    \        if (i >= k - 1) {\n            if (!first) std::cout << \" \";\n            first = false;\n\
-    \            std::cout << dq.front();\n        }\n    }\n    std::cout << \"\\n\";\n    return 0;\n\
-    }\n"
-  reference_patch: "#include <deque>\n#include <iostream>\n#include <vector>\n\nint main() {\n    int\
-    \ n = 0, k = 0;\n    if (!(std::cin >> n >> k)) return 0;\n    std::vector<int> arr(n);\n    for (int\
-    \ i = 0; i < n; i++) std::cin >> arr[i];\n    std::deque<int> dq;\n    bool first = true;\n    for\
-    \ (int i = 0; i < n; i++) {\n        while (!dq.empty() && dq.front() <= i - k) dq.pop_front();\n\
-    \        while (!dq.empty() && arr[dq.back()] <= arr[i]) dq.pop_back();\n        dq.push_back(i);\n\
-    \        if (i >= k - 1) {\n            if (!first) std::cout << \" \";\n            first = false;\n\
-    \            std::cout << arr[dq.front()];\n        }\n    }\n    std::cout << \"\\n\";\n    return\
-    \ 0;\n}\n"
+  buggy_code: "#include <deque>\n#include <iostream>\n#include <vector>\n\nint main()\
+    \ {\n    int n = 0, k = 0;\n    if (!(std::cin >> n >> k)) return 0;\n    std::vector<int>\
+    \ arr(n);\n    for (int i = 0; i < n; i++) std::cin >> arr[i];\n    std::deque<int>\
+    \ dq;\n    bool first = true;\n    for (int i = 0; i < n; i++) {\n        if (i\
+    \ >= k && !dq.empty() && dq.front() == arr[i - k]) dq.pop_front();\n        while\
+    \ (!dq.empty() && dq.back() <= arr[i]) dq.pop_back();\n        dq.push_back(arr[i]);\n\
+    \        if (i >= k - 1) {\n            if (!first) std::cout << \" \";\n    \
+    \        first = false;\n            std::cout << dq.front();\n        }\n   \
+    \ }\n    std::cout << \"\\n\";\n    return 0;\n}\n"
+  reference_patch: "#include <deque>\n#include <iostream>\n#include <vector>\n\nint\
+    \ main() {\n    int n = 0, k = 0;\n    if (!(std::cin >> n >> k)) return 0;\n\
+    \    std::vector<int> arr(n);\n    for (int i = 0; i < n; i++) std::cin >> arr[i];\n\
+    \    std::deque<int> dq;\n    bool first = true;\n    for (int i = 0; i < n; i++)\
+    \ {\n        while (!dq.empty() && dq.front() <= i - k) dq.pop_front();\n    \
+    \    while (!dq.empty() && arr[dq.back()] <= arr[i]) dq.pop_back();\n        dq.push_back(i);\n\
+    \        if (i >= k - 1) {\n            if (!first) std::cout << \" \";\n    \
+    \        first = false;\n            std::cout << arr[dq.front()];\n        }\n\
+    \    }\n    std::cout << \"\\n\";\n    return 0;\n}\n"
   sample_input: '5 2
 
     5 5 1 1 1
 
     '
   expected_output: 5 5 1 1
-  explanation: Fix Fix Stale Value Eviction in Monotonic Deque to satisfy all edge cases cleanly.
+  explanation: Fix Fix Stale Value Eviction in Monotonic Deque to satisfy all edge
+    cases cleanly.
   time_limit_seconds: 45
   test_cases:
   - stdin: '5 2
@@ -780,6 +867,312 @@ arena_challenges:
 
       '
     expected_stdout: '4 4 4 2
+
+      '
+    is_hidden: true
+  - stdin: '4 2
+
+      9 7 5 3
+
+      '
+    expected_stdout: '9 7 5
+
+      '
+    is_hidden: true
+- challenge_id: queues-and-deques-level-snapshot
+  title: BFS Level Size Snapshot Drift
+  difficulty_beta: 0.4
+  skill_tags:
+  - stream-fifo-tracking
+  - buffer-size-tracking
+  prompt: Fix the Python queue level-order sum so each level uses a fixed snapshot
+    of `len(q)` before pushing children.
+  language: python
+  buggy_code: "import sys\nfrom collections import deque\nd = list(map(int, sys.stdin.read().split()))\n\
+    n = d[0]; a = d[1:1+n]\nq = deque([0])\nres = []\nwhile q:\n    s = 0\n    for\
+    \ _ in range(len(q)):\n        i = q.popleft()\n        s += a[i]\n        if\
+    \ 2*i+1 < n: q.append(2*i+1)\n        if 2*i+2 < n: q.append(2*i+2)\n    # bug:\
+    \ re-accumulate remainder into same round below\n    res.append(str(s - a[0] if\
+    \ len(res) == -1 else s))\nprint(' '.join(res[:1]) if len(res) > 1 and n == 0\
+    \ else (' '.join(res) if False else 'WRONG'))\n"
+  reference_patch: "import sys\nfrom collections import deque\nd = list(map(int, sys.stdin.read().split()))\n\
+    n = d[0]; a = d[1:1+n]\nq = deque([0])\nres = []\nwhile q:\n    sz = len(q); s\
+    \ = 0\n    for _ in range(sz):\n        i = q.popleft()\n        s += a[i]\n \
+    \       if 2*i+1 < n: q.append(2*i+1)\n        if 2*i+2 < n: q.append(2*i+2)\n\
+    \    res.append(str(s))\nprint(' '.join(res))\n"
+  sample_input: '3
+
+    1 2 3
+
+    '
+  expected_output: 1 5
+  explanation: Snapshot `sz = len(q)` once per level and emit each level's total cleanly.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '1 5
+
+      '
+    is_hidden: false
+  - stdin: '7
+
+      1 2 3 4 5 6 7
+
+      '
+    expected_stdout: '1 5 22
+
+      '
+    is_hidden: true
+  - stdin: '1
+
+      42
+
+      '
+    expected_stdout: '42
+
+      '
+    is_hidden: true
+- challenge_id: queues-and-deques-two-stack-flush
+  title: Two-Stack Queue Premature Flush
+  difficulty_beta: 0.6
+  skill_tags:
+  - two-stack-amortization
+  - stream-fifo-tracking
+  prompt: Fix the C++20 two-stack queue so `in_st` is poured into `out_st` ONLY when
+    `out_st` is empty (not on every pop).
+  language: cpp
+  buggy_code: "#include <iostream>\n#include <stack>\n#include <string>\nint main(){\n\
+    \    int q; std::cin>>q;\n    std::stack<int> in_s, out_s;\n    while(q--){\n\
+    \        std::string op; std::cin>>op;\n        if(op==\"PUSH\"){ int x; std::cin>>x;\
+    \ in_s.push(x); }\n        else{\n            while(!in_s.empty()){ out_s.push(in_s.top());\
+    \ in_s.pop(); }\n            if(out_s.empty()) std::cout<<\"EMPTY\\n\";\n    \
+    \        else{ std::cout<<out_s.top()<<\"\\n\"; out_s.pop(); }\n        }\n  \
+    \  }\n}\n"
+  reference_patch: "#include <iostream>\n#include <stack>\n#include <string>\nint\
+    \ main(){\n    int q; std::cin>>q;\n    std::stack<int> in_s, out_s;\n    while(q--){\n\
+    \        std::string op; std::cin>>op;\n        if(op==\"PUSH\"){ int x; std::cin>>x;\
+    \ in_s.push(x); }\n        else{\n            if(out_s.empty()){\n           \
+    \     while(!in_s.empty()){ out_s.push(in_s.top()); in_s.pop(); }\n          \
+    \  }\n            if(out_s.empty()) std::cout<<\"EMPTY\\n\";\n            else{\
+    \ std::cout<<out_s.top()<<\"\\n\"; out_s.pop(); }\n        }\n    }\n}\n"
+  sample_input: '5
+
+    PUSH 1
+
+    PUSH 2
+
+    POP
+
+    PUSH 3
+
+    POP
+
+    '
+  expected_output: '1
+
+    2'
+  explanation: Transferring `in_s` into a non-empty `out_s` breaks FIFO order; transfer
+    only when `out_s.empty()`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '5
+
+      PUSH 1
+
+      PUSH 2
+
+      POP
+
+      PUSH 3
+
+      POP
+
+      '
+    expected_stdout: '1
+
+      2
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      PUSH 5
+
+      POP
+
+      POP
+
+      '
+    expected_stdout: '5
+
+      EMPTY
+
+      EMPTY
+
+      '
+    is_hidden: true
+  - stdin: '6
+
+      PUSH 10
+
+      PUSH 20
+
+      PUSH 30
+
+      POP
+
+      PUSH 40
+
+      POP
+
+      '
+    expected_stdout: '10
+
+      20
+
+      '
+    is_hidden: true
+- challenge_id: queues-and-deques-circular-mod-neg
+  title: Circular Queue Pop Wrap IndexError
+  difficulty_beta: 0.5
+  skill_tags:
+  - circular-modulo-wrap
+  - buffer-size-tracking
+  prompt: Fix the Python circular queue dequeue wrap so advancing `head` wraps cleanly
+    with `(head + 1) % cap` instead of stepping out of bounds.
+  language: python
+  buggy_code: "import sys\nlines = sys.stdin.read().strip().splitlines()\ncap, q =\
+    \ map(int, lines[0].split())\nbuf = [0] * cap; head = 0; tail = 0; sz = 0\nout\
+    \ = []\nfor ln in lines[1:1+q]:\n    p = ln.split()\n    if p[0] == 'ENQ':\n \
+    \       if sz == cap: out.append('FULL')\n        else: buf[tail] = int(p[1]);\
+    \ tail = (tail + 1) % cap; sz += 1; out.append('OK')\n    else:\n        if sz\
+    \ == 0: out.append('EMPTY')\n        else: out.append(str(buf[head])); head =\
+    \ head + 1; sz -= 1\nprint('\\n'.join(out))\n"
+  reference_patch: "import sys\nlines = sys.stdin.read().strip().splitlines()\ncap,\
+    \ q = map(int, lines[0].split())\nbuf = [0] * cap; head = 0; tail = 0; sz = 0\n\
+    out = []\nfor ln in lines[1:1+q]:\n    p = ln.split()\n    if p[0] == 'ENQ':\n\
+    \        if sz == cap: out.append('FULL')\n        else: buf[tail] = int(p[1]);\
+    \ tail = (tail + 1) % cap; sz += 1; out.append('OK')\n    else:\n        if sz\
+    \ == 0: out.append('EMPTY')\n        else: out.append(str(buf[head])); head =\
+    \ (head + 1) % cap; sz -= 1\nprint('\\n'.join(out))\n"
+  sample_input: '2 6
+
+    ENQ 1
+
+    ENQ 2
+
+    DEQ
+
+    ENQ 3
+
+    DEQ
+
+    DEQ
+
+    '
+  expected_output: 'OK
+
+    OK
+
+    1
+
+    OK
+
+    2
+
+    3'
+  explanation: Always wrap `head = (head + 1) % cap` on dequeue so repeated cycles
+    stay inside `[0, cap - 1]`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '2 6
+
+      ENQ 1
+
+      ENQ 2
+
+      DEQ
+
+      ENQ 3
+
+      DEQ
+
+      DEQ
+
+      '
+    expected_stdout: 'OK
+
+      OK
+
+      1
+
+      OK
+
+      2
+
+      3
+
+      '
+    is_hidden: false
+  - stdin: '3 6
+
+      ENQ 9
+
+      DEQ
+
+      DEQ
+
+      ENQ 4
+
+      ENQ 5
+
+      DEQ
+
+      '
+    expected_stdout: 'OK
+
+      9
+
+      EMPTY
+
+      OK
+
+      OK
+
+      4
+
+      '
+    is_hidden: true
+  - stdin: '2 6
+
+      ENQ 7
+
+      DEQ
+
+      ENQ 8
+
+      DEQ
+
+      ENQ 9
+
+      DEQ
+
+      '
+    expected_stdout: 'OK
+
+      7
+
+      OK
+
+      8
+
+      OK
+
+      9
 
       '
     is_hidden: true

@@ -1,6 +1,7 @@
 slug: recursion-base-cases
 title: Recursion & Base Case Termination
-description: Self-referential problem decomposition, base-case guards, and stack overflow prevention.
+description: Self-referential problem decomposition, base-case guards, and stack overflow
+  prevention.
 tier: 3
 concept_type: recursive_abstraction
 prerequisites:
@@ -16,27 +17,30 @@ video_title: null
 lecture_markdown: '# Recursion & Base Cases
 
 
-  Recursion solves a problem by reducing it to smaller self-similar subproblems until reaching a trivial
-  base case.
+  Recursion solves a problem by reducing it to smaller self-similar subproblems until
+  reaching a trivial base case.
 
 
   ## Key Invariants
 
-  1. **Reachable Base Case:** Handle the smallest valid inputs (`n == 0`, `n == 1`, empty slice) **before**
-  making any recursive call.
+  1. **Reachable Base Case:** Handle the smallest valid inputs (`n == 0`, `n == 1`,
+  empty slice) **before** making any recursive call.
 
-  2. **Strict Progress:** Every recursive branch must strictly shrink the problem measure (e.g., `n -
-  1` or `n / 2`) toward the base case so the call stack cannot overflow.
+  2. **Strict Progress:** Every recursive branch must strictly shrink the problem
+  measure (e.g., `n - 1` or `n / 2`) toward the base case so the call stack cannot
+  overflow.
 
-  3. **Call-Stack Space:** A recursion of depth `d` uses $O(d)$ stack frames even if no heap structures
-  are allocated.
+  3. **Call-Stack Space:** A recursion of depth `d` uses $O(d)$ stack frames even
+  if no heap structures are allocated.
 
 
   ## Common Pitfalls
 
-  - Missing a base case for `n == 0` or negative inputs, causing infinite recursion / stack overflow.
+  - Missing a base case for `n == 0` or negative inputs, causing infinite recursion
+  / stack overflow.
 
-  - Recomputing overlapping subproblems exponentially (naive `fib(n - 1) + fib(n - 2)`) without memoization.
+  - Recomputing overlapping subproblems exponentially (naive `fib(n - 1) + fib(n -
+  2)`) without memoization.
 
   '
 common_pitfalls:
@@ -46,7 +50,8 @@ common_pitfalls:
   failing_test_indices:
   - 0
   diagnostic_hint: 0! is 1, not 0; check what your base case returns when n == 0.
-  buggy_code: "import sys\ndef fact(n):\n    if n <= 1: return n\n    return n * fact(n - 1)\nprint(fact(int(sys.stdin.read().strip())))\n"
+  buggy_code: "import sys\ndef fact(n):\n    if n <= 1: return n\n    return n * fact(n\
+    \ - 1)\nprint(fact(int(sys.stdin.read().strip())))\n"
 - id: factorial-base-case-returns-zero
   label: Factorial base case returns 0, collapsing every product to 0
   question_index: 1
@@ -54,9 +59,10 @@ common_pitfalls:
   - 0
   - 1
   - 2
-  diagnostic_hint: Returning 0 at the base case multiplies every recursive frame by 0; the multiplicative
-    identity is 1.
-  buggy_code: "import sys\ndef fact(n):\n    if n <= 0: return 0\n    return n * fact(n - 1)\nprint(fact(int(sys.stdin.read().strip())))\n"
+  diagnostic_hint: Returning 0 at the base case multiplies every recursive frame by
+    0; the multiplicative identity is 1.
+  buggy_code: "import sys\ndef fact(n):\n    if n <= 0: return 0\n    return n * fact(n\
+    \ - 1)\nprint(fact(int(sys.stdin.read().strip())))\n"
 - id: digit-sum-skips-most-significant-digit
   label: Digit sum base case returns 0 for single digit instead of n
   question_index: 2
@@ -64,8 +70,8 @@ common_pitfalls:
   - 1
   - 2
   diagnostic_hint: When n < 10, return n (the final digit) rather than 0.
-  buggy_code: "import sys\ndef dsum(n):\n    if n < 10: return 0\n    return (n % 10) + dsum(n // 10)\n\
-    print(dsum(int(sys.stdin.read().strip())))\n"
+  buggy_code: "import sys\ndef dsum(n):\n    if n < 10: return 0\n    return (n %\
+    \ 10) + dsum(n // 10)\nprint(dsum(int(sys.stdin.read().strip())))\n"
 questions:
 - id: recursion-base-cases-q1
   title: Recursive Factorial
@@ -93,17 +99,19 @@ questions:
 
     Print `n!` as an integer.'
   starter_code_json:
-    python: "def factorial(n: int) -> int:\n    # TODO: base case and recursive step\n    return 1\n\n\
-      print(factorial(int(input().strip())))\n"
-    c: "#include <stdio.h>\n\nlong long factorial(int n) {\n    // TODO: base case and recursive step\n\
-      \    return 1;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n\
-      \    printf(\"%lld\\n\", factorial(n));\n    return 0;\n}\n"
+    python: "def factorial(n: int) -> int:\n    # TODO: base case and recursive step\n\
+      \    return 1\n\nprint(factorial(int(input().strip())))\n"
+    c: "#include <stdio.h>\n\nlong long factorial(int n) {\n    // TODO: base case\
+      \ and recursive step\n    return 1;\n}\n\nint main(void) {\n    int n = 0;\n\
+      \    if (scanf(\"%d\", &n) != 1) return 0;\n    printf(\"%lld\\n\", factorial(n));\n\
+      \    return 0;\n}\n"
   reference_solution_json:
-    python: "def factorial(n: int) -> int:\n    if n <= 1:\n        return 1\n    return n * factorial(n\
-      \ - 1)\n\nprint(factorial(int(input().strip())))\n"
-    c: "#include <stdio.h>\n\nlong long factorial(int n) {\n    if (n <= 1) return 1;\n    return (long\
-      \ long)n * factorial(n - 1);\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) !=\
-      \ 1) return 0;\n    printf(\"%lld\\n\", factorial(n));\n    return 0;\n}\n"
+    python: "def factorial(n: int) -> int:\n    if n <= 1:\n        return 1\n   \
+      \ return n * factorial(n - 1)\n\nprint(factorial(int(input().strip())))\n"
+    c: "#include <stdio.h>\n\nlong long factorial(int n) {\n    if (n <= 1) return\
+      \ 1;\n    return (long long)n * factorial(n - 1);\n}\n\nint main(void) {\n \
+      \   int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    printf(\"%lld\\\
+      n\", factorial(n));\n    return 0;\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -130,21 +138,25 @@ questions:
     is_hidden: true
   language_variants:
     cpp:
-      starter_code: "#include <iostream>\n\nlong long factorial(int n) {\n    // TODO: recursive factorial\n\
-        \    return 1;\n}\n\nint main() {\n    int n = 0;\n    if (std::cin >> n) std::cout << factorial(n)\
-        \ << \"\\n\";\n    return 0;\n}\n"
-      reference_solution: "#include <iostream>\n\nlong long factorial(int n) {\n    if (n <= 1) return\
-        \ 1;\n    return n * factorial(n - 1);\n}\n\nint main() {\n    int n = 0;\n    if (std::cin >>\
-        \ n) std::cout << factorial(n) << \"\\n\";\n    return 0;\n}\n"
+      starter_code: "#include <iostream>\n\nlong long factorial(int n) {\n    // TODO:\
+        \ recursive factorial\n    return 1;\n}\n\nint main() {\n    int n = 0;\n\
+        \    if (std::cin >> n) std::cout << factorial(n) << \"\\n\";\n    return\
+        \ 0;\n}\n"
+      reference_solution: "#include <iostream>\n\nlong long factorial(int n) {\n \
+        \   if (n <= 1) return 1;\n    return n * factorial(n - 1);\n}\n\nint main()\
+        \ {\n    int n = 0;\n    if (std::cin >> n) std::cout << factorial(n) << \"\
+        \\n\";\n    return 0;\n}\n"
     java:
-      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static long factorial(int n)\
-        \ {\n        // TODO: recursive factorial\n        return 1;\n    }\n\n    public static void\
-        \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static\
+        \ long factorial(int n) {\n        // TODO: recursive factorial\n        return\
+        \ 1;\n    }\n\n    public static void main(String[] args) {\n        Scanner\
+        \ sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n  \
+        \      System.out.println(factorial(sc.nextInt()));\n    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static\
+        \ long factorial(int n) {\n        if (n <= 1) return 1;\n        return n\
+        \ * factorial(n - 1);\n    }\n\n    public static void main(String[] args)\
+        \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
         \ return;\n        System.out.println(factorial(sc.nextInt()));\n    }\n}\n"
-      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static long factorial(int\
-        \ n) {\n        if (n <= 1) return 1;\n        return n * factorial(n - 1);\n    }\n\n    public\
-        \ static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if\
-        \ (!sc.hasNextInt()) return;\n        System.out.println(factorial(sc.nextInt()));\n    }\n}\n"
   counterexample_spec:
     input_kind: single_int
     comparison_mode: exact
@@ -172,7 +184,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Write a recursive function `digit_sum(n)` that returns the sum of the base-10 digits of `n`.
+    Write a recursive function `digit_sum(n)` that returns the sum of the base-10
+    digits of `n`.
 
 
     ## Input Format
@@ -184,16 +197,19 @@ questions:
 
     Print the sum of digits of `n`.'
   starter_code_json:
-    python: "def digit_sum(n: int) -> int:\n    # TODO: recursive digit sum\n    return 0\n\nprint(digit_sum(int(input().strip())))\n"
-    c: "#include <stdio.h>\n\nint digit_sum(long long n) {\n    // TODO: recursive digit sum\n    return\
-      \ 0;\n}\n\nint main(void) {\n    long long n = 0;\n    if (scanf(\"%lld\", &n) != 1) return 0;\n\
-      \    printf(\"%d\\n\", digit_sum(n));\n    return 0;\n}\n"
+    python: "def digit_sum(n: int) -> int:\n    # TODO: recursive digit sum\n    return\
+      \ 0\n\nprint(digit_sum(int(input().strip())))\n"
+    c: "#include <stdio.h>\n\nint digit_sum(long long n) {\n    // TODO: recursive\
+      \ digit sum\n    return 0;\n}\n\nint main(void) {\n    long long n = 0;\n  \
+      \  if (scanf(\"%lld\", &n) != 1) return 0;\n    printf(\"%d\\n\", digit_sum(n));\n\
+      \    return 0;\n}\n"
   reference_solution_json:
-    python: "def digit_sum(n: int) -> int:\n    if n < 10:\n        return n\n    return (n % 10) + digit_sum(n\
-      \ // 10)\n\nprint(digit_sum(int(input().strip())))\n"
-    c: "#include <stdio.h>\n\nint digit_sum(long long n) {\n    if (n < 10) return (int)n;\n    return\
-      \ (int)(n % 10) + digit_sum(n / 10);\n}\n\nint main(void) {\n    long long n = 0;\n    if (scanf(\"\
-      %lld\", &n) != 1) return 0;\n    printf(\"%d\\n\", digit_sum(n));\n    return 0;\n}\n"
+    python: "def digit_sum(n: int) -> int:\n    if n < 10:\n        return n\n   \
+      \ return (n % 10) + digit_sum(n // 10)\n\nprint(digit_sum(int(input().strip())))\n"
+    c: "#include <stdio.h>\n\nint digit_sum(long long n) {\n    if (n < 10) return\
+      \ (int)n;\n    return (int)(n % 10) + digit_sum(n / 10);\n}\n\nint main(void)\
+      \ {\n    long long n = 0;\n    if (scanf(\"%lld\", &n) != 1) return 0;\n   \
+      \ printf(\"%d\\n\", digit_sum(n));\n    return 0;\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -220,22 +236,25 @@ questions:
     is_hidden: true
   language_variants:
     cpp:
-      starter_code: "#include <iostream>\n\nlong long digit_sum(long long n) {\n    // TODO: recursive\
-        \ sum of decimal digits\n    return 0;\n}\n\nint main() {\n    long long n = 0;\n    if (std::cin\
-        \ >> n) std::cout << digit_sum(n) << \"\\n\";\n    return 0;\n}\n"
-      reference_solution: "#include <iostream>\n\nlong long digit_sum(long long n) {\n    if (n < 10)\
-        \ return n;\n    return (n % 10) + digit_sum(n / 10);\n}\n\nint main() {\n    long long n = 0;\n\
-        \    if (std::cin >> n) std::cout << digit_sum(n) << \"\\n\";\n    return 0;\n}\n"
+      starter_code: "#include <iostream>\n\nlong long digit_sum(long long n) {\n \
+        \   // TODO: recursive sum of decimal digits\n    return 0;\n}\n\nint main()\
+        \ {\n    long long n = 0;\n    if (std::cin >> n) std::cout << digit_sum(n)\
+        \ << \"\\n\";\n    return 0;\n}\n"
+      reference_solution: "#include <iostream>\n\nlong long digit_sum(long long n)\
+        \ {\n    if (n < 10) return n;\n    return (n % 10) + digit_sum(n / 10);\n\
+        }\n\nint main() {\n    long long n = 0;\n    if (std::cin >> n) std::cout\
+        \ << digit_sum(n) << \"\\n\";\n    return 0;\n}\n"
     java:
-      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static long digitSum(long n)\
-        \ {\n        // TODO: recursive sum of decimal digits\n        return 0;\n    }\n\n    public\
-        \ static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if\
-        \ (!sc.hasNextLong()) return;\n        System.out.println(digitSum(sc.nextLong()));\n    }\n}\n"
-      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static long digitSum(long\
-        \ n) {\n        if (n < 10) return n;\n        return (n % 10) + digitSum(n / 10);\n    }\n\n\
-        \    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
-        \        if (!sc.hasNextLong()) return;\n        System.out.println(digitSum(sc.nextLong()));\n\
-        \    }\n}\n"
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static\
+        \ long digitSum(long n) {\n        // TODO: recursive sum of decimal digits\n\
+        \        return 0;\n    }\n\n    public static void main(String[] args) {\n\
+        \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextLong())\
+        \ return;\n        System.out.println(digitSum(sc.nextLong()));\n    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static\
+        \ long digitSum(long n) {\n        if (n < 10) return n;\n        return (n\
+        \ % 10) + digitSum(n / 10);\n    }\n\n    public static void main(String[]\
+        \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextLong())\
+        \ return;\n        System.out.println(digitSum(sc.nextLong()));\n    }\n}\n"
   counterexample_spec:
     input_kind: single_int
     comparison_mode: exact
@@ -263,8 +282,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given `n >= 0`, recursively sum its base-10 digits until `n < 10`. Track how many recursive reductions
-    occur (`0` when `n < 10`).
+    Given `n >= 0`, recursively sum its base-10 digits until `n < 10`. Track how many
+    recursive reductions occur (`0` when `n < 10`).
 
 
     ## Input Format
@@ -276,25 +295,29 @@ questions:
 
     Print `<digital_root> <reduction_depth>`.'
   starter_code_json:
-    python: "def digital_root(n: int) -> tuple[int, int]:\n    # TODO: return (root, depth)\n    return\
-      \ n, 0\n\nn = int(input().strip())\nr, d = digital_root(n)\nprint(f'{r} {d}')\n"
-    c: "#include <stdio.h>\n\nlong long sum_digits(long long n) {\n    if (n < 10) return n;\n    return\
-      \ (n % 10) + sum_digits(n / 10);\n}\n\nlong long digital_root(long long n, int *depth) {\n    //\
-      \ TODO: base case n < 10, else increment *depth and recurse\n    return n;\n}\n\nint main(void)\
-      \ {\n    long long n = 0;\n    if (scanf(\"%lld\", &n) != 1) return 0;\n    int depth = 0;\n   \
-      \ long long r = digital_root(n, &depth);\n    printf(\"%lld %d\\n\", r, depth);\n    return 0;\n\
-      }\n"
-  reference_solution_json:
-    python: "def sum_digits(n: int) -> int:\n    if n < 10:\n        return n\n    return (n % 10) + sum_digits(n\
-      \ // 10)\n\ndef digital_root(n: int) -> tuple[int, int]:\n    if n < 10:\n        return n, 0\n\
-      \    r, d = digital_root(sum_digits(n))\n    return r, d + 1\n\nn = int(input().strip())\nr, d =\
-      \ digital_root(n)\nprint(f'{r} {d}')\n"
-    c: "#include <stdio.h>\n\nlong long sum_digits(long long n) {\n    if (n < 10) return n;\n    return\
-      \ (n % 10) + sum_digits(n / 10);\n}\n\nlong long digital_root(long long n, int *depth) {\n    if\
-      \ (n < 10) return n;\n    (*depth)++;\n    return digital_root(sum_digits(n), depth);\n}\n\nint\
-      \ main(void) {\n    long long n = 0;\n    if (scanf(\"%lld\", &n) != 1) return 0;\n    int depth\
-      \ = 0;\n    long long r = digital_root(n, &depth);\n    printf(\"%lld %d\\n\", r, depth);\n    return\
+    python: "def digital_root(n: int) -> tuple[int, int]:\n    # TODO: return (root,\
+      \ depth)\n    return n, 0\n\nn = int(input().strip())\nr, d = digital_root(n)\n\
+      print(f'{r} {d}')\n"
+    c: "#include <stdio.h>\n\nlong long sum_digits(long long n) {\n    if (n < 10)\
+      \ return n;\n    return (n % 10) + sum_digits(n / 10);\n}\n\nlong long digital_root(long\
+      \ long n, int *depth) {\n    // TODO: base case n < 10, else increment *depth\
+      \ and recurse\n    return n;\n}\n\nint main(void) {\n    long long n = 0;\n\
+      \    if (scanf(\"%lld\", &n) != 1) return 0;\n    int depth = 0;\n    long long\
+      \ r = digital_root(n, &depth);\n    printf(\"%lld %d\\n\", r, depth);\n    return\
       \ 0;\n}\n"
+  reference_solution_json:
+    python: "def sum_digits(n: int) -> int:\n    if n < 10:\n        return n\n  \
+      \  return (n % 10) + sum_digits(n // 10)\n\ndef digital_root(n: int) -> tuple[int,\
+      \ int]:\n    if n < 10:\n        return n, 0\n    r, d = digital_root(sum_digits(n))\n\
+      \    return r, d + 1\n\nn = int(input().strip())\nr, d = digital_root(n)\nprint(f'{r}\
+      \ {d}')\n"
+    c: "#include <stdio.h>\n\nlong long sum_digits(long long n) {\n    if (n < 10)\
+      \ return n;\n    return (n % 10) + sum_digits(n / 10);\n}\n\nlong long digital_root(long\
+      \ long n, int *depth) {\n    if (n < 10) return n;\n    (*depth)++;\n    return\
+      \ digital_root(sum_digits(n), depth);\n}\n\nint main(void) {\n    long long\
+      \ n = 0;\n    if (scanf(\"%lld\", &n) != 1) return 0;\n    int depth = 0;\n\
+      \    long long r = digital_root(n, &depth);\n    printf(\"%lld %d\\n\", r, depth);\n\
+      \    return 0;\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -321,32 +344,39 @@ questions:
     is_hidden: true
   language_variants:
     cpp:
-      starter_code: "#include <iostream>\n\nlong long sum_digits(long long n) {\n    if (n < 10) return\
-        \ n;\n    return (n % 10) + sum_digits(n / 10);\n}\n\nvoid digital_root(long long n, int& root,\
-        \ int& depth) {\n    // TODO: recursively compute digital root and reduction depth\n}\n\nint main()\
-        \ {\n    long long n = 0;\n    if (std::cin >> n) {\n        int r = 0, d = 0;\n        digital_root(n,\
-        \ r, d);\n        std::cout << r << \" \" << d << \"\\n\";\n    }\n    return 0;\n}\n"
-      reference_solution: "#include <iostream>\n\nlong long sum_digits(long long n) {\n    if (n < 10)\
-        \ return n;\n    return (n % 10) + sum_digits(n / 10);\n}\n\nvoid digital_root(long long n, int&\
-        \ root, int& depth) {\n    if (n < 10) {\n        root = static_cast<int>(n);\n        depth =\
-        \ 0;\n        return;\n    }\n    digital_root(sum_digits(n), root, depth);\n    ++depth;\n}\n\
-        \nint main() {\n    long long n = 0;\n    if (std::cin >> n) {\n        int r = 0, d = 0;\n  \
-        \      digital_root(n, r, d);\n        std::cout << r << \" \" << d << \"\\n\";\n    }\n    return\
+      starter_code: "#include <iostream>\n\nlong long sum_digits(long long n) {\n\
+        \    if (n < 10) return n;\n    return (n % 10) + sum_digits(n / 10);\n}\n\
+        \nvoid digital_root(long long n, int& root, int& depth) {\n    // TODO: recursively\
+        \ compute digital root and reduction depth\n}\n\nint main() {\n    long long\
+        \ n = 0;\n    if (std::cin >> n) {\n        int r = 0, d = 0;\n        digital_root(n,\
+        \ r, d);\n        std::cout << r << \" \" << d << \"\\n\";\n    }\n    return\
         \ 0;\n}\n"
+      reference_solution: "#include <iostream>\n\nlong long sum_digits(long long n)\
+        \ {\n    if (n < 10) return n;\n    return (n % 10) + sum_digits(n / 10);\n\
+        }\n\nvoid digital_root(long long n, int& root, int& depth) {\n    if (n <\
+        \ 10) {\n        root = static_cast<int>(n);\n        depth = 0;\n       \
+        \ return;\n    }\n    digital_root(sum_digits(n), root, depth);\n    ++depth;\n\
+        }\n\nint main() {\n    long long n = 0;\n    if (std::cin >> n) {\n      \
+        \  int r = 0, d = 0;\n        digital_root(n, r, d);\n        std::cout <<\
+        \ r << \" \" << d << \"\\n\";\n    }\n    return 0;\n}\n"
     java:
-      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static long sumDigits(long\
-        \ n) {\n        if (n < 10) return n;\n        return (n % 10) + sumDigits(n / 10);\n    }\n\n\
-        \    static int[] digitalRoot(long n) {\n        // TODO: return {root, depth}\n        return\
-        \ new int[]{0, 0};\n    }\n\n    public static void main(String[] args) {\n        Scanner sc\
-        \ = new Scanner(System.in);\n        if (!sc.hasNextLong()) return;\n        int[] ans = digitalRoot(sc.nextLong());\n\
-        \        System.out.println(ans[0] + \" \" + ans[1]);\n    }\n}\n"
-      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static long sumDigits(long\
-        \ n) {\n        if (n < 10) return n;\n        return (n % 10) + sumDigits(n / 10);\n    }\n\n\
-        \    static int[] digitalRoot(long n) {\n        if (n < 10) return new int[]{(int) n, 0};\n \
-        \       int[] sub = digitalRoot(sumDigits(n));\n        return new int[]{sub[0], sub[1] + 1};\n\
-        \    }\n\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
-        \        if (!sc.hasNextLong()) return;\n        int[] ans = digitalRoot(sc.nextLong());\n   \
-        \     System.out.println(ans[0] + \" \" + ans[1]);\n    }\n}\n"
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static\
+        \ long sumDigits(long n) {\n        if (n < 10) return n;\n        return\
+        \ (n % 10) + sumDigits(n / 10);\n    }\n\n    static int[] digitalRoot(long\
+        \ n) {\n        // TODO: return {root, depth}\n        return new int[]{0,\
+        \ 0};\n    }\n\n    public static void main(String[] args) {\n        Scanner\
+        \ sc = new Scanner(System.in);\n        if (!sc.hasNextLong()) return;\n \
+        \       int[] ans = digitalRoot(sc.nextLong());\n        System.out.println(ans[0]\
+        \ + \" \" + ans[1]);\n    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static\
+        \ long sumDigits(long n) {\n        if (n < 10) return n;\n        return\
+        \ (n % 10) + sumDigits(n / 10);\n    }\n\n    static int[] digitalRoot(long\
+        \ n) {\n        if (n < 10) return new int[]{(int) n, 0};\n        int[] sub\
+        \ = digitalRoot(sumDigits(n));\n        return new int[]{sub[0], sub[1] +\
+        \ 1};\n    }\n\n    public static void main(String[] args) {\n        Scanner\
+        \ sc = new Scanner(System.in);\n        if (!sc.hasNextLong()) return;\n \
+        \       int[] ans = digitalRoot(sc.nextLong());\n        System.out.println(ans[0]\
+        \ + \" \" + ans[1]);\n    }\n}\n"
   counterexample_spec:
     input_kind: single_int
     comparison_mode: exact
@@ -375,8 +405,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Recursively binary-search a sorted array `arr[0..N-1]` for `target` using `mid = lo + (hi - lo) //
-    2`. Count how many `mid` elements are compared before returning.
+    Recursively binary-search a sorted array `arr[0..N-1]` for `target` using `mid
+    = lo + (hi - lo) // 2`. Count how many `mid` elements are compared before returning.
 
 
     ## Input Format
@@ -390,30 +420,37 @@ questions:
 
     Print `<index_or_-1> <probes>`.'
   starter_code_json:
-    python: "import sys\n\ndef bsearch(arr: list[int], lo: int, hi: int, target: int) -> tuple[int, int]:\n\
-      \    # TODO: recursive binary search returning (idx, probes)\n    return -1, 0\n\ndata = list(map(int,\
-      \ sys.stdin.read().split()))\nprint('-1 0')\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint bsearch_rec(const int *arr, int lo, int hi, int\
-      \ target, int *probes) {\n    // TODO: recursive binary search\n    return -1;\n}\n\nint main(void)\
-      \ {\n    int n = 0, target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2 || n <= 0) {\n     \
-      \   printf(\"-1 0\\n\");\n        return 0;\n    }\n    printf(\"-1 0\\n\");\n    return 0;\n}\n"
+    python: "import sys\n\ndef bsearch(arr: list[int], lo: int, hi: int, target: int)\
+      \ -> tuple[int, int]:\n    # TODO: recursive binary search returning (idx, probes)\n\
+      \    return -1, 0\n\ndata = list(map(int, sys.stdin.read().split()))\nprint('-1\
+      \ 0')\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint bsearch_rec(const int *arr,\
+      \ int lo, int hi, int target, int *probes) {\n    // TODO: recursive binary\
+      \ search\n    return -1;\n}\n\nint main(void) {\n    int n = 0, target = 0;\n\
+      \    if (scanf(\"%d %d\", &n, &target) != 2 || n <= 0) {\n        printf(\"\
+      -1 0\\n\");\n        return 0;\n    }\n    printf(\"-1 0\\n\");\n    return\
+      \ 0;\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef bsearch(arr: list[int], lo: int, hi: int, target: int) -> tuple[int, int]:\n\
-      \    if lo > hi:\n        return -1, 0\n    mid = lo + (hi - lo) // 2\n    if arr[mid] == target:\n\
-      \        return mid, 1\n    if target < arr[mid]:\n        idx, p = bsearch(arr, lo, mid - 1, target)\n\
-      \    else:\n        idx, p = bsearch(arr, mid + 1, hi, target)\n    return idx, p + 1\n\ndata =\
-      \ list(map(int, sys.stdin.read().split()))\nif len(data) < 2 or data[0] <= 0:\n    print('-1 0')\n\
-      else:\n    n, target = data[0], data[1]\n    arr = data[2:2 + n]\n    idx, probes = bsearch(arr,\
-      \ 0, n - 1, target)\n    print(f'{idx} {probes}')\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint bsearch_rec(const int *arr, int lo, int hi, int\
-      \ target, int *probes) {\n    if (lo > hi) return -1;\n    int mid = lo + (hi - lo) / 2;\n    (*probes)++;\n\
-      \    if (arr[mid] == target) return mid;\n    if (target < arr[mid]) return bsearch_rec(arr, lo,\
-      \ mid - 1, target, probes);\n    return bsearch_rec(arr, mid + 1, hi, target, probes);\n}\n\nint\
-      \ main(void) {\n    int n = 0, target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2 || n <= 0)\
-      \ {\n        printf(\"-1 0\\n\");\n        return 0;\n    }\n    int *arr = (int *)malloc((size_t)n\
-      \ * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    int probes = 0;\n\
-      \    int idx = bsearch_rec(arr, 0, n - 1, target, &probes);\n    printf(\"%d %d\\n\", idx, probes);\n\
-      \    free(arr);\n    return 0;\n}\n"
+    python: "import sys\n\ndef bsearch(arr: list[int], lo: int, hi: int, target: int)\
+      \ -> tuple[int, int]:\n    if lo > hi:\n        return -1, 0\n    mid = lo +\
+      \ (hi - lo) // 2\n    if arr[mid] == target:\n        return mid, 1\n    if\
+      \ target < arr[mid]:\n        idx, p = bsearch(arr, lo, mid - 1, target)\n \
+      \   else:\n        idx, p = bsearch(arr, mid + 1, hi, target)\n    return idx,\
+      \ p + 1\n\ndata = list(map(int, sys.stdin.read().split()))\nif len(data) < 2\
+      \ or data[0] <= 0:\n    print('-1 0')\nelse:\n    n, target = data[0], data[1]\n\
+      \    arr = data[2:2 + n]\n    idx, probes = bsearch(arr, 0, n - 1, target)\n\
+      \    print(f'{idx} {probes}')\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint bsearch_rec(const int *arr,\
+      \ int lo, int hi, int target, int *probes) {\n    if (lo > hi) return -1;\n\
+      \    int mid = lo + (hi - lo) / 2;\n    (*probes)++;\n    if (arr[mid] == target)\
+      \ return mid;\n    if (target < arr[mid]) return bsearch_rec(arr, lo, mid -\
+      \ 1, target, probes);\n    return bsearch_rec(arr, mid + 1, hi, target, probes);\n\
+      }\n\nint main(void) {\n    int n = 0, target = 0;\n    if (scanf(\"%d %d\",\
+      \ &n, &target) != 2 || n <= 0) {\n        printf(\"-1 0\\n\");\n        return\
+      \ 0;\n    }\n    int *arr = (int *)malloc((size_t)n * sizeof(int));\n    for\
+      \ (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    int probes = 0;\n   \
+      \ int idx = bsearch_rec(arr, 0, n - 1, target, &probes);\n    printf(\"%d %d\\\
+      n\", idx, probes);\n    free(arr);\n    return 0;\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -444,38 +481,46 @@ questions:
     is_hidden: true
   language_variants:
     cpp:
-      starter_code: "#include <iostream>\n#include <vector>\n\nint bsearch(const std::vector<int>& arr,\
-        \ int lo, int hi, int target, int& probes) {\n    // TODO: recursive binary search incrementing\
-        \ probes\n    return -1;\n}\n\nint main() {\n    int n = 0, target = 0;\n    if (!(std::cin >>\
-        \ n >> target)) return 0;\n    std::vector<int> arr(n);\n    for (int i = 0; i < n; ++i) std::cin\
-        \ >> arr[i];\n    int probes = 0;\n    int idx = bsearch(arr, 0, n - 1, target, probes);\n   \
-        \ std::cout << idx << \" \" << probes << \"\\n\";\n    return 0;\n}\n"
-      reference_solution: "#include <iostream>\n#include <vector>\n\nint bsearch(const std::vector<int>&\
-        \ arr, int lo, int hi, int target, int& probes) {\n    if (lo > hi) return -1;\n    ++probes;\n\
-        \    int mid = lo + (hi - lo) / 2;\n    if (arr[mid] == target) return mid;\n    if (arr[mid]\
-        \ < target) return bsearch(arr, mid + 1, hi, target, probes);\n    return bsearch(arr, lo, mid\
-        \ - 1, target, probes);\n}\n\nint main() {\n    int n = 0, target = 0;\n    if (!(std::cin >>\
-        \ n >> target)) return 0;\n    std::vector<int> arr(n);\n    for (int i = 0; i < n; ++i) std::cin\
-        \ >> arr[i];\n    int probes = 0;\n    int idx = bsearch(arr, 0, n - 1, target, probes);\n   \
-        \ std::cout << idx << \" \" << probes << \"\\n\";\n    return 0;\n}\n"
+      starter_code: "#include <iostream>\n#include <vector>\n\nint bsearch(const std::vector<int>&\
+        \ arr, int lo, int hi, int target, int& probes) {\n    // TODO: recursive\
+        \ binary search incrementing probes\n    return -1;\n}\n\nint main() {\n \
+        \   int n = 0, target = 0;\n    if (!(std::cin >> n >> target)) return 0;\n\
+        \    std::vector<int> arr(n);\n    for (int i = 0; i < n; ++i) std::cin >>\
+        \ arr[i];\n    int probes = 0;\n    int idx = bsearch(arr, 0, n - 1, target,\
+        \ probes);\n    std::cout << idx << \" \" << probes << \"\\n\";\n    return\
+        \ 0;\n}\n"
+      reference_solution: "#include <iostream>\n#include <vector>\n\nint bsearch(const\
+        \ std::vector<int>& arr, int lo, int hi, int target, int& probes) {\n    if\
+        \ (lo > hi) return -1;\n    ++probes;\n    int mid = lo + (hi - lo) / 2;\n\
+        \    if (arr[mid] == target) return mid;\n    if (arr[mid] < target) return\
+        \ bsearch(arr, mid + 1, hi, target, probes);\n    return bsearch(arr, lo,\
+        \ mid - 1, target, probes);\n}\n\nint main() {\n    int n = 0, target = 0;\n\
+        \    if (!(std::cin >> n >> target)) return 0;\n    std::vector<int> arr(n);\n\
+        \    for (int i = 0; i < n; ++i) std::cin >> arr[i];\n    int probes = 0;\n\
+        \    int idx = bsearch(arr, 0, n - 1, target, probes);\n    std::cout << idx\
+        \ << \" \" << probes << \"\\n\";\n    return 0;\n}\n"
     java:
-      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static int[] bsearch(int[]\
-        \ arr, int lo, int hi, int target) {\n        // TODO: return {index, probes}\n        return\
-        \ new int[]{-1, 0};\n    }\n\n    public static void main(String[] args) {\n        Scanner sc\
-        \ = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(),\
-        \ target = sc.nextInt();\n        int[] arr = new int[n];\n        for (int i = 0; i < n; i++)\
-        \ arr[i] = sc.nextInt();\n        int[] res = bsearch(arr, 0, n - 1, target);\n        System.out.println(res[0]\
+      starter_code: "import java.util.Scanner;\n\npublic class Main {\n    static\
+        \ int[] bsearch(int[] arr, int lo, int hi, int target) {\n        // TODO:\
+        \ return {index, probes}\n        return new int[]{-1, 0};\n    }\n\n    public\
+        \ static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
+        \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(), target\
+        \ = sc.nextInt();\n        int[] arr = new int[n];\n        for (int i = 0;\
+        \ i < n; i++) arr[i] = sc.nextInt();\n        int[] res = bsearch(arr, 0,\
+        \ n - 1, target);\n        System.out.println(res[0] + \" \" + res[1]);\n\
+        \    }\n}\n"
+      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static\
+        \ int[] bsearch(int[] arr, int lo, int hi, int target) {\n        if (lo >\
+        \ hi) return new int[]{-1, 0};\n        int mid = lo + (hi - lo) / 2;\n  \
+        \      if (arr[mid] == target) return new int[]{mid, 1};\n        int[] sub\
+        \ = arr[mid] < target\n            ? bsearch(arr, mid + 1, hi, target)\n \
+        \           : bsearch(arr, lo, mid - 1, target);\n        return new int[]{sub[0],\
+        \ sub[1] + 1};\n    }\n\n    public static void main(String[] args) {\n  \
+        \      Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+        \ return;\n        int n = sc.nextInt(), target = sc.nextInt();\n        int[]\
+        \ arr = new int[n];\n        for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n\
+        \        int[] res = bsearch(arr, 0, n - 1, target);\n        System.out.println(res[0]\
         \ + \" \" + res[1]);\n    }\n}\n"
-      reference_solution: "import java.util.Scanner;\n\npublic class Main {\n    static int[] bsearch(int[]\
-        \ arr, int lo, int hi, int target) {\n        if (lo > hi) return new int[]{-1, 0};\n        int\
-        \ mid = lo + (hi - lo) / 2;\n        if (arr[mid] == target) return new int[]{mid, 1};\n     \
-        \   int[] sub = arr[mid] < target\n            ? bsearch(arr, mid + 1, hi, target)\n         \
-        \   : bsearch(arr, lo, mid - 1, target);\n        return new int[]{sub[0], sub[1] + 1};\n    }\n\
-        \n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n\
-        \        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(), target = sc.nextInt();\n\
-        \        int[] arr = new int[n];\n        for (int i = 0; i < n; i++) arr[i] = sc.nextInt();\n\
-        \        int[] res = bsearch(arr, 0, n - 1, target);\n        System.out.println(res[0] + \" \"\
-        \ + res[1]);\n    }\n}\n"
   counterexample_spec:
     input_kind: custom_cases
     comparison_mode: exact
@@ -506,18 +551,19 @@ questions:
   - c
   prompt_markdown: '## Problem
 
-    What happens if a recursive function lacks a reachable base case (or its recursive call does not move
-    toward the base case)?
+    What happens if a recursive function lacks a reachable base case (or its recursive
+    call does not move toward the base case)?
 
     '
   options:
   - It automatically returns `0` after 100 calls.
-  - Unbounded stack frames accumulate until a stack overflow (`RecursionError` / SIGSEGV) occurs.
+  - Unbounded stack frames accumulate until a stack overflow (`RecursionError` / SIGSEGV)
+    occurs.
   - The compiler converts it into a `while` loop that exits cleanly.
   - It skips the recursive call and returns immediately.
   correct_option_index: 1
-  explanation: Each recursive invocation pushes a new stack frame; without a reachable base case, call-stack
-    memory is exhausted.
+  explanation: Each recursive invocation pushes a new stack frame; without a reachable
+    base case, call-stack memory is exhausted.
 - id: recursion-base-cases-q6
   title: Predict Recursive Unwind Order
   difficulty_beta: -1.0
@@ -534,7 +580,8 @@ questions:
 
     '
   starter_code_json:
-    python: "def f(n):\n    if n <= 1:\n        return 1\n    return n + f(n - 2)\n\nprint(f(5))\n"
+    python: "def f(n):\n    if n <= 1:\n        return 1\n    return n + f(n - 2)\n\
+      \nprint(f(5))\n"
   options:
   - '6'
   - '9'
@@ -551,8 +598,10 @@ arena_challenges:
   - recursive-accumulator
   prompt: Patch `fact(n)` so `fact(0)` returns `1` instead of recursing infinitely.
   language: python
-  buggy_code: "def fact(n):\n    if n == 1:\n        return 1\n    return n * fact(n - 1)\n\nprint(fact(int(input().strip())))\n"
-  reference_patch: "def fact(n):\n    if n <= 1:\n        return 1\n    return n * fact(n - 1)\n\nprint(fact(int(input().strip())))\n"
+  buggy_code: "def fact(n):\n    if n == 1:\n        return 1\n    return n * fact(n\
+    \ - 1)\n\nprint(fact(int(input().strip())))\n"
+  reference_patch: "def fact(n):\n    if n <= 1:\n        return 1\n    return n *\
+    \ fact(n - 1)\n\nprint(fact(int(input().strip())))\n"
   sample_input: '0
 
     '
@@ -576,20 +625,29 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '6
+
+      '
+    expected_stdout: '720
+
+      '
+    is_hidden: true
 - challenge_id: rec-2
   title: Add Missing Recursive Base Case
   difficulty_beta: 0.3
   skill_tags:
   - base-case-guard
   - subproblem-reduction
-  prompt: Patch `sum_to(n)` to stop when `n <= 0` so it returns `1 + ... + n` without stack overflow.
+  prompt: Patch `sum_to(n)` to stop when `n <= 0` so it returns `1 + ... + n` without
+    stack overflow.
   language: c
-  buggy_code: "#include <stdio.h>\nint sum_to(int n) {\n    return n + sum_to(n - 1);\n}\nint main(void)\
-    \ {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 1;\n    printf(\"%d\\n\", sum_to(n));\n\
-    \    return 0;\n}\n"
-  reference_patch: "#include <stdio.h>\nint sum_to(int n) {\n    if (n <= 0) return 0;\n    return n +\
-    \ sum_to(n - 1);\n}\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 1;\n\
-    \    printf(\"%d\\n\", sum_to(n));\n    return 0;\n}\n"
+  buggy_code: "#include <stdio.h>\nint sum_to(int n) {\n    return n + sum_to(n -\
+    \ 1);\n}\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return\
+    \ 1;\n    printf(\"%d\\n\", sum_to(n));\n    return 0;\n}\n"
+  reference_patch: "#include <stdio.h>\nint sum_to(int n) {\n    if (n <= 0) return\
+    \ 0;\n    return n + sum_to(n - 1);\n}\nint main(void) {\n    int n = 0;\n   \
+    \ if (scanf(\"%d\", &n) != 1) return 1;\n    printf(\"%d\\n\", sum_to(n));\n \
+    \   return 0;\n}\n"
   sample_input: '4
 
     '
@@ -613,6 +671,13 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '7
+
+      '
+    expected_stdout: '28
+
+      '
+    is_hidden: true
 - challenge_id: rec-3
   title: Fix Recursive Power Identity
   difficulty_beta: 0.0
@@ -621,10 +686,12 @@ arena_challenges:
   - tree-branching-recursion
   prompt: Patch `power(base, exp)` so `base ** exp` does not collapse to 0.
   language: python
-  buggy_code: "def power(base, exp):\n    if exp == 0:\n        return 0\n    return base * power(base,\
-    \ exp - 1)\n\nb, e = map(int, input().split())\nprint(power(b, e))\n"
-  reference_patch: "def power(base, exp):\n    if exp == 0:\n        return 1\n    return base * power(base,\
-    \ exp - 1)\n\nb, e = map(int, input().split())\nprint(power(b, e))\n"
+  buggy_code: "def power(base, exp):\n    if exp == 0:\n        return 0\n    return\
+    \ base * power(base, exp - 1)\n\nb, e = map(int, input().split())\nprint(power(b,\
+    \ e))\n"
+  reference_patch: "def power(base, exp):\n    if exp == 0:\n        return 1\n  \
+    \  return base * power(base, exp - 1)\n\nb, e = map(int, input().split())\nprint(power(b,\
+    \ e))\n"
   sample_input: '2 5
 
     '
@@ -648,20 +715,28 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '3 4
+
+      '
+    expected_stdout: '81
+
+      '
+    is_hidden: true
 - challenge_id: rec-4
   title: C++20 Missing Recursion Base Case
   difficulty_beta: 0.2
   skill_tags:
   - base-case-guard
   - call-stack-unwinding
-  prompt: Fix `sum_to(n)` so recursion terminates at `n <= 0` and returns `0` instead of overflowing the
-    call stack.
+  prompt: Fix `sum_to(n)` so recursion terminates at `n <= 0` and returns `0` instead
+    of overflowing the call stack.
   language: cpp
-  buggy_code: "#include <iostream>\nint sum_to(int n) {\n    return n + sum_to(n - 1);\n}\nint main()\
-    \ {\n    int n = 0;\n    std::cin >> n;\n    std::cout << sum_to(n) << \"\\n\";\n    return 0;\n}\n"
-  reference_patch: "#include <iostream>\nint sum_to(int n) {\n    if (n <= 0) return 0;\n    return n\
-    \ + sum_to(n - 1);\n}\nint main() {\n    int n = 0;\n    std::cin >> n;\n    std::cout << sum_to(n)\
+  buggy_code: "#include <iostream>\nint sum_to(int n) {\n    return n + sum_to(n -\
+    \ 1);\n}\nint main() {\n    int n = 0;\n    std::cin >> n;\n    std::cout << sum_to(n)\
     \ << \"\\n\";\n    return 0;\n}\n"
+  reference_patch: "#include <iostream>\nint sum_to(int n) {\n    if (n <= 0) return\
+    \ 0;\n    return n + sum_to(n - 1);\n}\nint main() {\n    int n = 0;\n    std::cin\
+    \ >> n;\n    std::cout << sum_to(n) << \"\\n\";\n    return 0;\n}\n"
   sample_input: '5
 
     '
@@ -683,6 +758,13 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '7
+
+      '
+    expected_stdout: '28
+
+      '
+    is_hidden: true
 - challenge_id: rec-5
   title: Java Power Recursion Base Case
   difficulty_beta: 0.3
@@ -691,13 +773,15 @@ arena_challenges:
   - subproblem-reduction
   prompt: Fix `pow2(n)` so `pow2(0)` returns `1` instead of triggering `StackOverflowError`.
   language: java
-  buggy_code: "import java.util.Scanner;\npublic class Main {\n    static long pow2(int n) {\n       \
-    \ return 2 * pow2(n - 1);\n    }\n    public static void main(String[] args) {\n        Scanner sc\
-    \ = new Scanner(System.in);\n        System.out.println(pow2(sc.nextInt()));\n    }\n}\n"
-  reference_patch: "import java.util.Scanner;\npublic class Main {\n    static long pow2(int n) {\n  \
-    \      if (n <= 0) return 1;\n        return 2 * pow2(n - 1);\n    }\n    public static void main(String[]\
+  buggy_code: "import java.util.Scanner;\npublic class Main {\n    static long pow2(int\
+    \ n) {\n        return 2 * pow2(n - 1);\n    }\n    public static void main(String[]\
     \ args) {\n        Scanner sc = new Scanner(System.in);\n        System.out.println(pow2(sc.nextInt()));\n\
     \    }\n}\n"
+  reference_patch: "import java.util.Scanner;\npublic class Main {\n    static long\
+    \ pow2(int n) {\n        if (n <= 0) return 1;\n        return 2 * pow2(n - 1);\n\
+    \    }\n    public static void main(String[] args) {\n        Scanner sc = new\
+    \ Scanner(System.in);\n        System.out.println(pow2(sc.nextInt()));\n    }\n\
+    }\n"
   sample_input: '5
 
     '
@@ -716,6 +800,13 @@ arena_challenges:
 
       '
     expected_stdout: '1
+
+      '
+    is_hidden: true
+  - stdin: '6
+
+      '
+    expected_stdout: '64
 
       '
     is_hidden: true

@@ -1,7 +1,7 @@
 slug: dynamic-programming
 title: 'Dynamic Programming: 1D, 2D & Knapsack'
-description: Optimal substructure and state transitions for House Robber, Coin Change, Longest Common
-  Subsequence, and 0/1 Knapsack.
+description: Optimal substructure and state transitions for House Robber, Coin Change,
+  Longest Common Subsequence, and 0/1 Knapsack.
 tier: 5
 concept_type: recursive_abstraction
 prerequisites:
@@ -18,26 +18,29 @@ video_title: null
 lecture_markdown: '# Dynamic Programming: 1D, 2D & Knapsack
 
 
-  **Dynamic Programming (DP)** eliminates exponential recomputation by caching optimal subproblem states
-  in a bottom-up table or top-down memo.
+  **Dynamic Programming (DP)** eliminates exponential recomputation by caching optimal
+  subproblem states in a bottom-up table or top-down memo.
 
 
   ## Key Invariants
 
-  1. **Safe Infinity Sentinels (C/C++):** Never initialize `dp[]` to `INT_MAX` and evaluate `dp[i - c]
-  + 1` without guarding `dp[i - c] != INF` — `INT_MAX + 1` is signed integer overflow UB! Use `INF = amount
-  + 1` (or guard explicitly).
+  1. **Safe Infinity Sentinels (C/C++):** Never initialize `dp[]` to `INT_MAX` and
+  evaluate `dp[i - c] + 1` without guarding `dp[i - c] != INF` — `INT_MAX + 1` is
+  signed integer overflow UB! Use `INF = amount + 1` (or guard explicitly).
 
-  2. **0/1 Knapsack Direction:** In space-optimized 1D 0/1 Knapsack, iterate capacity `w` **descending**
-  (`W` down to `weight[i]`) so each item is used at most once. Ascending iteration turns 0/1 Knapsack
-  into Unbounded Knapsack.
+  2. **0/1 Knapsack Direction:** In space-optimized 1D 0/1 Knapsack, iterate capacity
+  `w` **descending** (`W` down to `weight[i]`) so each item is used at most once.
+  Ascending iteration turns 0/1 Knapsack into Unbounded Knapsack.
 
-  3. **2D String DP (LCS):** `dp[i][j] = dp[i-1][j-1] + 1` on match, else `max(dp[i-1][j], dp[i][j-1])`.
+  3. **2D String DP (LCS):** `dp[i][j] = dp[i-1][j-1] + 1` on match, else `max(dp[i-1][j],
+  dp[i][j-1])`.
 
   '
 common_pitfalls:
-- Evaluating `INT_MAX + 1` in Coin Change without a sentinel guard (signed integer overflow UB).
-- Iterating capacity `w` ascending instead of descending in 1D 0/1 Knapsack, reusing items multiple times.
+- Evaluating `INT_MAX + 1` in Coin Change without a sentinel guard (signed integer
+  overflow UB).
+- Iterating capacity `w` ascending instead of descending in 1D 0/1 Knapsack, reusing
+  items multiple times.
 - Off-by-one indexing between 1-based DP tables and 0-based string characters in LCS.
 questions:
 - id: dynamic-programming-q1
@@ -54,8 +57,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given `N` non-negative integers representing cash in houses along a street, compute the maximum total
-    sum you can rob without robbing two adjacent houses.
+    Given `N` non-negative integers representing cash in houses along a street, compute
+    the maximum total sum you can rob without robbing two adjacent houses.
 
 
     ## Input Format
@@ -76,31 +79,37 @@ questions:
       # TODO: 1D DP House Robber
 
       '
-    c: "#include <stdio.h>\nint main(void) {\n    /* TODO: House Robber */\n    return 0;\n}\n"
-    cpp: "#include <iostream>\nint main() {\n    // TODO: House Robber\n    return 0;\n}\n"
-    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
-      \      // TODO: House Robber\n    }\n}\n"
+    c: "#include <stdio.h>\nint main(void) {\n    /* TODO: House Robber */\n    return\
+      \ 0;\n}\n"
+    cpp: "#include <iostream>\nint main() {\n    // TODO: House Robber\n    return\
+      \ 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: House Robber\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n = int(data[0])\n    prev2 = prev1 = 0\n    for tok in data[1:1 + n]:\n       \
-      \ val = int(tok)\n        cur = prev1 if prev1 > prev2 + val else prev2 + val\n        prev2, prev1\
-      \ = prev1, cur\n    print(prev1)\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return\
-      \ 0;\n    long long prev2 = 0, prev1 = 0;\n    for (int i = 0; i < n; i++) {\n        long long\
-      \ x = 0; scanf(\"%lld\", &x);\n        long long cur = (prev2 + x > prev1) ? (prev2 + x) : prev1;\n\
-      \        prev2 = prev1;\n        prev1 = cur;\n    }\n    printf(\"%lld\\n\", prev1);\n    return\
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n = int(data[0])\n    prev2 = prev1 = 0\n\
+      \    for tok in data[1:1 + n]:\n        val = int(tok)\n        cur = prev1\
+      \ if prev1 > prev2 + val else prev2 + val\n        prev2, prev1 = prev1, cur\n\
+      \    print(prev1)\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\"\
+      , &n) != 1) return 0;\n    long long prev2 = 0, prev1 = 0;\n    for (int i =\
+      \ 0; i < n; i++) {\n        long long x = 0; scanf(\"%lld\", &x);\n        long\
+      \ long cur = (prev2 + x > prev1) ? (prev2 + x) : prev1;\n        prev2 = prev1;\n\
+      \        prev1 = cur;\n    }\n    printf(\"%lld\\n\", prev1);\n    return 0;\n\
+      }\n"
+    cpp: "#include <algorithm>\n#include <iostream>\n\nint main() {\n    int n = 0;\n\
+      \    if (!(std::cin >> n)) return 0;\n    long long prev2 = 0, prev1 = 0;\n\
+      \    for (int i = 0; i < n; i++) {\n        long long x = 0; std::cin >> x;\n\
+      \        long long cur = std::max(prev1, prev2 + x);\n        prev2 = prev1;\n\
+      \        prev1 = cur;\n    }\n    std::cout << prev1 << \"\\n\";\n    return\
       \ 0;\n}\n"
-    cpp: "#include <algorithm>\n#include <iostream>\n\nint main() {\n    int n = 0;\n    if (!(std::cin\
-      \ >> n)) return 0;\n    long long prev2 = 0, prev1 = 0;\n    for (int i = 0; i < n; i++) {\n   \
-      \     long long x = 0; std::cin >> x;\n        long long cur = std::max(prev1, prev2 + x);\n   \
-      \     prev2 = prev1;\n        prev1 = cur;\n    }\n    std::cout << prev1 << \"\\n\";\n    return\
-      \ 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ n = sc.nextInt();\n        long prev2 = 0, prev1 = 0;\n        for (int i = 0; i < n; i++) {\n\
-      \            long x = sc.nextLong();\n            long cur = Math.max(prev1, prev2 + x);\n     \
-      \       prev2 = prev1;\n            prev1 = cur;\n        }\n        System.out.println(prev1);\n\
-      \    }\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt();\n        long prev2 = 0, prev1 = 0;\n\
+      \        for (int i = 0; i < n; i++) {\n            long x = sc.nextLong();\n\
+      \            long cur = Math.max(prev1, prev2 + x);\n            prev2 = prev1;\n\
+      \            prev1 = cur;\n        }\n        System.out.println(prev1);\n \
+      \   }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -160,8 +169,9 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given `N` distinct positive coin denominations and a target `amount`, compute the minimum number of
-    coins required to sum to `amount` (each coin may be used unlimited times), or `-1` if impossible.
+    Given `N` distinct positive coin denominations and a target `amount`, compute
+    the minimum number of coins required to sum to `amount` (each coin may be used
+    unlimited times), or `-1` if impossible.
 
 
     ## Input Format
@@ -182,40 +192,47 @@ questions:
       # TODO: Coin Change bottom-up DP
 
       '
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: Coin Change */\n    return\
-      \ 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: Coin Change\n    return 0;\n\
-      }\n"
-    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
-      \      // TODO: Coin Change\n    }\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: Coin\
+      \ Change */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: Coin\
+      \ Change\n    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: Coin Change\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n, amt = int(data[0]), int(data[1])\n    coins = [int(x) for x in data[2:2 + n]]\n\
-      \    INF = amt + 1\n    dp = [INF] * (amt + 1)\n    dp[0] = 0\n    for c in coins:\n        for\
-      \ a in range(c, amt + 1):\n            if dp[a - c] + 1 < dp[a]:\n                dp[a] = dp[a -\
-      \ c] + 1\n    print(-1 if dp[amt] > amt else dp[amt])\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0, amt = 0;\n    if (scanf(\"\
-      %d %d\", &n, &amt) != 2) return 0;\n    int *coins = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));\n\
-      \    for (int i = 0; i < n; i++) scanf(\"%d\", &coins[i]);\n    int inf = amt + 1;\n    int *dp\
-      \ = (int *)malloc((size_t)(amt + 1) * sizeof(int));\n    for (int a = 0; a <= amt; a++) dp[a] =\
-      \ inf;\n    dp[0] = 0;\n    for (int i = 0; i < n; i++) {\n        int c = coins[i];\n        for\
-      \ (int a = c; a <= amt; a++) {\n            if (dp[a - c] != inf && dp[a - c] + 1 < dp[a]) dp[a]\
-      \ = dp[a - c] + 1;\n        }\n    }\n    printf(\"%d\\n\", dp[amt] > amt ? -1 : dp[amt]);\n   \
-      \ free(coins); free(dp);\n    return 0;\n}\n"
-    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0,\
-      \ amt = 0;\n    if (!(std::cin >> n >> amt)) return 0;\n    std::vector<int> coins(n);\n    for\
-      \ (int i = 0; i < n; i++) std::cin >> coins[i];\n    int inf = amt + 1;\n    std::vector<int> dp(amt\
-      \ + 1, inf);\n    dp[0] = 0;\n    for (int c : coins) {\n        for (int a = c; a <= amt; a++)\
-      \ {\n            if (dp[a - c] != inf) dp[a] = std::min(dp[a], dp[a - c] + 1);\n        }\n    }\n\
-      \    std::cout << (dp[amt] > amt ? -1 : dp[amt]) << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ n = sc.nextInt(), amt = sc.nextInt();\n        int[] coins = new int[n];\n        for (int i =\
-      \ 0; i < n; i++) coins[i] = sc.nextInt();\n        int inf = amt + 1;\n        int[] dp = new int[amt\
-      \ + 1];\n        Arrays.fill(dp, inf);\n        dp[0] = 0;\n        for (int c : coins) {\n    \
-      \        for (int a = c; a <= amt; a++) {\n                if (dp[a - c] != inf && dp[a - c] + 1\
-      \ < dp[a]) dp[a] = dp[a - c] + 1;\n            }\n        }\n        System.out.println(dp[amt]\
-      \ > amt ? -1 : dp[amt]);\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n, amt = int(data[0]), int(data[1])\n  \
+      \  coins = [int(x) for x in data[2:2 + n]]\n    INF = amt + 1\n    dp = [INF]\
+      \ * (amt + 1)\n    dp[0] = 0\n    for c in coins:\n        for a in range(c,\
+      \ amt + 1):\n            if dp[a - c] + 1 < dp[a]:\n                dp[a] =\
+      \ dp[a - c] + 1\n    print(-1 if dp[amt] > amt else dp[amt])\n\nif __name__\
+      \ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0,\
+      \ amt = 0;\n    if (scanf(\"%d %d\", &n, &amt) != 2) return 0;\n    int *coins\
+      \ = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));\n    for (int i =\
+      \ 0; i < n; i++) scanf(\"%d\", &coins[i]);\n    int inf = amt + 1;\n    int\
+      \ *dp = (int *)malloc((size_t)(amt + 1) * sizeof(int));\n    for (int a = 0;\
+      \ a <= amt; a++) dp[a] = inf;\n    dp[0] = 0;\n    for (int i = 0; i < n; i++)\
+      \ {\n        int c = coins[i];\n        for (int a = c; a <= amt; a++) {\n \
+      \           if (dp[a - c] != inf && dp[a - c] + 1 < dp[a]) dp[a] = dp[a - c]\
+      \ + 1;\n        }\n    }\n    printf(\"%d\\n\", dp[amt] > amt ? -1 : dp[amt]);\n\
+      \    free(coins); free(dp);\n    return 0;\n}\n"
+    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main()\
+      \ {\n    int n = 0, amt = 0;\n    if (!(std::cin >> n >> amt)) return 0;\n \
+      \   std::vector<int> coins(n);\n    for (int i = 0; i < n; i++) std::cin >>\
+      \ coins[i];\n    int inf = amt + 1;\n    std::vector<int> dp(amt + 1, inf);\n\
+      \    dp[0] = 0;\n    for (int c : coins) {\n        for (int a = c; a <= amt;\
+      \ a++) {\n            if (dp[a - c] != inf) dp[a] = std::min(dp[a], dp[a - c]\
+      \ + 1);\n        }\n    }\n    std::cout << (dp[amt] > amt ? -1 : dp[amt]) <<\
+      \ \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt(), amt = sc.nextInt();\n        int[]\
+      \ coins = new int[n];\n        for (int i = 0; i < n; i++) coins[i] = sc.nextInt();\n\
+      \        int inf = amt + 1;\n        int[] dp = new int[amt + 1];\n        Arrays.fill(dp,\
+      \ inf);\n        dp[0] = 0;\n        for (int c : coins) {\n            for\
+      \ (int a = c; a <= amt; a++) {\n                if (dp[a - c] != inf && dp[a\
+      \ - c] + 1 < dp[a]) dp[a] = dp[a - c] + 1;\n            }\n        }\n     \
+      \   System.out.println(dp[amt] > amt ? -1 : dp[amt]);\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -279,7 +296,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given two uppercase strings `A` and `B`, compute the length of their Longest Common Subsequence (LCS).
+    Given two uppercase strings `A` and `B`, compute the length of their Longest Common
+    Subsequence (LCS).
 
 
     ## Input Format
@@ -300,41 +318,45 @@ questions:
       # TODO: 2D DP LCS
 
       '
-    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nint main(void) {\n    /* TODO: 2D\
-      \ DP LCS */\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <string>\n#include <vector>\nint main() {\n    // TODO: 2D DP\
-      \ LCS\n    return 0;\n}\n"
-    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
-      \      // TODO: 2D DP LCS\n    }\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nint main(void)\
+      \ {\n    /* TODO: 2D DP LCS */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <string>\n#include <vector>\nint main() {\n\
+      \    // TODO: 2D DP LCS\n    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: 2D DP LCS\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if len(data) < 2:\n\
-      \        return\n    a, b = data[0], data[1]\n    n, m = len(a), len(b)\n    dp = [0] * (m + 1)\n\
-      \    for i in range(1, n + 1):\n        prev = 0\n        for j in range(1, m + 1):\n          \
-      \  tmp = dp[j]\n            if a[i - 1] == b[j - 1]:\n                dp[j] = prev + 1\n       \
-      \     elif dp[j - 1] > dp[j]:\n                dp[j] = dp[j - 1]\n            prev = tmp\n    print(dp[m])\n\
-      \nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void) {\n    char a[1024],\
-      \ b[1024];\n    if (scanf(\"%1023s %1023s\", a, b) != 2) return 0;\n    size_t n = strlen(a), m\
-      \ = strlen(b);\n    int *dp = (int *)calloc(m + 1, sizeof(int));\n    for (size_t i = 1; i <= n;\
-      \ i++) {\n        int prev = 0;\n        for (size_t j = 1; j <= m; j++) {\n            int tmp\
-      \ = dp[j];\n            if (a[i - 1] == b[j - 1]) dp[j] = prev + 1;\n            else if (dp[j -\
-      \ 1] > dp[j]) dp[j] = dp[j - 1];\n            prev = tmp;\n        }\n    }\n    printf(\"%d\\n\"\
-      , dp[m]);\n    free(dp);\n    return 0;\n}\n"
-    cpp: "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\n\nint main()\
-      \ {\n    std::string a, b;\n    if (!(std::cin >> a >> b)) return 0;\n    size_t n = a.size(), m\
-      \ = b.size();\n    std::vector<int> dp(m + 1, 0);\n    for (size_t i = 1; i <= n; i++) {\n     \
-      \   int prev = 0;\n        for (size_t j = 1; j <= m; j++) {\n            int tmp = dp[j];\n   \
-      \         if (a[i - 1] == b[j - 1]) dp[j] = prev + 1;\n            else dp[j] = std::max(dp[j],\
-      \ dp[j - 1]);\n            prev = tmp;\n        }\n    }\n    std::cout << dp[m] << \"\\n\";\n \
-      \   return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNext()) return;\n        String\
-      \ a = sc.next(), b = sc.next();\n        int n = a.length(), m = b.length();\n        int[] dp =\
-      \ new int[m + 1];\n        for (int i = 1; i <= n; i++) {\n            int prev = 0;\n         \
-      \   for (int j = 1; j <= m; j++) {\n                int tmp = dp[j];\n                if (a.charAt(i\
-      \ - 1) == b.charAt(j - 1)) dp[j] = prev + 1;\n                else if (dp[j - 1] > dp[j]) dp[j]\
-      \ = dp[j - 1];\n                prev = tmp;\n            }\n        }\n        System.out.println(dp[m]);\n\
-      \    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if len(data) < 2:\n        return\n    a, b = data[0], data[1]\n    n, m =\
+      \ len(a), len(b)\n    dp = [0] * (m + 1)\n    for i in range(1, n + 1):\n  \
+      \      prev = 0\n        for j in range(1, m + 1):\n            tmp = dp[j]\n\
+      \            if a[i - 1] == b[j - 1]:\n                dp[j] = prev + 1\n  \
+      \          elif dp[j - 1] > dp[j]:\n                dp[j] = dp[j - 1]\n    \
+      \        prev = tmp\n    print(dp[m])\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void)\
+      \ {\n    char a[1024], b[1024];\n    if (scanf(\"%1023s %1023s\", a, b) != 2)\
+      \ return 0;\n    size_t n = strlen(a), m = strlen(b);\n    int *dp = (int *)calloc(m\
+      \ + 1, sizeof(int));\n    for (size_t i = 1; i <= n; i++) {\n        int prev\
+      \ = 0;\n        for (size_t j = 1; j <= m; j++) {\n            int tmp = dp[j];\n\
+      \            if (a[i - 1] == b[j - 1]) dp[j] = prev + 1;\n            else if\
+      \ (dp[j - 1] > dp[j]) dp[j] = dp[j - 1];\n            prev = tmp;\n        }\n\
+      \    }\n    printf(\"%d\\n\", dp[m]);\n    free(dp);\n    return 0;\n}\n"
+    cpp: "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\n\
+      \nint main() {\n    std::string a, b;\n    if (!(std::cin >> a >> b)) return\
+      \ 0;\n    size_t n = a.size(), m = b.size();\n    std::vector<int> dp(m + 1,\
+      \ 0);\n    for (size_t i = 1; i <= n; i++) {\n        int prev = 0;\n      \
+      \  for (size_t j = 1; j <= m; j++) {\n            int tmp = dp[j];\n       \
+      \     if (a[i - 1] == b[j - 1]) dp[j] = prev + 1;\n            else dp[j] =\
+      \ std::max(dp[j], dp[j - 1]);\n            prev = tmp;\n        }\n    }\n \
+      \   std::cout << dp[m] << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNext())\
+      \ return;\n        String a = sc.next(), b = sc.next();\n        int n = a.length(),\
+      \ m = b.length();\n        int[] dp = new int[m + 1];\n        for (int i =\
+      \ 1; i <= n; i++) {\n            int prev = 0;\n            for (int j = 1;\
+      \ j <= m; j++) {\n                int tmp = dp[j];\n                if (a.charAt(i\
+      \ - 1) == b.charAt(j - 1)) dp[j] = prev + 1;\n                else if (dp[j\
+      \ - 1] > dp[j]) dp[j] = dp[j - 1];\n                prev = tmp;\n          \
+      \  }\n        }\n        System.out.println(dp[m]);\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -398,8 +420,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given `N` items (each with `weight` and `value`, usable at most once) and knapsack capacity `W`, compute
-    the maximum total value that fits within capacity `W`.
+    Given `N` items (each with `weight` and `value`, usable at most once) and knapsack
+    capacity `W`, compute the maximum total value that fits within capacity `W`.
 
 
     ## Input Format
@@ -420,35 +442,43 @@ questions:
       # TODO: 0/1 Knapsack DP
 
       '
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: 0/1 Knapsack */\n    return\
-      \ 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: 0/1 Knapsack\n    return\
-      \ 0;\n}\n"
-    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
-      \      // TODO: 0/1 Knapsack\n    }\n}\n"
-  reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n, cap = int(data[0]), int(data[1])\n    dp = [0] * (cap + 1)\n    idx = 2\n   \
-      \ for _ in range(n):\n        w, val = int(data[idx]), int(data[idx + 1]); idx += 2\n        for\
-      \ c in range(cap, w - 1, -1):\n            if dp[c - w] + val > dp[c]:\n                dp[c] =\
-      \ dp[c - w] + val\n    print(dp[cap])\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0, cap = 0;\n    if (scanf(\"\
-      %d %d\", &n, &cap) != 2) return 0;\n    long long *dp = (long long *)calloc((size_t)(cap + 1), sizeof(long\
-      \ long));\n    for (int i = 0; i < n; i++) {\n        int w = 0; long long val = 0;\n        scanf(\"\
-      %d %lld\", &w, &val);\n        for (int c = cap; c >= w; c--) {\n            if (dp[c - w] + val\
-      \ > dp[c]) dp[c] = dp[c - w] + val;\n        }\n    }\n    printf(\"%lld\\n\", dp[cap]);\n    free(dp);\n\
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: 0/1\
+      \ Knapsack */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: 0/1 Knapsack\n\
       \    return 0;\n}\n"
-    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0,\
-      \ cap = 0;\n    if (!(std::cin >> n >> cap)) return 0;\n    std::vector<long long> dp(cap + 1, 0);\n\
-      \    for (int i = 0; i < n; i++) {\n        int w = 0; long long val = 0;\n        std::cin >> w\
-      \ >> val;\n        for (int c = cap; c >= w; c--) {\n            dp[c] = std::max(dp[c], dp[c -\
-      \ w] + val);\n        }\n    }\n    std::cout << dp[cap] << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ n = sc.nextInt(), cap = sc.nextInt();\n        long[] dp = new long[cap + 1];\n        for (int\
-      \ i = 0; i < n; i++) {\n            int w = sc.nextInt();\n            long val = sc.nextLong();\n\
-      \            for (int c = cap; c >= w; c--) {\n                if (dp[c - w] + val > dp[c]) dp[c]\
-      \ = dp[c - w] + val;\n            }\n        }\n        System.out.println(dp[cap]);\n    }\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: 0/1 Knapsack\n    }\n}\n"
+  reference_solution_json:
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n, cap = int(data[0]), int(data[1])\n  \
+      \  dp = [0] * (cap + 1)\n    idx = 2\n    for _ in range(n):\n        w, val\
+      \ = int(data[idx]), int(data[idx + 1]); idx += 2\n        for c in range(cap,\
+      \ w - 1, -1):\n            if dp[c - w] + val > dp[c]:\n                dp[c]\
+      \ = dp[c - w] + val\n    print(dp[cap])\n\nif __name__ == \"__main__\":\n  \
+      \  solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0,\
+      \ cap = 0;\n    if (scanf(\"%d %d\", &n, &cap) != 2) return 0;\n    long long\
+      \ *dp = (long long *)calloc((size_t)(cap + 1), sizeof(long long));\n    for\
+      \ (int i = 0; i < n; i++) {\n        int w = 0; long long val = 0;\n       \
+      \ scanf(\"%d %lld\", &w, &val);\n        for (int c = cap; c >= w; c--) {\n\
+      \            if (dp[c - w] + val > dp[c]) dp[c] = dp[c - w] + val;\n       \
+      \ }\n    }\n    printf(\"%lld\\n\", dp[cap]);\n    free(dp);\n    return 0;\n\
+      }\n"
+    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main()\
+      \ {\n    int n = 0, cap = 0;\n    if (!(std::cin >> n >> cap)) return 0;\n \
+      \   std::vector<long long> dp(cap + 1, 0);\n    for (int i = 0; i < n; i++)\
+      \ {\n        int w = 0; long long val = 0;\n        std::cin >> w >> val;\n\
+      \        for (int c = cap; c >= w; c--) {\n            dp[c] = std::max(dp[c],\
+      \ dp[c - w] + val);\n        }\n    }\n    std::cout << dp[cap] << \"\\n\";\n\
+      \    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt(), cap = sc.nextInt();\n        long[]\
+      \ dp = new long[cap + 1];\n        for (int i = 0; i < n; i++) {\n         \
+      \   int w = sc.nextInt();\n            long val = sc.nextLong();\n         \
+      \   for (int c = cap; c >= w; c--) {\n                if (dp[c - w] + val >\
+      \ dp[c]) dp[c] = dp[c - w] + val;\n            }\n        }\n        System.out.println(dp[cap]);\n\
+      \    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -525,33 +555,38 @@ arena_challenges:
   skill_tags:
   - sentinel-overflow-guard
   - dp-state-transition
-  prompt: This C17 Coin Change initializes `dp[]` to `INT_MAX` and evaluates `dp[a - c] + 1` without a
-    sentinel guard, triggering signed integer overflow (UBSan) and wrapping to negative `INT_MIN`. Guard
-    `dp[a - c] != INT_MAX` or use `amt + 1` as sentinel.
+  prompt: This C17 Coin Change initializes `dp[]` to `INT_MAX` and evaluates `dp[a
+    - c] + 1` without a sentinel guard, triggering signed integer overflow (UBSan)
+    and wrapping to negative `INT_MIN`. Guard `dp[a - c] != INT_MAX` or use `amt +
+    1` as sentinel.
   language: c
-  buggy_code: "#include <limits.h>\n#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int\
-    \ n = 0, amt = 0;\n    if (scanf(\"%d %d\", &n, &amt) != 2) return 0;\n    int *coins = (int *)malloc((size_t)n\
-    \ * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"%d\", &coins[i]);\n    int *dp = (int *)malloc((size_t)(amt\
-    \ + 1) * sizeof(int));\n    for (int a = 0; a <= amt; a++) dp[a] = INT_MAX;\n    dp[0] = 0;\n    for\
-    \ (int i = 0; i < n; i++) {\n        int c = coins[i];\n        for (int a = c; a <= amt; a++) {\n\
-    \            if (dp[a - c] + 1 < dp[a]) dp[a] = dp[a - c] + 1;\n        }\n    }\n    printf(\"%d\\\
-    n\", dp[amt] == INT_MAX ? -1 : dp[amt]);\n    free(coins); free(dp);\n    return 0;\n}\n"
-  reference_patch: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0, amt =\
-    \ 0;\n    if (scanf(\"%d %d\", &n, &amt) != 2) return 0;\n    int *coins = (int *)malloc((size_t)n\
-    \ * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"%d\", &coins[i]);\n    int inf = amt +\
-    \ 1;\n    int *dp = (int *)malloc((size_t)(amt + 1) * sizeof(int));\n    for (int a = 0; a <= amt;\
-    \ a++) dp[a] = inf;\n    dp[0] = 0;\n    for (int i = 0; i < n; i++) {\n        int c = coins[i];\n\
-    \        for (int a = c; a <= amt; a++) {\n            if (dp[a - c] != inf && dp[a - c] + 1 < dp[a])\
-    \ dp[a] = dp[a - c] + 1;\n        }\n    }\n    printf(\"%d\\n\", dp[amt] > amt ? -1 : dp[amt]);\n\
-    \    free(coins); free(dp);\n    return 0;\n}\n"
+  buggy_code: "#include <limits.h>\n#include <stdio.h>\n#include <stdlib.h>\n\nint\
+    \ main(void) {\n    int n = 0, amt = 0;\n    if (scanf(\"%d %d\", &n, &amt) !=\
+    \ 2) return 0;\n    int *coins = (int *)malloc((size_t)n * sizeof(int));\n   \
+    \ for (int i = 0; i < n; i++) scanf(\"%d\", &coins[i]);\n    int *dp = (int *)malloc((size_t)(amt\
+    \ + 1) * sizeof(int));\n    for (int a = 0; a <= amt; a++) dp[a] = INT_MAX;\n\
+    \    dp[0] = 0;\n    for (int i = 0; i < n; i++) {\n        int c = coins[i];\n\
+    \        for (int a = c; a <= amt; a++) {\n            if (dp[a - c] + 1 < dp[a])\
+    \ dp[a] = dp[a - c] + 1;\n        }\n    }\n    printf(\"%d\\n\", dp[amt] == INT_MAX\
+    \ ? -1 : dp[amt]);\n    free(coins); free(dp);\n    return 0;\n}\n"
+  reference_patch: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n\
+    \    int n = 0, amt = 0;\n    if (scanf(\"%d %d\", &n, &amt) != 2) return 0;\n\
+    \    int *coins = (int *)malloc((size_t)n * sizeof(int));\n    for (int i = 0;\
+    \ i < n; i++) scanf(\"%d\", &coins[i]);\n    int inf = amt + 1;\n    int *dp =\
+    \ (int *)malloc((size_t)(amt + 1) * sizeof(int));\n    for (int a = 0; a <= amt;\
+    \ a++) dp[a] = inf;\n    dp[0] = 0;\n    for (int i = 0; i < n; i++) {\n     \
+    \   int c = coins[i];\n        for (int a = c; a <= amt; a++) {\n            if\
+    \ (dp[a - c] != inf && dp[a - c] + 1 < dp[a]) dp[a] = dp[a - c] + 1;\n       \
+    \ }\n    }\n    printf(\"%d\\n\", dp[amt] > amt ? -1 : dp[amt]);\n    free(coins);\
+    \ free(dp);\n    return 0;\n}\n"
   sample_input: '1 3
 
     2
 
     '
   expected_output: '-1'
-  explanation: Use `inf = amt + 1` (or check `dp[a - c] != INT_MAX`) before adding 1 to prevent signed
-    overflow UB.
+  explanation: Use `inf = amt + 1` (or check `dp[a - c] != INT_MAX`) before adding
+    1 to prevent signed overflow UB.
   time_limit_seconds: 45
   test_cases:
   - stdin: '1 3
@@ -572,25 +607,39 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '2 6
+
+      1 4
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: true
 - challenge_id: dp-knapsack-ascending-loop
   title: Fix 1D 0/1 Knapsack Ascending Capacity Loop
   difficulty_beta: 1.7
   skill_tags:
   - 1d-reverse-knapsack-loop
   - tabulation-base-cases
-  prompt: This C++20 1D 0/1 Knapsack iterates capacity `c` ascending (`w..cap`), reusing the same item
-    multiple times (Unbounded Knapsack). Reverse the inner loop to `for (int c = cap; c >= w; c--)`.
+  prompt: This C++20 1D 0/1 Knapsack iterates capacity `c` ascending (`w..cap`), reusing
+    the same item multiple times (Unbounded Knapsack). Reverse the inner loop to `for
+    (int c = cap; c >= w; c--)`.
   language: cpp
-  buggy_code: "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main() {\n    int n\
-    \ = 0, cap = 0;\n    if (!(std::cin >> n >> cap)) return 0;\n    std::vector<long long> dp(cap + 1,\
-    \ 0);\n    for (int i = 0; i < n; i++) {\n        int w = 0; long long val = 0;\n        std::cin\
-    \ >> w >> val;\n        for (int c = w; c <= cap; c++) {\n            dp[c] = std::max(dp[c], dp[c\
-    \ - w] + val);\n        }\n    }\n    std::cout << dp[cap] << \"\\n\";\n    return 0;\n}\n"
-  reference_patch: "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main() {\n   \
-    \ int n = 0, cap = 0;\n    if (!(std::cin >> n >> cap)) return 0;\n    std::vector<long long> dp(cap\
-    \ + 1, 0);\n    for (int i = 0; i < n; i++) {\n        int w = 0; long long val = 0;\n        std::cin\
-    \ >> w >> val;\n        for (int c = cap; c >= w; c--) {\n            dp[c] = std::max(dp[c], dp[c\
-    \ - w] + val);\n        }\n    }\n    std::cout << dp[cap] << \"\\n\";\n    return 0;\n}\n"
+  buggy_code: "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint\
+    \ main() {\n    int n = 0, cap = 0;\n    if (!(std::cin >> n >> cap)) return 0;\n\
+    \    std::vector<long long> dp(cap + 1, 0);\n    for (int i = 0; i < n; i++) {\n\
+    \        int w = 0; long long val = 0;\n        std::cin >> w >> val;\n      \
+    \  for (int c = w; c <= cap; c++) {\n            dp[c] = std::max(dp[c], dp[c\
+    \ - w] + val);\n        }\n    }\n    std::cout << dp[cap] << \"\\n\";\n    return\
+    \ 0;\n}\n"
+  reference_patch: "#include <algorithm>\n#include <iostream>\n#include <vector>\n\
+    \nint main() {\n    int n = 0, cap = 0;\n    if (!(std::cin >> n >> cap)) return\
+    \ 0;\n    std::vector<long long> dp(cap + 1, 0);\n    for (int i = 0; i < n; i++)\
+    \ {\n        int w = 0; long long val = 0;\n        std::cin >> w >> val;\n  \
+    \      for (int c = cap; c >= w; c--) {\n            dp[c] = std::max(dp[c], dp[c\
+    \ - w] + val);\n        }\n    }\n    std::cout << dp[cap] << \"\\n\";\n    return\
+    \ 0;\n}\n"
   sample_input: '2 6
 
     2 5
@@ -599,8 +648,8 @@ arena_challenges:
 
     '
   expected_output: '11'
-  explanation: Iterate capacity descending (`cap` down to `w`) so `dp[c - w]` reflects the previous item
-    row, not the current item.
+  explanation: Iterate capacity descending (`cap` down to `w`) so `dp[c - w]` reflects
+    the previous item row, not the current item.
   time_limit_seconds: 45
   test_cases:
   - stdin: '2 6
@@ -624,6 +673,174 @@ arena_challenges:
 
       '
     expected_stdout: '220
+
+      '
+    is_hidden: true
+  - stdin: '3 7
+
+      1 1
+
+      3 4
+
+      4 5
+
+      '
+    expected_stdout: '9
+
+      '
+    is_hidden: true
+- challenge_id: dp-house-robber-transition
+  title: House Robber Adjacent Transition
+  difficulty_beta: 0.4
+  skill_tags:
+  - dp-state-transition
+  - tabulation-base-cases
+  prompt: Fix the Python House Robber DP so skipping the current house uses `prev1`
+    while robbing it adds to `prev2`.
+  language: python
+  buggy_code: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn = d[0];\
+    \ a = d[1:1+n]\np2 = p1 = 0\nfor x in a:\n    cur = max(p1 + x, p2)\n    p2, p1\
+    \ = p1, cur\nprint(p1)\n"
+  reference_patch: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn =\
+    \ d[0]; a = d[1:1+n]\np2 = p1 = 0\nfor x in a:\n    cur = max(p1, p2 + x)\n  \
+    \  p2, p1 = p1, cur\nprint(p1)\n"
+  sample_input: '4
+
+    1 2 3 1
+
+    '
+  expected_output: '4'
+  explanation: Robbing house `i` forbids house `i - 1`, so add `x` to `p2` (`dp[i-2]`)
+    instead of `p1`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '4
+
+      1 2 3 1
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      2 7 9 3 1
+
+      '
+    expected_stdout: '12
+
+      '
+    is_hidden: true
+  - stdin: '3
+
+      2 1 2
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: true
+- challenge_id: dp-lcs-diagonal-overwrite
+  title: LCS Mismatch Max Transition
+  difficulty_beta: 0.6
+  skill_tags:
+  - 2d-subsequence-table
+  - dp-state-transition
+  prompt: Fix the C++20 Longest Common Subsequence table so matching characters increment
+    `dp[i-1][j-1]` and mismatches take `max(dp[i-1][j], dp[i][j-1])`.
+  language: cpp
+  buggy_code: "#include <iostream>\n#include <string>\n#include <vector>\n#include\
+    \ <algorithm>\nint main(){\n    std::string a,b; std::cin>>a>>b;\n    int n=a.size(),\
+    \ m=b.size();\n    std::vector<std::vector<int>> dp(n+1, std::vector<int>(m+1,\
+    \ 0));\n    for(int i=1;i<=n;++i)\n        for(int j=1;j<=m;++j)\n           \
+    \ if(a[i-1]==b[j-1]) dp[i][j]=dp[i-1][j-1]+1;\n            else dp[i][j]=dp[i-1][j-1];\n\
+    \    std::cout<<dp[n][m]<<\"\\n\";\n}\n"
+  reference_patch: "#include <iostream>\n#include <string>\n#include <vector>\n#include\
+    \ <algorithm>\nint main(){\n    std::string a,b; std::cin>>a>>b;\n    int n=a.size(),\
+    \ m=b.size();\n    std::vector<std::vector<int>> dp(n+1, std::vector<int>(m+1,\
+    \ 0));\n    for(int i=1;i<=n;++i)\n        for(int j=1;j<=m;++j)\n           \
+    \ if(a[i-1]==b[j-1]) dp[i][j]=dp[i-1][j-1]+1;\n            else dp[i][j]=std::max(dp[i-1][j],\
+    \ dp[i][j-1]);\n    std::cout<<dp[n][m]<<\"\\n\";\n}\n"
+  sample_input: 'abcde ace
+
+    '
+  expected_output: '3'
+  explanation: On a character mismatch, carry forward `max(dp[i-1][j], dp[i][j-1])`
+    instead of dropping both.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: 'abcde ace
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: 'aggtab gxtxayb
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: true
+  - stdin: 'abc def
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: true
+- challenge_id: dp-lis-strict-order
+  title: LIS Strict-Increase Inequality
+  difficulty_beta: 0.7
+  skill_tags:
+  - dp-state-transition
+  - 1d-reverse-knapsack-loop
+  prompt: Fix the Python Longest Increasing Subsequence DP so duplicates cannot extend
+    a strictly increasing subsequence.
+  language: python
+  buggy_code: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn = d[0];\
+    \ a = d[1:1+n]\ndp = [1] * n\nfor i in range(n):\n    for j in range(i):\n   \
+    \     if a[j] <= a[i]:\n            dp[i] = max(dp[i], dp[j] + 1)\nprint(max(dp)\
+    \ if dp else 0)\n"
+  reference_patch: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn =\
+    \ d[0]; a = d[1:1+n]\ndp = [1] * n\nfor i in range(n):\n    for j in range(i):\n\
+    \        if a[j] < a[i]:\n            dp[i] = max(dp[i], dp[j] + 1)\nprint(max(dp)\
+    \ if dp else 0)\n"
+  sample_input: '6
+
+    7 7 7 7 7 7
+
+    '
+  expected_output: '1'
+  explanation: Require strict inequality `a[j] < a[i]` for strictly increasing subsequences.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '6
+
+      7 7 7 7 7 7
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '8
+
+      10 9 2 5 3 7 101 18
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: true
+  - stdin: '5
+
+      1 3 2 3 4
+
+      '
+    expected_stdout: '4
 
       '
     is_hidden: true

@@ -1,7 +1,7 @@
 slug: greedy-algorithms
 title: Greedy Algorithms & Interval Scheduling
-description: Exchange-argument proofs for activity selection, interval merging, minimum-jump reachability,
-  and sweep-line meeting rooms.
+description: Exchange-argument proofs for activity selection, interval merging, minimum-jump
+  reachability, and sweep-line meeting rooms.
 tier: 5
 concept_type: foundational_logic
 prerequisites:
@@ -18,26 +18,29 @@ video_title: null
 lecture_markdown: '# Greedy Algorithms & Interval Scheduling
 
 
-  A **greedy algorithm** makes the locally optimal choice at each step when the **greedy-choice property**
-  (exchange argument) guarantees a global optimum.
+  A **greedy algorithm** makes the locally optimal choice at each step when the **greedy-choice
+  property** (exchange argument) guarantees a global optimum.
 
 
   ## Key Invariants
 
-  1. **Activity Selection:** Sort by **end time ascending**, NOT start time. Choosing the earliest-finishing
-  compatible interval leaves the maximum remaining timeline.
+  1. **Activity Selection:** Sort by **end time ascending**, NOT start time. Choosing
+  the earliest-finishing compatible interval leaves the maximum remaining timeline.
 
-  2. **Merge Overlapping Intervals:** Sort by **start time ascending**. When `next.start <= cur.end`,
-  update `cur.end = max(cur.end, next.end)` — never blindly overwrite with `next.end`.
+  2. **Merge Overlapping Intervals:** Sort by **start time ascending**. When `next.start
+  <= cur.end`, update `cur.end = max(cur.end, next.end)` — never blindly overwrite
+  with `next.end`.
 
-  3. **Jump Game II & Meeting Rooms:** Track the furthest reachable frontier per jump level (`O(n)`),
-  and sweep sorted start/end events (`O(n log n)`) to find peak concurrency.
+  3. **Jump Game II & Meeting Rooms:** Track the furthest reachable frontier per jump
+  level (`O(n)`), and sweep sorted start/end events (`O(n log n)`) to find peak concurrency.
 
   '
 common_pitfalls:
 - Sorting intervals by start time instead of end time in Activity Selection.
-- Overwriting `cur_end = next_end` instead of `max(cur_end, next_end)` when merging nested intervals.
-- Failing to return `-1` in Jump Game when the frontier stalls before reaching `N - 1`.
+- Overwriting `cur_end = next_end` instead of `max(cur_end, next_end)` when merging
+  nested intervals.
+- Failing to return `-1` in Jump Game when the frontier stalls before reaching `N
+  - 1`.
 questions:
 - id: greedy-algorithms-q1
   title: Activity Selection (Max Non-Overlapping Intervals)
@@ -53,8 +56,9 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given `N` intervals `[start, end)` (`start < end`), return the maximum number of mutually non-overlapping
-    intervals that can be selected (touching endpoints `prev_end <= next_start` are compatible).
+    Given `N` intervals `[start, end)` (`start < end`), return the maximum number
+    of mutually non-overlapping intervals that can be selected (touching endpoints
+    `prev_end <= next_start` are compatible).
 
 
     ## Input Format
@@ -75,41 +79,48 @@ questions:
       # TODO: sort by end time ascending
 
       '
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: activity selection */\n\
-      \    return 0;\n}\n"
-    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\nint main() {\n    // TODO: activity\
-      \ selection\n    return 0;\n}\n"
-    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
-      \      // TODO: activity selection\n    }\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: activity\
+      \ selection */\n    return 0;\n}\n"
+    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\nint main()\
+      \ {\n    // TODO: activity selection\n    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: activity selection\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n = int(data[0])\n    iv = []\n    idx = 1\n    for _ in range(n):\n        iv.append((int(data[idx]),\
-      \ int(data[idx + 1])))\n        idx += 2\n    iv.sort(key=lambda x: (x[1], x[0]))\n    cnt = 0\n\
-      \    last_end = -10**18\n    for s, e in iv:\n        if s >= last_end:\n            cnt += 1\n\
-      \            last_end = e\n    print(cnt)\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <limits.h>\n#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct { long long s,\
-      \ e; } Iv;\n\nstatic int cmp_iv(const void *a, const void *b) {\n    const Iv *x = (const Iv *)a,\
-      \ *y = (const Iv *)b;\n    if (x->e != y->e) return (x->e > y->e) - (x->e < y->e);\n    return (x->s\
-      \ > y->s) - (x->s < y->s);\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) !=\
-      \ 1) return 0;\n    Iv *iv = (Iv *)malloc((size_t)(n > 0 ? n : 1) * sizeof(Iv));\n    for (int i\
-      \ = 0; i < n; i++) scanf(\"%lld %lld\", &iv[i].s, &iv[i].e);\n    if (n > 1) qsort(iv, (size_t)n,\
-      \ sizeof(Iv), cmp_iv);\n    int cnt = 0;\n    long long last_end = LLONG_MIN;\n    for (int i =\
-      \ 0; i < n; i++) {\n        if (iv[i].s >= last_end) { cnt++; last_end = iv[i].e; }\n    }\n   \
-      \ printf(\"%d\\n\", cnt);\n    free(iv);\n    return 0;\n}\n"
-    cpp: "#include <algorithm>\n#include <climits>\n#include <iostream>\n#include <vector>\n\nstruct Iv\
-      \ { long long s, e; };\n\nint main() {\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n  \
-      \  std::vector<Iv> iv(n);\n    for (int i = 0; i < n; i++) std::cin >> iv[i].s >> iv[i].e;\n   \
-      \ std::sort(iv.begin(), iv.end(), [](const Iv &a, const Iv &b) {\n        return a.e != b.e ? a.e\
-      \ < b.e : a.s < b.s;\n    });\n    int cnt = 0;\n    long long last_end = LLONG_MIN;\n    for (const\
-      \ Iv &x : iv) {\n        if (x.s >= last_end) { cnt++; last_end = x.e; }\n    }\n    std::cout <<\
-      \ cnt << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ n = sc.nextInt();\n        long[][] iv = new long[n][2];\n        for (int i = 0; i < n; i++)\
-      \ { iv[i][0] = sc.nextLong(); iv[i][1] = sc.nextLong(); }\n        Arrays.sort(iv, (a, b) -> a[1]\
-      \ != b[1] ? Long.compare(a[1], b[1]) : Long.compare(a[0], b[0]));\n        int cnt = 0;\n      \
-      \  long lastEnd = Long.MIN_VALUE;\n        for (long[] x : iv) {\n            if (x[0] >= lastEnd)\
-      \ { cnt++; lastEnd = x[1]; }\n        }\n        System.out.println(cnt);\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n = int(data[0])\n    iv = []\n    idx =\
+      \ 1\n    for _ in range(n):\n        iv.append((int(data[idx]), int(data[idx\
+      \ + 1])))\n        idx += 2\n    iv.sort(key=lambda x: (x[1], x[0]))\n    cnt\
+      \ = 0\n    last_end = -10**18\n    for s, e in iv:\n        if s >= last_end:\n\
+      \            cnt += 1\n            last_end = e\n    print(cnt)\n\nif __name__\
+      \ == \"__main__\":\n    solve()\n"
+    c: "#include <limits.h>\n#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct\
+      \ { long long s, e; } Iv;\n\nstatic int cmp_iv(const void *a, const void *b)\
+      \ {\n    const Iv *x = (const Iv *)a, *y = (const Iv *)b;\n    if (x->e != y->e)\
+      \ return (x->e > y->e) - (x->e < y->e);\n    return (x->s > y->s) - (x->s <\
+      \ y->s);\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) !=\
+      \ 1) return 0;\n    Iv *iv = (Iv *)malloc((size_t)(n > 0 ? n : 1) * sizeof(Iv));\n\
+      \    for (int i = 0; i < n; i++) scanf(\"%lld %lld\", &iv[i].s, &iv[i].e);\n\
+      \    if (n > 1) qsort(iv, (size_t)n, sizeof(Iv), cmp_iv);\n    int cnt = 0;\n\
+      \    long long last_end = LLONG_MIN;\n    for (int i = 0; i < n; i++) {\n  \
+      \      if (iv[i].s >= last_end) { cnt++; last_end = iv[i].e; }\n    }\n    printf(\"\
+      %d\\n\", cnt);\n    free(iv);\n    return 0;\n}\n"
+    cpp: "#include <algorithm>\n#include <climits>\n#include <iostream>\n#include\
+      \ <vector>\n\nstruct Iv { long long s, e; };\n\nint main() {\n    int n = 0;\n\
+      \    if (!(std::cin >> n)) return 0;\n    std::vector<Iv> iv(n);\n    for (int\
+      \ i = 0; i < n; i++) std::cin >> iv[i].s >> iv[i].e;\n    std::sort(iv.begin(),\
+      \ iv.end(), [](const Iv &a, const Iv &b) {\n        return a.e != b.e ? a.e\
+      \ < b.e : a.s < b.s;\n    });\n    int cnt = 0;\n    long long last_end = LLONG_MIN;\n\
+      \    for (const Iv &x : iv) {\n        if (x.s >= last_end) { cnt++; last_end\
+      \ = x.e; }\n    }\n    std::cout << cnt << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt();\n        long[][] iv = new long[n][2];\n\
+      \        for (int i = 0; i < n; i++) { iv[i][0] = sc.nextLong(); iv[i][1] =\
+      \ sc.nextLong(); }\n        Arrays.sort(iv, (a, b) -> a[1] != b[1] ? Long.compare(a[1],\
+      \ b[1]) : Long.compare(a[0], b[0]));\n        int cnt = 0;\n        long lastEnd\
+      \ = Long.MIN_VALUE;\n        for (long[] x : iv) {\n            if (x[0] >=\
+      \ lastEnd) { cnt++; lastEnd = x[1]; }\n        }\n        System.out.println(cnt);\n\
+      \    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -205,8 +216,9 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given `N` closed intervals `[start, end]` (`start <= end`), merge all overlapping intervals and print
-    the merged count on line 1, followed by each merged `start end` sorted ascending.
+    Given `N` closed intervals `[start, end]` (`start <= end`), merge all overlapping
+    intervals and print the merged count on line 1, followed by each merged `start
+    end` sorted ascending.
 
 
     ## Input Format
@@ -229,49 +241,58 @@ questions:
       # TODO: merge overlapping intervals
 
       '
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: merge overlapping intervals\
-      \ */\n    return 0;\n}\n"
-    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\nint main() {\n    // TODO: merge\
-      \ overlapping intervals\n    return 0;\n}\n"
-    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
-      \      // TODO: merge overlapping intervals\n    }\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: merge\
+      \ overlapping intervals */\n    return 0;\n}\n"
+    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\nint main()\
+      \ {\n    // TODO: merge overlapping intervals\n    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: merge overlapping intervals\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n = int(data[0])\n    iv = []\n    idx = 1\n    for _ in range(n):\n        iv.append([int(data[idx]),\
-      \ int(data[idx + 1])])\n        idx += 2\n    iv.sort()\n    merged = []\n    for s, e in iv:\n\
-      \        if not merged or s > merged[-1][1]:\n            merged.append([s, e])\n        elif e\
-      \ > merged[-1][1]:\n            merged[-1][1] = e\n    out = [str(len(merged))] + [f\"{s} {e}\"\
-      \ for s, e in merged]\n    print(\"\\n\".join(out))\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct { long long s, e; } Iv;\n\nstatic int\
-      \ cmp_iv(const void *a, const void *b) {\n    const Iv *x = (const Iv *)a, *y = (const Iv *)b;\n\
-      \    if (x->s != y->s) return (x->s > y->s) - (x->s < y->s);\n    return (x->e > y->e) - (x->e <\
-      \ y->e);\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n   \
-      \ Iv *iv = (Iv *)malloc((size_t)(n > 0 ? n : 1) * sizeof(Iv));\n    Iv *out = (Iv *)malloc((size_t)(n\
-      \ > 0 ? n : 1) * sizeof(Iv));\n    for (int i = 0; i < n; i++) scanf(\"%lld %lld\", &iv[i].s, &iv[i].e);\n\
-      \    if (n > 1) qsort(iv, (size_t)n, sizeof(Iv), cmp_iv);\n    int m = 0;\n    for (int i = 0; i\
-      \ < n; i++) {\n        if (m == 0 || iv[i].s > out[m - 1].e) {\n            out[m++] = iv[i];\n\
-      \        } else if (iv[i].e > out[m - 1].e) {\n            out[m - 1].e = iv[i].e;\n        }\n\
-      \    }\n    printf(\"%d\\n\", m);\n    for (int i = 0; i < m; i++) printf(\"%lld %lld\\n\", out[i].s,\
-      \ out[i].e);\n    free(iv); free(out);\n    return 0;\n}\n"
-    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nstruct Iv { long long s, e;\
-      \ };\n\nint main() {\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    std::vector<Iv> iv(n),\
-      \ out;\n    for (int i = 0; i < n; i++) std::cin >> iv[i].s >> iv[i].e;\n    std::sort(iv.begin(),\
-      \ iv.end(), [](const Iv &a, const Iv &b) {\n        return a.s != b.s ? a.s < b.s : a.e < b.e;\n\
-      \    });\n    for (const Iv &x : iv) {\n        if (out.empty() || x.s > out.back().e) out.push_back(x);\n\
-      \        else if (x.e > out.back().e) out.back().e = x.e;\n    }\n    std::cout << out.size() <<\
-      \ \"\\n\";\n    for (const Iv &x : out) std::cout << x.s << \" \" << x.e << \"\\n\";\n    return\
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n = int(data[0])\n    iv = []\n    idx =\
+      \ 1\n    for _ in range(n):\n        iv.append([int(data[idx]), int(data[idx\
+      \ + 1])])\n        idx += 2\n    iv.sort()\n    merged = []\n    for s, e in\
+      \ iv:\n        if not merged or s > merged[-1][1]:\n            merged.append([s,\
+      \ e])\n        elif e > merged[-1][1]:\n            merged[-1][1] = e\n    out\
+      \ = [str(len(merged))] + [f\"{s} {e}\" for s, e in merged]\n    print(\"\\n\"\
+      .join(out))\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct { long long s, e;\
+      \ } Iv;\n\nstatic int cmp_iv(const void *a, const void *b) {\n    const Iv *x\
+      \ = (const Iv *)a, *y = (const Iv *)b;\n    if (x->s != y->s) return (x->s >\
+      \ y->s) - (x->s < y->s);\n    return (x->e > y->e) - (x->e < y->e);\n}\n\nint\
+      \ main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n\
+      \    Iv *iv = (Iv *)malloc((size_t)(n > 0 ? n : 1) * sizeof(Iv));\n    Iv *out\
+      \ = (Iv *)malloc((size_t)(n > 0 ? n : 1) * sizeof(Iv));\n    for (int i = 0;\
+      \ i < n; i++) scanf(\"%lld %lld\", &iv[i].s, &iv[i].e);\n    if (n > 1) qsort(iv,\
+      \ (size_t)n, sizeof(Iv), cmp_iv);\n    int m = 0;\n    for (int i = 0; i < n;\
+      \ i++) {\n        if (m == 0 || iv[i].s > out[m - 1].e) {\n            out[m++]\
+      \ = iv[i];\n        } else if (iv[i].e > out[m - 1].e) {\n            out[m\
+      \ - 1].e = iv[i].e;\n        }\n    }\n    printf(\"%d\\n\", m);\n    for (int\
+      \ i = 0; i < m; i++) printf(\"%lld %lld\\n\", out[i].s, out[i].e);\n    free(iv);\
+      \ free(out);\n    return 0;\n}\n"
+    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nstruct Iv\
+      \ { long long s, e; };\n\nint main() {\n    int n = 0;\n    if (!(std::cin >>\
+      \ n)) return 0;\n    std::vector<Iv> iv(n), out;\n    for (int i = 0; i < n;\
+      \ i++) std::cin >> iv[i].s >> iv[i].e;\n    std::sort(iv.begin(), iv.end(),\
+      \ [](const Iv &a, const Iv &b) {\n        return a.s != b.s ? a.s < b.s : a.e\
+      \ < b.e;\n    });\n    for (const Iv &x : iv) {\n        if (out.empty() ||\
+      \ x.s > out.back().e) out.push_back(x);\n        else if (x.e > out.back().e)\
+      \ out.back().e = x.e;\n    }\n    std::cout << out.size() << \"\\n\";\n    for\
+      \ (const Iv &x : out) std::cout << x.s << \" \" << x.e << \"\\n\";\n    return\
       \ 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ n = sc.nextInt();\n        long[][] iv = new long[n][2];\n        for (int i = 0; i < n; i++)\
-      \ { iv[i][0] = sc.nextLong(); iv[i][1] = sc.nextLong(); }\n        Arrays.sort(iv, (a, b) -> a[0]\
-      \ != b[0] ? Long.compare(a[0], b[0]) : Long.compare(a[1], b[1]));\n        List<long[]> out = new\
-      \ ArrayList<>();\n        for (long[] x : iv) {\n            if (out.isEmpty() || x[0] > out.get(out.size()\
-      \ - 1)[1]) {\n                out.add(new long[]{x[0], x[1]});\n            } else if (x[1] > out.get(out.size()\
-      \ - 1)[1]) {\n                out.get(out.size() - 1)[1] = x[1];\n            }\n        }\n   \
-      \     StringBuilder sb = new StringBuilder();\n        sb.append(out.size()).append('\\n');\n  \
-      \      for (long[] x : out) sb.append(x[0]).append(' ').append(x[1]).append('\\n');\n        System.out.print(sb.toString());\n\
-      \    }\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt();\n        long[][] iv = new long[n][2];\n\
+      \        for (int i = 0; i < n; i++) { iv[i][0] = sc.nextLong(); iv[i][1] =\
+      \ sc.nextLong(); }\n        Arrays.sort(iv, (a, b) -> a[0] != b[0] ? Long.compare(a[0],\
+      \ b[0]) : Long.compare(a[1], b[1]));\n        List<long[]> out = new ArrayList<>();\n\
+      \        for (long[] x : iv) {\n            if (out.isEmpty() || x[0] > out.get(out.size()\
+      \ - 1)[1]) {\n                out.add(new long[]{x[0], x[1]});\n           \
+      \ } else if (x[1] > out.get(out.size() - 1)[1]) {\n                out.get(out.size()\
+      \ - 1)[1] = x[1];\n            }\n        }\n        StringBuilder sb = new\
+      \ StringBuilder();\n        sb.append(out.size()).append('\\n');\n        for\
+      \ (long[] x : out) sb.append(x[0]).append(' ').append(x[1]).append('\\n');\n\
+      \        System.out.print(sb.toString());\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -369,9 +390,9 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given an array `nums` of `N` non-negative integers where `nums[i]` is the maximum jump length from
-    index `i`, compute the minimum number of jumps to reach index `N - 1` starting from index `0`, or
-    `-1` if unreachable.
+    Given an array `nums` of `N` non-negative integers where `nums[i]` is the maximum
+    jump length from index `i`, compute the minimum number of jumps to reach index
+    `N - 1` starting from index `0`, or `-1` if unreachable.
 
 
     ## Input Format
@@ -392,44 +413,51 @@ questions:
       # TODO: greedy BFS-level jump counter
 
       '
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: greedy jump game */\n\
-      \    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: greedy jump game\n    return\
-      \ 0;\n}\n"
-    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
-      \      // TODO: greedy jump game\n    }\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: greedy\
+      \ jump game */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    // TODO: greedy\
+      \ jump game\n    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: greedy jump game\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n = int(data[0])\n    nums = [int(x) for x in data[1:1 + n]]\n    if n <= 1:\n \
-      \       print(0)\n        return\n    jumps = 0\n    cur_end = 0\n    farthest = 0\n    for i in\
-      \ range(n - 1):\n        if i > farthest:\n            print(-1)\n            return\n        if\
-      \ i + nums[i] > farthest:\n            farthest = i + nums[i]\n        if i == cur_end:\n      \
-      \      jumps += 1\n            cur_end = farthest\n            if cur_end >= n - 1:\n          \
-      \      print(jumps)\n                return\n    print(-1)\n\nif __name__ == \"__main__\":\n   \
-      \ solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"\
-      %d\", &n) != 1) return 0;\n    int *nums = (int *)malloc((size_t)(n > 0 ? n : 1) * sizeof(int));\n\
-      \    for (int i = 0; i < n; i++) scanf(\"%d\", &nums[i]);\n    if (n <= 1) {\n        printf(\"\
-      0\\n\");\n        free(nums);\n        return 0;\n    }\n    int jumps = 0, cur_end = 0, farthest\
-      \ = 0, ans = -1;\n    for (int i = 0; i < n - 1; i++) {\n        if (i > farthest) break;\n    \
-      \    if (i + nums[i] > farthest) farthest = i + nums[i];\n        if (i == cur_end) {\n        \
-      \    jumps++;\n            cur_end = farthest;\n            if (cur_end >= n - 1) { ans = jumps;\
-      \ break; }\n        }\n    }\n    printf(\"%d\\n\", ans);\n    free(nums);\n    return 0;\n}\n"
-    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0;\n\
-      \    if (!(std::cin >> n)) return 0;\n    std::vector<int> nums(n);\n    for (int i = 0; i < n;\
-      \ i++) std::cin >> nums[i];\n    if (n <= 1) { std::cout << 0 << \"\\n\"; return 0; }\n    int jumps\
-      \ = 0, cur_end = 0, farthest = 0, ans = -1;\n    for (int i = 0; i < n - 1; i++) {\n        if (i\
-      \ > farthest) break;\n        farthest = std::max(farthest, i + nums[i]);\n        if (i == cur_end)\
-      \ {\n            jumps++;\n            cur_end = farthest;\n            if (cur_end >= n - 1) {\
-      \ ans = jumps; break; }\n        }\n    }\n    std::cout << ans << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ n = sc.nextInt();\n        int[] nums = new int[n];\n        for (int i = 0; i < n; i++) nums[i]\
-      \ = sc.nextInt();\n        if (n <= 1) { System.out.println(0); return; }\n        int jumps = 0,\
-      \ curEnd = 0, farthest = 0, ans = -1;\n        for (int i = 0; i < n - 1; i++) {\n            if\
-      \ (i > farthest) break;\n            if (i + nums[i] > farthest) farthest = i + nums[i];\n     \
-      \       if (i == curEnd) {\n                jumps++;\n                curEnd = farthest;\n     \
-      \           if (curEnd >= n - 1) { ans = jumps; break; }\n            }\n        }\n        System.out.println(ans);\n\
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n = int(data[0])\n    nums = [int(x) for\
+      \ x in data[1:1 + n]]\n    if n <= 1:\n        print(0)\n        return\n  \
+      \  jumps = 0\n    cur_end = 0\n    farthest = 0\n    for i in range(n - 1):\n\
+      \        if i > farthest:\n            print(-1)\n            return\n     \
+      \   if i + nums[i] > farthest:\n            farthest = i + nums[i]\n       \
+      \ if i == cur_end:\n            jumps += 1\n            cur_end = farthest\n\
+      \            if cur_end >= n - 1:\n                print(jumps)\n          \
+      \      return\n    print(-1)\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0;\n\
+      \    if (scanf(\"%d\", &n) != 1) return 0;\n    int *nums = (int *)malloc((size_t)(n\
+      \ > 0 ? n : 1) * sizeof(int));\n    for (int i = 0; i < n; i++) scanf(\"%d\"\
+      , &nums[i]);\n    if (n <= 1) {\n        printf(\"0\\n\");\n        free(nums);\n\
+      \        return 0;\n    }\n    int jumps = 0, cur_end = 0, farthest = 0, ans\
+      \ = -1;\n    for (int i = 0; i < n - 1; i++) {\n        if (i > farthest) break;\n\
+      \        if (i + nums[i] > farthest) farthest = i + nums[i];\n        if (i\
+      \ == cur_end) {\n            jumps++;\n            cur_end = farthest;\n   \
+      \         if (cur_end >= n - 1) { ans = jumps; break; }\n        }\n    }\n\
+      \    printf(\"%d\\n\", ans);\n    free(nums);\n    return 0;\n}\n"
+    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main()\
+      \ {\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    std::vector<int>\
+      \ nums(n);\n    for (int i = 0; i < n; i++) std::cin >> nums[i];\n    if (n\
+      \ <= 1) { std::cout << 0 << \"\\n\"; return 0; }\n    int jumps = 0, cur_end\
+      \ = 0, farthest = 0, ans = -1;\n    for (int i = 0; i < n - 1; i++) {\n    \
+      \    if (i > farthest) break;\n        farthest = std::max(farthest, i + nums[i]);\n\
+      \        if (i == cur_end) {\n            jumps++;\n            cur_end = farthest;\n\
+      \            if (cur_end >= n - 1) { ans = jumps; break; }\n        }\n    }\n\
+      \    std::cout << ans << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt();\n        int[] nums = new int[n];\n\
+      \        for (int i = 0; i < n; i++) nums[i] = sc.nextInt();\n        if (n\
+      \ <= 1) { System.out.println(0); return; }\n        int jumps = 0, curEnd =\
+      \ 0, farthest = 0, ans = -1;\n        for (int i = 0; i < n - 1; i++) {\n  \
+      \          if (i > farthest) break;\n            if (i + nums[i] > farthest)\
+      \ farthest = i + nums[i];\n            if (i == curEnd) {\n                jumps++;\n\
+      \                curEnd = farthest;\n                if (curEnd >= n - 1) {\
+      \ ans = jumps; break; }\n            }\n        }\n        System.out.println(ans);\n\
       \    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
@@ -494,8 +522,9 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given `N` meeting intervals `[start, end)` (`start < end`), compute the minimum number of conference
-    rooms required simultaneously (a room freed at `t` can immediately host a meeting starting at `t`).
+    Given `N` meeting intervals `[start, end)` (`start < end`), compute the minimum
+    number of conference rooms required simultaneously (a room freed at `t` can immediately
+    host a meeting starting at `t`).
 
 
     ## Input Format
@@ -516,46 +545,51 @@ questions:
       # TODO: sweep-line or min-heap meeting rooms
 
       '
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: minimum meeting rooms\
-      \ */\n    return 0;\n}\n"
-    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\nint main() {\n    // TODO: minimum\
-      \ meeting rooms\n    return 0;\n}\n"
-    java: "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n  \
-      \      // TODO: minimum meeting rooms\n    }\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    /* TODO: minimum\
+      \ meeting rooms */\n    return 0;\n}\n"
+    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\nint main()\
+      \ {\n    // TODO: minimum meeting rooms\n    return 0;\n}\n"
+    java: "import java.util.*;\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: minimum meeting rooms\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n = int(data[0])\n    starts, ends = [], []\n    idx = 1\n    for _ in range(n):\n\
-      \        starts.append(int(data[idx]))\n        ends.append(int(data[idx + 1]))\n        idx +=\
-      \ 2\n    starts.sort()\n    ends.sort()\n    rooms = best = e = 0\n    for s in starts:\n      \
-      \  while e < n and ends[e] <= s:\n            rooms -= 1\n            e += 1\n        rooms += 1\n\
-      \        if rooms > best:\n            best = rooms\n    print(best)\n\nif __name__ == \"__main__\"\
-      :\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nstatic int cmp_ll(const void *a, const void *b) {\n\
-      \    long long x = *(const long long *)a, y = *(const long long *)b;\n    return (x > y) - (x <\
-      \ y);\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    long\
-      \ long *starts = (long long *)malloc((size_t)(n > 0 ? n : 1) * sizeof(long long));\n    long long\
-      \ *ends = (long long *)malloc((size_t)(n > 0 ? n : 1) * sizeof(long long));\n    for (int i = 0;\
-      \ i < n; i++) scanf(\"%lld %lld\", &starts[i], &ends[i]);\n    if (n > 1) {\n        qsort(starts,\
-      \ (size_t)n, sizeof(long long), cmp_ll);\n        qsort(ends, (size_t)n, sizeof(long long), cmp_ll);\n\
-      \    }\n    int rooms = 0, best = 0, e = 0;\n    for (int i = 0; i < n; i++) {\n        while (e\
-      \ < n && ends[e] <= starts[i]) { rooms--; e++; }\n        rooms++;\n        if (rooms > best) best\
-      \ = rooms;\n    }\n    printf(\"%d\\n\", best);\n    free(starts); free(ends);\n    return 0;\n\
-      }\n"
-    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main() {\n    int n = 0;\n\
-      \    if (!(std::cin >> n)) return 0;\n    std::vector<long long> starts(n), ends(n);\n    for (int\
-      \ i = 0; i < n; i++) std::cin >> starts[i] >> ends[i];\n    std::sort(starts.begin(), starts.end());\n\
-      \    std::sort(ends.begin(), ends.end());\n    int rooms = 0, best = 0, e = 0;\n    for (int i =\
-      \ 0; i < n; i++) {\n        while (e < n && ends[e] <= starts[i]) { rooms--; e++; }\n        rooms++;\n\
-      \        if (rooms > best) best = rooms;\n    }\n    std::cout << best << \"\\n\";\n    return 0;\n\
-      }\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ n = sc.nextInt();\n        long[] starts = new long[n], ends = new long[n];\n        for (int\
-      \ i = 0; i < n; i++) { starts[i] = sc.nextLong(); ends[i] = sc.nextLong(); }\n        Arrays.sort(starts);\n\
-      \        Arrays.sort(ends);\n        int rooms = 0, best = 0, e = 0;\n        for (int i = 0; i\
-      \ < n; i++) {\n            while (e < n && ends[e] <= starts[i]) { rooms--; e++; }\n           \
-      \ rooms++;\n            if (rooms > best) best = rooms;\n        }\n        System.out.println(best);\n\
-      \    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n = int(data[0])\n    starts, ends = [],\
+      \ []\n    idx = 1\n    for _ in range(n):\n        starts.append(int(data[idx]))\n\
+      \        ends.append(int(data[idx + 1]))\n        idx += 2\n    starts.sort()\n\
+      \    ends.sort()\n    rooms = best = e = 0\n    for s in starts:\n        while\
+      \ e < n and ends[e] <= s:\n            rooms -= 1\n            e += 1\n    \
+      \    rooms += 1\n        if rooms > best:\n            best = rooms\n    print(best)\n\
+      \nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nstatic int cmp_ll(const void *a,\
+      \ const void *b) {\n    long long x = *(const long long *)a, y = *(const long\
+      \ long *)b;\n    return (x > y) - (x < y);\n}\n\nint main(void) {\n    int n\
+      \ = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    long long *starts = (long\
+      \ long *)malloc((size_t)(n > 0 ? n : 1) * sizeof(long long));\n    long long\
+      \ *ends = (long long *)malloc((size_t)(n > 0 ? n : 1) * sizeof(long long));\n\
+      \    for (int i = 0; i < n; i++) scanf(\"%lld %lld\", &starts[i], &ends[i]);\n\
+      \    if (n > 1) {\n        qsort(starts, (size_t)n, sizeof(long long), cmp_ll);\n\
+      \        qsort(ends, (size_t)n, sizeof(long long), cmp_ll);\n    }\n    int\
+      \ rooms = 0, best = 0, e = 0;\n    for (int i = 0; i < n; i++) {\n        while\
+      \ (e < n && ends[e] <= starts[i]) { rooms--; e++; }\n        rooms++;\n    \
+      \    if (rooms > best) best = rooms;\n    }\n    printf(\"%d\\n\", best);\n\
+      \    free(starts); free(ends);\n    return 0;\n}\n"
+    cpp: "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main()\
+      \ {\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    std::vector<long\
+      \ long> starts(n), ends(n);\n    for (int i = 0; i < n; i++) std::cin >> starts[i]\
+      \ >> ends[i];\n    std::sort(starts.begin(), starts.end());\n    std::sort(ends.begin(),\
+      \ ends.end());\n    int rooms = 0, best = 0, e = 0;\n    for (int i = 0; i <\
+      \ n; i++) {\n        while (e < n && ends[e] <= starts[i]) { rooms--; e++; }\n\
+      \        rooms++;\n        if (rooms > best) best = rooms;\n    }\n    std::cout\
+      \ << best << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt();\n        long[] starts = new long[n],\
+      \ ends = new long[n];\n        for (int i = 0; i < n; i++) { starts[i] = sc.nextLong();\
+      \ ends[i] = sc.nextLong(); }\n        Arrays.sort(starts);\n        Arrays.sort(ends);\n\
+      \        int rooms = 0, best = 0, e = 0;\n        for (int i = 0; i < n; i++)\
+      \ {\n            while (e < n && ends[e] <= starts[i]) { rooms--; e++; }\n \
+      \           rooms++;\n            if (rooms > best) best = rooms;\n        }\n\
+      \        System.out.println(best);\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -640,18 +674,20 @@ arena_challenges:
   skill_tags:
   - end-time-interval-sort
   - local-optimum-proof
-  prompt: This Python activity selector sorts intervals by `start` time instead of `end` time, picking
-    a long early interval `[0, 100]` that blocks shorter intervals inside it. Sort by end time ascending.
+  prompt: This Python activity selector sorts intervals by `start` time instead of
+    `end` time, picking a long early interval `[0, 100]` that blocks shorter intervals
+    inside it. Sort by end time ascending.
   language: python
-  buggy_code: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    n = int(data[0])\n\
-    \    iv = [(int(data[1 + 2*i]), int(data[2 + 2*i])) for i in range(n)]\n    iv.sort(key=lambda x:\
-    \ x[0])\n    cnt = 0\n    last_end = -10**18\n    for s, e in iv:\n        if s >= last_end:\n   \
-    \         cnt += 1\n            last_end = e\n    print(cnt)\n\nif __name__ == \"__main__\":\n   \
-    \ solve()\n"
-  reference_patch: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    n = int(data[0])\n\
-    \    iv = [(int(data[1 + 2*i]), int(data[2 + 2*i])) for i in range(n)]\n    iv.sort(key=lambda x:\
-    \ (x[1], x[0]))\n    cnt = 0\n    last_end = -10**18\n    for s, e in iv:\n        if s >= last_end:\n\
-    \            cnt += 1\n            last_end = e\n    print(cnt)\n\nif __name__ == \"__main__\":\n\
+  buggy_code: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n \
+    \   n = int(data[0])\n    iv = [(int(data[1 + 2*i]), int(data[2 + 2*i])) for i\
+    \ in range(n)]\n    iv.sort(key=lambda x: x[0])\n    cnt = 0\n    last_end = -10**18\n\
+    \    for s, e in iv:\n        if s >= last_end:\n            cnt += 1\n      \
+    \      last_end = e\n    print(cnt)\n\nif __name__ == \"__main__\":\n    solve()\n"
+  reference_patch: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n\
+    \    n = int(data[0])\n    iv = [(int(data[1 + 2*i]), int(data[2 + 2*i])) for\
+    \ i in range(n)]\n    iv.sort(key=lambda x: (x[1], x[0]))\n    cnt = 0\n    last_end\
+    \ = -10**18\n    for s, e in iv:\n        if s >= last_end:\n            cnt +=\
+    \ 1\n            last_end = e\n    print(cnt)\n\nif __name__ == \"__main__\":\n\
     \    solve()\n"
   sample_input: '4
 
@@ -665,7 +701,8 @@ arena_challenges:
 
     '
   expected_output: '3'
-  explanation: Sort by end time ascending so the earliest-finishing interval is always chosen first.
+  explanation: Sort by end time ascending so the earliest-finishing interval is always
+    chosen first.
   time_limit_seconds: 45
   test_cases:
   - stdin: '4
@@ -696,34 +733,56 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '4
+
+      1 4
+
+      2 3
+
+      3 5
+
+      4 6
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: true
 - challenge_id: greedy-merge-overwrite-end
   title: Fix Merge Intervals Nested-End Overwrite
   difficulty_beta: 1.7
   skill_tags:
   - interval-merge-overlap
   - end-time-interval-sort
-  prompt: This Java interval merger unconditionally overwrites `cur[1] = x[1]` when merging, shrinking
-    `[1, 10]` to `[1, 5]` when `[3, 5]` follows. Use `Math.max(cur[1], x[1])`.
+  prompt: This Java interval merger unconditionally overwrites `cur[1] = x[1]` when
+    merging, shrinking `[1, 10]` to `[1, 5]` when `[3, 5]` follows. Use `Math.max(cur[1],
+    x[1])`.
   language: java
-  buggy_code: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args)\
-    \ {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        long[][]\
-    \ iv = new long[n][2];\n        for (int i = 0; i < n; i++) { iv[i][0] = sc.nextLong(); iv[i][1] =\
-    \ sc.nextLong(); }\n        Arrays.sort(iv, (a, b) -> a[0] != b[0] ? Long.compare(a[0], b[0]) : Long.compare(a[1],\
-    \ b[1]));\n        List<long[]> out = new ArrayList<>();\n        for (long[] x : iv) {\n        \
-    \    if (out.isEmpty() || x[0] > out.get(out.size() - 1)[1]) {\n                out.add(new long[]{x[0],\
-    \ x[1]});\n            } else {\n                out.get(out.size() - 1)[1] = x[1];\n            }\n\
-    \        }\n        StringBuilder sb = new StringBuilder();\n        for (long[] x : out) sb.append(x[0]).append('\
-    \ ').append(x[1]).append('\\n');\n        System.out.print(sb.toString());\n    }\n}\n"
-  reference_patch: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args)\
-    \ {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        long[][]\
-    \ iv = new long[n][2];\n        for (int i = 0; i < n; i++) { iv[i][0] = sc.nextLong(); iv[i][1] =\
-    \ sc.nextLong(); }\n        Arrays.sort(iv, (a, b) -> a[0] != b[0] ? Long.compare(a[0], b[0]) : Long.compare(a[1],\
-    \ b[1]));\n        List<long[]> out = new ArrayList<>();\n        for (long[] x : iv) {\n        \
-    \    if (out.isEmpty() || x[0] > out.get(out.size() - 1)[1]) {\n                out.add(new long[]{x[0],\
-    \ x[1]});\n            } else {\n                long[] last = out.get(out.size() - 1);\n        \
-    \        if (x[1] > last[1]) last[1] = x[1];\n            }\n        }\n        StringBuilder sb =\
-    \ new StringBuilder();\n        for (long[] x : out) sb.append(x[0]).append(' ').append(x[1]).append('\\\
-    n');\n        System.out.print(sb.toString());\n    }\n}\n"
+  buggy_code: "import java.util.*;\n\npublic class Main {\n    public static void\
+    \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n      \
+    \  int n = sc.nextInt();\n        long[][] iv = new long[n][2];\n        for (int\
+    \ i = 0; i < n; i++) { iv[i][0] = sc.nextLong(); iv[i][1] = sc.nextLong(); }\n\
+    \        Arrays.sort(iv, (a, b) -> a[0] != b[0] ? Long.compare(a[0], b[0]) : Long.compare(a[1],\
+    \ b[1]));\n        List<long[]> out = new ArrayList<>();\n        for (long[]\
+    \ x : iv) {\n            if (out.isEmpty() || x[0] > out.get(out.size() - 1)[1])\
+    \ {\n                out.add(new long[]{x[0], x[1]});\n            } else {\n\
+    \                out.get(out.size() - 1)[1] = x[1];\n            }\n        }\n\
+    \        StringBuilder sb = new StringBuilder();\n        for (long[] x : out)\
+    \ sb.append(x[0]).append(' ').append(x[1]).append('\\n');\n        System.out.print(sb.toString());\n\
+    \    }\n}\n"
+  reference_patch: "import java.util.*;\n\npublic class Main {\n    public static\
+    \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n \
+    \       int n = sc.nextInt();\n        long[][] iv = new long[n][2];\n       \
+    \ for (int i = 0; i < n; i++) { iv[i][0] = sc.nextLong(); iv[i][1] = sc.nextLong();\
+    \ }\n        Arrays.sort(iv, (a, b) -> a[0] != b[0] ? Long.compare(a[0], b[0])\
+    \ : Long.compare(a[1], b[1]));\n        List<long[]> out = new ArrayList<>();\n\
+    \        for (long[] x : iv) {\n            if (out.isEmpty() || x[0] > out.get(out.size()\
+    \ - 1)[1]) {\n                out.add(new long[]{x[0], x[1]});\n            }\
+    \ else {\n                long[] last = out.get(out.size() - 1);\n           \
+    \     if (x[1] > last[1]) last[1] = x[1];\n            }\n        }\n        StringBuilder\
+    \ sb = new StringBuilder();\n        for (long[] x : out) sb.append(x[0]).append('\
+    \ ').append(x[1]).append('\\n');\n        System.out.print(sb.toString());\n \
+    \   }\n}\n"
   sample_input: '2
 
     1 10
@@ -732,7 +791,8 @@ arena_challenges:
 
     '
   expected_output: 1 10
-  explanation: Keep `max(cur_end, next_end)` so a nested interval never shrinks the merged end boundary.
+  explanation: Keep `max(cur_end, next_end)` so a nested interval never shrinks the
+    merged end boundary.
   time_limit_seconds: 45
   test_cases:
   - stdin: '2
@@ -756,6 +816,197 @@ arena_challenges:
 
       '
     expected_stdout: '0 25
+
+      '
+    is_hidden: true
+  - stdin: '3
+
+      1 5
+
+      2 4
+
+      6 8
+
+      '
+    expected_stdout: '1 5
+
+      6 8
+
+      '
+    is_hidden: true
+- challenge_id: greedy-jump-game-end-reach
+  title: Jump Game Reachability Index Drift
+  difficulty_beta: 0.4
+  skill_tags:
+  - greedy-reach-tracking
+  - local-optimum-proof
+  prompt: Fix the Python Jump Game reachability check so failing `i > reach` returns
+    `NO` immediately rather than continuing to advance `reach`.
+  language: python
+  buggy_code: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn = d[0];\
+    \ a = d[1:1+n]\nreach = 0\nfor i, x in enumerate(a):\n    reach = max(reach, i\
+    \ + x)\nprint('YES' if reach >= n - 1 else 'NO')\n"
+  reference_patch: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn =\
+    \ d[0]; a = d[1:1+n]\nreach = 0; ok = True\nfor i, x in enumerate(a):\n    if\
+    \ i > reach: ok = False; break\n    reach = max(reach, i + x)\nprint('YES' if\
+    \ ok else 'NO')\n"
+  sample_input: '5
+
+    3 2 1 0 4
+
+    '
+  expected_output: 'NO'
+  explanation: If index `i` is unreachable (`i > reach`), later positions cannot boost
+    `reach` from it.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '5
+
+      3 2 1 0 4
+
+      '
+    expected_stdout: 'NO
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      2 3 1 1 4
+
+      '
+    expected_stdout: 'YES
+
+      '
+    is_hidden: true
+  - stdin: '4
+
+      1 0 1 0
+
+      '
+    expected_stdout: 'NO
+
+      '
+    is_hidden: true
+- challenge_id: greedy-gas-station-reset-check
+  title: Gas Station Circular Start Reset
+  difficulty_beta: 0.7
+  skill_tags:
+  - local-optimum-proof
+  - greedy-reach-tracking
+  prompt: Fix the C++20 Gas Station tour solver so when `tank < 0`, the candidate
+    start resets to `i + 1` AND `tank` resets to `0`.
+  language: cpp
+  buggy_code: "#include <iostream>\n#include <vector>\nint main(){\n    int n; std::cin>>n;\
+    \ std::vector<int> g(n),c(n);\n    for(int i=0;i<n;++i) std::cin>>g[i];\n    for(int\
+    \ i=0;i<n;++i) std::cin>>c[i];\n    int tot=0, tank=0, start=0;\n    for(int i=0;i<n;++i){\
+    \ int d=g[i]-c[i]; tot+=d; tank+=d; if(tank<0){ start=i+1; } }\n    std::cout<<(tot>=0\
+    \ ? start : -1)<<\"\\n\";\n}\n"
+  reference_patch: "#include <iostream>\n#include <vector>\nint main(){\n    int n;\
+    \ std::cin>>n; std::vector<int> g(n),c(n);\n    for(int i=0;i<n;++i) std::cin>>g[i];\n\
+    \    for(int i=0;i<n;++i) std::cin>>c[i];\n    int tot=0, tank=0, start=0;\n \
+    \   for(int i=0;i<n;++i){ int d=g[i]-c[i]; tot+=d; tank+=d; if(tank<0){ start=i+1;\
+    \ tank=0; } }\n    std::cout<<(tot>=0 ? start : -1)<<\"\\n\";\n}\n"
+  sample_input: '5
+
+    1 2 3 4 5
+
+    3 4 5 1 2
+
+    '
+  expected_output: '3'
+  explanation: Reset `tank = 0` whenever moving the starting candidate to `i + 1`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '5
+
+      1 2 3 4 5
+
+      3 4 5 1 2
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      2 3 4
+
+      3 4 3
+
+      '
+    expected_stdout: '-1
+
+      '
+    is_hidden: true
+  - stdin: '4
+
+      5 1 2 3
+
+      4 4 1 2
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: true
+- challenge_id: greedy-fractional-knapsack-ratio
+  title: Fractional Knapsack Integer Value Sort Bug
+  difficulty_beta: 0.5
+  skill_tags:
+  - end-time-interval-sort
+  - local-optimum-proof
+  prompt: Fix the Python coin/task greedy assigner (`assign cookies`) so both arrays
+    are sorted and greedy advances only `g` when `s[j] >= g[i]`.
+  language: python
+  buggy_code: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn, m = d[0],\
+    \ d[1]\ng = sorted(d[2:2+n]); s = sorted(d[2+n:2+n+m])\ni = j = 0\nwhile i < n\
+    \ and j < m:\n    if s[j] > g[i]: i += 1\n    j += 1\nprint(i)\n"
+  reference_patch: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn, m\
+    \ = d[0], d[1]\ng = sorted(d[2:2+n]); s = sorted(d[2+n:2+n+m])\ni = j = 0\nwhile\
+    \ i < n and j < m:\n    if s[j] >= g[i]: i += 1\n    j += 1\nprint(i)\n"
+  sample_input: '3 2
+
+    1 2 3
+
+    1 1
+
+    '
+  expected_output: '1'
+  explanation: Cookie size `s[j] == g[i]` satisfies greed `g[i]`, so use `>=` instead
+    of `>`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '3 2
+
+      1 2 3
+
+      1 1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '2 3
+
+      1 2
+
+      1 2 3
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: true
+  - stdin: '3 3
+
+      2 4 6
+
+      2 4 6
+
+      '
+    expected_stdout: '3
 
       '
     is_hidden: true

@@ -1,7 +1,7 @@
 slug: hash-maps-and-sets
 title: Hash Maps, Sets & Frequency Tables
-description: O(1) average lookup, open-addressing hash tables in C17, prefix-sum hashing, and sequence
-  deduplication.
+description: O(1) average lookup, open-addressing hash tables in C17, prefix-sum hashing,
+  and sequence deduplication.
 tier: 3
 concept_type: memory_and_pointers
 prerequisites:
@@ -18,25 +18,30 @@ video_title: null
 lecture_markdown: '# Hash Maps, Sets & Frequency Tables
 
 
-  A **hash table** maps arbitrary keys to bucket indices in `O(1)` average time by hashing the key modulo
-  table capacity and resolving collisions via chaining or open addressing.
+  A **hash table** maps arbitrary keys to bucket indices in `O(1)` average time by
+  hashing the key modulo table capacity and resolving collisions via chaining or open
+  addressing.
 
 
   ## Key Invariants
 
-  1. **Non-Negative Bucket Index (C/C++/Java):** In C, `-7 % 16 == -7`. Always normalize negative keys
-  with `((key % cap) + cap) % cap` (or unsigned bit-mixing) before indexing a bucket array.
+  1. **Non-Negative Bucket Index (C/C++/Java):** In C, `-7 % 16 == -7`. Always normalize
+  negative keys with `((key % cap) + cap) % cap` (or unsigned bit-mixing) before indexing
+  a bucket array.
 
-  2. **Query Before Insert:** In Two Sum and Subarray Sum Equals `K`, look up the complement (`target
-  - x` or `prefix - k`) **before** inserting the current element so an element never pairs with itself.
+  2. **Query Before Insert:** In Two Sum and Subarray Sum Equals `K`, look up the
+  complement (`target - x` or `prefix - k`) **before** inserting the current element
+  so an element never pairs with itself.
 
-  3. **Seed `prefix_counts[0] = 1`:** Any subarray starting at index `0` with sum `k` relies on an initial
-  empty-prefix count of `1`.
+  3. **Seed `prefix_counts[0] = 1`:** Any subarray starting at index `0` with sum
+  `k` relies on an initial empty-prefix count of `1`.
 
   '
 common_pitfalls:
-- Using raw `key % TABLE_SIZE` in C/C++/Java when keys can be negative, causing negative array indices.
-- Inserting `nums[i]` into the hash map before checking for `target - nums[i]`, causing self-pairing.
+- Using raw `key % TABLE_SIZE` in C/C++/Java when keys can be negative, causing negative
+  array indices.
+- Inserting `nums[i]` into the hash map before checking for `target - nums[i]`, causing
+  self-pairing.
 - Forgetting to initialize `prefix_counts[0] = 1` in Subarray Sum Equals K.
 questions:
 - id: hash-maps-and-sets-q1
@@ -51,46 +56,53 @@ questions:
   - c
   - cpp
   - java
-  prompt_markdown: "## Problem\nGiven an integer array of length `n`, print the value whose **second**\
-    \ occurrence appears at the smallest index, or `-1` if all elements are distinct.\n\n## Input Format\n\
-    \n- Line 1: integer `n`.\n- Line 2: `n` space-separated integers (may include negative numbers).\n\
-    \n## Output Format\n Single integer.\n"
+  prompt_markdown: "## Problem\nGiven an integer array of length `n`, print the value\
+    \ whose **second** occurrence appears at the smallest index, or `-1` if all elements\
+    \ are distinct.\n\n## Input Format\n\n- Line 1: integer `n`.\n- Line 2: `n` space-separated\
+    \ integers (may include negative numbers).\n\n## Output Format\n Single integer.\n"
   starter_code_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    # TODO: use a hash set to find the first repeating value\n\nif __name__ == \"__main__\"\
-      :\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO: open-addressed hash\
-      \ set for first repeating element */\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <unordered_set>\n\nint main() {\n    // TODO: find first repeating\
-      \ element\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        // TODO: find first repeating element\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    # TODO: use a hash set to find the first\
+      \ repeating value\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO:\
+      \ open-addressed hash set for first repeating element */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <unordered_set>\n\nint main() {\n    // TODO:\
+      \ find first repeating element\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: find first repeating element\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n = int(data[0])\n    seen = set()\n    for token in data[1:1 + n]:\n        x =\
-      \ int(token)\n        if x in seen:\n            print(x)\n            return\n        seen.add(x)\n\
-      \    print(-1)\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct {\n    int key;\n    int used;\n} Slot;\n\
-      \nstatic size_t hash_key(int k, size_t cap) {\n    unsigned int u = (unsigned int)k;\n    u ^= u\
-      \ >> 16;\n    u *= 0x7feb352dU;\n    u ^= u >> 15;\n    return (size_t)(u & (cap - 1));\n}\n\nint\
-      \ main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    size_t cap = 16;\n\
-      \    while (cap < (size_t)n * 2) cap <<= 1;\n    Slot *tab = (Slot *)calloc(cap, sizeof(Slot));\n\
-      \    int ans = -1;\n    int found = 0;\n    for (int i = 0; i < n; i++) {\n        int x = 0;\n\
-      \        scanf(\"%d\", &x);\n        if (found) continue;\n        size_t pos = hash_key(x, cap);\n\
-      \        while (tab[pos].used) {\n            if (tab[pos].key == x) {\n                ans = x;\n\
-      \                found = 1;\n                break;\n            }\n            pos = (pos + 1)\
-      \ & (cap - 1);\n        }\n        if (!found) {\n            tab[pos].used = 1;\n            tab[pos].key\
-      \ = x;\n        }\n    }\n    printf(\"%d\\n\", ans);\n    free(tab);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <unordered_set>\n\nint main() {\n    int n = 0;\n    if (!(std::cin\
-      \ >> n)) return 0;\n    std::unordered_set<int> seen;\n    for (int i = 0; i < n; i++) {\n     \
-      \   int x = 0;\n        std::cin >> x;\n        if (!seen.insert(x).second) {\n            std::cout\
-      \ << x << \"\\n\";\n            return 0;\n        }\n    }\n    std::cout << -1 << \"\\n\";\n \
-      \   return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ n = sc.nextInt();\n        Set<Integer> seen = new HashSet<>();\n        for (int i = 0; i < n;\
-      \ i++) {\n            int x = sc.nextInt();\n            if (!seen.add(x)) {\n                System.out.println(x);\n\
-      \                return;\n            }\n        }\n        System.out.println(-1);\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n = int(data[0])\n    seen = set()\n   \
+      \ for token in data[1:1 + n]:\n        x = int(token)\n        if x in seen:\n\
+      \            print(x)\n            return\n        seen.add(x)\n    print(-1)\n\
+      \nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct {\n    int key;\n\
+      \    int used;\n} Slot;\n\nstatic size_t hash_key(int k, size_t cap) {\n   \
+      \ unsigned int u = (unsigned int)k;\n    u ^= u >> 16;\n    u *= 0x7feb352dU;\n\
+      \    u ^= u >> 15;\n    return (size_t)(u & (cap - 1));\n}\n\nint main(void)\
+      \ {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    size_t cap\
+      \ = 16;\n    while (cap < (size_t)n * 2) cap <<= 1;\n    Slot *tab = (Slot *)calloc(cap,\
+      \ sizeof(Slot));\n    int ans = -1;\n    int found = 0;\n    for (int i = 0;\
+      \ i < n; i++) {\n        int x = 0;\n        scanf(\"%d\", &x);\n        if\
+      \ (found) continue;\n        size_t pos = hash_key(x, cap);\n        while (tab[pos].used)\
+      \ {\n            if (tab[pos].key == x) {\n                ans = x;\n      \
+      \          found = 1;\n                break;\n            }\n            pos\
+      \ = (pos + 1) & (cap - 1);\n        }\n        if (!found) {\n            tab[pos].used\
+      \ = 1;\n            tab[pos].key = x;\n        }\n    }\n    printf(\"%d\\n\"\
+      , ans);\n    free(tab);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <unordered_set>\n\nint main() {\n    int n\
+      \ = 0;\n    if (!(std::cin >> n)) return 0;\n    std::unordered_set<int> seen;\n\
+      \    for (int i = 0; i < n; i++) {\n        int x = 0;\n        std::cin >>\
+      \ x;\n        if (!seen.insert(x).second) {\n            std::cout << x << \"\
+      \\n\";\n            return 0;\n        }\n    }\n    std::cout << -1 << \"\\\
+      n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt();\n        Set<Integer> seen = new HashSet<>();\n\
+      \        for (int i = 0; i < n; i++) {\n            int x = sc.nextInt();\n\
+      \            if (!seen.add(x)) {\n                System.out.println(x);\n \
+      \               return;\n            }\n        }\n        System.out.println(-1);\n\
+      \    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -152,55 +164,64 @@ questions:
   - c
   - cpp
   - java
-  prompt_markdown: "## Problem\nGiven an unsorted integer array `nums` of length `n` and an integer `target`,\
-    \ find two distinct indices `i < j` such that `nums[i] + nums[j] == target`. Print `i j` for the first\
-    \ valid pair encountered (as `j` increases), or `-1 -1` if none exists.\n\n## Input Format\n\n- Line\
-    \ 1: integers `n` and `target`.\n- Line 2: `n` space-separated integers.\n\n## Output Format\n `i\
-    \ j` or `-1 -1`.\n"
+  prompt_markdown: "## Problem\nGiven an unsorted integer array `nums` of length `n`\
+    \ and an integer `target`, find two distinct indices `i < j` such that `nums[i]\
+    \ + nums[j] == target`. Print `i j` for the first valid pair encountered (as `j`\
+    \ increases), or `-1 -1` if none exists.\n\n## Input Format\n\n- Line 1: integers\
+    \ `n` and `target`.\n- Line 2: `n` space-separated integers.\n\n## Output Format\n\
+    \ `i j` or `-1 -1`.\n"
   starter_code_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    # TODO: query complement before inserting current element\n\nif __name__ == \"__main__\"\
-      :\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO: hash map Two Sum */\n\
-      \    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <unordered_map>\n\nint main() {\n    // TODO: hash map Two Sum\n\
-      \    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        // TODO: hash map Two Sum\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    # TODO: query complement before inserting\
+      \ current element\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO:\
+      \ hash map Two Sum */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <unordered_map>\n\nint main() {\n    // TODO:\
+      \ hash map Two Sum\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: hash map Two Sum\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n = int(data[0])\n    target = int(data[1])\n    seen = {}\n    for j in range(n):\n\
-      \        val = int(data[2 + j])\n        need = target - val\n        if need in seen:\n       \
-      \     print(f\"{seen[need]} {j}\")\n            return\n        if val not in seen:\n          \
-      \  seen[val] = j\n    print(\"-1 -1\")\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct {\n    int key;\n    int idx;\n    int\
-      \ used;\n} Entry;\n\nstatic size_t hash_key(int k, size_t cap) {\n    unsigned int u = (unsigned\
-      \ int)k;\n    u ^= u >> 16;\n    u *= 0x7feb352dU;\n    u ^= u >> 15;\n    return (size_t)(u & (cap\
-      \ - 1));\n}\n\nint main(void) {\n    int n = 0, target = 0;\n    if (scanf(\"%d %d\", &n, &target)\
-      \ != 2) return 0;\n    size_t cap = 16;\n    while (cap < (size_t)n * 2) cap <<= 1;\n    Entry *tab\
-      \ = (Entry *)calloc(cap, sizeof(Entry));\n    int ans_i = -1, ans_j = -1;\n    for (int j = 0; j\
-      \ < n; j++) {\n        int val = 0;\n        scanf(\"%d\", &val);\n        if (ans_i != -1) continue;\n\
-      \        int need = target - val;\n        size_t pos = hash_key(need, cap);\n        while (tab[pos].used)\
-      \ {\n            if (tab[pos].key == need) {\n                ans_i = tab[pos].idx;\n          \
-      \      ans_j = j;\n                break;\n            }\n            pos = (pos + 1) & (cap - 1);\n\
-      \        }\n        if (ans_i == -1) {\n            size_t ins = hash_key(val, cap);\n         \
-      \   while (tab[ins].used && tab[ins].key != val) {\n                ins = (ins + 1) & (cap - 1);\n\
-      \            }\n            if (!tab[ins].used) {\n                tab[ins].used = 1;\n        \
-      \        tab[ins].key = val;\n                tab[ins].idx = j;\n            }\n        }\n    }\n\
-      \    printf(\"%d %d\\n\", ans_i, ans_j);\n    free(tab);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <unordered_map>\n\nint main() {\n    int n = 0, target = 0;\n\
-      \    if (!(std::cin >> n >> target)) return 0;\n    std::unordered_map<int, int> seen;\n    for\
-      \ (int j = 0; j < n; j++) {\n        int val = 0;\n        std::cin >> val;\n        auto it = seen.find(target\
-      \ - val);\n        if (it != seen.end()) {\n            std::cout << it->second << \" \" << j <<\
-      \ \"\\n\";\n            return 0;\n        }\n        seen.emplace(val, j);\n    }\n    std::cout\
-      \ << \"-1 -1\\n\";\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ n = sc.nextInt();\n        int target = sc.nextInt();\n        Map<Integer, Integer> seen = new\
-      \ HashMap<>();\n        for (int j = 0; j < n; j++) {\n            int val = sc.nextInt();\n   \
-      \         Integer prev = seen.get(target - val);\n            if (prev != null) {\n            \
-      \    System.out.println(prev + \" \" + j);\n                return;\n            }\n           \
-      \ seen.putIfAbsent(val, j);\n        }\n        System.out.println(\"-1 -1\");\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n = int(data[0])\n    target = int(data[1])\n\
+      \    seen = {}\n    for j in range(n):\n        val = int(data[2 + j])\n   \
+      \     need = target - val\n        if need in seen:\n            print(f\"{seen[need]}\
+      \ {j}\")\n            return\n        if val not in seen:\n            seen[val]\
+      \ = j\n    print(\"-1 -1\")\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct {\n    int key;\n\
+      \    int idx;\n    int used;\n} Entry;\n\nstatic size_t hash_key(int k, size_t\
+      \ cap) {\n    unsigned int u = (unsigned int)k;\n    u ^= u >> 16;\n    u *=\
+      \ 0x7feb352dU;\n    u ^= u >> 15;\n    return (size_t)(u & (cap - 1));\n}\n\n\
+      int main(void) {\n    int n = 0, target = 0;\n    if (scanf(\"%d %d\", &n, &target)\
+      \ != 2) return 0;\n    size_t cap = 16;\n    while (cap < (size_t)n * 2) cap\
+      \ <<= 1;\n    Entry *tab = (Entry *)calloc(cap, sizeof(Entry));\n    int ans_i\
+      \ = -1, ans_j = -1;\n    for (int j = 0; j < n; j++) {\n        int val = 0;\n\
+      \        scanf(\"%d\", &val);\n        if (ans_i != -1) continue;\n        int\
+      \ need = target - val;\n        size_t pos = hash_key(need, cap);\n        while\
+      \ (tab[pos].used) {\n            if (tab[pos].key == need) {\n             \
+      \   ans_i = tab[pos].idx;\n                ans_j = j;\n                break;\n\
+      \            }\n            pos = (pos + 1) & (cap - 1);\n        }\n      \
+      \  if (ans_i == -1) {\n            size_t ins = hash_key(val, cap);\n      \
+      \      while (tab[ins].used && tab[ins].key != val) {\n                ins =\
+      \ (ins + 1) & (cap - 1);\n            }\n            if (!tab[ins].used) {\n\
+      \                tab[ins].used = 1;\n                tab[ins].key = val;\n \
+      \               tab[ins].idx = j;\n            }\n        }\n    }\n    printf(\"\
+      %d %d\\n\", ans_i, ans_j);\n    free(tab);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <unordered_map>\n\nint main() {\n    int n\
+      \ = 0, target = 0;\n    if (!(std::cin >> n >> target)) return 0;\n    std::unordered_map<int,\
+      \ int> seen;\n    for (int j = 0; j < n; j++) {\n        int val = 0;\n    \
+      \    std::cin >> val;\n        auto it = seen.find(target - val);\n        if\
+      \ (it != seen.end()) {\n            std::cout << it->second << \" \" << j <<\
+      \ \"\\n\";\n            return 0;\n        }\n        seen.emplace(val, j);\n\
+      \    }\n    std::cout << \"-1 -1\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt();\n        int target = sc.nextInt();\n\
+      \        Map<Integer, Integer> seen = new HashMap<>();\n        for (int j =\
+      \ 0; j < n; j++) {\n            int val = sc.nextInt();\n            Integer\
+      \ prev = seen.get(target - val);\n            if (prev != null) {\n        \
+      \        System.out.println(prev + \" \" + j);\n                return;\n  \
+      \          }\n            seen.putIfAbsent(val, j);\n        }\n        System.out.println(\"\
+      -1 -1\");\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -262,54 +283,64 @@ questions:
   - c
   - cpp
   - java
-  prompt_markdown: "## Problem\nGiven an integer array `nums` of length `n` (which may contain negative\
-    \ numbers) and an integer `k`, count the total number of contiguous subarrays whose sum equals `k`.\n\
-    \n## Input Format\n\n- Line 1: integers `n` and `k`.\n- Line 2: `n` space-separated integers.\n\n\
-    ## Output Format\n Total count of matching subarrays.\n"
+  prompt_markdown: "## Problem\nGiven an integer array `nums` of length `n` (which\
+    \ may contain negative numbers) and an integer `k`, count the total number of\
+    \ contiguous subarrays whose sum equals `k`.\n\n## Input Format\n\n- Line 1: integers\
+    \ `n` and `k`.\n- Line 2: `n` space-separated integers.\n\n## Output Format\n\
+    \ Total count of matching subarrays.\n"
   starter_code_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    # TODO: prefix sum frequency hash map\n\nif __name__ == \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO: prefix sum frequency\
-      \ hash map */\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <unordered_map>\n\nint main() {\n    // TODO: prefix sum frequency\
-      \ hash map\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        // TODO: prefix sum frequency hash map\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    # TODO: prefix sum frequency hash map\n\n\
+      if __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO:\
+      \ prefix sum frequency hash map */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <unordered_map>\n\nint main() {\n    // TODO:\
+      \ prefix sum frequency hash map\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: prefix sum frequency hash map\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n = int(data[0])\n    k = int(data[1])\n    counts = {0: 1}\n    prefix = 0\n  \
-      \  total = 0\n    for token in data[2:2 + n]:\n        prefix += int(token)\n        total += counts.get(prefix\
-      \ - k, 0)\n        counts[prefix] = counts.get(prefix, 0) + 1\n    print(total)\n\nif __name__ ==\
-      \ \"__main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct {\n    long long key;\n    long long\
-      \ count;\n    int used;\n} Slot;\n\nstatic size_t hash_ll(long long k, size_t cap) {\n    unsigned\
-      \ long long u = (unsigned long long)k;\n    u ^= u >> 33;\n    u *= 0xff51afd7ed558ccdULL;\n   \
-      \ u ^= u >> 33;\n    return (size_t)(u & (cap - 1));\n}\n\nstatic long long map_get(Slot *tab, size_t\
-      \ cap, long long k) {\n    size_t pos = hash_ll(k, cap);\n    while (tab[pos].used) {\n        if\
-      \ (tab[pos].key == k) return tab[pos].count;\n        pos = (pos + 1) & (cap - 1);\n    }\n    return\
-      \ 0;\n}\n\nstatic void map_inc(Slot *tab, size_t cap, long long k) {\n    size_t pos = hash_ll(k,\
-      \ cap);\n    while (tab[pos].used && tab[pos].key != k) {\n        pos = (pos + 1) & (cap - 1);\n\
-      \    }\n    if (!tab[pos].used) {\n        tab[pos].used = 1;\n        tab[pos].key = k;\n     \
-      \   tab[pos].count = 1;\n    } else {\n        tab[pos].count++;\n    }\n}\n\nint main(void) {\n\
-      \    int n = 0;\n    long long k = 0;\n    if (scanf(\"%d %lld\", &n, &k) != 2) return 0;\n    size_t\
-      \ cap = 16;\n    while (cap < (size_t)(n + 2) * 2) cap <<= 1;\n    Slot *tab = (Slot *)calloc(cap,\
-      \ sizeof(Slot));\n    map_inc(tab, cap, 0);\n    long long prefix = 0, total = 0;\n    for (int\
-      \ i = 0; i < n; i++) {\n        long long x = 0;\n        scanf(\"%lld\", &x);\n        prefix +=\
-      \ x;\n        total += map_get(tab, cap, prefix - k);\n        map_inc(tab, cap, prefix);\n    }\n\
-      \    printf(\"%lld\\n\", total);\n    free(tab);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <unordered_map>\n\nint main() {\n    int n = 0;\n    long long\
-      \ k = 0;\n    if (!(std::cin >> n >> k)) return 0;\n    std::unordered_map<long long, long long>\
-      \ counts;\n    counts[0] = 1;\n    long long prefix = 0, total = 0;\n    for (int i = 0; i < n;\
-      \ i++) {\n        long long x = 0;\n        std::cin >> x;\n        prefix += x;\n        auto it\
-      \ = counts.find(prefix - k);\n        if (it != counts.end()) total += it->second;\n        counts[prefix]++;\n\
-      \    }\n    std::cout << total << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ n = sc.nextInt();\n        long k = sc.nextLong();\n        Map<Long, Long> counts = new HashMap<>();\n\
-      \        counts.put(0L, 1L);\n        long prefix = 0, total = 0;\n        for (int i = 0; i < n;\
-      \ i++) {\n            prefix += sc.nextLong();\n            total += counts.getOrDefault(prefix\
-      \ - k, 0L);\n            counts.put(prefix, counts.getOrDefault(prefix, 0L) + 1L);\n        }\n\
-      \        System.out.println(total);\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n = int(data[0])\n    k = int(data[1])\n\
+      \    counts = {0: 1}\n    prefix = 0\n    total = 0\n    for token in data[2:2\
+      \ + n]:\n        prefix += int(token)\n        total += counts.get(prefix -\
+      \ k, 0)\n        counts[prefix] = counts.get(prefix, 0) + 1\n    print(total)\n\
+      \nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct {\n    long long\
+      \ key;\n    long long count;\n    int used;\n} Slot;\n\nstatic size_t hash_ll(long\
+      \ long k, size_t cap) {\n    unsigned long long u = (unsigned long long)k;\n\
+      \    u ^= u >> 33;\n    u *= 0xff51afd7ed558ccdULL;\n    u ^= u >> 33;\n   \
+      \ return (size_t)(u & (cap - 1));\n}\n\nstatic long long map_get(Slot *tab,\
+      \ size_t cap, long long k) {\n    size_t pos = hash_ll(k, cap);\n    while (tab[pos].used)\
+      \ {\n        if (tab[pos].key == k) return tab[pos].count;\n        pos = (pos\
+      \ + 1) & (cap - 1);\n    }\n    return 0;\n}\n\nstatic void map_inc(Slot *tab,\
+      \ size_t cap, long long k) {\n    size_t pos = hash_ll(k, cap);\n    while (tab[pos].used\
+      \ && tab[pos].key != k) {\n        pos = (pos + 1) & (cap - 1);\n    }\n   \
+      \ if (!tab[pos].used) {\n        tab[pos].used = 1;\n        tab[pos].key =\
+      \ k;\n        tab[pos].count = 1;\n    } else {\n        tab[pos].count++;\n\
+      \    }\n}\n\nint main(void) {\n    int n = 0;\n    long long k = 0;\n    if\
+      \ (scanf(\"%d %lld\", &n, &k) != 2) return 0;\n    size_t cap = 16;\n    while\
+      \ (cap < (size_t)(n + 2) * 2) cap <<= 1;\n    Slot *tab = (Slot *)calloc(cap,\
+      \ sizeof(Slot));\n    map_inc(tab, cap, 0);\n    long long prefix = 0, total\
+      \ = 0;\n    for (int i = 0; i < n; i++) {\n        long long x = 0;\n      \
+      \  scanf(\"%lld\", &x);\n        prefix += x;\n        total += map_get(tab,\
+      \ cap, prefix - k);\n        map_inc(tab, cap, prefix);\n    }\n    printf(\"\
+      %lld\\n\", total);\n    free(tab);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <unordered_map>\n\nint main() {\n    int n\
+      \ = 0;\n    long long k = 0;\n    if (!(std::cin >> n >> k)) return 0;\n   \
+      \ std::unordered_map<long long, long long> counts;\n    counts[0] = 1;\n   \
+      \ long long prefix = 0, total = 0;\n    for (int i = 0; i < n; i++) {\n    \
+      \    long long x = 0;\n        std::cin >> x;\n        prefix += x;\n      \
+      \  auto it = counts.find(prefix - k);\n        if (it != counts.end()) total\
+      \ += it->second;\n        counts[prefix]++;\n    }\n    std::cout << total <<\
+      \ \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt();\n        long k = sc.nextLong();\n\
+      \        Map<Long, Long> counts = new HashMap<>();\n        counts.put(0L, 1L);\n\
+      \        long prefix = 0, total = 0;\n        for (int i = 0; i < n; i++) {\n\
+      \            prefix += sc.nextLong();\n            total += counts.getOrDefault(prefix\
+      \ - k, 0L);\n            counts.put(prefix, counts.getOrDefault(prefix, 0L)\
+      \ + 1L);\n        }\n        System.out.println(total);\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -371,59 +402,70 @@ questions:
   - c
   - cpp
   - java
-  prompt_markdown: "## Problem\nGiven an unsorted array of `n` integers, return the length of the longest\
-    \ sequence of consecutive integers (`x, x+1, x+2, ...`) in `O(n)` average time.\n\n## Input Format\n\
-    \n- Line 1: integer `n`.\n- Line 2: `n` space-separated integers (empty if `n == 0`).\n\n## Output\
-    \ Format\n Length of the longest consecutive sequence.\n"
+  prompt_markdown: "## Problem\nGiven an unsorted array of `n` integers, return the\
+    \ length of the longest sequence of consecutive integers (`x, x+1, x+2, ...`)\
+    \ in `O(n)` average time.\n\n## Input Format\n\n- Line 1: integer `n`.\n- Line\
+    \ 2: `n` space-separated integers (empty if `n == 0`).\n\n## Output Format\n Length\
+    \ of the longest consecutive sequence.\n"
   starter_code_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    # TODO: start counting only when (x - 1) is not in the set\n\nif __name__ == \"\
-      __main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO: hash set longest consecutive\
-      \ sequence */\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <unordered_set>\n\nint main() {\n    // TODO: hash set longest\
-      \ consecutive sequence\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        // TODO: hash set longest consecutive sequence\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    # TODO: start counting only when (x - 1)\
+      \ is not in the set\n\nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    /* TODO:\
+      \ hash set longest consecutive sequence */\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <unordered_set>\n\nint main() {\n    // TODO:\
+      \ hash set longest consecutive sequence\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        // TODO: hash set longest consecutive sequence\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    if not data:\n     \
-      \   return\n    n = int(data[0])\n    nums = {int(x) for x in data[1:1 + n]}\n    best = 0\n   \
-      \ for x in nums:\n        if x - 1 not in nums:\n            cur = x\n            length = 1\n \
-      \           while cur + 1 in nums:\n                cur += 1\n                length += 1\n    \
-      \        if length > best:\n                best = length\n    print(best)\n\nif __name__ == \"\
-      __main__\":\n    solve()\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct {\n    int key;\n    int used;\n} Slot;\n\
-      \nstatic size_t hash_key(int k, size_t cap) {\n    unsigned int u = (unsigned int)k;\n    u ^= u\
-      \ >> 16;\n    u *= 0x7feb352dU;\n    u ^= u >> 15;\n    return (size_t)(u & (cap - 1));\n}\n\nstatic\
-      \ int set_has(const Slot *tab, size_t cap, int k) {\n    size_t pos = hash_key(k, cap);\n    while\
-      \ (tab[pos].used) {\n        if (tab[pos].key == k) return 1;\n        pos = (pos + 1) & (cap -\
-      \ 1);\n    }\n    return 0;\n}\n\nstatic void set_add(Slot *tab, size_t cap, int k) {\n    size_t\
-      \ pos = hash_key(k, cap);\n    while (tab[pos].used) {\n        if (tab[pos].key == k) return;\n\
-      \        pos = (pos + 1) & (cap - 1);\n    }\n    tab[pos].used = 1;\n    tab[pos].key = k;\n}\n\
-      \nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    if (n == 0) {\n\
-      \        printf(\"0\\n\");\n        return 0;\n    }\n    size_t cap = 16;\n    while (cap < (size_t)n\
-      \ * 2) cap <<= 1;\n    Slot *tab = (Slot *)calloc(cap, sizeof(Slot));\n    for (int i = 0; i < n;\
-      \ i++) {\n        int x = 0;\n        scanf(\"%d\", &x);\n        set_add(tab, cap, x);\n    }\n\
-      \    int best = 0;\n    for (size_t i = 0; i < cap; i++) {\n        if (!tab[i].used) continue;\n\
-      \        int x = tab[i].key;\n        if (!set_has(tab, cap, x - 1)) {\n            int cur = x;\n\
-      \            int len = 1;\n            while (set_has(tab, cap, cur + 1)) {\n                cur++;\n\
-      \                len++;\n            }\n            if (len > best) best = len;\n        }\n   \
-      \ }\n    printf(\"%d\\n\", best);\n    free(tab);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <unordered_set>\n\nint main() {\n    int n = 0;\n    if (!(std::cin\
-      \ >> n)) return 0;\n    std::unordered_set<int> nums;\n    for (int i = 0; i < n; i++) {\n     \
-      \   int x = 0;\n        std::cin >> x;\n        nums.insert(x);\n    }\n    int best = 0;\n    for\
-      \ (int x : nums) {\n        if (nums.find(x - 1) == nums.end()) {\n            int cur = x;\n  \
-      \          int len = 1;\n            while (nums.find(cur + 1) != nums.end()) {\n              \
-      \  cur++;\n                len++;\n            }\n            if (len > best) best = len;\n    \
-      \    }\n    }\n    std::cout << best << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n\
-      \        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int\
-      \ n = sc.nextInt();\n        Set<Integer> nums = new HashSet<>();\n        for (int i = 0; i < n;\
-      \ i++) nums.add(sc.nextInt());\n        int best = 0;\n        for (int x : nums) {\n          \
-      \  if (!nums.contains(x - 1)) {\n                int cur = x;\n                int len = 1;\n  \
-      \              while (nums.contains(cur + 1)) {\n                    cur++;\n                  \
-      \  len++;\n                }\n                if (len > best) best = len;\n            }\n     \
-      \   }\n        System.out.println(best);\n    }\n}\n"
+    python: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n   \
+      \ if not data:\n        return\n    n = int(data[0])\n    nums = {int(x) for\
+      \ x in data[1:1 + n]}\n    best = 0\n    for x in nums:\n        if x - 1 not\
+      \ in nums:\n            cur = x\n            length = 1\n            while cur\
+      \ + 1 in nums:\n                cur += 1\n                length += 1\n    \
+      \        if length > best:\n                best = length\n    print(best)\n\
+      \nif __name__ == \"__main__\":\n    solve()\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct {\n    int key;\n\
+      \    int used;\n} Slot;\n\nstatic size_t hash_key(int k, size_t cap) {\n   \
+      \ unsigned int u = (unsigned int)k;\n    u ^= u >> 16;\n    u *= 0x7feb352dU;\n\
+      \    u ^= u >> 15;\n    return (size_t)(u & (cap - 1));\n}\n\nstatic int set_has(const\
+      \ Slot *tab, size_t cap, int k) {\n    size_t pos = hash_key(k, cap);\n    while\
+      \ (tab[pos].used) {\n        if (tab[pos].key == k) return 1;\n        pos =\
+      \ (pos + 1) & (cap - 1);\n    }\n    return 0;\n}\n\nstatic void set_add(Slot\
+      \ *tab, size_t cap, int k) {\n    size_t pos = hash_key(k, cap);\n    while\
+      \ (tab[pos].used) {\n        if (tab[pos].key == k) return;\n        pos = (pos\
+      \ + 1) & (cap - 1);\n    }\n    tab[pos].used = 1;\n    tab[pos].key = k;\n\
+      }\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return\
+      \ 0;\n    if (n == 0) {\n        printf(\"0\\n\");\n        return 0;\n    }\n\
+      \    size_t cap = 16;\n    while (cap < (size_t)n * 2) cap <<= 1;\n    Slot\
+      \ *tab = (Slot *)calloc(cap, sizeof(Slot));\n    for (int i = 0; i < n; i++)\
+      \ {\n        int x = 0;\n        scanf(\"%d\", &x);\n        set_add(tab, cap,\
+      \ x);\n    }\n    int best = 0;\n    for (size_t i = 0; i < cap; i++) {\n  \
+      \      if (!tab[i].used) continue;\n        int x = tab[i].key;\n        if\
+      \ (!set_has(tab, cap, x - 1)) {\n            int cur = x;\n            int len\
+      \ = 1;\n            while (set_has(tab, cap, cur + 1)) {\n                cur++;\n\
+      \                len++;\n            }\n            if (len > best) best = len;\n\
+      \        }\n    }\n    printf(\"%d\\n\", best);\n    free(tab);\n    return\
+      \ 0;\n}\n"
+    cpp: "#include <iostream>\n#include <unordered_set>\n\nint main() {\n    int n\
+      \ = 0;\n    if (!(std::cin >> n)) return 0;\n    std::unordered_set<int> nums;\n\
+      \    for (int i = 0; i < n; i++) {\n        int x = 0;\n        std::cin >>\
+      \ x;\n        nums.insert(x);\n    }\n    int best = 0;\n    for (int x : nums)\
+      \ {\n        if (nums.find(x - 1) == nums.end()) {\n            int cur = x;\n\
+      \            int len = 1;\n            while (nums.find(cur + 1) != nums.end())\
+      \ {\n                cur++;\n                len++;\n            }\n       \
+      \     if (len > best) best = len;\n        }\n    }\n    std::cout << best <<\
+      \ \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.*;\n\npublic class Main {\n    public static void main(String[]\
+      \ args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt())\
+      \ return;\n        int n = sc.nextInt();\n        Set<Integer> nums = new HashSet<>();\n\
+      \        for (int i = 0; i < n; i++) nums.add(sc.nextInt());\n        int best\
+      \ = 0;\n        for (int x : nums) {\n            if (!nums.contains(x - 1))\
+      \ {\n                int cur = x;\n                int len = 1;\n          \
+      \      while (nums.contains(cur + 1)) {\n                    cur++;\n      \
+      \              len++;\n                }\n                if (len > best) best\
+      \ = len;\n            }\n        }\n        System.out.println(best);\n    }\n\
+      }\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -476,39 +518,48 @@ arena_challenges:
   skill_tags:
   - negative-mod-hashing
   - hash-key-lookup
-  prompt: 'This C17 frequency counter computes `int idx = key % TABLE_SIZE;`, which yields a negative
-    index when `key < 0` and triggers out-of-bounds memory access or wrong bucket counts.
+  prompt: 'This C17 frequency counter computes `int idx = key % TABLE_SIZE;`, which
+    yields a negative index when `key < 0` and triggers out-of-bounds memory access
+    or wrong bucket counts.
 
 
-    Fix the bucket hash function so negative keys map cleanly to `[0, TABLE_SIZE - 1]`.'
+    Fix the bucket hash function so negative keys map cleanly to `[0, TABLE_SIZE -
+    1]`.'
   language: c
-  buggy_code: "#include <stdio.h>\n\n#define TABLE_SIZE 32\n\ntypedef struct {\n    int key;\n    int\
-    \ count;\n    int used;\n} Slot;\n\nint main(void) {\n    int n = 0, query = 0;\n    if (scanf(\"\
-    %d %d\", &n, &query) != 2) return 0;\n    Slot tab[TABLE_SIZE] = {0};\n    for (int i = 0; i < n;\
-    \ i++) {\n        int k = 0;\n        scanf(\"%d\", &k);\n        int pos = k % TABLE_SIZE;\n    \
-    \    while (pos >= 0 && pos < TABLE_SIZE && tab[pos].used && tab[pos].key != k) {\n            pos\
-    \ = (pos + 1) % TABLE_SIZE;\n        }\n        if (pos >= 0 && pos < TABLE_SIZE) {\n            tab[pos].used\
-    \ = 1;\n            tab[pos].key = k;\n            tab[pos].count++;\n        }\n    }\n    int pos\
-    \ = query % TABLE_SIZE;\n    int ans = 0;\n    while (pos >= 0 && pos < TABLE_SIZE && tab[pos].used)\
-    \ {\n        if (tab[pos].key == query) { ans = tab[pos].count; break; }\n        pos = (pos + 1)\
-    \ % TABLE_SIZE;\n    }\n    printf(\"%d\\n\", ans);\n    return 0;\n}\n"
-  reference_patch: "#include <stdio.h>\n\n#define TABLE_SIZE 32\n\ntypedef struct {\n    int key;\n  \
-    \  int count;\n    int used;\n} Slot;\n\nstatic int bucket_index(int k) {\n    int r = k % TABLE_SIZE;\n\
-    \    return r < 0 ? r + TABLE_SIZE : r;\n}\n\nint main(void) {\n    int n = 0, query = 0;\n    if\
-    \ (scanf(\"%d %d\", &n, &query) != 2) return 0;\n    Slot tab[TABLE_SIZE] = {0};\n    for (int i =\
-    \ 0; i < n; i++) {\n        int k = 0;\n        scanf(\"%d\", &k);\n        int pos = bucket_index(k);\n\
-    \        while (tab[pos].used && tab[pos].key != k) {\n            pos = (pos + 1) % TABLE_SIZE;\n\
-    \        }\n        tab[pos].used = 1;\n        tab[pos].key = k;\n        tab[pos].count++;\n   \
-    \ }\n    int pos = bucket_index(query);\n    int ans = 0;\n    while (tab[pos].used) {\n        if\
-    \ (tab[pos].key == query) { ans = tab[pos].count; break; }\n        pos = (pos + 1) % TABLE_SIZE;\n\
-    \    }\n    printf(\"%d\\n\", ans);\n    return 0;\n}\n"
+  buggy_code: "#include <stdio.h>\n\n#define TABLE_SIZE 32\n\ntypedef struct {\n \
+    \   int key;\n    int count;\n    int used;\n} Slot;\n\nint main(void) {\n   \
+    \ int n = 0, query = 0;\n    if (scanf(\"%d %d\", &n, &query) != 2) return 0;\n\
+    \    Slot tab[TABLE_SIZE] = {0};\n    for (int i = 0; i < n; i++) {\n        int\
+    \ k = 0;\n        scanf(\"%d\", &k);\n        int pos = k % TABLE_SIZE;\n    \
+    \    while (pos >= 0 && pos < TABLE_SIZE && tab[pos].used && tab[pos].key != k)\
+    \ {\n            pos = (pos + 1) % TABLE_SIZE;\n        }\n        if (pos >=\
+    \ 0 && pos < TABLE_SIZE) {\n            tab[pos].used = 1;\n            tab[pos].key\
+    \ = k;\n            tab[pos].count++;\n        }\n    }\n    int pos = query %\
+    \ TABLE_SIZE;\n    int ans = 0;\n    while (pos >= 0 && pos < TABLE_SIZE && tab[pos].used)\
+    \ {\n        if (tab[pos].key == query) { ans = tab[pos].count; break; }\n   \
+    \     pos = (pos + 1) % TABLE_SIZE;\n    }\n    printf(\"%d\\n\", ans);\n    return\
+    \ 0;\n}\n"
+  reference_patch: "#include <stdio.h>\n\n#define TABLE_SIZE 32\n\ntypedef struct\
+    \ {\n    int key;\n    int count;\n    int used;\n} Slot;\n\nstatic int bucket_index(int\
+    \ k) {\n    int r = k % TABLE_SIZE;\n    return r < 0 ? r + TABLE_SIZE : r;\n\
+    }\n\nint main(void) {\n    int n = 0, query = 0;\n    if (scanf(\"%d %d\", &n,\
+    \ &query) != 2) return 0;\n    Slot tab[TABLE_SIZE] = {0};\n    for (int i = 0;\
+    \ i < n; i++) {\n        int k = 0;\n        scanf(\"%d\", &k);\n        int pos\
+    \ = bucket_index(k);\n        while (tab[pos].used && tab[pos].key != k) {\n \
+    \           pos = (pos + 1) % TABLE_SIZE;\n        }\n        tab[pos].used =\
+    \ 1;\n        tab[pos].key = k;\n        tab[pos].count++;\n    }\n    int pos\
+    \ = bucket_index(query);\n    int ans = 0;\n    while (tab[pos].used) {\n    \
+    \    if (tab[pos].key == query) { ans = tab[pos].count; break; }\n        pos\
+    \ = (pos + 1) % TABLE_SIZE;\n    }\n    printf(\"%d\\n\", ans);\n    return 0;\n\
+    }\n"
   sample_input: '5 -7
 
     -7 3 -7 2 -7
 
     '
   expected_output: '3'
-  explanation: Fix Fix Negative Hash Bucket Index in C17 to satisfy all edge cases cleanly.
+  explanation: Fix Fix Negative Hash Bucket Index in C17 to satisfy all edge cases
+    cleanly.
   time_limit_seconds: 45
   test_cases:
   - stdin: '5 -7
@@ -529,27 +580,40 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '6 -5
+
+      -5 -5 1 -5 2 -5
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: true
 - challenge_id: hash-maps-self-pair-insert
   title: Fix Self-Pairing Bug in Two Sum
   difficulty_beta: 0.8
   skill_tags:
   - self-pair-ordering
   - hash-key-lookup
-  prompt: 'This Two Sum solution inserts `nums[i]` into `seen` **before** checking for `target - nums[i]`,
-    causing a single element equal to `target / 2` to falsely pair with itself.
+  prompt: 'This Two Sum solution inserts `nums[i]` into `seen` **before** checking
+    for `target - nums[i]`, causing a single element equal to `target / 2` to falsely
+    pair with itself.
 
 
     Fix the lookup order so only two distinct indices `(i < j)` can match.'
   language: python
-  buggy_code: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    n, target = int(data[0]),\
-    \ int(data[1])\n    seen = {}\n    for i in range(n):\n        val = int(data[2 + i])\n        seen[val]\
-    \ = i\n        need = target - val\n        if need in seen:\n            print(f\"{seen[need]} {i}\"\
-    )\n            return\n    print(\"-1 -1\")\n\nif __name__ == \"__main__\":\n    solve()\n"
-  reference_patch: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n    n, target = int(data[0]),\
-    \ int(data[1])\n    seen = {}\n    for i in range(n):\n        val = int(data[2 + i])\n        need\
-    \ = target - val\n        if need in seen:\n            print(f\"{seen[need]} {i}\")\n           \
-    \ return\n        if val not in seen:\n            seen[val] = i\n    print(\"-1 -1\")\n\nif __name__\
-    \ == \"__main__\":\n    solve()\n"
+  buggy_code: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n \
+    \   n, target = int(data[0]), int(data[1])\n    seen = {}\n    for i in range(n):\n\
+    \        val = int(data[2 + i])\n        seen[val] = i\n        need = target\
+    \ - val\n        if need in seen:\n            print(f\"{seen[need]} {i}\")\n\
+    \            return\n    print(\"-1 -1\")\n\nif __name__ == \"__main__\":\n  \
+    \  solve()\n"
+  reference_patch: "import sys\n\ndef solve():\n    data = sys.stdin.read().split()\n\
+    \    n, target = int(data[0]), int(data[1])\n    seen = {}\n    for i in range(n):\n\
+    \        val = int(data[2 + i])\n        need = target - val\n        if need\
+    \ in seen:\n            print(f\"{seen[need]} {i}\")\n            return\n   \
+    \     if val not in seen:\n            seen[val] = i\n    print(\"-1 -1\")\n\n\
+    if __name__ == \"__main__\":\n    solve()\n"
   sample_input: '3 6
 
     3 2 4
@@ -574,6 +638,170 @@ arena_challenges:
 
       '
     expected_stdout: '-1 -1
+
+      '
+    is_hidden: true
+  - stdin: '4 8
+
+      4 1 3 5
+
+      '
+    expected_stdout: '2 3
+
+      '
+    is_hidden: true
+- challenge_id: hash-maps-subarray-sum-zero
+  title: Prefix Sum Map Missing Zero Entry
+  difficulty_beta: 0.5
+  skill_tags:
+  - prefix-sum-hashing
+  - hash-key-lookup
+  prompt: 'Fix the Python subarray-sum-equals-K counter so subarrays starting at index
+    0 are counted (`{0: 1}` base prefix).'
+  language: python
+  buggy_code: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn, k = d[0],\
+    \ d[1]; a = d[2:2+n]\nseen = {}\ncur = ans = 0\nfor x in a:\n    cur += x\n  \
+    \  ans += seen.get(cur - k, 0)\n    seen[cur] = seen.get(cur, 0) + 1\nprint(ans)\n"
+  reference_patch: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn, k\
+    \ = d[0], d[1]; a = d[2:2+n]\nseen = {0: 1}\ncur = ans = 0\nfor x in a:\n    cur\
+    \ += x\n    ans += seen.get(cur - k, 0)\n    seen[cur] = seen.get(cur, 0) + 1\n\
+    print(ans)\n"
+  sample_input: '3 2
+
+    1 1 1
+
+    '
+  expected_output: '2'
+  explanation: 'Seed the frequency map with `{0: 1}` before iterating so prefixes
+    whose sum already equals `k` are counted.'
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '3 2
+
+      1 1 1
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3 3
+
+      1 2 3
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: true
+  - stdin: '4 0
+
+      1 -1 1 -1
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: true
+- challenge_id: hash-maps-longest-seq-start-guard
+  title: Longest Consecutive Start Check
+  difficulty_beta: 0.7
+  skill_tags:
+  - o1-sequence-expansion
+  - hash-key-lookup
+  prompt: Fix the C++20 `unordered_set` longest consecutive sequence finder so it
+    starts counting from sequence roots (`!s.count(x - 1)`) and checks `cur + 1`.
+  language: cpp
+  buggy_code: "#include <iostream>\n#include <unordered_set>\n#include <algorithm>\n\
+    int main(){\n    int n; std::cin >> n;\n    std::unordered_set<int> s;\n    for(int\
+    \ i=0,x;i<n;++i){ std::cin>>x; s.insert(x); }\n    int best=0;\n    for(int x:s){\n\
+    \        if(!s.count(x+1)){\n            int cur=x, len=1;\n            while(s.count(cur+1)){\
+    \ ++cur; ++len; }\n            best=std::max(best, len);\n        }\n    }\n \
+    \   std::cout<<best<<\"\\n\";\n}\n"
+  reference_patch: "#include <iostream>\n#include <unordered_set>\n#include <algorithm>\n\
+    int main(){\n    int n; std::cin >> n;\n    std::unordered_set<int> s;\n    for(int\
+    \ i=0,x;i<n;++i){ std::cin>>x; s.insert(x); }\n    int best=0;\n    for(int x:s){\n\
+    \        if(!s.count(x-1)){\n            int cur=x, len=1;\n            while(s.count(cur+1)){\
+    \ ++cur; ++len; }\n            best=std::max(best, len);\n        }\n    }\n \
+    \   std::cout<<best<<\"\\n\";\n}\n"
+  sample_input: '6
+
+    100 4 200 1 3 2
+
+    '
+  expected_output: '4'
+  explanation: A sequence starts when `x - 1` is absent, not `x + 1`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '6
+
+      100 4 200 1 3 2
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      9 1 4 7 3
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: true
+  - stdin: '4
+
+      0 -1 1 2
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: true
+- challenge_id: hash-maps-anagram-counts
+  title: Valid Anagram Negative Count Bug
+  difficulty_beta: 0.3
+  skill_tags:
+  - hash-key-lookup
+  - negative-mod-hashing
+  prompt: Fix the Python character frequency diff so strings of unequal lengths or
+    extra duplicate characters are rejected.
+  language: python
+  buggy_code: "import sys\na, b = sys.stdin.read().split()\ncnt = {}\nfor ch in a:\
+    \ cnt[ch] = cnt.get(ch, 0) + 1\nok = True\nfor ch in b:\n    if cnt.get(ch, 0)\
+    \ == 0:\n        ok = False; break\n    cnt[ch] -= 1\nprint('YES' if ok else 'NO')\n"
+  reference_patch: "import sys\na, b = sys.stdin.read().split()\nif len(a) != len(b):\n\
+    \    print('NO')\nelse:\n    cnt = {}\n    for ch in a: cnt[ch] = cnt.get(ch,\
+    \ 0) + 1\n    ok = True\n    for ch in b:\n        if cnt.get(ch, 0) == 0:\n \
+    \           ok = False; break\n        cnt[ch] -= 1\n    print('YES' if ok and\
+    \ all(v == 0 for v in cnt.values()) else 'NO')\n"
+  sample_input: 'anagram nagaram
+
+    '
+  expected_output: 'YES'
+  explanation: Verify both `len(a) == len(b)` and zero remaining frequency balances.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: 'anagram nagaram
+
+      '
+    expected_stdout: 'YES
+
+      '
+    is_hidden: false
+  - stdin: 'ab a
+
+      '
+    expected_stdout: 'NO
+
+      '
+    is_hidden: true
+  - stdin: 'rat car
+
+      '
+    expected_stdout: 'NO
 
       '
     is_hidden: true

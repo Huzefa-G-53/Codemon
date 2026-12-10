@@ -13,6 +13,7 @@ from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import async_session_factory
 from app.services.demo_seed import ensure_demo_users_seeded
+from app.services.guest_cleanup import run_periodic_guest_cleanup
 from app.services.mentor_service import MentorLLMClient
 from app.services.tts_service import prewarm_tts
 
@@ -35,15 +36,18 @@ async def lifespan(app: FastAPI):
     mentor_client = MentorLLMClient(settings)
     app.state.mentor_client = mentor_client
     prewarm_task: asyncio.Task[None] | None = None
+    guest_cleanup_task: asyncio.Task[None] | None = None
     if settings.ENV != "test":
         async with async_session_factory() as seed_db:
             await ensure_demo_users_seeded(seed_db)
         prewarm_task = asyncio.create_task(prewarm_tts())
+        guest_cleanup_task = asyncio.create_task(run_periodic_guest_cleanup())
     try:
         yield
     finally:
-        if prewarm_task is not None and not prewarm_task.done():
-            prewarm_task.cancel()
+        for bg_task in (prewarm_task, guest_cleanup_task):
+            if bg_task is not None and not bg_task.done():
+                bg_task.cancel()
         await mentor_client.close()
 
 

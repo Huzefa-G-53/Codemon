@@ -54,6 +54,8 @@ jobs:
           pip install -r requirements.txt
       - name: Run database migrations
         run: alembic upgrade head
+      - name: Verify Alembic schema sync
+        run: alembic check
       - name: Run backend test suite
         run: pytest -q --tb=short
 

@@ -1,7 +1,7 @@
 slug: binary-search
 title: Binary Search & Monotonic Predicates
-description: Logarithmic halving on sorted arrays, boundary search, rotated arrays, and binary search
-  on answer.
+description: Logarithmic halving on sorted arrays, boundary search, rotated arrays,
+  and binary search on answer.
 tier: 3
 concept_type: foundational_logic
 prerequisites:
@@ -17,33 +17,38 @@ video_title: null
 lecture_markdown: '# Binary Search & Monotonic Predicates
 
 
-  Binary search eliminates half the search space every iteration whenever a monotonic predicate partitions
-  the domain.
+  Binary search eliminates half the search space every iteration whenever a monotonic
+  predicate partitions the domain.
 
 
   ## Key Invariants
 
-  1. **Overflow-Safe Midpoint:** Compute `mid = low + (high - low) / 2` instead of `(low + high) / 2`.
+  1. **Overflow-Safe Midpoint:** Compute `mid = low + (high - low) / 2` instead of
+  `(low + high) / 2`.
 
-  2. **Explicit Interval Invariant:** Either use closed `[low, high]` (`while low <= high`, updating `low
-  = mid + 1` / `high = mid - 1`) or half-open `[low, high)` (`while low < high`, updating `low = mid +
-  1` / `high = mid`). Never mix the two.
+  2. **Explicit Interval Invariant:** Either use closed `[low, high]` (`while low
+  <= high`, updating `low = mid + 1` / `high = mid - 1`) or half-open `[low, high)`
+  (`while low < high`, updating `low = mid + 1` / `high = mid`). Never mix the two.
 
-  3. **First/Last True Search:** Record `ans = mid` when searching for the leftmost/rightmost boundary
-  and continue narrowing in the target half.
+  3. **First/Last True Search:** Record `ans = mid` when searching for the leftmost/rightmost
+  boundary and continue narrowing in the target half.
 
 
   ## Common Pitfalls
 
-  - Infinite loops when `low = mid` is used with floor division on a 2-element interval `[low, low + 1]`.
+  - Infinite loops when `low = mid` is used with floor division on a 2-element interval
+  `[low, low + 1]`.
 
   - Failing to handle empty arrays or targets smaller/larger than every element.
 
   '
 common_pitfalls:
-- Computing `(low + high) / 2` instead of `low + (high - low) / 2` (signed integer overflow)
-- Using `while (low < high)` with inclusive `high = n - 1` and skipping the final element
-- Setting `low = mid` without rounding `mid` up, causing an infinite loop when `high == low + 1`
+- Computing `(low + high) / 2` instead of `low + (high - low) / 2` (signed integer
+  overflow)
+- Using `while (low < high)` with inclusive `high = n - 1` and skipping the final
+  element
+- Setting `low = mid` without rounding `mid` up, causing an infinite loop when `high
+  == low + 1`
 questions:
 - id: binary-search-q1
   title: Exact Target Index
@@ -59,8 +64,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given a sorted array of `N` distinct integers and a `target`, return the 0-based index of `target`,
-    or `-1` if absent.
+    Given a sorted array of `N` distinct integers and a `target`, return the 0-based
+    index of `target`, or `-1` if absent.
 
 
     ## Input Format
@@ -89,42 +94,49 @@ questions:
       print(-1)
 
       '
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0, target = 0;\n    if\
-      \ (scanf(\"%d %d\", &n, &target) != 2) return 0;\n    // TODO: binary search for target\n    printf(\"\
-      -1\\n\");\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, target = 0;\n    if (!(std::cin\
-      \ >> n >> target)) return 0;\n    std::vector<int> a(n);\n    for (int i = 0; i < n; ++i) std::cin\
-      \ >> a[i];\n    // TODO: binary search for target\n    std::cout << -1 << \"\\n\";\n    return 0;\n\
-      }\n"
-    java: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args)\
-      \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n     \
-      \   int n = sc.nextInt(), target = sc.nextInt();\n        int[] a = new int[n];\n        for (int\
-      \ i = 0; i < n; i++) a[i] = sc.nextInt();\n        // TODO: binary search for target\n        System.out.println(-1);\n\
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0,\
+      \ target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return 0;\n    //\
+      \ TODO: binary search for target\n    printf(\"-1\\n\");\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, target\
+      \ = 0;\n    if (!(std::cin >> n >> target)) return 0;\n    std::vector<int>\
+      \ a(n);\n    for (int i = 0; i < n; ++i) std::cin >> a[i];\n    // TODO: binary\
+      \ search for target\n    std::cout << -1 << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.Scanner;\npublic class Main {\n    public static void\
+      \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n    \
+      \    if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(), target = sc.nextInt();\n\
+      \        int[] a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n\
+      \        // TODO: binary search for target\n        System.out.println(-1);\n\
       \    }\n}\n"
   reference_solution_json:
-    python: "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn, target = data[0], data[1]\n\
-      arr = data[2:2+n]\nlo, hi, ans = 0, n - 1, -1\nwhile lo <= hi:\n    mid = lo + (hi - lo) // 2\n\
-      \    if arr[mid] == target:\n        ans = mid\n        break\n    elif arr[mid] < target:\n   \
-      \     lo = mid + 1\n    else:\n        hi = mid - 1\nprint(ans)\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0, target = 0;\n    if\
-      \ (scanf(\"%d %d\", &n, &target) != 2) return 0;\n    int *a = n > 0 ? (int *)malloc((size_t)n *\
-      \ sizeof(int)) : NULL;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    int lo = 0, hi\
-      \ = n - 1, ans = -1;\n    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if\
-      \ (a[mid] == target) { ans = mid; break; }\n        else if (a[mid] < target) lo = mid + 1;\n  \
-      \      else hi = mid - 1;\n    }\n    printf(\"%d\\n\", ans);\n    free(a);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, target = 0;\n    if (!(std::cin\
-      \ >> n >> target)) return 0;\n    std::vector<int> a(n);\n    for (int i = 0; i < n; ++i) std::cin\
-      \ >> a[i];\n    int lo = 0, hi = n - 1, ans = -1;\n    while (lo <= hi) {\n        int mid = lo\
-      \ + (hi - lo) / 2;\n        if (a[mid] == target) { ans = mid; break; }\n        else if (a[mid]\
-      \ < target) lo = mid + 1;\n        else hi = mid - 1;\n    }\n    std::cout << ans << \"\\n\";\n\
-      \    return 0;\n}\n"
-    java: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args)\
-      \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n     \
-      \   int n = sc.nextInt(), target = sc.nextInt();\n        int[] a = new int[n];\n        for (int\
-      \ i = 0; i < n; i++) a[i] = sc.nextInt();\n        int lo = 0, hi = n - 1, ans = -1;\n        while\
-      \ (lo <= hi) {\n            int mid = lo + (hi - lo) / 2;\n            if (a[mid] == target) { ans\
-      \ = mid; break; }\n            else if (a[mid] < target) lo = mid + 1;\n            else hi = mid\
-      \ - 1;\n        }\n        System.out.println(ans);\n    }\n}\n"
+    python: "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn, target\
+      \ = data[0], data[1]\narr = data[2:2+n]\nlo, hi, ans = 0, n - 1, -1\nwhile lo\
+      \ <= hi:\n    mid = lo + (hi - lo) // 2\n    if arr[mid] == target:\n      \
+      \  ans = mid\n        break\n    elif arr[mid] < target:\n        lo = mid +\
+      \ 1\n    else:\n        hi = mid - 1\nprint(ans)\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0,\
+      \ target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return 0;\n    int\
+      \ *a = n > 0 ? (int *)malloc((size_t)n * sizeof(int)) : NULL;\n    for (int\
+      \ i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    int lo = 0, hi = n - 1, ans\
+      \ = -1;\n    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n   \
+      \     if (a[mid] == target) { ans = mid; break; }\n        else if (a[mid] <\
+      \ target) lo = mid + 1;\n        else hi = mid - 1;\n    }\n    printf(\"%d\\\
+      n\", ans);\n    free(a);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, target\
+      \ = 0;\n    if (!(std::cin >> n >> target)) return 0;\n    std::vector<int>\
+      \ a(n);\n    for (int i = 0; i < n; ++i) std::cin >> a[i];\n    int lo = 0,\
+      \ hi = n - 1, ans = -1;\n    while (lo <= hi) {\n        int mid = lo + (hi\
+      \ - lo) / 2;\n        if (a[mid] == target) { ans = mid; break; }\n        else\
+      \ if (a[mid] < target) lo = mid + 1;\n        else hi = mid - 1;\n    }\n  \
+      \  std::cout << ans << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.Scanner;\npublic class Main {\n    public static void\
+      \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n    \
+      \    if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(), target = sc.nextInt();\n\
+      \        int[] a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n\
+      \        int lo = 0, hi = n - 1, ans = -1;\n        while (lo <= hi) {\n   \
+      \         int mid = lo + (hi - lo) / 2;\n            if (a[mid] == target) {\
+      \ ans = mid; break; }\n            else if (a[mid] < target) lo = mid + 1;\n\
+      \            else hi = mid - 1;\n        }\n        System.out.println(ans);\n\
+      \    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -188,8 +200,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given a sorted array of `N` integers (which may contain duplicates) and a `target`, find the first
-    and last 0-based indices of `target`, or `-1 -1` if absent.
+    Given a sorted array of `N` integers (which may contain duplicates) and a `target`,
+    find the first and last 0-based indices of `target`, or `-1 -1` if absent.
 
 
     ## Input Format
@@ -218,52 +230,61 @@ questions:
       print("-1 -1")
 
       '
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0, target = 0;\n    if\
-      \ (scanf(\"%d %d\", &n, &target) != 2) return 0;\n    // TODO: find first and last index\n    printf(\"\
-      -1 -1\\n\");\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, target = 0;\n    if (!(std::cin\
-      \ >> n >> target)) return 0;\n    std::vector<int> a(n);\n    for (int i = 0; i < n; ++i) std::cin\
-      \ >> a[i];\n    // TODO: find first and last index\n    std::cout << \"-1 -1\\n\";\n    return 0;\n\
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0,\
+      \ target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return 0;\n    //\
+      \ TODO: find first and last index\n    printf(\"-1 -1\\n\");\n    return 0;\n\
       }\n"
-    java: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args)\
-      \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n     \
-      \   int n = sc.nextInt(), target = sc.nextInt();\n        int[] a = new int[n];\n        for (int\
-      \ i = 0; i < n; i++) a[i] = sc.nextInt();\n        // TODO: find first and last index\n        System.out.println(\"\
-      -1 -1\");\n    }\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, target\
+      \ = 0;\n    if (!(std::cin >> n >> target)) return 0;\n    std::vector<int>\
+      \ a(n);\n    for (int i = 0; i < n; ++i) std::cin >> a[i];\n    // TODO: find\
+      \ first and last index\n    std::cout << \"-1 -1\\n\";\n    return 0;\n}\n"
+    java: "import java.util.Scanner;\npublic class Main {\n    public static void\
+      \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n    \
+      \    if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(), target = sc.nextInt();\n\
+      \        int[] a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n\
+      \        // TODO: find first and last index\n        System.out.println(\"-1\
+      \ -1\");\n    }\n}\n"
   reference_solution_json:
-    python: "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn, target = data[0], data[1]\n\
-      a = data[2:2+n]\ndef bound(is_first):\n    lo, hi, res = 0, n - 1, -1\n    while lo <= hi:\n   \
-      \     mid = lo + (hi - lo) // 2\n        if a[mid] == target:\n            res = mid\n         \
-      \   if is_first: hi = mid - 1\n            else: lo = mid + 1\n        elif a[mid] < target: lo\
-      \ = mid + 1\n        else: hi = mid - 1\n    return res\nprint(f\"{bound(True)} {bound(False)}\"\
-      )\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\nstatic int find_bound(const int *a, int n, int target,\
-      \ int is_first) {\n    int lo = 0, hi = n - 1, res = -1;\n    while (lo <= hi) {\n        int mid\
-      \ = lo + (hi - lo) / 2;\n        if (a[mid] == target) {\n            res = mid;\n            if\
-      \ (is_first) hi = mid - 1;\n            else lo = mid + 1;\n        } else if (a[mid] < target)\
-      \ lo = mid + 1;\n        else hi = mid - 1;\n    }\n    return res;\n}\nint main(void) {\n    int\
-      \ n = 0, target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return 0;\n    int *a = n > 0\
-      \ ? (int *)malloc((size_t)n * sizeof(int)) : NULL;\n    for (int i = 0; i < n; i++) scanf(\"%d\"\
-      , &a[i]);\n    printf(\"%d %d\\n\", find_bound(a, n, target, 1), find_bound(a, n, target, 0));\n\
-      \    free(a);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint find_bound(const std::vector<int>& a, int target,\
-      \ bool is_first) {\n    int lo = 0, hi = static_cast<int>(a.size()) - 1, res = -1;\n    while (lo\
-      \ <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (a[mid] == target) {\n           \
-      \ res = mid;\n            if (is_first) hi = mid - 1;\n            else lo = mid + 1;\n        }\
-      \ else if (a[mid] < target) lo = mid + 1;\n        else hi = mid - 1;\n    }\n    return res;\n\
-      }\nint main() {\n    int n = 0, target = 0;\n    if (!(std::cin >> n >> target)) return 0;\n   \
-      \ std::vector<int> a(n);\n    for (int i = 0; i < n; ++i) std::cin >> a[i];\n    std::cout << find_bound(a,\
-      \ target, true) << \" \" << find_bound(a, target, false) << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.Scanner;\npublic class Main {\n    static int bound(int[] a, int target, boolean\
-      \ isFirst) {\n        int lo = 0, hi = a.length - 1, res = -1;\n        while (lo <= hi) {\n   \
-      \         int mid = lo + (hi - lo) / 2;\n            if (a[mid] == target) {\n                res\
-      \ = mid;\n                if (isFirst) hi = mid - 1;\n                else lo = mid + 1;\n     \
-      \       } else if (a[mid] < target) lo = mid + 1;\n            else hi = mid - 1;\n        }\n \
-      \       return res;\n    }\n    public static void main(String[] args) {\n        Scanner sc = new\
-      \ Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(), target\
-      \ = sc.nextInt();\n        int[] a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n\
-      \        System.out.println(bound(a, target, true) + \" \" + bound(a, target, false));\n    }\n\
-      }\n"
+    python: "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn, target\
+      \ = data[0], data[1]\na = data[2:2+n]\ndef bound(is_first):\n    lo, hi, res\
+      \ = 0, n - 1, -1\n    while lo <= hi:\n        mid = lo + (hi - lo) // 2\n \
+      \       if a[mid] == target:\n            res = mid\n            if is_first:\
+      \ hi = mid - 1\n            else: lo = mid + 1\n        elif a[mid] < target:\
+      \ lo = mid + 1\n        else: hi = mid - 1\n    return res\nprint(f\"{bound(True)}\
+      \ {bound(False)}\")\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\nstatic int find_bound(const int *a,\
+      \ int n, int target, int is_first) {\n    int lo = 0, hi = n - 1, res = -1;\n\
+      \    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (a[mid]\
+      \ == target) {\n            res = mid;\n            if (is_first) hi = mid -\
+      \ 1;\n            else lo = mid + 1;\n        } else if (a[mid] < target) lo\
+      \ = mid + 1;\n        else hi = mid - 1;\n    }\n    return res;\n}\nint main(void)\
+      \ {\n    int n = 0, target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2)\
+      \ return 0;\n    int *a = n > 0 ? (int *)malloc((size_t)n * sizeof(int)) : NULL;\n\
+      \    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    printf(\"%d %d\\\
+      n\", find_bound(a, n, target, 1), find_bound(a, n, target, 0));\n    free(a);\n\
+      \    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint find_bound(const std::vector<int>&\
+      \ a, int target, bool is_first) {\n    int lo = 0, hi = static_cast<int>(a.size())\
+      \ - 1, res = -1;\n    while (lo <= hi) {\n        int mid = lo + (hi - lo) /\
+      \ 2;\n        if (a[mid] == target) {\n            res = mid;\n            if\
+      \ (is_first) hi = mid - 1;\n            else lo = mid + 1;\n        } else if\
+      \ (a[mid] < target) lo = mid + 1;\n        else hi = mid - 1;\n    }\n    return\
+      \ res;\n}\nint main() {\n    int n = 0, target = 0;\n    if (!(std::cin >> n\
+      \ >> target)) return 0;\n    std::vector<int> a(n);\n    for (int i = 0; i <\
+      \ n; ++i) std::cin >> a[i];\n    std::cout << find_bound(a, target, true) <<\
+      \ \" \" << find_bound(a, target, false) << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.Scanner;\npublic class Main {\n    static int bound(int[]\
+      \ a, int target, boolean isFirst) {\n        int lo = 0, hi = a.length - 1,\
+      \ res = -1;\n        while (lo <= hi) {\n            int mid = lo + (hi - lo)\
+      \ / 2;\n            if (a[mid] == target) {\n                res = mid;\n  \
+      \              if (isFirst) hi = mid - 1;\n                else lo = mid + 1;\n\
+      \            } else if (a[mid] < target) lo = mid + 1;\n            else hi\
+      \ = mid - 1;\n        }\n        return res;\n    }\n    public static void\
+      \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n    \
+      \    if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(), target = sc.nextInt();\n\
+      \        int[] a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n\
+      \        System.out.println(bound(a, target, true) + \" \" + bound(a, target,\
+      \ false));\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -327,8 +348,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given a rotated sorted array of `N` distinct integers and a `target`, return the 0-based index of
-    `target` in $O(\log n)$, or `-1` if absent.
+    Given a rotated sorted array of `N` distinct integers and a `target`, return the
+    0-based index of `target` in $O(\log n)$, or `-1` if absent.
 
 
     ## Input Format
@@ -357,49 +378,59 @@ questions:
       print(-1)
 
       '
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0, target = 0;\n    if\
-      \ (scanf(\"%d %d\", &n, &target) != 2) return 0;\n    // TODO: search in rotated sorted array\n\
-      \    printf(\"-1\\n\");\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, target = 0;\n    if (!(std::cin\
-      \ >> n >> target)) return 0;\n    std::vector<int> a(n);\n    for (int i = 0; i < n; ++i) std::cin\
-      \ >> a[i];\n    // TODO: search in rotated sorted array\n    std::cout << -1 << \"\\n\";\n    return\
-      \ 0;\n}\n"
-    java: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args)\
-      \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n     \
-      \   int n = sc.nextInt(), target = sc.nextInt();\n        int[] a = new int[n];\n        for (int\
-      \ i = 0; i < n; i++) a[i] = sc.nextInt();\n        // TODO: search in rotated sorted array\n   \
-      \     System.out.println(-1);\n    }\n}\n"
-  reference_solution_json:
-    python: "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn, target = data[0], data[1]\n\
-      a = data[2:2+n]\nlo, hi, ans = 0, n - 1, -1\nwhile lo <= hi:\n    mid = lo + (hi - lo) // 2\n  \
-      \  if a[mid] == target:\n        ans = mid; break\n    if a[lo] <= a[mid]:\n        if a[lo] <=\
-      \ target < a[mid]: hi = mid - 1\n        else: lo = mid + 1\n    else:\n        if a[mid] < target\
-      \ <= a[hi]: lo = mid + 1\n        else: hi = mid - 1\nprint(ans)\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0, target = 0;\n    if\
-      \ (scanf(\"%d %d\", &n, &target) != 2) return 0;\n    int *a = n > 0 ? (int *)malloc((size_t)n *\
-      \ sizeof(int)) : NULL;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    int lo = 0, hi\
-      \ = n - 1, ans = -1;\n    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if\
-      \ (a[mid] == target) { ans = mid; break; }\n        if (a[lo] <= a[mid]) {\n            if (a[lo]\
-      \ <= target && target < a[mid]) hi = mid - 1;\n            else lo = mid + 1;\n        } else {\n\
-      \            if (a[mid] < target && target <= a[hi]) lo = mid + 1;\n            else hi = mid -\
-      \ 1;\n        }\n    }\n    printf(\"%d\\n\", ans);\n    free(a);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, target = 0;\n    if (!(std::cin\
-      \ >> n >> target)) return 0;\n    std::vector<int> a(n);\n    for (int i = 0; i < n; ++i) std::cin\
-      \ >> a[i];\n    int lo = 0, hi = n - 1, ans = -1;\n    while (lo <= hi) {\n        int mid = lo\
-      \ + (hi - lo) / 2;\n        if (a[mid] == target) { ans = mid; break; }\n        if (a[lo] <= a[mid])\
-      \ {\n            if (a[lo] <= target && target < a[mid]) hi = mid - 1;\n            else lo = mid\
-      \ + 1;\n        } else {\n            if (a[mid] < target && target <= a[hi]) lo = mid + 1;\n  \
-      \          else hi = mid - 1;\n        }\n    }\n    std::cout << ans << \"\\n\";\n    return 0;\n\
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0,\
+      \ target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return 0;\n    //\
+      \ TODO: search in rotated sorted array\n    printf(\"-1\\n\");\n    return 0;\n\
       }\n"
-    java: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args)\
-      \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n     \
-      \   int n = sc.nextInt(), target = sc.nextInt();\n        int[] a = new int[n];\n        for (int\
-      \ i = 0; i < n; i++) a[i] = sc.nextInt();\n        int lo = 0, hi = n - 1, ans = -1;\n        while\
-      \ (lo <= hi) {\n            int mid = lo + (hi - lo) / 2;\n            if (a[mid] == target) { ans\
-      \ = mid; break; }\n            if (a[lo] <= a[mid]) {\n                if (a[lo] <= target && target\
-      \ < a[mid]) hi = mid - 1;\n                else lo = mid + 1;\n            } else {\n          \
-      \      if (a[mid] < target && target <= a[hi]) lo = mid + 1;\n                else hi = mid - 1;\n\
-      \            }\n        }\n        System.out.println(ans);\n    }\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, target\
+      \ = 0;\n    if (!(std::cin >> n >> target)) return 0;\n    std::vector<int>\
+      \ a(n);\n    for (int i = 0; i < n; ++i) std::cin >> a[i];\n    // TODO: search\
+      \ in rotated sorted array\n    std::cout << -1 << \"\\n\";\n    return 0;\n\
+      }\n"
+    java: "import java.util.Scanner;\npublic class Main {\n    public static void\
+      \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n    \
+      \    if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(), target = sc.nextInt();\n\
+      \        int[] a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n\
+      \        // TODO: search in rotated sorted array\n        System.out.println(-1);\n\
+      \    }\n}\n"
+  reference_solution_json:
+    python: "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn, target\
+      \ = data[0], data[1]\na = data[2:2+n]\nlo, hi, ans = 0, n - 1, -1\nwhile lo\
+      \ <= hi:\n    mid = lo + (hi - lo) // 2\n    if a[mid] == target:\n        ans\
+      \ = mid; break\n    if a[lo] <= a[mid]:\n        if a[lo] <= target < a[mid]:\
+      \ hi = mid - 1\n        else: lo = mid + 1\n    else:\n        if a[mid] < target\
+      \ <= a[hi]: lo = mid + 1\n        else: hi = mid - 1\nprint(ans)\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0,\
+      \ target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return 0;\n    int\
+      \ *a = n > 0 ? (int *)malloc((size_t)n * sizeof(int)) : NULL;\n    for (int\
+      \ i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    int lo = 0, hi = n - 1, ans\
+      \ = -1;\n    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n   \
+      \     if (a[mid] == target) { ans = mid; break; }\n        if (a[lo] <= a[mid])\
+      \ {\n            if (a[lo] <= target && target < a[mid]) hi = mid - 1;\n   \
+      \         else lo = mid + 1;\n        } else {\n            if (a[mid] < target\
+      \ && target <= a[hi]) lo = mid + 1;\n            else hi = mid - 1;\n      \
+      \  }\n    }\n    printf(\"%d\\n\", ans);\n    free(a);\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, target\
+      \ = 0;\n    if (!(std::cin >> n >> target)) return 0;\n    std::vector<int>\
+      \ a(n);\n    for (int i = 0; i < n; ++i) std::cin >> a[i];\n    int lo = 0,\
+      \ hi = n - 1, ans = -1;\n    while (lo <= hi) {\n        int mid = lo + (hi\
+      \ - lo) / 2;\n        if (a[mid] == target) { ans = mid; break; }\n        if\
+      \ (a[lo] <= a[mid]) {\n            if (a[lo] <= target && target < a[mid]) hi\
+      \ = mid - 1;\n            else lo = mid + 1;\n        } else {\n           \
+      \ if (a[mid] < target && target <= a[hi]) lo = mid + 1;\n            else hi\
+      \ = mid - 1;\n        }\n    }\n    std::cout << ans << \"\\n\";\n    return\
+      \ 0;\n}\n"
+    java: "import java.util.Scanner;\npublic class Main {\n    public static void\
+      \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n    \
+      \    if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(), target = sc.nextInt();\n\
+      \        int[] a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n\
+      \        int lo = 0, hi = n - 1, ans = -1;\n        while (lo <= hi) {\n   \
+      \         int mid = lo + (hi - lo) / 2;\n            if (a[mid] == target) {\
+      \ ans = mid; break; }\n            if (a[lo] <= a[mid]) {\n                if\
+      \ (a[lo] <= target && target < a[mid]) hi = mid - 1;\n                else lo\
+      \ = mid + 1;\n            } else {\n                if (a[mid] < target && target\
+      \ <= a[hi]) lo = mid + 1;\n                else hi = mid - 1;\n            }\n\
+      \        }\n        System.out.println(ans);\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -464,8 +495,8 @@ questions:
   - java
   prompt_markdown: '## Problem
 
-    Given `N` package weights in conveyor order and `D` days, find the minimum ship weight capacity needed
-    to ship all packages in order within `D` days.
+    Given `N` package weights in conveyor order and `D` days, find the minimum ship
+    weight capacity needed to ship all packages in order within `D` days.
 
 
     ## Input Format
@@ -494,47 +525,55 @@ questions:
       print(0)
 
       '
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0, d = 0;\n    if (scanf(\"\
-      %d %d\", &n, &d) != 2) return 0;\n    // TODO: binary search minimum capacity\n    printf(\"0\\\
-      n\");\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, d = 0;\n    if (!(std::cin\
-      \ >> n >> d)) return 0;\n    std::vector<int> w(n);\n    for (int i = 0; i < n; ++i) std::cin >>\
-      \ w[i];\n    // TODO: binary search minimum capacity\n    std::cout << 0 << \"\\n\";\n    return\
-      \ 0;\n}\n"
-    java: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args)\
-      \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n     \
-      \   int n = sc.nextInt(), d = sc.nextInt();\n        int[] w = new int[n];\n        for (int i =\
-      \ 0; i < n; i++) w[i] = sc.nextInt();\n        // TODO: binary search minimum capacity\n       \
-      \ System.out.println(0);\n    }\n}\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0,\
+      \ d = 0;\n    if (scanf(\"%d %d\", &n, &d) != 2) return 0;\n    // TODO: binary\
+      \ search minimum capacity\n    printf(\"0\\n\");\n    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, d =\
+      \ 0;\n    if (!(std::cin >> n >> d)) return 0;\n    std::vector<int> w(n);\n\
+      \    for (int i = 0; i < n; ++i) std::cin >> w[i];\n    // TODO: binary search\
+      \ minimum capacity\n    std::cout << 0 << \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.Scanner;\npublic class Main {\n    public static void\
+      \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n    \
+      \    if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(), d = sc.nextInt();\n\
+      \        int[] w = new int[n];\n        for (int i = 0; i < n; i++) w[i] = sc.nextInt();\n\
+      \        // TODO: binary search minimum capacity\n        System.out.println(0);\n\
+      \    }\n}\n"
   reference_solution_json:
-    python: "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn, d = data[0], data[1]\nw =\
-      \ data[2:2+n]\nlo, hi = max(w), sum(w)\nwhile lo < hi:\n    mid = lo + (hi - lo) // 2\n    days,\
-      \ cur = 1, 0\n    for x in w:\n        if cur + x > mid:\n            days += 1; cur = x\n     \
-      \   else:\n            cur += x\n    if days <= d: hi = mid\n    else: lo = mid + 1\nprint(lo)\n"
-    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0, d = 0;\n    if (scanf(\"\
-      %d %d\", &n, &d) != 2) return 0;\n    int *w = (int *)malloc((size_t)n * sizeof(int));\n    int\
-      \ lo = 0, hi = 0;\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &w[i]);\n        if\
-      \ (w[i] > lo) lo = w[i];\n        hi += w[i];\n    }\n    while (lo < hi) {\n        int mid = lo\
-      \ + (hi - lo) / 2;\n        int days = 1, cur = 0;\n        for (int i = 0; i < n; i++) {\n    \
-      \        if (cur + w[i] > mid) { days++; cur = w[i]; }\n            else cur += w[i];\n        }\n\
-      \        if (days <= d) hi = mid;\n        else lo = mid + 1;\n    }\n    printf(\"%d\\n\", lo);\n\
-      \    free(w);\n    return 0;\n}\n"
-    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, d = 0;\n    if (!(std::cin\
-      \ >> n >> d)) return 0;\n    std::vector<int> w(n);\n    int lo = 0, hi = 0;\n    for (int i = 0;\
-      \ i < n; ++i) {\n        std::cin >> w[i];\n        if (w[i] > lo) lo = w[i];\n        hi += w[i];\n\
-      \    }\n    while (lo < hi) {\n        int mid = lo + (hi - lo) / 2;\n        int days = 1, cur\
-      \ = 0;\n        for (int x : w) {\n            if (cur + x > mid) { ++days; cur = x; }\n       \
-      \     else cur += x;\n        }\n        if (days <= d) hi = mid;\n        else lo = mid + 1;\n\
-      \    }\n    std::cout << lo << \"\\n\";\n    return 0;\n}\n"
-    java: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args)\
-      \ {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n     \
-      \   int n = sc.nextInt(), d = sc.nextInt();\n        int[] w = new int[n];\n        int lo = 0,\
-      \ hi = 0;\n        for (int i = 0; i < n; i++) {\n            w[i] = sc.nextInt();\n           \
-      \ if (w[i] > lo) lo = w[i];\n            hi += w[i];\n        }\n        while (lo < hi) {\n   \
-      \         int mid = lo + (hi - lo) / 2;\n            int days = 1, cur = 0;\n            for (int\
-      \ x : w) {\n                if (cur + x > mid) { days++; cur = x; }\n                else cur +=\
-      \ x;\n            }\n            if (days <= d) hi = mid;\n            else lo = mid + 1;\n    \
-      \    }\n        System.out.println(lo);\n    }\n}\n"
+    python: "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn, d = data[0],\
+      \ data[1]\nw = data[2:2+n]\nlo, hi = max(w), sum(w)\nwhile lo < hi:\n    mid\
+      \ = lo + (hi - lo) // 2\n    days, cur = 1, 0\n    for x in w:\n        if cur\
+      \ + x > mid:\n            days += 1; cur = x\n        else:\n            cur\
+      \ += x\n    if days <= d: hi = mid\n    else: lo = mid + 1\nprint(lo)\n"
+    c: "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n = 0,\
+      \ d = 0;\n    if (scanf(\"%d %d\", &n, &d) != 2) return 0;\n    int *w = (int\
+      \ *)malloc((size_t)n * sizeof(int));\n    int lo = 0, hi = 0;\n    for (int\
+      \ i = 0; i < n; i++) {\n        scanf(\"%d\", &w[i]);\n        if (w[i] > lo)\
+      \ lo = w[i];\n        hi += w[i];\n    }\n    while (lo < hi) {\n        int\
+      \ mid = lo + (hi - lo) / 2;\n        int days = 1, cur = 0;\n        for (int\
+      \ i = 0; i < n; i++) {\n            if (cur + w[i] > mid) { days++; cur = w[i];\
+      \ }\n            else cur += w[i];\n        }\n        if (days <= d) hi = mid;\n\
+      \        else lo = mid + 1;\n    }\n    printf(\"%d\\n\", lo);\n    free(w);\n\
+      \    return 0;\n}\n"
+    cpp: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, d =\
+      \ 0;\n    if (!(std::cin >> n >> d)) return 0;\n    std::vector<int> w(n);\n\
+      \    int lo = 0, hi = 0;\n    for (int i = 0; i < n; ++i) {\n        std::cin\
+      \ >> w[i];\n        if (w[i] > lo) lo = w[i];\n        hi += w[i];\n    }\n\
+      \    while (lo < hi) {\n        int mid = lo + (hi - lo) / 2;\n        int days\
+      \ = 1, cur = 0;\n        for (int x : w) {\n            if (cur + x > mid) {\
+      \ ++days; cur = x; }\n            else cur += x;\n        }\n        if (days\
+      \ <= d) hi = mid;\n        else lo = mid + 1;\n    }\n    std::cout << lo <<\
+      \ \"\\n\";\n    return 0;\n}\n"
+    java: "import java.util.Scanner;\npublic class Main {\n    public static void\
+      \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n    \
+      \    if (!sc.hasNextInt()) return;\n        int n = sc.nextInt(), d = sc.nextInt();\n\
+      \        int[] w = new int[n];\n        int lo = 0, hi = 0;\n        for (int\
+      \ i = 0; i < n; i++) {\n            w[i] = sc.nextInt();\n            if (w[i]\
+      \ > lo) lo = w[i];\n            hi += w[i];\n        }\n        while (lo <\
+      \ hi) {\n            int mid = lo + (hi - lo) / 2;\n            int days = 1,\
+      \ cur = 0;\n            for (int x : w) {\n                if (cur + x > mid)\
+      \ { days++; cur = x; }\n                else cur += x;\n            }\n    \
+      \        if (days <= d) hi = mid;\n            else lo = mid + 1;\n        }\n\
+      \        System.out.println(lo);\n    }\n}\n"
   time_limit_ms: 2000
   memory_limit_mb: 128
   test_cases:
@@ -591,28 +630,31 @@ arena_challenges:
   skill_tags:
   - midpoint-overflow-guard
   - search-space-invariants
-  prompt: Fix the C++20 binary search so `mid` avoids overflow and `lo` advances past `mid` instead of
-    looping forever.
+  prompt: Fix the C++20 binary search so `mid` avoids overflow and `lo` advances past
+    `mid` instead of looping forever.
   language: cpp
-  buggy_code: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, target = 0;\n    std::cin\
-    \ >> n >> target;\n    std::vector<int> a(n);\n    for (int i = 0; i < n; ++i) std::cin >> a[i];\n\
-    \    int lo = 0, hi = n - 1, ans = -1;\n    while (lo <= hi) {\n        int mid = (lo + hi) / 2;\n\
-    \        if (a[mid] == target) { ans = mid; break; }\n        else if (a[mid] < target) lo = mid;\n\
-    \        else hi = mid - 1;\n    }\n    std::cout << ans << \"\\n\";\n    return 0;\n}\n"
-  reference_patch: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0, target = 0;\n\
-    \    std::cin >> n >> target;\n    std::vector<int> a(n);\n    for (int i = 0; i < n; ++i) std::cin\
-    \ >> a[i];\n    int lo = 0, hi = n - 1, ans = -1;\n    while (lo <= hi) {\n        int mid = lo +\
-    \ (hi - lo) / 2;\n        if (a[mid] == target) { ans = mid; break; }\n        else if (a[mid] < target)\
-    \ lo = mid + 1;\n        else hi = mid - 1;\n    }\n    std::cout << ans << \"\\n\";\n    return 0;\n\
-    }\n"
+  buggy_code: "#include <iostream>\n#include <vector>\nint main() {\n    int n = 0,\
+    \ target = 0;\n    std::cin >> n >> target;\n    std::vector<int> a(n);\n    for\
+    \ (int i = 0; i < n; ++i) std::cin >> a[i];\n    int lo = 0, hi = n - 1, ans =\
+    \ -1;\n    while (lo <= hi) {\n        int mid = (lo + hi) / 2;\n        if (a[mid]\
+    \ == target) { ans = mid; break; }\n        else if (a[mid] < target) lo = mid;\n\
+    \        else hi = mid - 1;\n    }\n    std::cout << ans << \"\\n\";\n    return\
+    \ 0;\n}\n"
+  reference_patch: "#include <iostream>\n#include <vector>\nint main() {\n    int\
+    \ n = 0, target = 0;\n    std::cin >> n >> target;\n    std::vector<int> a(n);\n\
+    \    for (int i = 0; i < n; ++i) std::cin >> a[i];\n    int lo = 0, hi = n - 1,\
+    \ ans = -1;\n    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n \
+    \       if (a[mid] == target) { ans = mid; break; }\n        else if (a[mid] <\
+    \ target) lo = mid + 1;\n        else hi = mid - 1;\n    }\n    std::cout << ans\
+    \ << \"\\n\";\n    return 0;\n}\n"
   sample_input: '4 9
 
     1 3 5 9
 
     '
   expected_output: '3'
-  explanation: Use `mid = lo + (hi - lo) / 2` and advance `lo = mid + 1` so the search interval strictly
-    shrinks.
+  explanation: Use `mid = lo + (hi - lo) / 2` and advance `lo = mid + 1` so the search
+    interval strictly shrinks.
   time_limit_seconds: 45
   test_cases:
   - stdin: '4 9
@@ -633,36 +675,48 @@ arena_challenges:
 
       '
     is_hidden: true
+  - stdin: '5 7
+
+      1 3 5 7 9
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: true
 - challenge_id: bs-2
   title: Exclusive Upper Bound Miss
   difficulty_beta: 0.8
   skill_tags:
   - boundary-bisection
   - monotonic-answer-search
-  prompt: Fix the Java binary search loop condition so targets sitting at the last index `N - 1` are found.
+  prompt: Fix the Java binary search loop condition so targets sitting at the last
+    index `N - 1` are found.
   language: java
-  buggy_code: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args)\
-    \ {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt(), target = sc.nextInt();\n\
-    \        int[] a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n       \
-    \ int lo = 0, hi = n - 1, ans = -1;\n        while (lo < hi) {\n            int mid = lo + (hi - lo)\
-    \ / 2;\n            if (a[mid] == target) { ans = mid; break; }\n            else if (a[mid] < target)\
-    \ lo = mid + 1;\n            else hi = mid - 1;\n        }\n        System.out.println(ans);\n   \
-    \ }\n}\n"
-  reference_patch: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[]\
-    \ args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt(), target = sc.nextInt();\n\
-    \        int[] a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n       \
-    \ int lo = 0, hi = n - 1, ans = -1;\n        while (lo <= hi) {\n            int mid = lo + (hi -\
-    \ lo) / 2;\n            if (a[mid] == target) { ans = mid; break; }\n            else if (a[mid] <\
-    \ target) lo = mid + 1;\n            else hi = mid - 1;\n        }\n        System.out.println(ans);\n\
-    \    }\n}\n"
+  buggy_code: "import java.util.Scanner;\npublic class Main {\n    public static void\
+    \ main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n      \
+    \  int n = sc.nextInt(), target = sc.nextInt();\n        int[] a = new int[n];\n\
+    \        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n        int lo = 0,\
+    \ hi = n - 1, ans = -1;\n        while (lo < hi) {\n            int mid = lo +\
+    \ (hi - lo) / 2;\n            if (a[mid] == target) { ans = mid; break; }\n  \
+    \          else if (a[mid] < target) lo = mid + 1;\n            else hi = mid\
+    \ - 1;\n        }\n        System.out.println(ans);\n    }\n}\n"
+  reference_patch: "import java.util.Scanner;\npublic class Main {\n    public static\
+    \ void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n \
+    \       int n = sc.nextInt(), target = sc.nextInt();\n        int[] a = new int[n];\n\
+    \        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n        int lo = 0,\
+    \ hi = n - 1, ans = -1;\n        while (lo <= hi) {\n            int mid = lo\
+    \ + (hi - lo) / 2;\n            if (a[mid] == target) { ans = mid; break; }\n\
+    \            else if (a[mid] < target) lo = mid + 1;\n            else hi = mid\
+    \ - 1;\n        }\n        System.out.println(ans);\n    }\n}\n"
   sample_input: '5 10
 
     2 4 6 8 10
 
     '
   expected_output: '4'
-  explanation: Use `while (lo <= hi)` when `hi` is inclusive (`n - 1`) so the single-element interval
-    `lo == hi` is checked.
+  explanation: Use `while (lo <= hi)` when `hi` is inclusive (`n - 1`) so the single-element
+    interval `lo == hi` is checked.
   time_limit_seconds: 45
   test_cases:
   - stdin: '5 10
@@ -680,6 +734,186 @@ arena_challenges:
 
       '
     expected_stdout: '0
+
+      '
+    is_hidden: true
+  - stdin: '4 1
+
+      1 3 5 7
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: true
+- challenge_id: bs-3
+  title: Lower Bound Equal-Element Advance
+  difficulty_beta: 0.4
+  skill_tags:
+  - boundary-bisection
+  - search-space-invariants
+  prompt: Fix the Python `lower_bound` binary search so duplicate targets still narrow
+    left and return the FIRST index >= target.
+  language: python
+  buggy_code: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn, t = d[0],\
+    \ d[1]; a = d[2:2+n]\nlo, hi = 0, n\nwhile lo < hi:\n    mid = (lo + hi) // 2\n\
+    \    if a[mid] < t:\n        lo = mid + 1\n    elif a[mid] == t:\n        lo =\
+    \ mid\n        break\n    else:\n        hi = mid\nprint(lo)\n"
+  reference_patch: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn, t\
+    \ = d[0], d[1]; a = d[2:2+n]\nlo, hi = 0, n\nwhile lo < hi:\n    mid = (lo + hi)\
+    \ // 2\n    if a[mid] < t:\n        lo = mid + 1\n    else:\n        hi = mid\n\
+    print(lo)\n"
+  sample_input: '5 4
+
+    1 4 4 4 9
+
+    '
+  expected_output: '1'
+  explanation: When `a[mid] >= t`, move `hi = mid` instead of stopping early so the
+    left-most match is found.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '5 4
+
+      1 4 4 4 9
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '4 5
+
+      1 2 3 4
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: true
+  - stdin: '5 2
+
+      2 2 2 2 2
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: true
+- challenge_id: bs-4
+  title: Peak Element Right-Half Shrink
+  difficulty_beta: 0.6
+  skill_tags:
+  - monotonic-answer-search
+  - boundary-bisection
+  prompt: Fix the C++20 binary search on answers (`min_speed`) so feasible speeds
+    keep `mid` inside `[lo, hi]` rather than discarding it.
+  language: cpp
+  buggy_code: "#include <iostream>\n#include <vector>\nint main(){\n    int n; long\
+    \ long h; std::cin >> n >> h;\n    std::vector<long long> a(n); long long mx=1;\n\
+    \    for(int i=0;i<n;++i){std::cin>>a[i]; if(a[i]>mx)mx=a[i];}\n    long long\
+    \ lo=1, hi=mx;\n    while(lo<hi){\n        long long mid=lo+(hi-lo)/2, hrs=0;\n\
+    \        for(long long x:a) hrs+=(x+mid-1)/mid;\n        if(hrs<=h) hi=mid-1;\
+    \ else lo=mid+1;\n    }\n    std::cout<<lo<<\"\\n\";\n}\n"
+  reference_patch: "#include <iostream>\n#include <vector>\nint main(){\n    int n;\
+    \ long long h; std::cin >> n >> h;\n    std::vector<long long> a(n); long long\
+    \ mx=1;\n    for(int i=0;i<n;++i){std::cin>>a[i]; if(a[i]>mx)mx=a[i];}\n    long\
+    \ long lo=1, hi=mx;\n    while(lo<hi){\n        long long mid=lo+(hi-lo)/2, hrs=0;\n\
+    \        for(long long x:a) hrs+=(x+mid-1)/mid;\n        if(hrs<=h) hi=mid; else\
+    \ lo=mid+1;\n    }\n    std::cout<<lo<<\"\\n\";\n}\n"
+  sample_input: '4 8
+
+    3 6 7 11
+
+    '
+  expected_output: '4'
+  explanation: Since `mid` satisfies `hrs <= h`, keep it in scope with `hi = mid`
+    instead of `mid - 1`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '4 8
+
+      3 6 7 11
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      30 11 23 4 20
+
+      '
+    expected_stdout: '30
+
+      '
+    is_hidden: true
+  - stdin: '5 6
+
+      30 11 23 4 20
+
+      '
+    expected_stdout: '23
+
+      '
+    is_hidden: true
+- challenge_id: bs-5
+  title: Rotated Array Target Pivot Side
+  difficulty_beta: 0.9
+  skill_tags:
+  - rotated-pivot-logic
+  - search-space-invariants
+  prompt: Fix the Python rotated sorted array search so `target == a[lo]` still triggers
+    the sorted left-half branch properly.
+  language: python
+  buggy_code: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn, t = d[0],\
+    \ d[1]; a = d[2:2+n]\nlo, hi, ans = 0, n - 1, -1\nwhile lo <= hi:\n    mid = (lo\
+    \ + hi) // 2\n    if a[mid] == t:\n        ans = mid; break\n    if a[lo] <= a[mid]:\n\
+    \        if a[lo] < t < a[mid]:\n            hi = mid - 1\n        else:\n   \
+    \         lo = mid + 1\n    else:\n        if a[mid] < t < a[hi]:\n          \
+    \  lo = mid + 1\n        else:\n            hi = mid - 1\nprint(ans)\n"
+  reference_patch: "import sys\nd = list(map(int, sys.stdin.read().split()))\nn, t\
+    \ = d[0], d[1]; a = d[2:2+n]\nlo, hi, ans = 0, n - 1, -1\nwhile lo <= hi:\n  \
+    \  mid = (lo + hi) // 2\n    if a[mid] == t:\n        ans = mid; break\n    if\
+    \ a[lo] <= a[mid]:\n        if a[lo] <= t < a[mid]:\n            hi = mid - 1\n\
+    \        else:\n            lo = mid + 1\n    else:\n        if a[mid] < t <=\
+    \ a[hi]:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n\
+    print(ans)\n"
+  sample_input: '7 4
+
+    4 5 6 7 0 1 2
+
+    '
+  expected_output: '0'
+  explanation: Include endpoint bounds `a[lo] <= t` and `t <= a[hi]` when deciding
+    which sorted half contains `t`.
+  time_limit_seconds: 45
+  test_cases:
+  - stdin: '7 4
+
+      4 5 6 7 0 1 2
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '7 2
+
+      4 5 6 7 0 1 2
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: true
+  - stdin: '7 3
+
+      4 5 6 7 0 1 2
+
+      '
+    expected_stdout: '-1
 
       '
     is_hidden: true

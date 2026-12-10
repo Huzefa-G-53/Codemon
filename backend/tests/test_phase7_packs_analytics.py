@@ -55,7 +55,7 @@ async def _ensure_test_database() -> None:
 
 
 def test_pack_loader_loads_full_core_systems_pack() -> None:
-    """pack_loader loads all 22 concepts, 100 questions, and 62 Arena challenges cleanly."""
+    """pack_loader loads all 22 concepts, 100 questions, and 110 Arena challenges cleanly."""
     packs = load_all_tracks()
     assert len(packs) >= 1
     core = next(p for p in packs if p.track.track_id == "core-systems")
@@ -64,7 +64,7 @@ def test_pack_loader_loads_full_core_systems_pack() -> None:
     total_questions = sum(len(c.questions) for c in core.concepts)
     total_arena = sum(len(c.arena_challenges) for c in core.concepts)
     assert total_questions == 100
-    assert total_arena == 62
+    assert total_arena == 110
     assert validate_pack_structure(core) == []
 
 
