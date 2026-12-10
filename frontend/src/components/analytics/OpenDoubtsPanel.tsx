@@ -7,6 +7,7 @@ import {
   type LearningStyleArm,
   type ProfileOpenDoubtItem,
 } from "@/lib/api";
+import { Chip } from "@/components/ui/ds";
 
 const STRATEGY_LABELS: Record<string, string> = {
   analogy_first: "Analogy First",
@@ -38,58 +39,47 @@ export function OpenDoubtsPanel({
     try {
       await resolveLearnerDoubt(doubtId);
     } catch {
-      // Optimistic removal already applied; next refresh reconciles
+      // Optimistic removal
     } finally {
       setDismissingId(null);
     }
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      {/* Open Doubts & Prerequisite Gaps */}
-      <section className="rounded-3xl border border-[#E2DFD7] border-b-[3px] border-b-[#D4CFC4] bg-white p-5 sm:p-6">
-        <div className="flex items-center gap-2">
-          <MessageSquareText className="h-4 w-4 text-[#E04F33]" />
-          <h3 className="text-base font-extrabold text-[#141518]">
-            Open Doubts &amp; Prerequisite Gaps ({doubts.length})
-          </h3>
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <section className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-6">
+        <div className="flex items-center gap-2 text-xs font-medium text-[var(--fg-secondary)]">
+          <MessageSquareText className="h-3.5 w-3.5 text-[var(--accent)]" />
+          Unresolved Conceptual Doubts ({doubts.length})
         </div>
-        <p className="mt-0.5 text-xs text-[#52555E]">
-          Doubts stay open until proven on a matching skill or dismissed by you.
+        <p className="mt-1 text-sm text-[var(--fg-secondary)]">
+          Active until proven on a matching skill or dismissed.
         </p>
 
         {doubts.length === 0 ? (
-          <p className="mt-4 text-xs text-[#52555E]">
-            No unresolved conceptual doubts right now.
+          <p className="mt-5 text-sm text-[var(--fg-secondary)]">
+            Zero unresolved conceptual doubts queued.
           </p>
         ) : (
-          <ul className="mt-4 space-y-2.5">
+          <ul className="mt-4 divide-y divide-[var(--border)] border border-[var(--border)]">
             {doubts.map((doubt) => (
               <li
                 key={doubt.doubt_id}
-                className="flex items-start justify-between gap-3 rounded-2xl border border-[#E2DFD7] bg-[#F8F7F4] p-3.5"
+                className="flex items-start justify-between gap-3 bg-[var(--bg-canvas)] p-3.5"
               >
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-md border border-[#E2DFD7] bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-[#141518]">
+                    <Chip tone="neutral" mono>
                       {doubt.concept_slug}
-                    </span>
+                    </Chip>
                     {doubt.is_prerequisite_inherited && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800">
+                      <Chip tone="amber" mono>
                         <GitBranch className="h-2.5 w-2.5" />
                         Prerequisite Gap
-                      </span>
+                      </Chip>
                     )}
-                    {doubt.skill_tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="rounded border border-[#E2DFD7] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#52555E]"
-                      >
-                        {tag}
-                      </span>
-                    ))}
                   </div>
-                  <p className="text-xs leading-relaxed text-[#141518]">
+                  <p className="text-sm leading-relaxed text-[var(--text-primary)]">
                     {doubt.summary}
                   </p>
                 </div>
@@ -98,9 +88,9 @@ export function OpenDoubtsPanel({
                   type="button"
                   disabled={dismissingId === doubt.doubt_id}
                   onClick={() => void handleDismiss(doubt.doubt_id)}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--fg-primary)] hover:border-[var(--accent)] disabled:opacity-50"
                 >
-                  <Check className="h-3 w-3" />
+                  <Check className="h-3 w-3 text-[var(--accent)]" />
                   Got It
                 </button>
               </li>
@@ -109,41 +99,43 @@ export function OpenDoubtsPanel({
         )}
       </section>
 
-      {/* How You Learn Best (Bandit Style Profile) */}
-      <section className="rounded-3xl border border-[#E2DFD7] border-b-[3px] border-b-[#D4CFC4] bg-white p-5 sm:p-6">
-        <h3 className="text-base font-extrabold text-[#141518]">
-          How You Learn Best
+      <section className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-6">
+        <div className="text-xs font-medium text-[var(--fg-secondary)]">
+          Modality Calibration
+        </div>
+        <h3 className="mt-1 text-lg font-medium tracking-[-0.02em] text-[var(--fg-primary)]">
+          Thompson Sampling Posterior
         </h3>
-        <p className="mt-0.5 text-xs text-[#52555E]">
-          Contextual Thompson Sampling posterior effectiveness across teaching
-          modalities.
+        <p className="mt-0.5 text-sm text-[var(--fg-secondary)]">
+          Measured teaching strategy effectiveness across mentor sessions.
         </p>
 
         {totalPulls < 2 ? (
-          <div className="mt-5 rounded-2xl border border-[#E2DFD7] bg-[#F8F7F4] p-4 text-xs text-[#52555E]">
-            Learning your style... Complete a couple of Mentor Teach or Coach
-            turns to calibrate your personalized modality weights.
+          <div className="mt-5 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] p-4 text-sm text-[var(--fg-secondary)]">
+            Complete a couple of Mentor turns to calibrate your modality weights.
           </div>
         ) : (
-          <div className="mt-4 space-y-3">
+          <div className="mt-5 space-y-3.5">
             {learningStyleProfile.map((arm) => {
               const effPct = Math.round(
                 Math.max(0, Math.min(1, arm.posterior_mean)) * 100,
               );
               return (
-                <div key={arm.strategy} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-[#141518]">
+                <div key={arm.strategy} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium text-[var(--fg-primary)]">
                       {STRATEGY_LABELS[arm.strategy] ?? arm.strategy}
                     </span>
-                    <span className="font-mono text-[11px] text-[#5F626B]">
-                      <strong className="text-[#141518]">{effPct}%</strong> ·{" "}
-                      {arm.total_pulls} pulls
+                    <span className="text-xs tabular-nums text-[var(--fg-secondary)]">
+                      <strong className="text-[var(--fg-primary)]">
+                        {effPct}%
+                      </strong>{" "}
+                      · {arm.total_pulls} samples
                     </span>
                   </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-[#EFECE5]">
+                  <div className="h-[4px] overflow-hidden bg-[var(--bg-surface-2)]">
                     <div
-                      className="h-full rounded-full bg-[#15803D] transition-all"
+                      className="h-full bg-[var(--accent)] transition-all duration-500"
                       style={{ width: `${effPct}%` }}
                     />
                   </div>

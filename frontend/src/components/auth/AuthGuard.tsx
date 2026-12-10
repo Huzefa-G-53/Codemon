@@ -1,44 +1,43 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { getStoredActiveUsername, useAuthStore } from "@/store/useAuthStore";
+import { useAuthStore } from "@/store/useAuthStore";
 
-const PUBLIC_ROUTES = new Set(["/login"]);
+const PUBLIC_ROUTES = new Set(["/", "/landing", "/login"]);
 
 function AuthGuardInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const activeUser = useAuthStore((s) => s.activeUser);
-  const [checked, setChecked] = useState(false);
-
-  const isPublicRoute = PUBLIC_ROUTES.has(pathname || "");
+  const { activeUser, hydrated, hydrateFromStorage } = useAuthStore();
 
   useEffect(() => {
-    const stored = getStoredActiveUsername();
-    if (!stored && !isPublicRoute) {
+    hydrateFromStorage();
+  }, [hydrateFromStorage]);
+
+  const isPublic = PUBLIC_ROUTES.has(pathname);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!activeUser && !isPublic) {
       router.replace("/login");
-      return;
+    } else if (activeUser && pathname === "/login") {
+      router.replace("/studio");
     }
-    const id = window.setTimeout(() => {
-      if (stored && !useAuthStore.getState().hydrated) {
-        useAuthStore.getState().hydrateFromStorage();
-      }
-      setChecked(true);
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, [isPublicRoute, pathname, router, activeUser]);
+  }, [hydrated, activeUser, isPublic, pathname, router]);
 
-  if (isPublicRoute) {
-    return <>{children}</>;
-  }
-
-  if (!checked && !activeUser) {
+  if (!hydrated && !isPublic) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F7F6F2] text-sm font-medium text-[#52555E]">
-        Checking learner session...
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg-canvas)] text-[var(--fg-primary)]">
+        <div className="text-xs font-medium text-[var(--fg-secondary)]">
+          Verifying session
+        </div>
       </div>
     );
+  }
+
+  if (!activeUser && !isPublic) {
+    return null;
   }
 
   return <>{children}</>;
@@ -48,8 +47,10 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#F7F6F2] text-sm font-medium text-[#52555E]">
-          Loading Codemon...
+        <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg-canvas)] text-[var(--fg-primary)]">
+          <div className="text-xs font-medium text-[var(--fg-secondary)]">
+            Loading
+          </div>
         </div>
       }
     >

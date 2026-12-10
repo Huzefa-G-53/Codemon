@@ -2,16 +2,20 @@
 
 import { Fragment, useState } from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Check,
-  CheckCircle2,
   ChevronsLeft,
   ChevronsRight,
   Copy,
-  ShieldCheck,
 } from "lucide-react";
+import { MasteryGateMeter } from "@/components/ui/ds";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
+import {
+  MOTION_DURATIONS,
+  MOTION_EASINGS,
+  MOTION_SPRINGS,
+} from "@/components/motion/tokens";
 
 function renderInlineCode(text: string) {
   const parts = text.split(/(`[^`]+`)/g);
@@ -20,7 +24,7 @@ function renderInlineCode(text: string) {
       return (
         <code
           key={idx}
-          className="rounded bg-[#F1EFEA] px-1.5 py-0.5 font-mono text-[13px] text-[#E04F33]"
+          className="border border-[var(--border)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[13.5px] text-[var(--accent)]"
         >
           {part.slice(1, -1)}
         </code>
@@ -41,7 +45,7 @@ function renderPromptMarkdown(markdown: string) {
       return (
         <h3
           key={idx}
-          className="mt-4 mb-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#52555E]"
+          className="mt-4 mb-1.5 font-mono text-[13px] uppercase tracking-[0.12em] text-[var(--fg-muted)]"
         >
           {trimmed.slice(3)}
         </h3>
@@ -49,13 +53,19 @@ function renderPromptMarkdown(markdown: string) {
     }
     if (trimmed.startsWith("### ")) {
       return (
-        <h4 key={idx} className="mt-3 mb-1 text-sm font-bold text-[#141518]">
+        <h4
+          key={idx}
+          className="mt-3 mb-1 text-sm font-medium text-[var(--fg-primary)]"
+        >
           {trimmed.slice(4)}
         </h4>
       );
     }
     return (
-      <p key={idx} className="text-[14px] leading-relaxed text-[#27272A]">
+      <p
+        key={idx}
+        className="text-[15px] leading-[1.7] text-[var(--fg-secondary)]"
+      >
         {renderInlineCode(trimmed)}
       </p>
     );
@@ -80,9 +90,7 @@ export function LectureProblemPane() {
       await navigator.clipboard.writeText(stdin);
       setCopiedIdx(idx);
       window.setTimeout(() => setCopiedIdx(null), 1500);
-    } catch {
-      // Ignore clipboard failures
-    }
+    } catch {}
   };
 
   const effectiveMastery =
@@ -95,18 +103,17 @@ export function LectureProblemPane() {
     validAttempts >= 4 && effectiveMastery >= 0.8 && transferPasses === 0;
   const isMastered = Boolean(cognitiveState?.is_mastered);
 
-  // Collapsed 44px Problem Spec Rail
   if (isProblemSidebarCollapsed) {
     return (
-      <section className="flex h-full w-[44px] shrink-0 flex-col items-center gap-3 border-r border-[#E2DFD7] bg-white py-3">
+      <section className="flex h-full w-[46px] shrink-0 flex-col items-center gap-3 border-r border-[var(--border)] bg-[var(--bg-surface)] py-3">
         <button
           type="button"
           onClick={toggleProblemSidebar}
           title="Expand Problem Statement"
           aria-label="Expand Problem Statement"
-          className="cursor-pointer rounded-md bg-[#F1EFEA] p-1.5 text-[#141518] transition-colors hover:bg-[#E4E1D8]"
+          className="cursor-pointer border border-[var(--border)] bg-[var(--bg-canvas)] p-1.5 text-[var(--fg-primary)] transition-colors hover:border-[var(--border-strong)]"
         >
-          <ChevronsRight className="h-4 w-4" />
+          <ChevronsRight className="h-4 w-4" strokeWidth={1.5} />
         </button>
 
         <div className="flex flex-col gap-1.5">
@@ -119,12 +126,12 @@ export function LectureProblemPane() {
                 type="button"
                 onClick={() => selectQuestion(q.id)}
                 title={`${q.title}${isSolved ? " (Solved)" : ""}`}
-                className={`relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-xs font-bold transition-colors ${
+                className={`relative flex h-8 w-8 cursor-pointer items-center justify-center border text-xs font-medium tabular-nums transition-colors ${
                   isActive
-                    ? "bg-[#15803D] text-white"
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
                     : isSolved
-                      ? "border border-[#BBF7D0] bg-[#ECFDF3] text-[#15803D]"
-                      : "bg-[#F1EFEA] text-[#52555E] hover:text-[#141518]"
+                      ? "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--fg-primary)]"
+                      : "border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
                 }`}
               >
                 Q{idx + 1}
@@ -133,7 +140,7 @@ export function LectureProblemPane() {
           })}
         </div>
 
-        <span className="mt-2 rotate-180 font-mono text-[11px] uppercase tracking-wider text-[#52555E] [writing-mode:vertical-rl]">
+        <span className="mt-2 rotate-180 text-xs font-medium text-[var(--fg-secondary)] [writing-mode:vertical-rl]">
           Problem Spec
         </span>
       </section>
@@ -157,10 +164,39 @@ export function LectureProblemPane() {
           : "Edge-Case";
 
   return (
-    <section className="flex h-full flex-col overflow-hidden border-r border-[#E2DFD7] bg-white">
-      {/* Top Header Bar: Q1–Q4 Tabs + Collapse Button */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E2DFD7] px-3">
-        <div className="flex items-center gap-0.5 overflow-x-auto">
+    <section className="flex h-full flex-col overflow-hidden bg-[var(--bg-canvas)]">
+      {/* Top Bar: Q1–Q4 Step Selector */}
+      <div className="shrink-0 border-b border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-medium">
+            <span className="text-[var(--fg-secondary)]">Sequence</span>
+            {activeQuestion && (
+              <motion.span
+                layoutId="workspace-active-q-badge"
+                transition={MOTION_SPRINGS.interactive}
+                className="border border-[var(--border-strong)] px-2 py-0.5 text-[var(--fg-primary)]"
+              >
+                Q{activeQuestionIndex + 1} · {difficultyLabel}
+              </motion.span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={toggleProblemSidebar}
+            title="Collapse Problem Statement"
+            aria-label="Collapse Problem Statement"
+            className="cursor-pointer border border-[var(--border)] bg-[var(--bg-canvas)] p-1 text-[var(--fg-secondary)] transition-colors hover:text-[var(--fg-primary)]"
+          >
+            <ChevronsLeft className="h-4 w-4" strokeWidth={1.5} />
+          </button>
+        </div>
+
+        {/* Q1–Q4 Step Indicator */}
+        <div
+          role="tablist"
+          aria-label="Practice questions Q1 to Q4"
+          className="mt-3 grid grid-cols-4 gap-1.5"
+        >
           {conceptData?.questions.map((q, idx) => {
             const isActive = q.id === activeQuestionId;
             const isSolved = Boolean(solvedQuestionIds[q.id]);
@@ -169,222 +205,204 @@ export function LectureProblemPane() {
               qType === "mcq"
                 ? "MCQ"
                 : qType === "predict"
-                  ? "PREDICT"
+                  ? "TRACE"
                   : "CODE";
             return (
               <button
                 key={q.id}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => selectQuestion(q.id)}
                 title={q.title}
-                className={`relative inline-flex shrink-0 cursor-pointer items-center gap-1 px-2.5 py-2.5 text-xs font-bold transition-colors ${
+                className={`relative flex cursor-pointer flex-col items-start border px-2.5 py-2 text-left transition-colors ${
                   isActive
-                    ? "text-[#15803D]"
-                    : "text-[#52555E] hover:text-[#141518]"
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--fg-primary)]"
+                    : isSolved
+                      ? "border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--fg-primary)]"
+                      : "border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--fg-secondary)] hover:border-[var(--border-strong)]"
                 }`}
               >
-                <span>Q{idx + 1}</span>
-                <span
-                  className={`rounded px-1 py-0.5 font-mono text-[9px] font-bold tracking-wider ${
-                    qType === "mcq"
-                      ? "bg-[#EEF2FF] text-[#4F46E5]"
-                      : qType === "predict"
-                        ? "bg-[#FEF7EC] text-[#B45309]"
-                        : "bg-[#F1EFEA] text-[#52555E]"
-                  }`}
-                >
+                <div className="flex w-full items-center justify-between gap-1">
+                  <span className="text-xs font-medium tabular-nums">
+                    Q{idx + 1}
+                  </span>
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{
+                      backgroundColor: isSolved
+                        ? "var(--fg-primary)"
+                        : isActive
+                          ? "var(--accent)"
+                          : "var(--border-strong)",
+                    }}
+                  />
+                </div>
+                <span className="mt-0.5 text-xs text-[var(--fg-secondary)]">
                   {badgeLabel}
                 </span>
-                {isSolved && (
-                  <CheckCircle2
-                    className="h-3.5 w-3.5 text-[#15803D]"
-                    aria-label="Solved"
-                  />
-                )}
-                {isActive && (
-                  <motion.span
-                    layoutId="practice-question-tab"
-                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                    className="absolute inset-x-0 bottom-0 h-0.5 bg-[#15803D]"
-                  />
-                )}
               </button>
             );
           })}
         </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          {activeQuestion && (
-            <span
-              className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                activeQuestion.difficulty <= 2
-                  ? "border-[#BBF7D0] bg-[#ECFDF3] text-[#15803D]"
-                  : "border-[#FDE68A] bg-[#FEF7EC] text-[#B45309]"
-              }`}
-            >
-              Q{activeQuestionIndex + 1} · D{activeQuestion.difficulty}{" "}
-              {difficultyLabel}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={toggleProblemSidebar}
-            title="Collapse Problem Statement"
-            aria-label="Collapse Problem Statement"
-            className="cursor-pointer rounded-md bg-[#F1EFEA] p-1 text-[#141518] transition-colors hover:bg-[#E4E1D8]"
-          >
-            <ChevronsLeft className="h-4 w-4" />
-          </button>
-        </div>
       </div>
 
-      {/* BKT Mastery Gate Progress Strip */}
-      <div className="shrink-0 border-b border-[#E2DFD7] bg-[#F7F6F2] px-4 py-2 font-mono text-[11px] tabular-nums">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 text-[#52555E]">
-            <span>
-              Passes:{" "}
-              <strong className="text-[#141518]">{validAttempts}/4</strong>
-            </span>
-            <span>·</span>
-            <span>
-              Transfer (Q3/Q4):{" "}
-              <strong className="text-[#141518]">{transferPasses}/1</strong>
-            </span>
-            <span>·</span>
-            <span>
-              Effective Mastery:{" "}
-              <strong className="text-[#141518]">{masteryPct}%</strong> / 80%
-            </span>
-          </div>
-          {needsCalibration ? (
-            <span className="rounded-full border border-[#FDE68A] bg-[#FEF7EC] px-2 py-0.5 text-[10px] font-bold text-[#B45309]">
-              Needs Calibration
-            </span>
-          ) : isMastered ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-0.5 text-[10px] font-bold text-[#15803D]">
-              <ShieldCheck className="h-3 w-3" />
-              MASTERED
-            </span>
-          ) : (
-            <span className="text-[10px] font-semibold text-[#5F626B]">
-              Gate: 4 passes + 1 transfer + ≥80%
-            </span>
-          )}
+      {/* Two-Part Mastery Gate Meter */}
+      <div className="shrink-0 border-b border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3">
+        <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-medium">
+          <span className="text-[var(--fg-secondary)]">Mastery gate</span>
+          <span
+            className={
+              needsCalibration
+                ? "text-[var(--accent)]"
+                : isMastered
+                  ? "text-[var(--fg-primary)]"
+                  : "text-[var(--fg-secondary)]"
+            }
+          >
+            {needsCalibration
+              ? "Needs Calibration"
+              : isMastered
+                ? "Open"
+                : "≥80% BKT + 4 solved"}
+          </span>
         </div>
+
+        <MasteryGateMeter
+          bktPct={masteryPct}
+          solvedCount={validAttempts}
+          transferPasses={transferPasses}
+          compact
+        />
+
         {waitingForTransfer && (
-          <div className="mt-1.5 rounded-md border border-[#FDE68A] bg-[#FEF7EC] px-2.5 py-1 font-sans text-[11px] font-medium text-[#B45309]">
-            4 passes and ≥80% reached — pass 1 transfer problem (Q3 or Q4) to
-            unlock Mastery.
+          <div className="mt-2 border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1.5 text-[13px] text-[var(--fg-primary)]">
+            4 passes &amp; ≥80% reached — pass 1 transfer problem (Q3 or Q4) to
+            seal Mastery.
           </div>
         )}
       </div>
 
       {/* Upstream Prerequisite Remediation Advisory */}
       {(conceptData?.remediation_targets?.length ?? 0) > 0 && (
-        <div className="shrink-0 space-y-1 border-b border-[#C7D7FE] bg-[#EEF3FE] px-4 py-2 text-xs text-[#1D4ED8]">
+        <div className="shrink-0 space-y-1 border-b border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-[13px] text-[var(--fg-secondary)]">
           {conceptData?.remediation_targets?.map((target) => (
             <div
               key={target.concept_slug}
               className="flex flex-wrap items-center justify-between gap-2"
             >
-              <span className="font-medium">
-                Repeated friction traced to{" "}
-                <strong>{target.concept_title}</strong> — review prerequisite
-                fundamentals
+              <span>
+                Friction traced to{" "}
+                <strong className="text-[var(--fg-primary)]">
+                  {target.concept_title}
+                </strong>
               </span>
               <Link
                 href={`/workspace/${target.concept_slug}?stage=practice`}
-                className="font-bold text-[#1D4ED8] hover:underline"
+                className="editorial-link text-xs font-medium text-[var(--accent)]"
               >
-                Review {target.concept_title} →
+                Review →
               </Link>
             </div>
           ))}
         </div>
       )}
 
-      {/* Scrollable Problem Spec */}
-      <div className="flex-1 overflow-y-auto px-5 py-5">
+      {/* Scrollable Problem Spec with horizontal slide + fade transition */}
+      <div className="flex-1 overflow-y-auto px-5 py-6">
         {!activeQuestion ? (
-          <div className="text-sm text-[#52555E]">
+          <div className="text-sm text-[var(--fg-secondary)]">
             No practice problems available for this concept.
           </div>
         ) : (
-          <div className="space-y-6">
-            <div>
-              <h2 className="text-lg font-extrabold tracking-tight text-[#141518]">
-                {activeQuestion.title}
-              </h2>
-              <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-[#5F626B]">
-                <span>Time limit: {activeQuestion.time_limit_ms}ms</span>
-                <span>·</span>
-                <span>Memory: {activeQuestion.memory_limit_mb}MB</span>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              {renderPromptMarkdown(activeQuestion.prompt_markdown)}
-            </div>
-
-            {/* Sample Test Cases */}
-            {activeQuestion.sample_test_cases.length > 0 && (
-              <div className="space-y-3 border-t border-[#E2DFD7] pt-5">
-                <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#52555E]">
-                  Sample Test Cases
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeQuestion.id}
+              initial={{ opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -14 }}
+              transition={{
+                duration: MOTION_DURATIONS.fast,
+                ease: MOTION_EASINGS.expoOut,
+              }}
+              className="space-y-6"
+            >
+              <div>
+                <div className="text-xs font-medium text-[var(--accent)]">
+                  Q{activeQuestionIndex + 1} · {difficultyLabel}
                 </div>
-
-                {activeQuestion.sample_test_cases.map((tc) => (
-                  <div
-                    key={tc.index}
-                    className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] p-3.5"
-                  >
-                    <div className="mb-2 flex items-center justify-between">
-                      <span className="font-mono text-[11px] font-semibold text-[#52555E]">
-                        Example #{tc.index + 1}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopySample(tc.index, tc.stdin)}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#E2DFD7] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#141518] transition-colors hover:bg-[#F1EFEA]"
-                      >
-                        {copiedIdx === tc.index ? (
-                          <>
-                            <Check className="h-3 w-3 text-[#15803D]" />
-                            Copied
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3 w-3" />
-                            Copy stdin
-                          </>
-                        )}
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <div>
-                        <div className="mb-1 font-mono text-[10px] uppercase text-[#5F626B]">
-                          Input (stdin)
-                        </div>
-                        <pre className="overflow-x-auto rounded-lg border border-[#E2DFD7] bg-white p-2 font-mono text-xs text-[#141518]">
-                          {tc.stdin || "(empty)"}
-                        </pre>
-                      </div>
-                      <div>
-                        <div className="mb-1 font-mono text-[10px] uppercase text-[#5F626B]">
-                          Expected Output
-                        </div>
-                        <pre className="overflow-x-auto rounded-lg border border-[#E2DFD7] bg-white p-2 font-mono text-xs text-[#15803D]">
-                          {tc.expected_stdout || "(empty)"}
-                        </pre>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                <h2 className="mt-1.5 text-xl font-medium tracking-[-0.025em] text-[var(--fg-primary)]">
+                  {activeQuestion.title}
+                </h2>
+                <div className="mt-2 flex items-center gap-3 text-xs tabular-nums text-[var(--fg-secondary)]">
+                  <span>Time: {activeQuestion.time_limit_ms}ms</span>
+                  <span>·</span>
+                  <span>Memory: {activeQuestion.memory_limit_mb}MB</span>
+                </div>
               </div>
-            )}
-          </div>
+
+              <div className="space-y-1">
+                {renderPromptMarkdown(activeQuestion.prompt_markdown)}
+              </div>
+
+              {activeQuestion.sample_test_cases.length > 0 && (
+                <div className="space-y-3 border-t border-[var(--border)] pt-5">
+                  <div className="text-xs font-medium text-[var(--fg-secondary)]">
+                    Sample Test Cases
+                  </div>
+
+                  {activeQuestion.sample_test_cases.map((tc) => (
+                    <div
+                      key={tc.index}
+                      className="border border-[var(--border)] bg-[var(--bg-surface)] p-3.5"
+                    >
+                      <div className="mb-2 flex items-center justify-between">
+                        <span className="text-xs font-medium text-[var(--fg-secondary)]">
+                          Example #{tc.index + 1}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopySample(tc.index, tc.stdin)}
+                          className="inline-flex cursor-pointer items-center gap-1 border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--border-strong)]"
+                        >
+                          {copiedIdx === tc.index ? (
+                            <>
+                              <Check className="h-3 w-3 text-[var(--accent)]" strokeWidth={1.5} />
+                              Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" strokeWidth={1.5} />
+                              Copy stdin
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <div>
+                          <div className="mb-1 text-xs font-medium text-[var(--fg-secondary)]">
+                            Input
+                          </div>
+                          <pre className="overflow-x-auto border border-[var(--border)] bg-[var(--bg-code)] p-2.5 font-mono text-[13.5px] text-[var(--fg-code)]">
+                            {tc.stdin || "(empty)"}
+                          </pre>
+                        </div>
+                        <div>
+                          <div className="mb-1 text-xs font-medium text-[var(--fg-secondary)]">
+                            Expected
+                          </div>
+                          <pre className="overflow-x-auto border border-[var(--border)] bg-[var(--bg-code)] p-2.5 font-mono text-[13.5px] text-[var(--fg-code)]">
+                            {tc.expected_stdout || "(empty)"}
+                          </pre>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          </AnimatePresence>
         )}
       </div>
     </section>

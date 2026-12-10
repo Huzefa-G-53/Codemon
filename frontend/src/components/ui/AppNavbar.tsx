@@ -1,206 +1,129 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import {
-  Activity,
-  ArrowRight,
-  ChevronDown,
-  Command,
-  GitBranch,
-  Home,
-  Loader2,
-  Lock,
-  LockOpen,
-  LogIn,
-  LogOut,
-  Search,
-  Sparkles,
-  Swords,
-  UserCheck,
-  UserPlus,
-  X,
-} from "lucide-react";
-import {
-  fetchCurrentUser,
-  fetchDemoUser,
-  fetchSkillTree,
-  loginUser,
-  logoutUser,
-  registerUser,
-  startGuestSession,
-} from "@/lib/api";
+import { ArrowUpRight, Menu, X } from "lucide-react";
 import { useAuthStore } from "@/store/useAuthStore";
-import { useWorkspaceStore } from "@/store/useWorkspaceStore";
-import type { SkillTreeNode } from "@/types/skillTree";
-import type { AuthUser } from "@/types/workspace";
+import { useThemeStore } from "@/store/useThemeStore";
+import { checkHealth, type HealthResponse } from "@/lib/api";
+import { CommandPalette } from "@/components/ui/CommandPalette";
+import {
+  MOTION_DURATIONS,
+  MOTION_EASINGS,
+  MOTION_SPRINGS,
+  MOTION_STAGGERS,
+} from "@/components/motion/tokens";
 
 interface AppNavbarProps {
+  active?: "studio" | "skill-tree" | "arena" | "analytics" | "profile";
+  onFocusConceptSlug?: (slug: string) => void;
   sandboxReady?: boolean | null;
   username?: string | null;
   eloRating?: number | null;
-  concepts?: SkillTreeNode[] | null;
+  streakDays?: number | null;
+  transparentOverHero?: boolean;
 }
 
-const STATIC_ROUTE_ITEMS = [
-  { href: "/", label: "Studio Launchpad", tag: "PAGE", icon: Home, locked: false },
-  {
-    href: "/skill-tree",
-    label: "Constellation Skill Tree",
-    tag: "PAGE",
-    icon: GitBranch,
-    locked: false,
-  },
-  {
-    href: "/arena",
-    label: "Dark Obsidian Boss Arena",
-    tag: "PAGE",
-    icon: Swords,
-    locked: false,
-  },
-  {
-    href: "/analytics",
-    label: "Empirical Learning Analytics",
-    tag: "PAGE",
-    icon: Activity,
-    locked: false,
-  },
-  {
-    href: "/profile",
-    label: "User Profile & AI Memory",
-    tag: "PAGE",
-    icon: UserCheck,
-    locked: false,
-  },
+const NAV_ITEMS = [
+  { id: "studio" as const, label: "Studio", href: "/studio" },
+  { id: "skill-tree" as const, label: "Skill Tree", href: "/skill-tree" },
+  { id: "arena" as const, label: "Arena", href: "/arena" },
+  { id: "analytics" as const, label: "Analytics", href: "/analytics" },
 ];
 
 export function AppNavbar({
-  sandboxReady = null,
-  username = null,
-  eloRating = null,
-  concepts = null,
+  active,
+  onFocusConceptSlug,
+  sandboxReady: sandboxReadyProp,
+  username: usernameProp,
+  eloRating: eloRatingProp,
+  transparentOverHero = false,
 }: AppNavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { activeUser, clearActiveUser } = useAuthStore();
+  const { theme, toggleTheme } = useThemeStore();
+
+  const [sandboxHealth, setSandboxHealth] = useState<HealthResponse | null>(null);
+  const [hidden, setHidden] = useState(false);
+  const [scrolledPastHero, setScrolledPastHero] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [fetchedConcepts, setFetchedConcepts] = useState<SkillTreeNode[] | null>(
-    null,
-  );
-  const activeAuthUser = useAuthStore((s) => s.activeUser);
-  const setActiveAuthUser = useAuthStore((s) => s.setActiveUser);
-  const clearActiveAuthUser = useAuthStore((s) => s.clearActiveUser);
-  const resetWorkspace = useWorkspaceStore((s) => s.resetForUserSwitch);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [sessionUser, setSessionUser] = useState<AuthUser | null>(null);
-  const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<"login" | "register" | null>(
-    null,
-  );
-  const [authUsername, setAuthUsername] = useState("");
-  const [authEmail, setAuthEmail] = useState("");
-  const [authPassword, setAuthPassword] = useState("");
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const lastScrollY = useRef(0);
 
+  const currentActive =
+    active ??
+    (pathname === "/" || pathname.startsWith("/studio")
+      ? "studio"
+      : pathname.startsWith("/skill-tree")
+        ? "skill-tree"
+        : pathname.startsWith("/arena")
+          ? "arena"
+          : pathname.startsWith("/analytics")
+            ? "analytics"
+            : pathname.startsWith("/profile")
+              ? "profile"
+              : "studio");
+
+  // Scroll behavior: transparent over hero (<80px), blurred hairline past 80px, hide on scroll down, return on scroll up
   useEffect(() => {
-    let active = true;
-    fetchCurrentUser()
-      .then((u) => {
-        if (active && u) setSessionUser(u);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
+    const onScroll = () => {
+      const y = window.scrollY;
+      setScrolledPastHero(y > 80);
+      if (!mobileMenuOpen) {
+        if (y > 96 && y > lastScrollY.current + 6) {
+          setHidden(true);
+        } else if (y < lastScrollY.current - 6 || y <= 40) {
+          setHidden(false);
+        }
+      }
+      lastScrollY.current = y;
     };
-  }, [activeAuthUser?.username]);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [mobileMenuOpen]);
 
-  const displayUsername = sessionUser?.username ?? activeAuthUser?.username ?? username;
-  const displayName =
-    sessionUser?.display_name ?? activeAuthUser?.display_name ?? displayUsername;
-  const displayUnlockAll = Boolean(sessionUser?.unlock_all ?? activeAuthUser?.unlock_all);
-  const displayElo = sessionUser?.elo_rating ?? activeAuthUser?.elo_rating ?? eloRating;
-  const isGuestUser = Boolean(sessionUser?.is_guest ?? activeAuthUser?.is_guest);
+  // Body scroll lock for full-screen mobile overlay menu
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileMenuOpen]);
 
-  const handleGuestLaunch = async () => {
-    setAuthBusy(true);
-    setAuthError(null);
-    try {
-      const resp = await startGuestSession();
-      resetWorkspace();
-      setActiveAuthUser({
-        id: resp.user.id,
-        username: resp.user.username,
-        display_name: resp.user.display_name || resp.user.username,
-        tagline: resp.user.tagline || "",
-        unlock_all: Boolean(resp.user.unlock_all),
-        default_language: resp.user.default_language || "cpp",
-        elo_rating: resp.user.elo_rating,
-        xp: resp.user.xp ?? 0,
-        is_guest: resp.user.is_guest,
-      });
-      setSessionMenuOpen(false);
-      window.location.reload();
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : "Failed to start guest");
-      setAuthBusy(false);
-    }
-  };
-
-  const handleLogout = async () => {
-    setAuthBusy(true);
-    await logoutUser();
-    clearActiveAuthUser();
-    resetWorkspace();
-    setSessionMenuOpen(false);
-    router.replace("/login");
-  };
-
-  const handleAuthSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!authModalMode || authBusy) return;
-    setAuthBusy(true);
-    setAuthError(null);
-    try {
-      const resp =
-        authModalMode === "register"
-          ? await registerUser({
-              username: authUsername.trim(),
-              email: authEmail.trim(),
-              password: authPassword,
-            })
-          : await loginUser({
-              username_or_email: authUsername.trim(),
-              password: authPassword,
+  // Sandbox / backend health check
+  useEffect(() => {
+    let activeFlag = true;
+    const poll = () => {
+      void checkHealth()
+        .then((res) => {
+          if (activeFlag) setSandboxHealth(res);
+        })
+        .catch(() => {
+          if (activeFlag) {
+            setSandboxHealth({
+              status: "error",
+              postgres: "disconnected",
+              redis: "disconnected",
             });
-      resetWorkspace();
-      setActiveAuthUser({
-        id: resp.user.id,
-        username: resp.user.username,
-        display_name: resp.user.display_name || resp.user.username,
-        tagline: resp.user.tagline || "",
-        unlock_all: Boolean(resp.user.unlock_all),
-        default_language: resp.user.default_language || "cpp",
-        elo_rating: resp.user.elo_rating,
-        xp: resp.user.xp ?? 0,
-        is_guest: resp.user.is_guest,
-      });
-      window.location.reload();
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : "Authentication failed");
-      setAuthBusy(false);
-    }
-  };
+          }
+        });
+    };
+    poll();
+    const id = window.setInterval(poll, 45000);
+    return () => {
+      activeFlag = false;
+      window.clearInterval(id);
+    };
+  }, []);
 
-  const loadingConcepts = paletteOpen && !concepts && fetchedConcepts === null;
-
-  const isStudio = pathname === "/" || pathname.startsWith("/studio");
-  const isSkillTree = pathname.startsWith("/skill-tree");
-  const isArena = pathname.startsWith("/arena");
-  const isAnalytics = pathname.startsWith("/analytics");
-
+  // Global Cmd+K / Ctrl+K shortcut
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -208,494 +131,292 @@ export function AppNavbar({
         setPaletteOpen((prev) => !prev);
       } else if (e.key === "Escape") {
         setPaletteOpen(false);
+        setMobileMenuOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // Lazily fetch concept nodes from backend when opening ⌘K if not passed via props
-  useEffect(() => {
-    if (!paletteOpen || concepts || fetchedConcepts !== null) return;
-    let active = true;
-    fetchDemoUser()
-      .then((u) => fetchSkillTree(u.id))
-      .then((tree) => {
-        if (active) setFetchedConcepts(tree.nodes);
-      })
-      .catch(() => {
-        if (active) setFetchedConcepts([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [paletteOpen, concepts, fetchedConcepts]);
+  const sandboxReady =
+    sandboxReadyProp !== undefined && sandboxReadyProp !== null
+      ? sandboxReadyProp
+      : sandboxHealth?.status === "ok";
+  const displayUsername = usernameProp ?? activeUser?.username ?? null;
+  const displayElo = eloRatingProp ?? activeUser?.elo_rating ?? null;
 
-  const allItems = useMemo(() => {
-    const activeConcepts = concepts ?? fetchedConcepts ?? [];
-    const sorted = [...activeConcepts].sort(
-      (a, b) => a.difficulty_tier - b.difficulty_tier || a.title.localeCompare(b.title),
-    );
-    const dynamicItems = sorted.map((node) => ({
-      href:
-        node.status === "LOCKED"
-          ? "/skill-tree"
-          : `/workspace/${node.slug}?stage=learn`,
-      label: node.title,
-      tag: `T${node.difficulty_tier} · ${node.status}`,
-      icon: node.status === "LOCKED" ? Lock : ArrowRight,
-      locked: node.status === "LOCKED",
-    }));
-    return [...STATIC_ROUTE_ITEMS, ...dynamicItems];
-  }, [concepts, fetchedConcepts]);
-
-  const filteredItems = allItems.filter((item) =>
-    item.label.toLowerCase().includes(query.trim().toLowerCase()),
-  );
-
-  const dotClass =
-    sandboxReady === null
-      ? "animate-pulse bg-[#646770]"
-      : sandboxReady
-        ? "animate-pulse bg-[#15803D]"
-        : "bg-[#B45309]";
+  const isTransparent = transparentOverHero && !scrolledPastHero && !mobileMenuOpen;
 
   return (
     <>
       <header
-        className={`sticky top-0 z-30 h-14 border-b backdrop-blur-md transition-colors ${
-          isArena
-            ? "border-[#272E42] bg-[#0C0E14]/85 text-[#F8FAFC]"
-            : "border-[#E2DFD7] bg-[#F7F6F2]/85 text-[#141518]"
+        className={`fixed inset-x-0 top-0 z-40 transition-all duration-300 ${
+          hidden && !mobileMenuOpen ? "-translate-y-full" : "translate-y-0"
+        } ${
+          isTransparent
+            ? "border-b border-transparent bg-transparent"
+            : "border-b border-[var(--border)] bg-[var(--bg-canvas)]/88 backdrop-blur-md"
         }`}
       >
-        <div className="mx-auto flex h-full max-w-[1220px] items-center justify-between gap-3 px-4 sm:px-6">
-          {/* Left: Geometric Codemon Brand Mark */}
-          <Link href="/" className="flex items-center gap-2.5">
-            <svg
-              width="28"
-              height="28"
-              viewBox="0 0 28 28"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden="true"
+        <div className="editorial-shell flex h-16 items-center justify-between gap-4">
+          {/* Left: Wordmark + 4 links with shared layout sliding underline */}
+          <div className="flex items-center gap-10">
+            <Link
+              href="/studio"
+              className="text-[15px] font-semibold tracking-[-0.03em] text-[var(--fg-primary)]"
             >
-              <rect
-                x="1.5"
-                y="1.5"
-                width="25"
-                height="25"
-                rx="6"
-                fill={isArena ? "#141822" : "#141518"}
-                stroke={isArena ? "#F59E0B" : "#141518"}
-                strokeWidth="1.5"
-              />
-              <path
-                d="M10 9.5L6.5 14L10 18.5"
-                stroke="#F7F6F2"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M18 9.5L21.5 14L18 18.5"
-                stroke="#E04F33"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <circle cx="14" cy="14" r="1.8" fill="#E04F33" />
-            </svg>
-            <span className="text-lg font-extrabold tracking-tight">
-              Codemon
-            </span>
-          </Link>
+              CODEMON
+            </Link>
 
-          {/* Center: Shared-Element Pill Navigation */}
-          <nav aria-label="Primary navigation" className="flex items-center gap-1">
-            {[
-              { href: "/", label: "Studio", active: isStudio },
-              { href: "/skill-tree", label: "Skill Tree", active: isSkillTree },
-              { href: "/arena", label: "Boss Arena", active: isArena },
-              { href: "/analytics", label: "Analytics", active: isAnalytics },
-            ].map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`relative rounded-lg px-3 py-1.5 text-xs transition-colors ${
-                  item.active
-                    ? isArena
-                      ? "font-semibold text-[#0C0E14]"
-                      : "font-semibold text-white"
-                    : isArena
-                      ? "font-medium text-[#94A3B8] hover:text-white"
-                      : "font-medium text-[#52555E] hover:text-[#141518]"
-                }`}
-              >
-                {item.active && (
-                  <motion.span
-                    layoutId="navbar-active-pill"
-                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                    className={`absolute inset-0 z-0 rounded-lg ${
-                      isArena ? "bg-[#F59E0B]" : "bg-[#141518]"
+            <nav aria-label="Primary" className="hidden items-center gap-7 md:flex">
+              {NAV_ITEMS.map((item) => {
+                const isActive = currentActive === item.id;
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    className={`relative py-1 text-sm transition-colors ${
+                      isActive
+                        ? "font-medium text-[var(--fg-primary)]"
+                        : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
                     }`}
+                  >
+                    {item.label}
+                    {isActive && (
+                      <motion.span
+                        layoutId="nav-active-line"
+                        transition={MOTION_SPRINGS.interactive}
+                        className="absolute inset-x-0 -bottom-0.5 h-[1.5px] bg-[var(--accent)]"
+                      />
+                    )}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+
+          {/* Right: Clean readable controls */}
+          <div className="flex items-center gap-5 text-sm">
+            <span
+              className="hidden items-center gap-2 text-[var(--fg-secondary)] lg:inline-flex"
+              title={
+                sandboxReady
+                  ? "Backend & sandbox connected"
+                  : "Checking sandbox health"
+              }
+            >
+              <span className="relative flex h-1.5 w-1.5">
+                {sandboxReady && (
+                  <span
+                    className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-50"
+                    style={{ backgroundColor: "var(--fg-primary)" }}
                   />
                 )}
-                <span className="relative z-10">{item.label}</span>
-              </Link>
-            ))}
-          </nav>
+                <span
+                  className="relative inline-flex h-1.5 w-1.5 rounded-full"
+                  style={{
+                    backgroundColor:
+                      sandboxHealth === null
+                        ? "var(--fg-muted)"
+                        : sandboxReady
+                          ? "var(--fg-primary)"
+                          : "var(--danger)",
+                  }}
+                />
+              </span>
+              <span>
+                {sandboxHealth === null
+                  ? "Sandbox"
+                  : sandboxReady
+                    ? "Sandbox"
+                    : "Offline"}
+              </span>
+            </span>
 
-          {/* Right: Quick Jump Trigger + Sandbox + Learner Elo Badge */}
-          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              aria-label="Open quick jump palette"
-              className={`hidden cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors md:inline-flex ${
-                isArena
-                  ? "border-[#272E42] bg-[#141822] text-[#94A3B8] hover:border-[#3B4664] hover:text-white"
-                  : "border-[#E2DFD7] bg-white text-[#52555E] hover:border-[#CFCBC0] hover:text-[#141518]"
-              }`}
+              className="hidden cursor-pointer items-center gap-1.5 text-[var(--fg-secondary)] transition-colors hover:text-[var(--fg-primary)] sm:inline-flex"
+              aria-label="Open command palette"
             >
-              <Search className="h-3 w-3" />
-              <span>Jump</span>
-              <kbd className="inline-flex items-center gap-0.5 rounded border border-current/20 px-1 text-[10px]">
-                <Command className="h-2.5 w-2.5" />K
-              </kbd>
+              <span>Search</span>
+              <span className="text-[13px] text-[var(--fg-muted)]">⌘K</span>
             </button>
 
-            <div
-              aria-label={
-                sandboxReady === null
-                  ? "Checking sandbox status"
-                  : sandboxReady
-                    ? "Sandbox Ready"
-                    : "Sandbox Degraded"
-              }
-              className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-1 font-mono text-xs sm:px-3 ${
-                isArena
-                  ? "border-[#272E42] bg-[#141822] text-[#F8FAFC]"
-                  : "border-[#E2DFD7] bg-white text-[#141518]"
-              }`}
+            <button
+              type="button"
+              onClick={(e) => toggleTheme({ clientX: e.clientX, clientY: e.clientY })}
+              className="cursor-pointer text-[var(--fg-secondary)] transition-colors hover:text-[var(--fg-primary)]"
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
             >
-              <span className={`h-2 w-2 rounded-full ${dotClass}`} />
-              <span className="hidden lg:inline">
-                {sandboxReady === null
-                  ? "Checking..."
-                  : sandboxReady
-                    ? "Sandbox Ready"
-                    : "Sandbox Degraded"}
-              </span>
-            </div>
+              {theme === "dark" ? "Light" : "Dark"}
+            </button>
 
-            <div className="relative">
-              <button
-                type="button"
-                aria-expanded={sessionMenuOpen}
-                onClick={() => setSessionMenuOpen((prev) => !prev)}
-                className={`flex min-h-[28px] cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-medium tabular-nums transition-colors ${
-                  isArena
-                    ? "border-[#272E42] bg-[#141822] text-[#F8FAFC] hover:border-[#3B4664]"
-                    : "border-[#E2DFD7] bg-white text-[#141518] hover:border-[#CFCBC0]"
-                }`}
+            {displayUsername ? (
+              <div className="hidden items-center gap-4 border-l border-[var(--border)] pl-5 sm:flex">
+                <Link
+                  href="/profile"
+                  className="editorial-link font-medium text-[var(--fg-primary)]"
+                >
+                  <span>{displayUsername}</span>
+                  {displayElo !== null && (
+                    <span className="tabular-nums text-[var(--fg-secondary)]">
+                      {displayElo}
+                    </span>
+                  )}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearActiveUser();
+                    router.push("/login");
+                  }}
+                  className="cursor-pointer text-[var(--fg-secondary)] transition-colors hover:text-[var(--fg-primary)]"
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="editorial-link hidden text-sm font-medium text-[var(--fg-primary)] sm:inline-flex"
               >
-                {displayUsername ? (
-                  <>
-                    <span>{displayName || `@${displayUsername}`}</span>
-                    {displayUnlockAll && (
-                      <span className="inline-flex items-center gap-0.5 rounded bg-[#E04F33] px-1.5 py-0.5 text-[9px] font-bold text-white">
-                        <LockOpen className="h-2.5 w-2.5" />
-                        ALL
-                      </span>
-                    )}
-                    {isGuestUser && (
-                      <span className="rounded bg-[#E04F33]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#E04F33]">
-                        GUEST
-                      </span>
-                    )}
-                    <span className="opacity-75">· Elo {displayElo ?? "—"}</span>
-                    <ChevronDown className="h-3 w-3 opacity-60" />
-                  </>
-                ) : (
-                  <span
-                    className={`inline-block h-3.5 w-28 animate-pulse rounded ${
-                      isArena ? "bg-[#272E42]" : "bg-[#E2DFD7]"
-                    }`}
-                    aria-label="Loading learner profile"
-                  />
-                )}
-              </button>
+                Sign in
+                <ArrowUpRight className="arrow-nudge h-3.5 w-3.5" strokeWidth={1.5} />
+              </Link>
+            )}
 
-              {sessionMenuOpen && (
-                <div className="absolute right-0 top-full z-40 mt-2 w-64 rounded-xl border border-[#E2DFD7] bg-white p-2 text-xs text-[#141518] shadow-xl">
-                  <div className="border-b border-[#ECE9E1] px-2.5 py-2">
-                    <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#5F626B]">
-                      Learner Session
-                    </div>
-                    <div className="mt-0.5 truncate font-semibold text-[#141518]">
-                      {displayName ?? "Huzaifa"} (@{displayUsername ?? "huzaifa"})
-                      {isGuestUser ? " · Guest" : ""}
-                    </div>
-                  </div>
-                  <div className="mt-1 space-y-1">
-                    <Link
-                      href="/profile"
-                      onClick={() => setSessionMenuOpen(false)}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-bold text-[#141518] hover:bg-[#F7F6F2]"
-                    >
-                      <UserCheck className="h-3.5 w-3.5 text-[#E04F33]" />
-                      Profile, Mastery & AI Memory
-                    </Link>
-                    <Link
-                      href="/login"
-                      onClick={() => setSessionMenuOpen(false)}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-[#1D4ED8] hover:bg-[#EEF3FE]"
-                    >
-                      <LogIn className="h-3.5 w-3.5" />
-                      Switch Account
-                    </Link>
-                    <button
-                      type="button"
-                      disabled={authBusy}
-                      onClick={() => void handleGuestLaunch()}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-[#52555E] hover:bg-[#F7F6F2] disabled:opacity-50"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      1-Click Isolated Guest Sandbox
-                    </button>
-                    <button
-                      type="button"
-                      disabled={authBusy}
-                      onClick={() => void handleLogout()}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-[#BE123C] hover:bg-[#FFF1F2] disabled:opacity-50"
-                    >
-                      <LogOut className="h-3.5 w-3.5" />
-                      Log Out
-                    </button>
-                  </div>
-                </div>
+            {/* Mobile menu toggle (≥44px touch target) */}
+            <button
+              type="button"
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="inline-flex h-11 w-11 cursor-pointer items-center justify-end text-[var(--fg-primary)] md:hidden"
+            >
+              {mobileMenuOpen ? (
+                <X className="h-5 w-5" strokeWidth={1.5} />
+              ) : (
+                <Menu className="h-5 w-5" strokeWidth={1.5} />
               )}
-            </div>
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Lightweight Sign In / Create Account Modal */}
-      {authModalMode && (
-        <div
-          onClick={() => setAuthModalMode(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 backdrop-blur-xs"
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={authModalMode === "register" ? "Create Account" : "Sign In"}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl border border-[#E2DFD7] bg-white p-5 text-[#141518] shadow-2xl"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                {authModalMode === "register" ? (
-                  <UserPlus className="h-4 w-4 text-[#E04F33]" />
-                ) : (
-                  <LogIn className="h-4 w-4 text-[#1D4ED8]" />
-                )}
-                <h2 className="text-sm font-extrabold">
-                  {authModalMode === "register"
-                    ? "Create Learner Account"
-                    : "Sign In to Codemon"}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAuthModalMode(null)}
-                aria-label="Close auth modal"
-                className="cursor-pointer rounded-md p-1 text-[#52555E] hover:bg-[#F1EFEA]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      {/* Spacer for fixed header on standard pages */}
+      {!transparentOverHero && <div className="h-16" aria-hidden="true" />}
 
-            <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-[#F1EFEA] p-1 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthError(null);
-                  setAuthModalMode("login");
-                }}
-                className={`cursor-pointer rounded-md py-1.5 ${
-                  authModalMode === "login"
-                    ? "bg-white text-[#141518] shadow-xs"
-                    : "text-[#52555E]"
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthError(null);
-                  setAuthModalMode("register");
-                }}
-                className={`cursor-pointer rounded-md py-1.5 ${
-                  authModalMode === "register"
-                    ? "bg-white text-[#141518] shadow-xs"
-                    : "text-[#52555E]"
-                }`}
-              >
-                Create Account
-              </button>
-            </div>
-
-            <form onSubmit={(e) => void handleAuthSubmit(e)} className="mt-4 space-y-3 text-xs">
-              <div>
-                <label className="mb-1 block font-semibold text-[#52555E]">
-                  {authModalMode === "register" ? "Username" : "Username or Email"}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={authUsername}
-                  onChange={(e) => setAuthUsername(e.target.value)}
-                  className="w-full rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2 text-sm focus:border-[#1D4ED8] focus:outline-none"
-                />
-              </div>
-
-              {authModalMode === "register" && (
-                <div>
-                  <label className="mb-1 block font-semibold text-[#52555E]">
-                    Email
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={authEmail}
-                    onChange={(e) => setAuthEmail(e.target.value)}
-                    className="w-full rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2 text-sm focus:border-[#1D4ED8] focus:outline-none"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="mb-1 block font-semibold text-[#52555E]">
-                  Password
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  className="w-full rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2 text-sm focus:border-[#1D4ED8] focus:outline-none"
-                />
-              </div>
-
-              {authError && (
-                <div className="rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3 py-2 font-medium text-[#BE123C]">
-                  {authError}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={authBusy}
-                className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#141518] py-2.5 text-xs font-bold text-white hover:bg-[#272A34] disabled:opacity-50"
-              >
-                {authBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                {authModalMode === "register" ? "Create Account" : "Sign In"}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Dynamic Command Palette Quick Jump */}
+      {/* Mobile full-screen clip-path reveal menu */}
       <AnimatePresence>
-        {paletteOpen && (
+        {mobileMenuOpen && (
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setPaletteOpen(false)}
-            className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 px-4 pt-24 backdrop-blur-xs"
+            initial={{ clipPath: "inset(0% 0% 100% 0%)" }}
+            animate={{
+              clipPath: "inset(0% 0% 0% 0%)",
+              transition: {
+                duration: MOTION_DURATIONS.slow,
+                ease: MOTION_EASINGS.expoOut,
+              },
+            }}
+            exit={{
+              clipPath: "inset(0% 0% 100% 0%)",
+              transition: {
+                duration: MOTION_DURATIONS.base,
+                ease: MOTION_EASINGS.expoOut,
+              },
+            }}
+            className="fixed inset-0 z-30 flex flex-col justify-between bg-[var(--bg-canvas)] px-6 pt-24 pb-10 text-[var(--fg-primary)] md:hidden"
           >
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Quick jump navigation"
-              initial={{ opacity: 0, y: -12, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.98 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#E2DFD7] bg-white text-[#141518] shadow-2xl"
-            >
-              <div className="flex items-center gap-2.5 border-b border-[#E2DFD7] px-4 py-3">
-                <Search className="h-4 w-4 text-[#52555E]" />
-                <input
-                  type="text"
-                  autoFocus
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Jump to Studio, Skill Tree, Arena, or any concept..."
-                  className="flex-1 bg-transparent text-sm text-[#141518] placeholder:text-[#5F626B] focus:outline-none"
-                />
-                {loadingConcepts && (
-                  <Loader2 className="h-4 w-4 animate-spin text-[#52555E]" />
-                )}
-                <button
-                  type="button"
-                  onClick={() => setPaletteOpen(false)}
-                  aria-label="Close quick jump"
-                  className="cursor-pointer rounded-md p-1 text-[#52555E] hover:bg-[#F1EFEA] hover:text-[#141518]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div className="max-h-80 overflow-y-auto p-2">
-                {filteredItems.length === 0 ? (
-                  <div className="px-3 py-6 text-center text-xs text-[#52555E]">
-                    No matching chapters or routes.
-                  </div>
-                ) : (
-                  filteredItems.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={`${item.href}-${item.label}`}
-                        type="button"
-                        onClick={() => {
-                          setPaletteOpen(false);
-                          setQuery("");
-                          router.push(item.href);
-                        }}
-                        className="flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition-colors hover:bg-[#F7F6F2]"
+            <nav aria-label="Mobile navigation" className="flex flex-col">
+              {[...NAV_ITEMS, { id: "profile" as const, label: "Profile", href: "/profile" }].map(
+                (item, idx) => {
+                  const isActive = currentActive === item.id;
+                  return (
+                    <motion.div
+                      key={item.id}
+                      initial={{ opacity: 0, y: 18 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: MOTION_DURATIONS.base,
+                        delay: 0.1 + idx * MOTION_STAGGERS.line,
+                        ease: MOTION_EASINGS.expoOut,
+                      }}
+                    >
+                      <Link
+                        href={item.href}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="flex min-h-[56px] items-baseline justify-between border-b border-[var(--border)] py-3 text-3xl font-medium tracking-[-0.03em]"
                       >
                         <span
-                          className={`flex items-center gap-2.5 font-semibold ${
-                            item.locked ? "text-[#5F626B]" : "text-[#141518]"
-                          }`}
+                          className={
+                            isActive
+                              ? "text-[var(--accent)]"
+                              : "text-[var(--fg-primary)]"
+                          }
                         >
-                          <Icon
-                            className={`h-4 w-4 ${
-                              item.locked ? "text-[#5F626B]" : "text-[#E04F33]"
-                            }`}
-                          />
                           {item.label}
                         </span>
-                        <span className="rounded border border-[#E2DFD7] bg-[#F7F6F2] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#52555E]">
-                          {item.tag}
+                        <span className="font-mono text-xs text-[var(--fg-muted)]">
+                          0{idx + 1}
                         </span>
-                      </button>
-                    );
-                  })
+                      </Link>
+                    </motion.div>
+                  );
+                },
+              )}
+            </nav>
+
+            <div className="space-y-4 border-t border-[var(--border)] pt-5">
+              <div className="flex items-center justify-between text-sm text-[var(--fg-secondary)]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setPaletteOpen(true);
+                  }}
+                  className="min-h-[44px] cursor-pointer"
+                >
+                  Search ⌘K
+                </button>
+                {displayUsername && (
+                  <span className="tabular-nums">
+                    @{displayUsername} · {displayElo ?? 1000} Elo
+                  </span>
                 )}
               </div>
-            </motion.div>
+
+              {displayUsername ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    clearActiveUser();
+                    router.push("/login");
+                  }}
+                  className="flex min-h-[48px] w-full cursor-pointer items-center justify-center border border-[var(--border-strong)] text-sm font-medium text-[var(--fg-primary)]"
+                >
+                  Sign out
+                </button>
+              ) : (
+                <Link
+                  href="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex min-h-[48px] w-full items-center justify-center bg-[var(--fg-primary)] text-sm font-medium text-[var(--bg-canvas)]"
+                >
+                  Enter Studio
+                </Link>
+              )}
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onFocusConceptSlug={onFocusConceptSlug}
+      />
     </>
   );
 }

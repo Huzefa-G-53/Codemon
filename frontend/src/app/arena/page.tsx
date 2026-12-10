@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Editor, { type OnMount } from "@monaco-editor/react";
@@ -21,15 +22,38 @@ import {
   Trophy,
   Users,
   X,
-  Zap,
 } from "lucide-react";
-import { DsaPracticeSection } from "@/components/arena/DsaPracticeSection";
+import { ArenaGeometry } from "@/components/arena/ArenaGeometry";
+import { CountdownOverlay } from "@/components/arena/CountdownOverlay";
 import { FifaConceptCard } from "@/components/arena/FifaConceptCard";
-import { RankedDuelArena } from "@/components/arena/RankedDuelArena";
-import { InViewReveal } from "@/components/primitives/InViewReveal";
-import { NumberTicker } from "@/components/primitives/NumberTicker";
-import { SlidingTabs } from "@/components/primitives/SlidingTabs";
+import { MOTION_EASINGS } from "@/components/motion/tokens";
+import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { AppNavbar } from "@/components/ui/AppNavbar";
+import { Modal } from "@/components/ui/Modal";
+import { ScrollFlow } from "@/components/motion/ScrollFlow";
+import { Button, EditorialLabel } from "@/components/ui/ds";
+import { Reveal } from "@/components/ui/Reveal";
+import {
+  ensureCodemonMonacoThemes,
+  getCodemonMonacoTheme,
+} from "@/lib/monacoTheme";
+import { useThemeStore } from "@/store/useThemeStore";
+
+const DsaPracticeSection = dynamic(
+  () =>
+    import("@/components/arena/DsaPracticeSection").then(
+      (m) => m.DsaPracticeSection,
+    ),
+  { ssr: false },
+);
+
+const RankedDuelArena = dynamic(
+  () =>
+    import("@/components/arena/RankedDuelArena").then(
+      (m) => m.RankedDuelArena,
+    ),
+  { ssr: false },
+);
 import {
   answerPvpChallenge,
   checkHealth,
@@ -143,19 +167,13 @@ function computeLoadoutSynergies(slugs: string[]): SynergyBonus[] {
 }
 
 function modifierPillClass(mod: string): string {
-  if (mod.includes("Specialty")) {
-    return "border-[#F59E0B]/50 bg-[#F59E0B]/15 text-[#FCD34D]";
+  if (mod.includes("Crit") || mod.includes("Specialty")) {
+    return "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]";
   }
-  if (mod.includes("Crit")) {
-    return "border-[#E04F33]/50 bg-[#E04F33]/20 text-[#FCA5A5]";
+  if (mod.includes("Clean Compile") || mod.includes("Memory Shield")) {
+    return "border-[var(--border-strong)] bg-[var(--bg-surface-2)] text-[var(--fg-primary)]";
   }
-  if (mod.includes("Clean Compile")) {
-    return "border-[#22C55E]/50 bg-[#22C55E]/15 text-[#86EFAC]";
-  }
-  if (mod.includes("Memory Shield")) {
-    return "border-[#60A5FA]/50 bg-[#1D4ED8]/25 text-[#BAE6FD]";
-  }
-  return "border-[#475569] bg-[#1E293B] text-[#E2E8F0]";
+  return "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--fg-secondary)]";
 }
 
 function savePvpSession(
@@ -264,6 +282,7 @@ function CodePatchModal({
 }: CodePatchModalProps) {
   const [confirmForfeitTurn, setConfirmForfeitTurn] = useState(false);
   const submitRef = useRef(onSubmit);
+  const themeMode = useThemeStore((s) => s.theme);
 
   useEffect(() => {
     submitRef.current = onSubmit;
@@ -276,7 +295,11 @@ function CodePatchModal({
   }, [confirmForfeitTurn]);
 
   const timerColor =
-    timeLeft > 15 ? "#60A5FA" : timeLeft > 7 ? "#F59E0B" : "#EF4444";
+    timeLeft > 15
+      ? "var(--text-primary)"
+      : timeLeft > 7
+        ? "var(--status-warn)"
+        : "var(--status-err)";
 
   const handleMount: OnMount = (editor, monaco) => {
     editor.addAction({
@@ -295,96 +318,128 @@ function CodePatchModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]"
     >
       <motion.div
         role="dialog"
         aria-modal="true"
         aria-label={`Code-Patch Challenge: ${title}`}
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        initial={{ opacity: 0, scale: 0.98, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.96, y: 12 }}
-        className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#272E42] bg-[#141822] text-white shadow-2xl"
+        exit={{ opacity: 0, scale: 0.98, y: 10 }}
+        transition={{ duration: 0.25, ease: MOTION_EASINGS.expoOut }}
+        className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
       >
+        {/* Top-Edge Depleting Timer Line */}
+        {!untimed && (
+          <div className="h-[2px] w-full shrink-0 bg-[var(--border)]">
+            <div
+              className="h-full origin-left transition-transform duration-150 linear"
+              style={{
+                transform: `scaleX(${Math.max(0, Math.min(1, timeLeft / Math.max(1, timeLimitSeconds)))})`,
+                backgroundColor: timeLeft <= 7 ? "var(--status-err)" : "var(--accent)",
+              }}
+            />
+          </div>
+        )}
+
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#272E42] px-6 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-6 py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className="font-mono text-[10px] font-bold uppercase tracking-wider"
+                className="font-mono text-xs uppercase tracking-[0.12em]"
                 style={{ color: accentColor }}
               >
-                {headerLabel}
+                — {headerLabel}
               </span>
-              <span className="rounded bg-[#0C0E14] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#94A3B8]">
+              <span className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-xs uppercase text-[var(--text-muted)]">
                 {ARENA_LANG_LABELS[language] ?? language}
               </span>
             </div>
-            <h3 className="mt-1 text-base font-extrabold text-white">
+            <h3 className="mt-1 font-display text-lg font-medium tracking-[-0.02em] text-[var(--text-primary)]">
               {title}
             </h3>
-            <p className="mt-0.5 text-xs leading-relaxed text-[#CBD5E1]">
+            <p className="mt-0.5 text-sm leading-relaxed text-[var(--text-secondary)]">
               {prompt}
             </p>
           </div>
 
           <div className="flex shrink-0 items-center gap-3">
-            <div
-              className="flex items-center gap-1.5 font-mono text-lg font-black tabular-nums"
-              style={{ color: untimed ? "#60A5FA" : timerColor }}
-            >
-              <Clock className="h-4 w-4" />
-              {untimed ? "Untimed" : `${timeLeft.toFixed(1)}s`}
+            <div className="relative flex h-12 w-12 items-center justify-center">
+              <svg className="h-12 w-12 -rotate-90" viewBox="0 0 48 48">
+                <circle
+                  cx="24"
+                  cy="24"
+                  r="20"
+                  fill="none"
+                  stroke="var(--border)"
+                  strokeWidth="2.5"
+                />
+                <circle
+                  cx="24"
+                  cy="24"
+                  r="20"
+                  fill="none"
+                  stroke={untimed ? "var(--accent)" : timerColor}
+                  strokeWidth="2.5"
+                  strokeDasharray={2 * Math.PI * 20}
+                  strokeDashoffset={
+                    untimed
+                      ? 0
+                      : (1 -
+                          Math.max(
+                            0,
+                            timeLeft / Math.max(1, timeLimitSeconds),
+                          )) *
+                        (2 * Math.PI * 20)
+                  }
+                />
+              </svg>
+              <span
+                className="absolute font-mono text-xs tabular-nums"
+                style={{ color: untimed ? "var(--accent)" : timerColor }}
+              >
+                {untimed ? "∞" : `${Math.ceil(timeLeft)}s`}
+              </span>
             </div>
             <button
               type="button"
               onClick={onMinimize}
               aria-label="Minimize challenge modal"
-              className="cursor-pointer rounded-lg border border-[#272E42] bg-[#0C0E14] p-1.5 text-[#94A3B8] hover:text-white"
+              className="cursor-pointer rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        {/* Countdown Progress Bar */}
-        {!untimed && (
-          <div className="h-1.5 w-full shrink-0 bg-[#0C0E14]">
-            <div
-              className="h-full transition-all duration-100"
-              style={{
-                width: `${Math.max(0, (timeLeft / Math.max(1, timeLimitSeconds)) * 100)}%`,
-                backgroundColor: timerColor,
-              }}
-            />
-          </div>
-        )}
-
         {/* Sample Input -> Expected Output Strip */}
-        <div className="grid shrink-0 grid-cols-1 gap-2 border-b border-[#272E42] bg-[#0C0E14] px-6 py-2.5 font-mono text-[11px] sm:grid-cols-2">
+        <div className="grid shrink-0 grid-cols-1 gap-2 border-b border-[var(--border)] bg-[var(--bg-canvas)] px-6 py-2.5 font-mono text-[13.5px] sm:grid-cols-2">
           <div className="flex items-start gap-2">
-            <span className="shrink-0 font-bold uppercase tracking-wider text-[#94A3B8]">
-              Sample Input:
+            <span className="shrink-0 uppercase tracking-[0.08em] text-[var(--text-muted)]">
+              Input:
             </span>
-            <span className="break-all text-[#E2E8F0]">
+            <span className="break-all text-[var(--text-primary)]">
               {sampleInput.trim() ? JSON.stringify(sampleInput.trim()) : "(none)"}
             </span>
           </div>
           <div className="flex items-start gap-2">
-            <span className="shrink-0 font-bold uppercase tracking-wider text-[#4ADE80]">
-              Expected Output:
+            <span className="shrink-0 uppercase tracking-[0.08em] text-[var(--status-ok)]">
+              Expected:
             </span>
-            <span className="break-all font-semibold text-[#BBF7D0]">
+            <span className="break-all text-[var(--status-ok)]">
               {JSON.stringify(expectedOutput.trim())}
             </span>
           </div>
         </div>
 
         {/* Embedded Monaco Code-Patch Island */}
-        <div className="min-h-[260px] flex-1 bg-[#16181D]">
+        <div className="min-h-[260px] flex-1 bg-[var(--bg-code)]">
           <Editor
             height="280px"
-            theme="vs-dark"
+            theme={getCodemonMonacoTheme(themeMode)}
+            beforeMount={ensureCodemonMonacoThemes}
             language={ARENA_MONACO_LANG[language] ?? language}
             value={code}
             onChange={(v) => onChangeCode(v ?? "")}
@@ -392,7 +447,7 @@ function CodePatchModal({
             options={{
               lineNumbers: "on",
               minimap: { enabled: false },
-              fontSize: 13,
+              fontSize: 14.5,
               automaticLayout: true,
               scrollBeyondLastLine: false,
               tabSize: language === "python" ? 4 : 2,
@@ -402,13 +457,13 @@ function CodePatchModal({
         </div>
 
         {/* Action Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#272E42] bg-[#141822] px-6 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] bg-[var(--bg-surface)] px-6 py-3.5">
           <div className="flex items-center gap-2">
             <button
               type="button"
               disabled={busy}
               onClick={onResetCode}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#272E42] bg-[#0C0E14] px-3 py-2 text-xs font-semibold text-[#CBD5E1] transition-colors hover:border-[#475569] hover:text-white disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[13px] uppercase tracking-[0.06em] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset Code
@@ -425,10 +480,10 @@ function CodePatchModal({
                 setConfirmForfeitTurn(false);
                 onForfeitTurn();
               }}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border px-3 py-2 font-mono text-[13px] uppercase tracking-[0.06em] transition-colors disabled:opacity-50 ${
                 confirmForfeitTurn
-                  ? "border-[#EF4444] bg-[#7F1D1D] text-white"
-                  : "border-[#272E42] bg-[#0C0E14] text-[#94A3B8] hover:text-[#FECACA]"
+                  ? "border-[var(--status-err)] bg-[var(--status-err)] text-[var(--bg-canvas)]"
+                  : "border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--text-muted)] hover:text-[var(--status-err)]"
               }`}
             >
               <Flag className="h-3.5 w-3.5" />
@@ -440,7 +495,7 @@ function CodePatchModal({
             type="button"
             disabled={busy || !code.trim()}
             onClick={onSubmit}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#E04F33] px-5 py-2.5 text-xs font-extrabold text-white transition-colors hover:bg-[#C94126] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-[2px] bg-[var(--accent)] px-5 py-2.5 font-mono text-xs uppercase tracking-[0.08em] text-[var(--bg-canvas)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -448,7 +503,7 @@ function CodePatchModal({
               <Terminal className="h-4 w-4" />
             )}
             Compile &amp; Strike
-            <kbd className="rounded bg-black/25 px-1.5 py-0.5 font-mono text-[10px]">
+            <kbd className="rounded-[2px] border border-current/25 px-1.5 py-0.5 font-mono text-xs">
               ⌘↵
             </kbd>
           </button>
@@ -495,6 +550,9 @@ export default function BossArenaPage() {
   const [confirmLeavePvp, setConfirmLeavePvp] = useState(false);
   const [pvpModalDismissed, setPvpModalDismissed] = useState(false);
   const [selectedLoadout, setSelectedLoadout] = useState<string[]>([]);
+  const [loadoutModalOpen, setLoadoutModalOpen] = useState(false);
+  const [deckModalOpen, setDeckModalOpen] = useState(false);
+  const [rulesModalOpen, setRulesModalOpen] = useState(false);
   const [opponentStatus, setOpponentStatus] = useState<PvpSeatStatus | null>(
     null,
   );
@@ -726,10 +784,10 @@ export default function BossArenaPage() {
     return () => window.clearInterval(interval);
   }, [pvpRoom, refreshLobby, updatePvpCode]);
 
-  // Auto-clear 2-step destructive confirmations after 3s
+  // Auto-clear 2-step destructive confirmations after 5s
   useEffect(() => {
     if (!confirmForfeit) return;
-    const t = window.setTimeout(() => setConfirmForfeit(false), 3000);
+    const t = window.setTimeout(() => setConfirmForfeit(false), 5000);
     return () => window.clearTimeout(t);
   }, [confirmForfeit]);
 
@@ -1112,79 +1170,76 @@ export default function BossArenaPage() {
       (pvpSeat === "guest" && pvpRoom.status === "LOSS"));
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#0C0E14] text-[#F8FAFC]">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(224,79,51,0.14),transparent_48%),radial-gradient(circle_at_85%_20%,rgba(245,158,11,0.08),transparent_40%)]"
-      />
-
+    <div className="relative min-h-screen overflow-x-hidden bg-[var(--bg-canvas)] pb-20 text-[var(--fg-primary)] md:pb-12">
       <AppNavbar
         sandboxReady={sandboxReady}
         username={lobby?.username ?? null}
         eloRating={lobby?.elo_rating ?? null}
       />
 
-      <main className="relative z-10 mx-auto max-w-[1220px] px-4 py-8 sm:px-6">
+      <main className="relative z-10 mx-auto max-w-[1440px] px-4 pt-24 pb-12 sm:px-8 lg:px-12">
         {errorBanner && (
           <div
             role="alert"
-            className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-[#EF4444]/40 bg-[#450A0A]/70 px-4 py-3 text-xs text-[#FECACA]"
+            className="mb-6 flex items-center justify-between gap-3 rounded-[2px] border border-[var(--status-err)]/50 bg-[var(--status-err)]/10 px-4 py-3 font-mono text-xs text-[var(--status-err)]"
           >
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-[#F87171]" />
+              <AlertTriangle className="h-4 w-4 shrink-0" />
               <span>{errorBanner}</span>
             </div>
             <button
               type="button"
               onClick={() => setErrorBanner(null)}
               aria-label="Dismiss alert"
-              className="cursor-pointer rounded border border-[#EF4444]/40 bg-[#0C0E14] px-2 py-0.5 text-[11px] font-semibold text-[#FECACA]"
+              className="cursor-pointer rounded-[2px] border border-[var(--status-err)]/40 bg-[var(--bg-canvas)] px-2 py-0.5 text-[13px]"
             >
               Dismiss
             </button>
           </div>
         )}
 
-        {/* ================================================================
-            STAGE 1: DARK OBSIDIAN ARENA LOBBY
-            ================================================================ */}
+        {/* STAGE 1: ARENA LOBBY */}
         {!battle && !pvpRoom ? (
           <>
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-              <div className="inline-flex rounded-2xl border border-[#272E42] bg-[#141822] p-1">
-                <button
-                  type="button"
-                  onClick={() => setArenaSection("duels")}
-                  className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
-                    arenaSection === "duels"
-                      ? "bg-[#E04F33] text-white"
-                      : "text-[#94A3B8] hover:text-white"
-                  }`}
-                >
-                  <Swords className="h-3.5 w-3.5" />
-                  Duels &amp; Bosses
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setArenaSection("dsa")}
-                  className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
-                    arenaSection === "dsa"
-                      ? "bg-[#15803D] text-white"
-                      : "text-[#94A3B8] hover:text-white"
-                  }`}
-                >
-                  <Terminal className="h-3.5 w-3.5" />
-                  DSA Practice
-                  <span className="rounded-full bg-black/25 px-2 py-0.5 font-mono text-[10px]">
-                    250
-                  </span>
-                </button>
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] pb-4">
+              <div className="flex items-center gap-6">
+                {(
+                  [
+                    { id: "duels", label: "01 · Duels & Bosses" },
+                    { id: "dsa", label: "02 · DSA Practice (250)" },
+                  ] as const
+                ).map((item) => {
+                  const active = arenaSection === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setArenaSection(item.id)}
+                      className={`relative cursor-pointer pb-2 text-xs font-medium transition-colors ${
+                        active
+                          ? "text-[var(--fg-primary)]"
+                          : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                      }`}
+                    >
+                      {item.label}
+                      {active && (
+                        <motion.span
+                          layoutId="arena-section-line"
+                          className="absolute right-0 -bottom-[17px] left-0 h-[2px] bg-[var(--accent)]"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
               {lobby && (
-                <div className="flex items-center gap-2 rounded-xl border border-[#272E42] bg-[#141822] px-3.5 py-2 font-mono text-xs text-[#94A3B8]">
-                  <Trophy className="h-3.5 w-3.5 text-[#F59E0B]" />
-                  <span>Live Elo:</span>
-                  <span className="font-extrabold text-white">{lobby.elo_rating}</span>
+                <div className="flex items-center gap-3 text-xs tabular-nums">
+                  <span className="font-medium text-[var(--fg-secondary)]">
+                    Live Elo
+                  </span>
+                  <span className="text-base font-medium text-[var(--accent)]">
+                    {lobby.elo_rating}
+                  </span>
                 </div>
               )}
             </div>
@@ -1196,131 +1251,133 @@ export default function BossArenaPage() {
               />
             ) : (
               <>
-                <InViewReveal>
-              <section className="rounded-3xl border border-[#272E42] bg-[#141822]/90 p-6 shadow-2xl sm:p-8">
-                <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
-                  <div>
-                    <div className="inline-flex items-center gap-2 rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-widest text-[#F59E0B]">
-                      <Sparkles className="h-3 w-3" />
-                      Sandbox-Graded Code-Patch Arena
+                <Reveal>
+                  <section className="relative overflow-hidden rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-6 sm:p-8">
+                    <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+                      <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+                        <ArenaGeometry
+                          seed="arena-combat-core"
+                          variant="boss"
+                          active
+                          className="h-20 w-20 shrink-0 text-[var(--fg-primary)] sm:h-24 sm:w-24"
+                        />
+                        <div>
+                          <EditorialLabel>Arena</EditorialLabel>
+                          <h1 className="mt-2 text-[clamp(2rem,4.4vw,3.8rem)] font-medium leading-[0.98] tracking-[-0.04em] text-[var(--fg-primary)]">
+                            Patch under the clock.
+                          </h1>
+                          <p className="mt-2 text-sm text-[var(--fg-secondary)]">
+                            {untimedMode ? "Untimed pace" : "45s / turn"} · +14 to +28 Elo on win
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Rating */}
+                      <div className="shrink-0 border-l border-[var(--border)] pl-6 lg:text-right">
+                        <div className="text-xs font-medium text-[var(--fg-secondary)]">
+                          Current Rating
+                        </div>
+                        <div className="mt-1 text-[clamp(2.4rem,4vw,3.6rem)] font-medium leading-none tracking-[-0.04em] tabular-nums text-[var(--fg-primary)]">
+                          {lobby ? (
+                            <AnimatedNumber value={lobby.elo_rating} />
+                          ) : (
+                            "—"
+                          )}
+                        </div>
+                        <div className="mt-2 text-xs font-medium text-[var(--fg-secondary)]">
+                          {lobby?.deck.length ?? 0} Cards · {lobby?.bosses.length ?? 0} Bosses
+                        </div>
+                      </div>
                     </div>
-                    <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-                      Patch Live Bugs to Deal Damage
-                    </h1>
-                    <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#94A3B8]">
-                      Your BKT mastery powers your FIFA Concept Cards. Draw a
-                      card, fix real C17 &amp; Python bugs in Monaco, and
-                      trigger Specialty Counters, Speed Crits, Clean Compile
-                      bonuses, and Memory Shields.
-                    </p>
 
-                    <div className="mt-5 flex flex-wrap items-center gap-3">
-                      <SlidingTabs<ArenaMode>
-                        layoutId="arena-mode-tabs"
-                        activeId={arenaMode}
-                        onChange={(m) => {
-                          setArenaMode(m);
-                          if (m !== "boss") setUntimedMode(false);
-                        }}
-                        className="border-[#272E42] bg-[#0C0E14]"
-                        items={[
-                          {
-                            id: "ranked",
-                            label: "Ranked 3-Round Duel",
-                            activeTextClass: "text-[#38BDF8]",
-                          },
-                          {
-                            id: "boss",
-                            label: "Boss Raid",
-                            activeTextClass: "text-[#F59E0B]",
-                          },
-                          {
-                            id: "pvp",
-                            label: "1v1 Friend Duel",
-                            activeTextClass: "text-[#60A5FA]",
-                          },
-                          {
-                            id: "blitz",
-                            label: "Speed Patch Blitz",
-                            activeTextClass: "text-[#E04F33]",
-                          },
-                          {
-                            id: "leaderboard",
-                            label: "Leaderboard",
-                            activeTextClass: "text-[#F59E0B]",
-                          },
-                        ]}
-                      />
+                    {/* Hairline Mode Selector + Popup Triggers */}
+                    <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border)] pt-5">
+                      <div className="flex flex-wrap items-center gap-6">
+                        {(
+                          [
+                            { id: "ranked", label: "Ranked Duel" },
+                            { id: "boss", label: "Boss Raid" },
+                            { id: "pvp", label: "1v1 Friend" },
+                            { id: "blitz", label: "Speed Blitz" },
+                            { id: "leaderboard", label: "Standings" },
+                          ] as const
+                        ).map((tab) => {
+                          const isCurrent = arenaMode === tab.id;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => {
+                                setArenaMode(tab.id);
+                                if (tab.id !== "boss") setUntimedMode(false);
+                              }}
+                              className={`relative cursor-pointer pb-1.5 text-xs font-medium transition-colors ${
+                                isCurrent
+                                  ? "text-[var(--accent)]"
+                                  : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                              }`}
+                            >
+                              {tab.label}
+                              {isCurrent && (
+                                <motion.span
+                                  layoutId="arena-mode-line"
+                                  className="absolute right-0 bottom-0 left-0 h-[1.5px] bg-[var(--accent)]"
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
 
-                      {arenaMode === "boss" ? (
-                        <button
-                          type="button"
-                          aria-pressed={untimedMode}
-                          onClick={() => setUntimedMode((prev) => !prev)}
-                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
-                            untimedMode
-                              ? "border-[#60A5FA] bg-[#1D4ED8]/20 text-[#93C5FD]"
-                              : "border-[#272E42] bg-[#0C0E14] text-[#94A3B8] hover:text-white"
-                          }`}
-                        >
-                          <Clock className="h-3.5 w-3.5" />
-                          {untimedMode
-                            ? "Untimed Study Pace: ON"
-                            : "45s Code-Patch Clock"}
-                        </button>
-                      ) : arenaMode === "leaderboard" ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-3 py-2 font-mono text-[11px] font-semibold text-[#F59E0B]">
-                          <Trophy className="h-3.5 w-3.5" />
-                          Live Elo &amp; Mastery Standings
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#272E42] bg-[#0C0E14] px-3 py-2 font-mono text-[11px] text-[#94A3B8]">
-                          <Zap className="h-3.5 w-3.5 text-[#F59E0B]" />
-                          45s Live Patch Clock Locked
-                        </span>
+                        {arenaMode === "boss" && (
+                          <button
+                            type="button"
+                            aria-pressed={untimedMode}
+                            onClick={() => setUntimedMode((prev) => !prev)}
+                            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border px-3 py-1 text-xs font-medium transition-colors ${
+                              untimedMode
+                                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                                : "border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                            }`}
+                          >
+                            <Clock className="h-3 w-3" />
+                            {untimedMode ? "Untimed: ON" : "45s Clock"}
+                          </button>
+                        )}
+                      </div>
+
+                      {lobby && (
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setLoadoutModalOpen(true)}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--accent)]"
+                          >
+                            <span>Loadout ({selectedLoadout.length}/3)</span>
+                            {activeLoadoutSynergies.length > 0 && (
+                              <span className="text-[var(--accent)]">
+                                · {activeLoadoutSynergies.length} Synergy
+                              </span>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeckModalOpen(true)}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--fg-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
+                          >
+                            Concept Deck ({lobby.deck.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRulesModalOpen(true)}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--fg-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
+                          >
+                            Rules
+                          </button>
+                        </div>
                       )}
                     </div>
-                  </div>
-
-                  {/* Elo & Deck Metrics */}
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="rounded-2xl border border-[#272E42] bg-[#0C0E14] px-5 py-3.5">
-                      <div className="flex items-center gap-1.5 font-mono text-[11px] font-medium text-[#94A3B8]">
-                        <Trophy className="h-3.5 w-3.5 text-[#F59E0B]" />
-                        Elo Rating
-                      </div>
-                      <div className="mt-1">
-                        {lobby ? (
-                          <NumberTicker
-                            value={lobby.elo_rating}
-                            className="text-2xl font-black text-white"
-                          />
-                        ) : (
-                          <div className="h-7 w-16 animate-pulse rounded bg-[#272E42]" />
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="rounded-2xl border border-[#272E42] bg-[#0C0E14] px-5 py-3.5">
-                      <div className="flex items-center gap-1.5 font-mono text-[11px] font-medium text-[#94A3B8]">
-                        <Swords className="h-3.5 w-3.5 text-[#E04F33]" />
-                        Concept Deck
-                      </div>
-                      <div className="mt-1">
-                        {lobby ? (
-                          <NumberTicker
-                            value={lobby.deck.length}
-                            className="text-2xl font-black text-white"
-                          />
-                        ) : (
-                          <div className="h-7 w-10 animate-pulse rounded bg-[#272E42]" />
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </section>
-            </InViewReveal>
+                  </section>
+                </Reveal>
 
             {arenaMode === "ranked" ? (
               <RankedDuelArena
@@ -1328,17 +1385,17 @@ export default function BossArenaPage() {
                 onRefreshLobby={refreshLobby}
               />
             ) : arenaMode === "leaderboard" ? (
-              <section className="mt-10 rounded-3xl border border-[#272E42] bg-[#141822]/90 p-6 shadow-2xl sm:p-8">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#272E42] pb-4">
+              <section className="mt-8 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-6 sm:p-8">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
                   <div>
-                    <div className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#F59E0B]">
+                    <div className="text-xs font-medium text-[var(--accent)]">
                       Arena Standings · Top 10
                     </div>
-                    <h2 className="mt-1 text-xl font-extrabold text-white">
+                    <h2 className="mt-1 text-2xl font-medium tracking-[-0.02em] text-[var(--fg-primary)]">
                       Elo &amp; Mastery Leaderboard
                     </h2>
                   </div>
-                  <span className="font-mono text-xs text-[#94A3B8]">
+                  <span className="text-xs text-[var(--fg-secondary)]">
                     Ranked by Live Elo Rating
                   </span>
                 </div>
@@ -1346,78 +1403,70 @@ export default function BossArenaPage() {
                 {loading && !leaderboard ? (
                   <div className="mt-5 space-y-2.5">
                     {Array.from({ length: 4 }).map((_, i) => (
-                      <div
-                        key={i}
-                        className="h-14 animate-pulse rounded-xl border border-[#272E42] bg-[#0C0E14]"
-                      />
+                      <div key={i} className="codemon-skeleton h-14" />
                     ))}
                   </div>
                 ) : !leaderboard || leaderboard.length === 0 ? (
-                  <div className="mt-6 rounded-2xl border border-[#272E42] bg-[#0C0E14] p-6 text-center text-sm text-[#94A3B8]">
-                    No ranked learners found yet. Complete a Boss Raid to claim
-                    #1!
+                  <div className="mt-6 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] p-6 text-center text-xs text-[var(--fg-secondary)]">
+                    No ranked learners found yet. Complete a Boss Raid to claim #1.
                   </div>
                 ) : (
-                  <div className="mt-5 space-y-2.5">
+                  <div className="mt-5 divide-y divide-[var(--border)] border border-[var(--border)]">
                     {leaderboard.map((entry) => {
                       const isCurrentUser =
                         lobby?.username !== undefined &&
                         entry.username === lobby.username;
-                      const rankBadgeClass =
-                        entry.rank === 1
-                          ? "border-[#F59E0B]/50 bg-[#F59E0B]/15 text-[#F59E0B]"
-                          : entry.rank === 2
-                            ? "border-[#94A3B8]/50 bg-[#94A3B8]/15 text-[#E2E8F0]"
-                            : entry.rank === 3
-                              ? "border-[#D97706]/50 bg-[#D97706]/15 text-[#FDBA74]"
-                              : "border-[#272E42] bg-[#141822] text-[#94A3B8]";
 
                       return (
                         <div
                           key={entry.user_id}
-                          className={`flex flex-wrap items-center justify-between gap-4 rounded-2xl border px-4 py-3.5 transition-colors ${
+                          className={`editorial-row flex flex-wrap items-center justify-between gap-4 px-5 py-4 ${
                             isCurrentUser
-                              ? "border-[#F59E0B]/70 bg-[#F59E0B]/10"
-                              : "border-[#272E42] bg-[#0C0E14]"
+                              ? "bg-[var(--accent-soft)]"
+                              : "bg-[var(--bg-canvas)]"
                           }`}
                         >
                           <div className="flex items-center gap-3.5">
                             <span
-                              className={`inline-flex h-8 w-10 items-center justify-center rounded-lg border font-mono text-xs font-extrabold tabular-nums ${rankBadgeClass}`}
+                              className={`inline-flex h-8 w-10 items-center justify-center rounded-[2px] border text-xs font-medium tabular-nums ${
+                                entry.rank === 1
+                                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                                  : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--fg-secondary)]"
+                              }`}
                             >
                               #{entry.rank}
                             </span>
                             <div>
                               <div className="flex items-center gap-2">
-                                <span className="font-mono text-sm font-bold text-white">
+                                <span className="text-sm font-medium text-[var(--fg-primary)]">
                                   @{entry.username}
                                 </span>
                                 {isCurrentUser && (
-                                  <span className="rounded-full bg-[#F59E0B] px-2 py-0.5 font-mono text-[10px] font-black text-[#0C0E14]">
-                                    YOU
+                                  <span className="rounded-[2px] bg-[var(--accent)] px-1.5 py-0.5 text-xs font-medium text-[var(--accent-fg)]">
+                                    You
                                   </span>
                                 )}
                               </div>
-                              <div className="mt-0.5 font-mono text-[11px] text-[#94A3B8]">
+                              <div className="mt-0.5 text-xs text-[var(--fg-secondary)]">
                                 {entry.mastered_concepts}/6 mastered concepts
                               </div>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-6 font-mono tabular-nums">
+                          <div className="flex items-center gap-6 tabular-nums">
                             <div className="text-right">
-                              <div className="text-[10px] uppercase tracking-wider text-[#94A3B8]">
+                              <div className="text-xs text-[var(--fg-muted)]">
                                 Wins
                               </div>
-                              <div className="text-sm font-bold text-[#4ADE80]">
+                              <div className="text-sm font-medium text-[var(--fg-primary)]">
                                 {entry.total_wins}W / {entry.total_matches}M
                               </div>
                             </div>
                             <div className="text-right">
-                              <div className="text-[10px] uppercase tracking-wider text-[#94A3B8]">
+                              <div className="text-xs text-[var(--fg-muted)]">
                                 Elo
                               </div>
-                              <div className="text-lg font-black text-white">
+                              <div className="text-lg font-medium text-[var(--fg-primary)]">
                                 {entry.elo_rating}
                               </div>
                             </div>
@@ -1430,335 +1479,360 @@ export default function BossArenaPage() {
               </section>
             ) : (
               <>
-                {/* 3-Card Battle Loadout & Domain Synergy Strip */}
-                {lobby && lobby.deck.length > 0 && (
-                  <section className="mt-8 rounded-2xl border border-[#272E42] bg-[#141822] p-5">
+                {arenaMode !== "pvp" ? (
+                  <section className="mt-8">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#94A3B8]">
-                          3-Card Battle Loadout ({selectedLoadout.length}/3)
-                        </span>
-                        <p className="mt-0.5 text-xs text-[#94A3B8]">
-                          Toggle up to 3 unlocked cards to activate Domain
-                          Synergies for Boss Raids and 1v1 Duels.
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {activeLoadoutSynergies.length > 0 ? (
-                          activeLoadoutSynergies.map((syn) => (
-                            <span
-                              key={syn.id}
-                              title={syn.description}
-                              className="inline-flex items-center gap-1 rounded-full border border-[#F59E0B]/50 bg-[#F59E0B]/15 px-2.5 py-1 font-mono text-[10px] font-bold text-[#FCD34D]"
-                            >
-                              <Sparkles className="h-3 w-3" />
-                              {syn.name}
-                            </span>
-                          ))
-                        ) : (
-                          <span className="rounded-full border border-[#272E42] bg-[#0C0E14] px-2.5 py-1 font-mono text-[10px] text-[#64748B]">
-                            No Synergy Active
-                          </span>
-                        )}
-                      </div>
+                      <h2 className="text-base font-medium text-[var(--fg-primary)]">
+                        Select Boss Encounter
+                      </h2>
+                      <span className="text-sm text-[var(--fg-secondary)]">
+                        {arenaMode === "blitz"
+                          ? "Speed Patch Blitz: 45s turns · Fast patches trigger 1.35x Speed Crits"
+                          : "Counter Boss Specialty for 1.3x Bonus Damage"}
+                      </span>
                     </div>
 
-                    <div className="mt-3.5 flex flex-wrap gap-2">
-                      {lobby.deck.map((card) => {
-                        const active = selectedLoadout.includes(card.slug);
-                        return (
-                          <button
-                            key={card.slug}
-                            type="button"
-                            onClick={() => toggleLoadoutCard(card.slug)}
-                            className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all ${
-                              active
-                                ? "border-[#60A5FA] bg-[#1D4ED8]/25 text-white shadow-sm"
-                                : "border-[#272E42] bg-[#0C0E14] text-[#94A3B8] hover:border-[#475569] hover:text-white"
-                            }`}
+                    {loading ? (
+                      <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-3">
+                        {Array.from({ length: 3 }).map((_, i) => (
+                          <div key={i} className="codemon-skeleton h-64" />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-3">
+                        {lobby?.bosses.map((boss, idx) => (
+                          <ScrollFlow
+                            key={boss.slug}
+                            variant={idx === 1 ? "column-down" : "column-up"}
+                            intensity={0.45}
                           >
-                            <span
-                              className={`h-2 w-2 rounded-full ${
-                                active ? "bg-[#60A5FA]" : "bg-[#334155]"
-                              }`}
-                            />
-                            <span>{card.title}</span>
-                            <span className="font-mono text-[10px] opacity-80">
-                              OVR {card.ovr}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                            <Reveal delay={idx * 0.06}>
+                              <div className="group flex h-full flex-col justify-between rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-7 transition-colors hover:border-[var(--accent)]">
+                                <div>
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-sm font-medium text-[var(--accent)]">
+                                      Tier 0{boss.tier}
+                                    </span>
+                                    <span className="text-sm font-medium tabular-nums text-[var(--fg-secondary)]">
+                                      Elo {boss.boss_elo}
+                                    </span>
+                                  </div>
 
-                    {activeLoadoutSynergies.length > 0 && (
-                      <div className="mt-3 flex flex-wrap gap-3 border-t border-[#272E42] pt-2.5 text-[11px] text-[#CBD5E1]">
-                        {activeLoadoutSynergies.map((syn) => (
-                          <span key={syn.id}>
-                            <strong className="text-[#FCD34D]">
-                              {syn.name}:
-                            </strong>{" "}
-                            {syn.description}
-                          </span>
+                                  <div className="my-4 flex items-center justify-center border-y border-[var(--border)] py-3">
+                                    <ArenaGeometry
+                                      seed={boss.slug}
+                                      variant="boss"
+                                      active
+                                      className="h-24 w-24 text-[var(--fg-primary)]"
+                                    />
+                                  </div>
+
+                                  <h3 className="text-xl font-medium tracking-[-0.02em] text-[var(--fg-primary)]">
+                                    {boss.name}
+                                  </h3>
+                                  <p className="mt-2 text-sm leading-relaxed text-[var(--fg-secondary)]">
+                                    {boss.description}
+                                  </p>
+                                  <div className="mt-3 inline-flex items-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-0.5 text-sm text-[var(--fg-secondary)]">
+                                    Weak to: {boss.specialty.replace(/_/g, " ")}
+                                  </div>
+                                </div>
+
+                                <div className="mt-6 space-y-3 border-t border-[var(--border)] pt-4">
+                                  <div className="flex items-center justify-between text-sm font-medium tabular-nums text-[var(--fg-secondary)]">
+                                    <span className="inline-flex items-center gap-1">
+                                      <Shield className="h-3.5 w-3.5 text-[var(--fg-primary)]" />
+                                      {boss.max_hp} HP
+                                    </span>
+                                    <span className="inline-flex items-center gap-1">
+                                      <Flame className="h-3.5 w-3.5 text-[var(--accent)]" />
+                                      {boss.attack_power} ATK
+                                    </span>
+                                  </div>
+
+                                  <Button
+                                    type="button"
+                                    variant="primary"
+                                    size="md"
+                                    disabled={busyAction}
+                                    onClick={() => void handleStartBattle(boss.slug)}
+                                    className="w-full"
+                                  >
+                                    Enter Arena →
+                                  </Button>
+                                </div>
+                              </div>
+                            </Reveal>
+                          </ScrollFlow>
                         ))}
                       </div>
                     )}
                   </section>
-                )}
-
-                {arenaMode !== "pvp" ? (
-                  <section className="mt-8">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-mono text-xs font-bold uppercase tracking-widest text-[#94A3B8]">
-                    Select Boss Altar
-                  </h2>
-                  <span className="font-mono text-xs text-[#94A3B8]">
-                    {arenaMode === "blitz"
-                      ? "Speed Patch Blitz: 45s turns · Fast patches trigger 1.35x Speed Crits"
-                      : "Counter Boss Specialty for 1.3x Bonus Damage"}
-                  </span>
-                </div>
-
-                {loading ? (
-                  <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-3">
-                    {Array.from({ length: 3 }).map((_, i) => (
-                      <div
-                        key={i}
-                        className="h-60 animate-pulse rounded-2xl border border-[#272E42] bg-[#141822]"
-                      />
-                    ))}
-                  </div>
                 ) : (
-                  <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-3">
-                    {lobby?.bosses.map((boss, idx) => (
-                      <InViewReveal key={boss.slug} delay={idx * 0.06}>
-                        <div className="group flex h-full flex-col justify-between rounded-2xl border border-[#272E42] bg-gradient-to-b from-[#1B2130] to-[#141822] p-6 transition-all hover:-translate-y-1 hover:border-[#E04F33]/70">
-                          <div>
-                            <div className="flex items-center justify-between">
-                              <span className="rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#F59E0B]">
-                                TIER {boss.tier} BOSS
-                              </span>
-                              <span className="font-mono text-xs font-bold text-[#CBD5E1]">
-                                Elo {boss.boss_elo}
-                              </span>
-                            </div>
+                  /* 1v1 Friend Room Lobby */
+                  <section className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+                    <div className="flex flex-col justify-between rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-6">
+                      <div>
+                        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)]">
+                          <Users className="h-3.5 w-3.5" />
+                          Host a Duel
+                        </div>
+                        <h2 className="mt-3 text-2xl font-medium tracking-[-0.02em] text-[var(--fg-primary)]">
+                          Create 1v1 Friend Room
+                        </h2>
+                        <p className="mt-2 text-sm leading-relaxed text-[var(--fg-secondary)]">
+                          Creates a 6-character duel room with alternating 45s code-patch rounds.
+                        </p>
+                      </div>
 
-                            <h3 className="mt-3 text-xl font-extrabold tracking-tight text-white">
-                              {boss.name}
-                            </h3>
-                            <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">
-                              {boss.description}
-                            </p>
-                            <div className="mt-3 inline-flex items-center rounded-md border border-[#E04F33]/30 bg-[#E04F33]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#FCA5A5]">
-                              Weak to: {boss.specialty.replace(/_/g, " ")}
-                            </div>
+                      <button
+                        type="button"
+                        disabled={busyAction || loading}
+                        onClick={() => void handleCreatePvpRoom()}
+                        className="mt-6 inline-flex cursor-pointer items-center justify-center gap-2 rounded-[2px] bg-[var(--accent)] px-5 py-3 text-sm font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {busyAction ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Users className="h-4 w-4" />
+                        )}
+                        Create Duel Room
+                      </button>
+                    </div>
+
+                    <div className="flex flex-col justify-between rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-6">
+                      <div>
+                        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--fg-primary)]">
+                          <Swords className="h-3.5 w-3.5 text-[var(--accent)]" />
+                          Join a Duel
+                        </div>
+                        <h2 className="mt-3 text-2xl font-medium tracking-[-0.02em] text-[var(--fg-primary)]">
+                          Enter Friend Room Code
+                        </h2>
+
+                        <div className="mt-4 space-y-3">
+                          <div>
+                            <label
+                              htmlFor="pvp-room-code-input"
+                              className="block text-xs font-medium text-[var(--fg-secondary)]"
+                            >
+                              Room Code
+                            </label>
+                            <input
+                              id="pvp-room-code-input"
+                              type="text"
+                              maxLength={6}
+                              value={joinCodeInput}
+                              onChange={(e) =>
+                                setJoinCodeInput(e.target.value.toUpperCase())
+                              }
+                              placeholder="e.g. A7K2Q9"
+                              className="mt-1 w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-3.5 py-2.5 font-mono text-sm tracking-[0.18em] text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)] focus:outline-none"
+                            />
                           </div>
 
-                          <div className="mt-6 space-y-3 border-t border-[#272E42] pt-4">
-                            <div className="flex items-center justify-between font-mono text-xs text-[#CBD5E1]">
-                              <span className="inline-flex items-center gap-1">
-                                <Shield className="h-3.5 w-3.5 text-[#EF4444]" />
-                                {boss.max_hp} HP
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <Flame className="h-3.5 w-3.5 text-[#F59E0B]" />
-                                {boss.attack_power} ATK
-                              </span>
-                            </div>
-
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => void handleStartBattle(boss.slug)}
-                              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E04F33] px-4 py-2.5 text-xs font-bold text-white transition-all hover:bg-[#C94126] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50"
+                          <div>
+                            <label
+                              htmlFor="pvp-guest-name-input"
+                              className="block text-xs font-medium text-[var(--fg-secondary)]"
                             >
-                              {busyAction ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                              ) : (
-                                <Swords className="h-4 w-4" />
-                              )}
-                              Challenge Boss
-                            </button>
+                              Your Display Name
+                            </label>
+                            <input
+                              id="pvp-guest-name-input"
+                              type="text"
+                              maxLength={32}
+                              value={guestNameInput}
+                              onChange={(e) => setGuestNameInput(e.target.value)}
+                              placeholder="Challenger"
+                              className="mt-1 w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)] focus:outline-none"
+                            />
                           </div>
                         </div>
-                      </InViewReveal>
-                    ))}
-                  </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={busyAction || !joinCodeInput.trim()}
+                        onClick={() => void handleJoinPvpRoom()}
+                        className="mt-6 inline-flex cursor-pointer items-center justify-center gap-2 rounded-[2px] border border-[var(--border-strong)] bg-[var(--fg-primary)] px-5 py-3 text-xs font-medium text-[var(--bg-canvas)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        Join Friend Duel
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </section>
                 )}
-              </section>
-            ) : (
-              /* 1v1 Friend Room Lobby */
-              <section className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
-                <div className="flex flex-col justify-between rounded-2xl border border-[#272E42] bg-[#141822] p-6">
-                  <div>
-                    <div className="inline-flex items-center gap-1.5 rounded-full border border-[#60A5FA]/30 bg-[#1D4ED8]/20 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#93C5FD]">
-                      <Users className="h-3 w-3" />
-                      HOST A DUEL
-                    </div>
-                    <h2 className="mt-3 text-xl font-extrabold text-white">
-                      Create 1v1 Friend Room
-                    </h2>
-                    <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">
-                      Generates a token-secured 6-character Redis duel room.
-                      Round topics alternate between Host (odd rounds) and Guest
-                      (even rounds) on live 45s code-patch challenges.
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={busyAction || loading}
-                    onClick={() => void handleCreatePvpRoom()}
-                    className="mt-6 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-5 py-3 text-xs font-bold text-white transition-all hover:bg-[#1E40AF] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {busyAction ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Users className="h-4 w-4" />
-                    )}
-                    Create Duel Room
-                  </button>
-                </div>
-
-                <div className="flex flex-col justify-between rounded-2xl border border-[#272E42] bg-[#141822] p-6">
-                  <div>
-                    <div className="inline-flex items-center gap-1.5 rounded-full border border-[#15803D]/40 bg-[#15803D]/20 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#86EFAC]">
-                      <Swords className="h-3 w-3" />
-                      JOIN A DUEL
-                    </div>
-                    <h2 className="mt-3 text-xl font-extrabold text-white">
-                      Enter Friend Room Code
-                    </h2>
-
-                    <div className="mt-4 space-y-3">
-                      <div>
-                        <label
-                          htmlFor="pvp-room-code-input"
-                          className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]"
-                        >
-                          Room Code
-                        </label>
-                        <input
-                          id="pvp-room-code-input"
-                          type="text"
-                          maxLength={6}
-                          value={joinCodeInput}
-                          onChange={(e) =>
-                            setJoinCodeInput(e.target.value.toUpperCase())
-                          }
-                          placeholder="e.g. A7K2Q9"
-                          className="mt-1 w-full rounded-xl border border-[#272E42] bg-[#0C0E14] px-3.5 py-2.5 font-mono text-sm font-bold tracking-widest text-white placeholder:text-[#64748B] focus:border-[#60A5FA] focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="pvp-guest-name-input"
-                          className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]"
-                        >
-                          Your Display Name
-                        </label>
-                        <input
-                          id="pvp-guest-name-input"
-                          type="text"
-                          maxLength={32}
-                          value={guestNameInput}
-                          onChange={(e) => setGuestNameInput(e.target.value)}
-                          placeholder="Challenger"
-                          className="mt-1 w-full rounded-xl border border-[#272E42] bg-[#0C0E14] px-3.5 py-2.5 text-sm text-white placeholder:text-[#64748B] focus:border-[#60A5FA] focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={busyAction || !joinCodeInput.trim()}
-                    onClick={() => void handleJoinPvpRoom()}
-                    className="mt-6 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#15803D] px-5 py-3 text-xs font-bold text-white transition-all hover:bg-[#116932] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Join Friend Duel
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </section>
-                )}
-              </>
-            )}
-
-            {/* FIFA Concept Card Deck Preview */}
-            <section className="mt-12">
-              <div className="flex items-center justify-between">
-                <h2 className="font-mono text-xs font-bold uppercase tracking-widest text-[#94A3B8]">
-                  Your BKT Concept Card Deck
-                </h2>
-                <Link
-                  href="/skill-tree"
-                  className="text-xs font-semibold text-[#60A5FA] hover:underline"
-                >
-                  Level up cards in Skill Tree →
-                </Link>
-              </div>
-
-              <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {lobby?.deck.map((card, idx) => {
-                  const cal = calibrationBySlug[card.slug];
-                  return (
-                    <InViewReveal key={card.slug} delay={idx * 0.04}>
-                      <div className="space-y-2">
-                        {cal?.needsCalibration && (
-                          <div className="flex items-center justify-between rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-1.5 text-xs text-[#FCD34D]">
-                            <span className="font-mono text-[11px] font-bold">
-                              Needs Calibration
-                              {cal.daysIdle !== null
-                                ? ` · ${cal.daysIdle}d idle`
-                                : ""}
-                            </span>
-                            <Link
-                              href={`/workspace/${card.slug}?stage=practice`}
-                              className="font-semibold text-[#FDE68A] hover:underline"
-                            >
-                              Recalibrate →
-                            </Link>
-                          </div>
-                        )}
-                        <FifaConceptCard card={card} />
-                      </div>
-                    </InViewReveal>
-                  );
-                })}
-              </div>
-            </section>
               </>
             )}
           </>
+            )}
+
+            {/* Loadout Picker Popup (shared across all Arena modes) */}
+            <Modal
+              open={loadoutModalOpen && Boolean(lobby && lobby.deck.length > 0)}
+              onClose={() => setLoadoutModalOpen(false)}
+              title={`3-Card Battle Loadout (${selectedLoadout.length}/3)`}
+              subtitle="Toggle up to 3 unlocked cards to activate Domain Synergies for Boss Raids and 1v1 Duels."
+              maxWidthClass="max-w-3xl"
+            >
+              {lobby && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeLoadoutSynergies.length > 0 ? (
+                      activeLoadoutSynergies.map((syn) => (
+                        <span
+                          key={syn.id}
+                          title={syn.description}
+                          className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent)]"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          {syn.name}: {syn.description}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--fg-secondary)]">
+                        No Synergy Active
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {lobby.deck.map((card) => {
+                      const active = selectedLoadout.includes(card.slug);
+                      return (
+                        <button
+                          key={card.slug}
+                          type="button"
+                          onClick={() => toggleLoadoutCard(card.slug)}
+                          className={`flex cursor-pointer items-center justify-between gap-2 rounded-[2px] border px-3 py-2 text-left text-xs font-medium transition-colors ${
+                            active
+                              ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--fg-primary)]"
+                              : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--fg-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <span
+                              className={`h-2 w-2 rounded-full ${
+                                active ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]"
+                              }`}
+                            />
+                            <span>{card.title}</span>
+                          </span>
+                          <span className="tabular-nums text-[var(--fg-secondary)]">
+                            OVR {card.ovr}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </Modal>
+
+            {/* Arena Rules Popup (shared across all Arena modes) */}
+            <Modal
+              open={rulesModalOpen}
+              onClose={() => setRulesModalOpen(false)}
+              title="Arena Rules & Elo"
+              subtitle="Scoring, timers, and loadout bonuses."
+              maxWidthClass="max-w-lg"
+            >
+              <div className="divide-y divide-[var(--border)] border-y border-[var(--border)] text-sm">
+                <div className="flex justify-between py-3">
+                  <span className="text-[var(--fg-secondary)]">Turn Clock</span>
+                  <span className="font-medium text-[var(--fg-primary)]">
+                    {untimedMode ? "Untimed" : "45s per turn (90s Ranked)"}
+                  </span>
+                </div>
+                <div className="flex justify-between py-3">
+                  <span className="text-[var(--fg-secondary)]">Format</span>
+                  <span className="font-medium text-[var(--fg-primary)]">HP Clash / Best of 3</span>
+                </div>
+                <div className="flex justify-between py-3">
+                  <span className="text-[var(--fg-secondary)]">Win Reward</span>
+                  <span className="font-medium tabular-nums text-[var(--fg-primary)]">+14 to +28 Elo</span>
+                </div>
+                <div className="flex justify-between py-3">
+                  <span className="text-[var(--fg-secondary)]">Loss Risk</span>
+                  <span className="font-medium tabular-nums text-[var(--accent)]">-10 to -22 Elo</span>
+                </div>
+                <div className="flex justify-between py-3">
+                  <span className="text-[var(--fg-secondary)]">Speed Crit</span>
+                  <span className="font-medium text-[var(--fg-primary)]">1.35x damage on fast fixes</span>
+                </div>
+              </div>
+            </Modal>
+
+            {/* Concept Card Deck Popup (shared across all Arena modes) */}
+            <Modal
+              open={deckModalOpen && Boolean(lobby)}
+              onClose={() => setDeckModalOpen(false)}
+              title="BKT Concept Card Deck"
+              subtitle="Level up chapter mastery in Skill Tree to seal cards with a 1.25x attack multiplier."
+              maxWidthClass="max-w-5xl"
+            >
+              <div className="mb-4 flex items-center justify-end">
+                <Link
+                  href="/skill-tree"
+                  className="text-xs font-medium text-[var(--accent)] hover:underline"
+                >
+                  Level up in Skill Tree →
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {lobby?.deck.map((card) => {
+                  const cal = calibrationBySlug[card.slug];
+                  return (
+                    <div key={card.slug} className="space-y-2">
+                      {cal?.needsCalibration && (
+                        <div className="flex items-center justify-between rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--fg-primary)]">
+                          <span>
+                            Needs Calibration
+                            {cal.daysIdle !== null
+                              ? ` · ${cal.daysIdle}d idle`
+                              : ""}
+                          </span>
+                          <Link
+                            href={`/workspace/${card.slug}?stage=practice`}
+                            className="font-medium text-[var(--accent)] underline"
+                          >
+                            Recalibrate →
+                          </Link>
+                        </div>
+                      )}
+                      <FifaConceptCard card={card} />
+                    </div>
+                  );
+                })}
+              </div>
+            </Modal>
+          </>
         ) : pvpRoom ? (
-          /* ================================================================
-             STAGE 2B: ACTIVE 1v1 FRIEND DUEL TABLE
-             ================================================================ */
+          /* STAGE 2B: ACTIVE 1v1 FRIEND DUEL TABLE */
           <section className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#272E42] bg-[#141822] px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-5 py-4">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="rounded-full border border-[#60A5FA]/30 bg-[#1D4ED8]/20 px-3 py-1 font-mono text-xs font-bold text-[#93C5FD]">
+                <span className="rounded-[2px] border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3 py-1 font-mono text-xs text-[var(--accent)]">
                   1v1 ROOM · {pvpRoom.room_code}
                 </span>
                 {pvpRoom.ranked === false ? (
-                  <span className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-2.5 py-1 font-mono text-[11px] font-bold text-[#FCD34D]">
+                  <span className="rounded-[2px] border border-[var(--status-warn)]/40 bg-[var(--status-warn)]/10 px-2.5 py-1 font-mono text-xs text-[var(--status-warn)]">
                     Unranked Practice Duel
                   </span>
                 ) : (
-                  <span className="rounded-full border border-[#22C55E]/40 bg-[#22C55E]/15 px-2.5 py-1 font-mono text-[11px] font-bold text-[#86EFAC]">
+                  <span className="rounded-[2px] border border-[var(--status-ok)]/40 bg-[var(--status-ok)]/10 px-2.5 py-1 font-mono text-xs text-[var(--status-ok)]">
                     Ranked Match
                   </span>
                 )}
                 <button
                   type="button"
                   onClick={() => void handleCopyRoomCode()}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#272E42] bg-[#0C0E14] px-2.5 py-1 text-xs font-semibold text-[#CBD5E1] hover:border-[#60A5FA] hover:text-white"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono text-xs text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
                 >
                   {copiedRoomCode ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-[#4ADE80]" />
+                      <Check className="h-3.5 w-3.5 text-[var(--status-ok)]" />
                       Copied
                     </>
                   ) : (
@@ -1768,7 +1842,7 @@ export default function BossArenaPage() {
                     </>
                   )}
                 </button>
-                <span className="font-mono text-xs text-[#94A3B8]">
+                <span className="font-mono text-xs text-[var(--text-muted)]">
                   Round {pvpRoom.round_number} (
                   {pvpRoom.round_number % 2 === 1 ? "Host" : "Guest"} Topic) ·{" "}
                   {pvpRoom.round_phase}
@@ -1778,10 +1852,10 @@ export default function BossArenaPage() {
               <button
                 type="button"
                 onClick={handleLeavePvp}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border px-3 py-1.5 font-mono text-xs transition-colors ${
                   confirmLeavePvp
-                    ? "border-[#EF4444] bg-[#7F1D1D] text-white"
-                    : "border-[#272E42] bg-[#0C0E14] text-[#CBD5E1] hover:text-white"
+                    ? "border-[var(--status-err)] bg-[var(--status-err)] text-[var(--bg-canvas)]"
+                    : "border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 <Flag className="h-3.5 w-3.5" />
@@ -1790,34 +1864,43 @@ export default function BossArenaPage() {
             </div>
 
             {pvpRoom.status === "WAITING" ? (
-              <div className="rounded-3xl border border-[#272E42] bg-[#141822] p-10 text-center">
-                <Loader2 className="mx-auto h-8 w-8 animate-spin text-[#60A5FA]" />
-                <h2 className="mt-4 text-2xl font-extrabold text-white">
-                  Waiting for Friend to Join...
+              <div className="flex flex-col items-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-10 text-center">
+                <ArenaGeometry
+                  seed={pvpRoom.room_code}
+                  variant="radar"
+                  active
+                  className="h-28 w-28 text-[var(--text-primary)]"
+                />
+                <h2 className="mt-4 font-display text-2xl font-medium text-[var(--text-primary)]">
+                  Waiting for Challenger...
                 </h2>
-                <p className="mt-2 text-sm text-[#94A3B8]">
+                <p className="mt-2 text-sm text-[var(--text-secondary)]">
                   Share room code{" "}
-                  <span className="rounded bg-[#0C0E14] px-2 py-0.5 font-mono font-bold text-[#F59E0B]">
+                  <span className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[var(--accent)]">
                     {pvpRoom.room_code}
                   </span>{" "}
                   so your opponent can enter Seat 2.
                 </p>
               </div>
             ) : pvpRoom.status === "WIN" || pvpRoom.status === "LOSS" ? (
-              <div className="rounded-3xl border border-[#272E42] bg-[#141822] p-8 text-center">
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-10 text-center"
+              >
                 <Trophy
-                  className={`mx-auto h-12 w-12 ${
-                    pvpDidWin ? "text-[#4ADE80]" : "text-[#EF4444]"
+                  className={`mx-auto h-10 w-10 ${
+                    pvpDidWin ? "text-[var(--status-ok)]" : "text-[var(--status-err)]"
                   }`}
                 />
                 <h2
-                  className={`mt-4 text-4xl font-black tracking-tight ${
-                    pvpDidWin ? "text-[#4ADE80]" : "text-[#EF4444]"
+                  className={`mt-4 font-display text-5xl font-medium tracking-[-0.04em] ${
+                    pvpDidWin ? "text-[var(--status-ok)]" : "text-[var(--status-err)]"
                   }`}
                 >
-                  {pvpDidWin ? "VICTORY" : "DEFEAT"}
+                  {pvpDidWin ? "VICTORY." : "DEFEAT."}
                 </h2>
-                <p className="mt-2 text-sm text-[#94A3B8]">
+                <p className="mt-2 font-mono text-xs text-[var(--text-secondary)]">
                   Completed in {pvpRoom.round_number} rounds as{" "}
                   {pvpSeat.toUpperCase()}
                   {pvpRoom.ranked === false
@@ -1834,13 +1917,13 @@ export default function BossArenaPage() {
                       setPvpSeatToken("");
                       void refreshLobby();
                     }}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#E04F33] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#C94126]"
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-[2px] bg-[var(--accent)] px-5 py-2.5 font-mono text-xs uppercase tracking-[0.08em] text-[var(--bg-canvas)] hover:opacity-90"
                   >
                     <RotateCcw className="h-4 w-4" />
                     Back to Arena Lobby
                   </button>
                 </div>
-              </div>
+              </motion.div>
             ) : (
               <>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -1856,53 +1939,52 @@ export default function BossArenaPage() {
                       seat && (
                         <div
                           key={tag}
-                          className={`rounded-2xl border p-5 ${
+                          className={`rounded-[2px] border p-5 ${
                             isMe
-                              ? "border-[#60A5FA]/60 bg-[#141822]"
-                              : "border-[#272E42] bg-[#141822]/70"
+                              ? "border-[var(--accent)] bg-[var(--bg-surface)]"
+                              : "border-[var(--border)] bg-[var(--bg-surface)]"
                           }`}
                         >
                           <div className="flex items-center justify-between">
                             <div>
-                              <div className="flex items-center gap-2 font-mono text-[10px] font-bold text-[#94A3B8]">
+                              <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                                 <span>
                                   {tag} {isMe ? "(YOU)" : ""}
                                 </span>
                                 {!isMe && opponentStatus && (
                                   <span
-                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                    className={`inline-flex items-center gap-1 rounded-[2px] border px-2 py-0.5 text-xs ${
                                       opponentStatus === "fault"
-                                        ? "border-[#EF4444]/50 bg-[#7F1D1D]/60 text-[#FECACA]"
+                                        ? "border-[var(--status-err)]/50 bg-[var(--status-err)]/15 text-[var(--status-err)]"
                                         : opponentStatus === "compiling"
-                                          ? "border-[#F59E0B]/50 bg-[#F59E0B]/15 text-[#FCD34D]"
-                                          : "border-[#60A5FA]/50 bg-[#1D4ED8]/25 text-[#BAE6FD]"
+                                          ? "border-[var(--status-warn)]/50 bg-[var(--status-warn)]/15 text-[var(--status-warn)]"
+                                          : "border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                                     }`}
                                   >
-                                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
                                     {opponentStatus === "editing"
-                                      ? "Opponent editing code…"
+                                      ? "Editing…"
                                       : opponentStatus === "compiling"
-                                        ? "Opponent compiling in sandbox…"
+                                        ? "Compiling…"
                                         : pvpRoom.last_round_result
                                               ?.classified_error_tag
-                                          ? `Opponent hit ${pvpRoom.last_round_result.classified_error_tag}!`
-                                          : "Opponent hit a fault!"}
+                                          ? `Hit ${pvpRoom.last_round_result.classified_error_tag}`
+                                          : "Hit a fault"}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-base font-extrabold text-white">
-                                {seat.name} · Elo {seat.elo}
+                              <div className="mt-1 font-display text-lg font-medium text-[var(--text-primary)]">
+                                {seat.name} · <span className="font-mono text-sm">Elo {seat.elo}</span>
                               </div>
                             </div>
-                            <span className="font-mono text-sm font-bold text-white">
-                              <NumberTicker value={seat.hp} /> / {seat.max_hp}{" "}
+                            <span className="font-mono text-sm tabular-nums text-[var(--text-primary)]">
+                              <AnimatedNumber value={seat.hp} /> / {seat.max_hp}{" "}
                               HP
                             </span>
                           </div>
-                          <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[#0C0E14]">
+                          <div className="mt-3 h-[4px] w-full overflow-hidden bg-[var(--bg-canvas)]">
                             <motion.div
-                              className={`h-full rounded-full ${
-                                isMe ? "bg-[#4ADE80]" : "bg-[#EF4444]"
+                              className={`h-full ${
+                                isMe ? "bg-[var(--status-ok)]" : "bg-[var(--status-err)]"
                               }`}
                               animate={{
                                 width: `${Math.max(0, (seat.hp / seat.max_hp) * 100)}%`,
@@ -1916,15 +1998,15 @@ export default function BossArenaPage() {
                 </div>
 
                 {pvpRoom.last_round_result && (
-                  <div className="rounded-2xl border border-[#272E42] bg-[#141822] px-5 py-3.5 text-xs">
+                  <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-5 py-3.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-white">
-                        Last Round: Host dealt{" "}
-                        <span className="text-[#4ADE80]">
+                      <span className="font-mono text-xs text-[var(--text-primary)]">
+                        Last Round: Host{" "}
+                        <span className="text-[var(--status-ok)]">
                           {pvpRoom.last_round_result.host_damage_dealt} DMG
                         </span>{" "}
-                        · Guest dealt{" "}
-                        <span className="text-[#60A5FA]">
+                        · Guest{" "}
+                        <span className="text-[var(--accent)]">
                           {pvpRoom.last_round_result.guest_damage_dealt} DMG
                         </span>
                       </span>
@@ -1935,7 +2017,7 @@ export default function BossArenaPage() {
                             (m) => (
                               <span
                                 key={m}
-                                className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold ${modifierPillClass(m)}`}
+                                className={`rounded-[2px] border px-2 py-0.5 font-mono text-xs ${modifierPillClass(m)}`}
                               >
                                 {m}
                               </span>
@@ -1944,13 +2026,13 @@ export default function BossArenaPage() {
                         </div>
                       )}
                     </div>
-                    <p className="mt-1.5 text-[#CBD5E1]">
+                    <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
                       {pvpRoom.last_round_result.explanation}
                     </p>
                     {pvpRoom.last_round_result.feedback && (
-                      <div className="mt-2 rounded-lg border border-[#EF4444]/40 bg-[#0C0E14] p-2.5 font-mono text-[11px] text-[#FECACA]">
+                      <div className="mt-2 rounded-[2px] border border-[var(--status-err)]/40 bg-[var(--bg-canvas)] p-2.5 font-mono text-[13.5px] text-[var(--status-err)]">
                         {pvpRoom.last_round_result.classified_error_tag && (
-                          <span className="mr-2 rounded bg-[#EF4444]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#FCA5A5]">
+                          <span className="mr-2 rounded-[2px] bg-[var(--status-err)]/15 px-1.5 py-0.5 text-xs">
                             {pvpRoom.last_round_result.classified_error_tag}
                           </span>
                         )}
@@ -1961,7 +2043,7 @@ export default function BossArenaPage() {
                       <div className="mt-2.5">
                         <Link
                           href={pvpRemediationUrl}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#F59E0B]/50 bg-[#F59E0B]/15 px-3 py-1.5 text-xs font-bold text-[#FDE68A] transition-colors hover:bg-[#F59E0B]/25"
+                          className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--status-warn)]/50 bg-[var(--status-warn)]/12 px-3 py-1.5 font-mono text-xs text-[var(--status-warn)]"
                         >
                           Practice This Bug in Workspace →
                         </Link>
@@ -1971,7 +2053,7 @@ export default function BossArenaPage() {
                 )}
 
                 {pvpWaitingForOtherAnswer && (
-                  <div className="flex items-center justify-center gap-2 rounded-2xl border border-[#272E42] bg-[#141822] p-5 text-sm font-semibold text-[#93C5FD]">
+                  <div className="flex items-center justify-center gap-2 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-5 font-mono text-xs text-[var(--accent)]">
                     <Loader2 className="h-4 w-4 animate-spin" />
                     Patch graded — waiting for{" "}
                     {pvpOppSeatObj?.name ?? "opponent"}...
@@ -1981,15 +2063,14 @@ export default function BossArenaPage() {
                 {pvpModalDismissed &&
                   pvpRoom.round_phase === "CHALLENGE" &&
                   !pvpMySeatObj?.has_answered && (
-                    <div className="flex items-center justify-between rounded-2xl border border-[#F59E0B]/40 bg-[#141822] px-5 py-4">
-                      <span className="text-sm font-semibold text-[#F59E0B]">
-                        Round {pvpRoom.round_number} code-patch challenge is
-                        active!
+                    <div className="flex items-center justify-between rounded-[2px] border border-[var(--status-warn)]/50 bg-[var(--bg-surface)] px-5 py-4">
+                      <span className="font-mono text-xs text-[var(--status-warn)]">
+                        Round {pvpRoom.round_number} code-patch challenge active.
                       </span>
                       <button
                         type="button"
                         onClick={() => setPvpModalDismissed(false)}
-                        className="cursor-pointer rounded-xl bg-[#F59E0B] px-4 py-2 text-xs font-bold text-[#0C0E14]"
+                        className="cursor-pointer rounded-[2px] bg-[var(--accent)] px-4 py-2 font-mono text-xs uppercase text-[var(--bg-canvas)]"
                       >
                         Resume Patch
                       </button>
@@ -1998,10 +2079,10 @@ export default function BossArenaPage() {
 
                 {pvpRoom.round_phase === "PICK" && pvpMySeatObj && (
                   <div>
-                    <div className="mb-3 font-mono text-xs font-bold uppercase tracking-widest text-[#94A3B8]">
+                    <div className="mb-3 font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                       {pvpMySeatObj.picked_slug
                         ? "Card locked — waiting for opponent pick..."
-                        : "Pick a Concept Card for this Round"}
+                        : "— Pick a Concept Card for this Round"}
                     </div>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                       {pvpMySeatObj.deck.map((card) => (
@@ -2028,59 +2109,69 @@ export default function BossArenaPage() {
             )}
           </section>
         ) : battle && battle.status !== "ACTIVE" ? (
-          /* ================================================================
-             STAGE 3: POST-DUEL ELO SUMMARY
-             ================================================================ */
+          /* STAGE 3: STAGED POST-DUEL ELO SUMMARY */
           <motion.section
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mx-auto max-w-xl rounded-3xl border border-[#272E42] bg-[#141822] p-8 text-center shadow-2xl"
+            transition={{ duration: 0.45, ease: MOTION_EASINGS.expoOut }}
+            className="mx-auto max-w-2xl rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-8 text-center sm:p-12"
           >
-            <Trophy
-              className={`mx-auto h-12 w-12 ${
-                battle.status === "WIN" ? "text-[#4ADE80]" : "text-[#EF4444]"
-              }`}
-            />
-            <h2
-              className={`mt-4 text-4xl font-black tracking-tight ${
-                battle.status === "WIN" ? "text-[#4ADE80]" : "text-[#EF4444]"
+            <div className="font-mono text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]">
+              — Encounter Resolved · vs {battle.boss.name}
+            </div>
+            <motion.h2
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.08, ease: MOTION_EASINGS.expoOut }}
+              className={`mt-4 font-display text-[clamp(3rem,8vw,5.5rem)] font-medium leading-[0.9] tracking-[-0.05em] ${
+                battle.status === "WIN"
+                  ? "text-[var(--status-ok)]"
+                  : "text-[var(--status-err)]"
               }`}
             >
-              {battle.status === "WIN" ? "VICTORY" : "DEFEAT"}
-            </h2>
-            <p className="mt-2 text-sm text-[#94A3B8]">
-              vs {battle.boss.name} · {battle.turn} turns
+              {battle.status === "WIN" ? "VICTORY." : "DEFEAT."}
+            </motion.h2>
+            <p className="mt-3 font-mono text-xs text-[var(--text-secondary)]">
+              {battle.turn} turns · {turnLog.filter((t) => t.passed).length} verified patches
             </p>
 
             {lastTurn && lastTurn.elo_after !== null && (
-              <div className="mt-6 grid grid-cols-2 gap-4 rounded-2xl border border-[#272E42] bg-[#0C0E14] p-4">
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: 0.18, ease: MOTION_EASINGS.expoOut }}
+                className="mt-8 grid grid-cols-2 divide-x divide-[var(--border)] rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] p-6"
+              >
                 <div>
-                  <div className="font-mono text-[10px] uppercase text-[#94A3B8]">
+                  <div className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
                     New Elo
                   </div>
-                  <div className="mt-1 text-2xl font-black text-white">
-                    <NumberTicker value={lastTurn.elo_after} />
+                  <div className="mt-2 font-display text-4xl font-medium tabular-nums text-[var(--text-primary)]">
+                    <AnimatedNumber value={lastTurn.elo_after} />
                   </div>
                 </div>
                 <div>
-                  <div className="font-mono text-[10px] uppercase text-[#94A3B8]">
+                  <div className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
                     Elo Delta
                   </div>
-                  <div
-                    className={`mt-1 font-mono text-2xl font-black ${
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.45, delay: 0.3, ease: MOTION_EASINGS.expoOut }}
+                    className={`mt-2 font-mono text-3xl font-medium tabular-nums ${
                       (lastTurn.elo_delta ?? 0) >= 0
-                        ? "text-[#4ADE80]"
-                        : "text-[#EF4444]"
+                        ? "text-[var(--status-ok)]"
+                        : "text-[var(--status-err)]"
                     }`}
                   >
                     {(lastTurn.elo_delta ?? 0) >= 0 ? "+" : ""}
                     {lastTurn.elo_delta}
-                  </div>
+                  </motion.div>
                 </div>
-              </div>
+              </motion.div>
             )}
 
-            <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
                 onClick={() => {
@@ -2089,14 +2180,14 @@ export default function BossArenaPage() {
                   setTurnLog([]);
                   void refreshLobby();
                 }}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#E04F33] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#C94126]"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-[2px] bg-[var(--accent)] px-5 py-2.5 font-mono text-xs uppercase tracking-[0.08em] text-[var(--bg-canvas)] hover:opacity-90"
               >
                 <RotateCcw className="h-4 w-4" />
                 Return to Arena
               </button>
               <Link
-                href="/"
-                className="inline-flex items-center gap-2 rounded-xl border border-[#272E42] bg-[#0C0E14] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1B2130]"
+                href="/studio"
+                className="inline-flex items-center gap-2 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-5 py-2.5 font-mono text-xs uppercase tracking-[0.08em] text-[var(--text-primary)] hover:border-[var(--accent)]"
               >
                 Train in Studio
                 <ArrowRight className="h-4 w-4" />
@@ -2104,44 +2195,48 @@ export default function BossArenaPage() {
             </div>
           </motion.section>
         ) : battle ? (
-          /* ================================================================
-             STAGE 2A: ACTIVE DARK OBSIDIAN BOSS DUEL TABLE
-             ================================================================ */
+          /* STAGE 2A: ACTIVE BOSS DUEL TABLE */
           <section className="space-y-6">
+            <CountdownOverlay
+              triggerKey={battle.battle_id}
+              subtitle={`${battle.boss.name} · Elo ${battle.boss.boss_elo}`}
+            />
+
             {/* Boss & Player Combatant Altars */}
             <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-12">
               <motion.div
                 key={`player-${battle.turn}-${battle.player_hp}`}
                 animate={
                   lastTurn && lastTurn.damage_to_player > 0
-                    ? { x: [0, -7, 7, -4, 4, 0] }
+                    ? { x: [0, -5, 5, -3, 3, 0] }
                     : { x: 0 }
                 }
-                transition={{ duration: 0.32 }}
-                className="relative rounded-2xl border border-[#272E42] bg-[#141822] p-5 md:col-span-5"
+                transition={{ duration: 0.28 }}
+                className="relative rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-5 md:col-span-5"
               >
                 <div className="flex items-center justify-between">
                   <div>
-                    <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#4ADE80]">
-                      CHALLENGER
+                    <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--status-ok)]">
+                      — Challenger
                     </div>
-                    <div className="text-base font-extrabold text-white">
-                      @{lobby?.username ?? "player"} · Elo{" "}
-                      {lobby?.elo_rating ?? "—"}
+                    <div className="mt-1 font-display text-lg font-medium text-[var(--text-primary)]">
+                      @{lobby?.username ?? "player"} · <span className="font-mono text-xs text-[var(--text-muted)]">Elo {lobby?.elo_rating ?? "—"}</span>
                     </div>
                   </div>
-                  <span className="font-mono text-sm font-bold tabular-nums text-white">
-                    <NumberTicker value={battle.player_hp} /> /{" "}
+                  <span className="font-mono text-sm tabular-nums text-[var(--text-primary)]">
+                    <AnimatedNumber value={battle.player_hp} /> /{" "}
                     {battle.player_max_hp} HP
                   </span>
                 </div>
-                <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-[#0C0E14]">
+                <div className="mt-3 h-[4px] w-full overflow-hidden bg-[var(--bg-canvas)]">
                   <motion.div
-                    className="h-full rounded-full"
+                    className="h-full transition-colors duration-300"
+                    style={{
+                      backgroundColor:
+                        battle.player_hp > 40 ? "var(--status-ok)" : "var(--status-warn)",
+                    }}
                     animate={{
                       width: `${Math.max(0, (battle.player_hp / battle.player_max_hp) * 100)}%`,
-                      backgroundColor:
-                        battle.player_hp > 40 ? "#22C55E" : "#F59E0B",
                     }}
                     transition={{ duration: 0.35 }}
                   />
@@ -2149,30 +2244,33 @@ export default function BossArenaPage() {
                 {lastTurn && lastTurn.damage_to_player > 0 && (
                   <motion.span
                     key={`p-dmg-${battle.turn}`}
-                    initial={{ opacity: 0, y: 10, scale: 0.85 }}
-                    animate={{ opacity: 1, y: -4, scale: 1 }}
-                    className="absolute -top-3 right-4 rounded-full bg-[#EF4444] px-2.5 py-0.5 font-mono text-xs font-black text-white shadow-lg"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: -4 }}
+                    className="absolute -top-3 right-4 rounded-[2px] bg-[var(--status-err)] px-2 py-0.5 font-mono text-[13px] font-medium text-[var(--bg-canvas)]"
                   >
-                    -{lastTurn.damage_to_player} HIT!
+                    -{lastTurn.damage_to_player} HIT
                   </motion.span>
                 )}
               </motion.div>
 
               {/* Center Clash Zone */}
               <div className="flex flex-col items-center justify-center gap-2 text-center md:col-span-2">
-                <div className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-1 font-mono text-[11px] font-bold text-[#F59E0B]">
+                <div className="rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1 font-mono text-[13px] uppercase tracking-[0.1em] text-[var(--accent)]">
                   TURN {battle.turn}
                 </div>
-                <div className="font-mono text-xs font-bold text-[#94A3B8]">
-                  VS
-                </div>
+                <ArenaGeometry
+                  seed={battle.boss.slug}
+                  variant="boss"
+                  active
+                  className="h-14 w-14 text-[var(--text-primary)]"
+                />
                 <button
                   type="button"
                   onClick={handleResetArena}
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  className={`inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2.5 py-1 font-mono text-xs uppercase transition-colors ${
                     confirmForfeit
-                      ? "border-[#EF4444] bg-[#7F1D1D] text-white"
-                      : "border-[#272E42] bg-[#141822] text-[#94A3B8] hover:text-white"
+                      ? "border-[var(--status-err)] bg-[var(--status-err)] text-[var(--bg-canvas)]"
+                      : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   <Flag className="h-3 w-3" />
@@ -2185,29 +2283,29 @@ export default function BossArenaPage() {
                 key={`boss-${battle.turn}-${battle.boss.hp}`}
                 animate={
                   lastTurn && lastTurn.damage_to_boss > 0
-                    ? { x: [0, 7, -7, 4, -4, 0] }
+                    ? { x: [0, 5, -5, 3, -3, 0] }
                     : { x: 0 }
                 }
-                transition={{ duration: 0.32 }}
-                className="relative rounded-2xl border border-[#E04F33]/40 bg-[#141822] p-5 md:col-span-5"
+                transition={{ duration: 0.28 }}
+                className="relative rounded-[2px] border border-[var(--accent)]/50 bg-[var(--bg-surface)] p-5 md:col-span-5"
               >
                 <div className="flex items-center justify-between">
                   <div>
-                    <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#F87171]">
-                      BOSS ALTAR · ELO {battle.boss.boss_elo}
+                    <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--accent)]">
+                      — Boss Altar · Elo {battle.boss.boss_elo}
                     </div>
-                    <div className="text-base font-extrabold text-white">
+                    <div className="mt-1 font-display text-lg font-medium text-[var(--text-primary)]">
                       {battle.boss.name}
                     </div>
                   </div>
-                  <span className="font-mono text-sm font-bold tabular-nums text-white">
-                    <NumberTicker value={battle.boss.hp} /> /{" "}
+                  <span className="font-mono text-sm tabular-nums text-[var(--text-primary)]">
+                    <AnimatedNumber value={battle.boss.hp} /> /{" "}
                     {battle.boss.max_hp} HP
                   </span>
                 </div>
-                <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-[#0C0E14]">
+                <div className="mt-3 h-[4px] w-full overflow-hidden bg-[var(--bg-canvas)]">
                   <motion.div
-                    className="h-full rounded-full bg-gradient-to-r from-[#E04F33] to-[#EF4444]"
+                    className="h-full bg-[var(--accent)]"
                     animate={{
                       width: `${Math.max(0, (battle.boss.hp / battle.boss.max_hp) * 100)}%`,
                     }}
@@ -2217,12 +2315,12 @@ export default function BossArenaPage() {
                 {lastTurn && lastTurn.damage_to_boss > 0 && (
                   <motion.span
                     key={`b-dmg-${battle.turn}`}
-                    initial={{ opacity: 0, y: 10, scale: 0.85 }}
-                    animate={{ opacity: 1, y: -4, scale: 1 }}
-                    className="absolute -top-3 right-4 rounded-full bg-[#F59E0B] px-2.5 py-0.5 font-mono text-xs font-black text-[#0C0E14] shadow-lg"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: -4 }}
+                    className="absolute -top-3 right-4 rounded-[2px] bg-[var(--accent)] px-2 py-0.5 font-mono text-[13px] font-medium text-[var(--bg-canvas)]"
                   >
                     -{lastTurn.damage_to_boss}
-                    {lastTurn.speed_bonus > 0 ? " CRIT!" : " DMG"}
+                    {lastTurn.speed_bonus > 0 ? " CRIT" : " DMG"}
                   </motion.span>
                 )}
               </motion.div>
@@ -2230,48 +2328,48 @@ export default function BossArenaPage() {
 
             {/* Resume Minimized Challenge Banner */}
             {activeChallenge && !challengeModalOpen && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F59E0B]/50 bg-[#141822] px-5 py-3.5">
-                <span className="text-sm font-semibold text-[#F59E0B]">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-[var(--status-warn)]/50 bg-[var(--bg-surface)] px-5 py-3.5">
+                <span className="font-mono text-xs text-[var(--status-warn)]">
                   Code-patch in progress for {activeCardTitle}.
                 </span>
                 <button
                   type="button"
                   onClick={() => setChallengeModalOpen(true)}
-                  className="cursor-pointer rounded-xl bg-[#F59E0B] px-4 py-2 text-xs font-bold text-[#0C0E14]"
+                  className="cursor-pointer rounded-[2px] bg-[var(--accent)] px-4 py-2 font-mono text-xs uppercase text-[var(--bg-canvas)]"
                 >
                   Resume Patch
                 </button>
               </div>
             )}
 
-            {/* Last Turn Combat Telemetry, Modifier Badges & Failure Feedback */}
+            {/* Last Turn Combat Telemetry */}
             {lastTurn && (
               <div
-                className={`rounded-2xl border px-5 py-4 text-xs ${
+                className={`rounded-[2px] border px-5 py-4 text-xs ${
                   lastTurn.passed
-                    ? "border-[#22C55E]/40 bg-[#052E16]/60 text-[#BBF7D0]"
-                    : "border-[#EF4444]/40 bg-[#450A0A]/60 text-[#FECACA]"
+                    ? "border-[var(--status-ok)]/50 bg-[var(--status-ok)]/10 text-[var(--text-primary)]"
+                    : "border-[var(--status-err)]/50 bg-[var(--status-err)]/10 text-[var(--text-primary)]"
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold">
+                  <span className="font-mono text-xs uppercase tracking-[0.06em]">
                     {lastTurn.passed
-                      ? `Patch Verified! Dealt ${lastTurn.damage_to_boss} DMG`
+                      ? `Patch Verified · Dealt ${lastTurn.damage_to_boss} DMG`
                       : lastTurn.timed_out
-                        ? `Time Expired! Took ${lastTurn.damage_to_player} DMG`
-                        : `Patch Failed — Counterattacked for ${lastTurn.damage_to_player} DMG`}
+                        ? `Time Expired · Took ${lastTurn.damage_to_player} DMG`
+                        : `Patch Failed · Counterattacked for ${lastTurn.damage_to_player} DMG`}
                   </span>
 
                   <div className="flex flex-wrap items-center gap-1.5">
                     {lastTurn.classified_error_tag && (
-                      <span className="rounded-full border border-[#EF4444]/50 bg-[#7F1D1D]/70 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#FECACA]">
+                      <span className="rounded-[2px] border border-[var(--status-err)]/50 bg-[var(--status-err)]/15 px-2.5 py-0.5 font-mono text-xs text-[var(--status-err)]">
                         {lastTurn.classified_error_tag}
                       </span>
                     )}
                     {lastTurn.modifiers_triggered?.map((mod) => (
                       <span
                         key={mod}
-                        className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold ${modifierPillClass(mod)}`}
+                        className={`rounded-[2px] border px-2.5 py-0.5 font-mono text-xs ${modifierPillClass(mod)}`}
                       >
                         {mod}
                       </span>
@@ -2279,10 +2377,10 @@ export default function BossArenaPage() {
                   </div>
                 </div>
 
-                <p className="mt-1.5 opacity-95">{lastTurn.explanation}</p>
+                <p className="mt-1.5 text-sm text-[var(--text-secondary)]">{lastTurn.explanation}</p>
 
                 {!lastTurn.passed && lastTurn.feedback && (
-                  <pre className="mt-2.5 max-h-28 overflow-auto rounded-lg border border-[#EF4444]/40 bg-[#16181D] p-2.5 font-mono text-[11px] leading-relaxed text-[#FECDD3]">
+                  <pre className="mt-2.5 max-h-28 overflow-auto rounded-[2px] border border-[var(--status-err)]/40 bg-[var(--bg-canvas)] p-2.5 font-mono text-[13.5px] leading-relaxed text-[var(--status-err)]">
                     {lastTurn.feedback}
                   </pre>
                 )}
@@ -2291,7 +2389,7 @@ export default function BossArenaPage() {
                   <div className="mt-3">
                     <Link
                       href={lastTurn.remediation_workspace_url}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#F59E0B]/50 bg-[#F59E0B]/15 px-3 py-1.5 text-xs font-bold text-[#FDE68A] transition-colors hover:bg-[#F59E0B]/25"
+                      className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--status-warn)]/50 bg-[var(--status-warn)]/12 px-3 py-1.5 font-mono text-xs text-[var(--status-warn)]"
                     >
                       Practice This Bug in Workspace →
                     </Link>
@@ -2300,33 +2398,24 @@ export default function BossArenaPage() {
               </div>
             )}
 
-            {/* Curved Playable Card Hand with 1.3x COUNTER indicators */}
+            {/* Playable Card Hand */}
             <div className="pt-2">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#94A3B8]">
-                  Playable Concept Hand · Draw a Card to Patch &amp; Strike
+                <span className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                  — Playable Concept Hand · Draw a Card to Patch &amp; Strike
                 </span>
-                <span className="font-mono text-xs text-[#94A3B8]">
+                <span className="font-mono text-xs text-[var(--text-muted)]">
                   {effectiveUntimed
-                    ? "Untimed Study Pace (No Timeout · No Speed Crit)"
+                    ? "Untimed Study Pace"
                     : "45s Live Patch · Fast Fix = 1.35x Speed Crit"}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {battle.deck.map((card, idx) => (
-                  <motion.div
+                {battle.deck.map((card) => (
+                  <div
                     key={card.slug}
-                    whileHover={{ y: -8 }}
-                    transition={{ type: "spring", stiffness: 360, damping: 24 }}
-                    style={{
-                      transform:
-                        idx % 3 === 0
-                          ? "rotate(-0.8deg)"
-                          : idx % 3 === 2
-                            ? "rotate(0.8deg)"
-                            : undefined,
-                    }}
+                    className="transition-transform duration-200 hover:-translate-y-1"
                   >
                     <FifaConceptCard
                       card={card}
@@ -2339,31 +2428,31 @@ export default function BossArenaPage() {
                       actionLabel="Draw & Patch"
                       onSelect={(c) => void handleDrawCard(c)}
                     />
-                  </motion.div>
+                  </div>
                 ))}
               </div>
             </div>
 
             {/* Compact Battle Log */}
             {turnLog.length > 0 && (
-              <div className="rounded-2xl border border-[#272E42] bg-[#141822]/80 p-4">
-                <div className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#94A3B8]">
-                  Battle Log
+              <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
+                <div className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                  — Battle Log
                 </div>
                 <div className="mt-2.5 space-y-2">
                   {turnLog.map((entry) => (
                     <div
                       key={`${entry.turn}-${entry.cardTitle}`}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#272E42] bg-[#0C0E14] px-3 py-2 font-mono text-[11px]"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[13px]"
                     >
                       <div className="flex items-center gap-2">
-                        <span className="text-[#94A3B8]">T{entry.turn}</span>
-                        <span className="font-semibold text-white">
+                        <span className="text-[var(--text-muted)]">T{entry.turn}</span>
+                        <span className="text-[var(--text-primary)]">
                           {entry.cardTitle}
                         </span>
                         <span
                           className={
-                            entry.passed ? "text-[#4ADE80]" : "text-[#F87171]"
+                            entry.passed ? "text-[var(--status-ok)]" : "text-[var(--status-err)]"
                           }
                         >
                           {entry.passed
@@ -2373,14 +2462,14 @@ export default function BossArenaPage() {
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {entry.errorTag && (
-                          <span className="rounded bg-[#EF4444]/20 px-1.5 py-0.5 text-[10px] text-[#FCA5A5]">
+                          <span className="rounded-[2px] bg-[var(--status-err)]/15 px-1.5 py-0.5 text-xs text-[var(--status-err)]">
                             {entry.errorTag}
                           </span>
                         )}
                         {entry.modifiers.map((mod) => (
                           <span
                             key={mod}
-                            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${modifierPillClass(mod)}`}
+                            className={`rounded-[2px] border px-2 py-0.5 text-xs ${modifierPillClass(mod)}`}
                           >
                             {mod}
                           </span>
@@ -2423,7 +2512,7 @@ export default function BossArenaPage() {
             untimed={effectiveUntimed}
             timeLeft={timeLeft}
             timeLimitSeconds={activeChallenge.time_limit_seconds}
-            accentColor="#F59E0B"
+            accentColor="var(--accent)"
           />
         )}
       </AnimatePresence>
@@ -2458,7 +2547,7 @@ export default function BossArenaPage() {
             untimed={false}
             timeLeft={pvpTimeLeft}
             timeLimitSeconds={pvpRoom.active_challenge.time_limit_seconds}
-            accentColor="#60A5FA"
+            accentColor="var(--accent)"
           />
         )}
       </AnimatePresence>

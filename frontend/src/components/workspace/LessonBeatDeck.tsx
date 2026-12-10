@@ -32,7 +32,12 @@ interface LessonBeatDeckProps {
 function normalizeCodeLang(raw?: string | null): Language | undefined {
   const lower = (raw || "").trim().toLowerCase();
   if (lower === "c" || lower === "c17") return "c";
-  if (lower === "cpp" || lower === "c++" || lower === "cxx" || lower === "cpp20") {
+  if (
+    lower === "cpp" ||
+    lower === "c++" ||
+    lower === "cxx" ||
+    lower === "cpp20"
+  ) {
     return "cpp";
   }
   if (lower === "python" || lower === "py") return "python";
@@ -43,7 +48,7 @@ function normalizeCodeLang(raw?: string | null): Language | undefined {
 function langDisplayBadge(raw?: string | null): string {
   const lower = (raw || "").trim().toLowerCase();
   if (lower === "c" || lower === "c17") return "C17";
-  if (lower === "cpp" || lower === "c++" || lower === "cpp20") return "C++17";
+  if (lower === "cpp" || lower === "c++" || lower === "cpp20") return "C++20";
   if (lower === "python" || lower === "py") return "Python";
   if (lower === "java") return "Java";
   return (raw || "Code").toUpperCase();
@@ -60,21 +65,29 @@ function BeatVisualStage({
 }) {
   return (
     <div className="space-y-3">
-      <h4 className="text-[14.5px] font-bold tracking-tight text-[#141518]">
+      <h4 className="text-[15.5px] font-semibold tracking-tight text-[var(--text-primary)]">
         {visual.heading}
       </h4>
 
       {visual.body_markdown && (
-        <div className="space-y-2 text-[14px] leading-[1.65] text-[#141518]">
+        <div className="space-y-2 text-[15px] leading-[1.7] text-[var(--text-secondary)]">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
-              p: ({ children }) => <p className="leading-[1.65]">{children}</p>,
-              strong: ({ children }) => <strong className="font-bold">{children}</strong>,
-              ul: ({ children }) => <ul className="ml-5 list-disc space-y-1">{children}</ul>,
-              ol: ({ children }) => <ol className="ml-5 list-decimal space-y-1">{children}</ol>,
+              p: ({ children }) => <p className="leading-[1.7]">{children}</p>,
+              strong: ({ children }) => (
+                <strong className="font-semibold text-[var(--text-primary)]">
+                  {children}
+                </strong>
+              ),
+              ul: ({ children }) => (
+                <ul className="ml-5 list-disc space-y-1">{children}</ul>
+              ),
+              ol: ({ children }) => (
+                <ol className="ml-5 list-decimal space-y-1">{children}</ol>
+              ),
               code: ({ children }) => (
-                <code className="rounded bg-[#F1EFEA] px-1.5 py-0.5 font-mono text-[12.5px] text-[#E04F33]">
+                <code className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[13.5px] text-[var(--accent)]">
                   {children}
                 </code>
               ),
@@ -85,59 +98,61 @@ function BeatVisualStage({
         </div>
       )}
 
-      {visual.type === "array_states" && visual.array_steps && visual.array_steps.length > 0 && (
-        <div className="space-y-2.5 rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] p-3.5">
-          {visual.array_steps.map((step, sIdx) => {
-            const hlSet = new Set(step.highlight_indices ?? []);
-            let flatCursor = 0;
-            return (
-              <div
-                key={`${step.label}-${sIdx}`}
-                className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <span className="font-mono text-[11px] font-bold text-[#52555E]">
-                  {step.label}
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {step.groups.map((grp, gIdx) => (
-                    <div
-                      key={gIdx}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#D4CFC4] bg-white px-2 py-1 shadow-2xs"
-                    >
-                      {grp.map((val, cIdx) => {
-                        const isHl = hlSet.has(flatCursor);
-                        flatCursor += 1;
-                        return (
-                          <span
-                            key={cIdx}
-                            className={`inline-flex h-7 min-w-[28px] items-center justify-center rounded px-1.5 font-mono text-xs font-bold tabular-nums ${
-                              isHl
-                                ? "border border-[#E04F33] bg-[#FDF1EE] text-[#E04F33]"
-                                : "border border-[#E2DFD7] bg-[#F7F6F2] text-[#141518]"
-                            }`}
-                          >
-                            {val}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  ))}
+      {visual.type === "array_states" &&
+        visual.array_steps &&
+        visual.array_steps.length > 0 && (
+          <div className="space-y-2.5 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-3.5">
+            {visual.array_steps.map((step, sIdx) => {
+              const hlSet = new Set(step.highlight_indices ?? []);
+              let flatCursor = 0;
+              return (
+                <div
+                  key={`${step.label}-${sIdx}`}
+                  className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <span className="font-mono text-[13px] font-medium uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                    {step.label}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {step.groups.map((grp, gIdx) => (
+                      <div
+                        key={gIdx}
+                        className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-1"
+                      >
+                        {grp.map((val, cIdx) => {
+                          const isHl = hlSet.has(flatCursor);
+                          flatCursor += 1;
+                          return (
+                            <span
+                              key={cIdx}
+                              className={`inline-flex h-7 min-w-[28px] items-center justify-center rounded-[2px] px-1.5 font-mono text-xs font-medium tabular-nums ${
+                                isHl
+                                  ? "border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                                  : "border border-[var(--border)] bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
+                              }`}
+                            >
+                              {val}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+              );
+            })}
+          </div>
+        )}
 
       {visual.code && (
-        <div className="overflow-hidden rounded-xl border border-[#2A2D36] bg-[#16181D]">
-          <div className="flex items-center justify-between border-b border-[#2A2D36] bg-[#111317] px-3 py-1.5 text-[11px]">
+        <div className="overflow-hidden rounded-[2px] border border-[var(--border)] bg-[var(--bg-code)] text-[var(--fg-code)]">
+          <div className="flex items-center justify-between border-b border-white/15 px-3 py-1.5 text-xs">
             <div className="flex items-center gap-2">
-              <span className="font-mono uppercase tracking-wider text-[#A1A5B0]">
+              <span className="font-mono uppercase tracking-[0.08em] text-[var(--fg-code-muted)]">
                 {langDisplayBadge(visual.language)}
               </span>
               {codeVerified === true && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#047857]/40 bg-[#064E3B]/60 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#6EE7B7]">
+                <span className="inline-flex items-center gap-1 rounded-[2px] border border-white/25 bg-white/10 px-2 py-0.5 font-mono text-xs text-[var(--fg-code)]">
                   <CheckCircle2 className="h-3 w-3" />
                   Verified {langDisplayBadge(visual.language)}
                 </span>
@@ -146,65 +161,74 @@ function BeatVisualStage({
             <button
               type="button"
               onClick={() =>
-                onOpenInEditor(visual.code ?? "", normalizeCodeLang(visual.language))
+                onOpenInEditor(
+                  visual.code ?? "",
+                  normalizeCodeLang(visual.language),
+                )
               }
-              className="inline-flex cursor-pointer items-center gap-1 rounded bg-[#272A34] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-[#343846]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-medium text-[var(--fg-code)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
             >
               <Code2 className="h-3 w-3" />
               Open in editor ↗
             </button>
           </div>
-          <pre className="overflow-x-auto p-3 font-mono text-[12.5px] leading-relaxed text-white">
+          <pre className="overflow-x-auto p-3 font-mono text-sm leading-relaxed text-[var(--fg-code)]">
             {visual.code}
           </pre>
         </div>
       )}
 
-      {visual.columns && visual.columns.length > 0 && visual.rows && visual.rows.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-[#E2DFD7]">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead className="bg-[#F7F6F2] font-semibold text-[#141518]">
-              <tr>
-                {visual.columns.map((col, idx) => (
-                  <th
-                    key={idx}
-                    className="border-b border-[#E2DFD7] px-3 py-2 font-bold text-[#141518]"
-                  >
-                    {col}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {visual.rows.map((row, rIdx) => (
-                <tr key={rIdx} className="even:bg-[#FAF9F6]">
-                  {visual.columns!.map((_, cIdx) => (
-                    <td
-                      key={cIdx}
-                      className="border-t border-[#E2DFD7] px-3 py-2 font-mono text-[12px] text-[#141518]"
+      {visual.columns &&
+        visual.columns.length > 0 &&
+        visual.rows &&
+        visual.rows.length > 0 && (
+          <div className="overflow-x-auto rounded-[2px] border border-[var(--border)]">
+            <table className="w-full border-collapse text-left text-[13.5px]">
+              <thead className="bg-[var(--bg-surface-2)] font-mono text-[13px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                <tr>
+                  {visual.columns.map((col, idx) => (
+                    <th
+                      key={idx}
+                      className="border-b border-[var(--border)] px-3 py-2 font-medium"
                     >
-                      {row[cIdx] ?? ""}
-                    </td>
+                      {col}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {visual.rows.map((row, rIdx) => (
+                  <tr
+                    key={rIdx}
+                    className="even:bg-[var(--bg-surface-2)]/50"
+                  >
+                    {visual.columns!.map((_, cIdx) => (
+                      <td
+                        key={cIdx}
+                        className="border-t border-[var(--border)] px-3 py-2 font-mono text-[13.5px] text-[var(--text-primary)]"
+                      >
+                        {row[cIdx] ?? ""}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
       {visual.pitfalls && visual.pitfalls.length > 0 && (
         <div className="space-y-2">
           {visual.pitfalls.map((pit, idx) => (
             <div
               key={idx}
-              className="rounded-xl border border-[#FECDD3] bg-[#FFF8F8] px-3.5 py-2.5"
+              className="rounded-[2px] border border-[var(--status-err)]/40 bg-[var(--status-err)]/10 px-3.5 py-2.5"
             >
-              <div className="text-xs font-extrabold text-[#9F1239]">
+              <div className="font-mono text-[13px] uppercase tracking-[0.06em] text-[var(--status-err)]">
                 {idx + 1}. {pit.title}
               </div>
               {pit.detail && (
-                <p className="mt-1 text-xs leading-relaxed text-[#52555E]">
+                <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">
                   {pit.detail}
                 </p>
               )}
@@ -231,7 +255,9 @@ export function LessonBeatDeck({
   const pauseSpeech = useWorkspaceStore((s) => s.pauseSpeech);
   const resumeSpeech = useWorkspaceStore((s) => s.resumeSpeech);
   const speechStatus = useWorkspaceStore((s) => s.speechStatus);
-  const activeSpeechMessageId = useWorkspaceStore((s) => s.activeSpeechMessageId);
+  const activeSpeechMessageId = useWorkspaceStore(
+    (s) => s.activeSpeechMessageId,
+  );
 
   const [viewAll, setViewAll] = useState(false);
   const [showScript, setShowScript] = useState(false);
@@ -249,7 +275,8 @@ export function LessonBeatDeck({
   const isThisPlaying =
     activeSpeechMessageId === message.id &&
     (speechStatus === "speaking" || speechStatus === "synthesizing");
-  const isThisPaused = activeSpeechMessageId === message.id && speechStatus === "paused";
+  const isThisPaused =
+    activeSpeechMessageId === message.id && speechStatus === "paused";
   const codeVerified = message.verificationSummary?.code_verified;
 
   const handlePlayPause = () => {
@@ -264,19 +291,18 @@ export function LessonBeatDeck({
 
   return (
     <div className="space-y-4">
-      {/* Header Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECE9E2] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-extrabold tracking-tight text-[#141518]">
+            <h3 className="text-[15px] font-medium tracking-[-0.01em] text-[var(--text-primary)]">
               {plan.lesson_title}
             </h3>
-            <span className="rounded-full border border-[#C7D7FE] bg-[#EEF3FE] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#1D4ED8]">
+            <span className="rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-xs font-medium text-[var(--fg-secondary)]">
               {plan.active_subtopic}
             </span>
           </div>
           {!viewAll && (
-            <div className="mt-1 font-mono text-[11px] font-semibold text-[#5F626B]">
+            <div className="mt-1 text-xs font-medium text-[var(--fg-secondary)]">
               Beat {activeIndex + 1} / {totalBeats} · {activeBeat.title}
             </div>
           )}
@@ -287,10 +313,10 @@ export function LessonBeatDeck({
             type="button"
             onClick={() => setAutoAdvanceBeats(!autoAdvanceBeats)}
             aria-pressed={autoAdvanceBeats}
-            className={`cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-[10px] font-bold transition-colors ${
+            className={`cursor-pointer rounded-[2px] border px-2.5 py-1 text-xs font-medium transition-colors ${
               autoAdvanceBeats
-                ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#047857]"
-                : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E]"
+                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                : "border-[var(--border)] bg-[var(--bg-surface-2)] text-[var(--fg-secondary)]"
             }`}
           >
             Auto-Advance: {autoAdvanceBeats ? "ON" : "OFF"}
@@ -298,16 +324,16 @@ export function LessonBeatDeck({
           <button
             type="button"
             onClick={() => setViewAll((prev) => !prev)}
-            className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[10px] font-bold transition-colors ${
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2.5 py-1 text-xs font-medium transition-colors ${
               viewAll
-                ? "border-[#141518] bg-[#141518] text-white"
-                : "border-[#E2DFD7] bg-[#F7F6F2] text-[#141518] hover:bg-[#ECE9E1]"
+                ? "border-[var(--border-strong)] bg-[var(--bg-surface-3)] text-[var(--fg-primary)]"
+                : "border-[var(--border)] bg-[var(--bg-surface-2)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
             }`}
           >
             {viewAll ? (
               <>
                 <Layers className="h-3 w-3" />
-                Guided Mode
+                Guided
               </>
             ) : (
               <>
@@ -319,18 +345,19 @@ export function LessonBeatDeck({
         </div>
       </div>
 
-      {/* Step Indicator Pills */}
       {!viewAll && (
         <div className="flex flex-wrap gap-1.5">
           {plan.beats.map((b, idx) => (
             <button
               key={b.id}
               type="button"
-              onClick={() => selectLessonBeat(message.id, idx, { autoPlay: true })}
-              className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              onClick={() =>
+                selectLessonBeat(message.id, idx, { autoPlay: true })
+              }
+              className={`cursor-pointer rounded-[2px] border px-2.5 py-1 font-mono text-xs transition-colors ${
                 idx === activeIndex
-                  ? "border-[#E04F33] bg-[#FDF1EE] text-[#E04F33]"
-                  : "border-[#E2DFD7] bg-[#FAF9F6] text-[#52555E] hover:border-[#CFCBC0]"
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "border-[var(--border)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
               }`}
             >
               {idx + 1}. {b.title}
@@ -339,22 +366,23 @@ export function LessonBeatDeck({
         </div>
       )}
 
-      {/* Visual Whiteboard Stage */}
       {viewAll ? (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {plan.beats.map((b, idx) => (
             <div
               key={b.id}
-              className="rounded-xl border border-[#ECE9E1] bg-[#FAF9F6] p-4"
+              className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-4"
             >
               <div className="mb-2 flex items-center justify-between">
-                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#5F626B]">
+                <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                   Beat {idx + 1} · {b.title}
                 </span>
                 <button
                   type="button"
-                  onClick={() => selectLessonBeat(message.id, idx, { autoPlay: true })}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#E2DFD7] bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-[#1D4ED8] hover:bg-[#EEF3FE]"
+                  onClick={() =>
+                    selectLessonBeat(message.id, idx, { autoPlay: true })
+                  }
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-xs uppercase tracking-[0.08em] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:text-[var(--accent)]"
                 >
                   <Play className="h-2.5 w-2.5" />
                   Speak Beat
@@ -376,9 +404,8 @@ export function LessonBeatDeck({
         />
       )}
 
-      {/* Beat Controls Bar */}
       {!viewAll && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#ECE9E2] pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
@@ -388,15 +415,15 @@ export function LessonBeatDeck({
                   autoPlay: true,
                 })
               }
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-2.5 py-1.5 text-xs font-bold text-[#141518] hover:bg-[#ECE9E1] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg-primary)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
-              Previous
+              Prev
             </button>
             <button
               type="button"
               onClick={handlePlayPause}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1E40AF]"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90"
             >
               {isThisPlaying ? (
                 <>
@@ -420,7 +447,7 @@ export function LessonBeatDeck({
                   { autoPlay: true },
                 )
               }
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-2.5 py-1.5 text-xs font-bold text-[#141518] hover:bg-[#ECE9E1] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg-primary)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               Next
               <ChevronRight className="h-3.5 w-3.5" />
@@ -430,43 +457,43 @@ export function LessonBeatDeck({
           <button
             type="button"
             onClick={() => setShowScript((prev) => !prev)}
-            className="cursor-pointer rounded-lg border border-[#E2DFD7] bg-white px-2.5 py-1 font-mono text-[10px] font-bold text-[#52555E] hover:border-[#C7D7FE] hover:text-[#1D4ED8]"
+            className="cursor-pointer rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-2.5 py-1 text-xs font-medium text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
           >
-            {showScript ? "Hide Speech Script" : "Speech Script"}
+            {showScript ? "Hide Script" : "Speech Script"}
           </button>
         </div>
       )}
 
       {showScript && activeBeat.speech && (
-        <div className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-3.5 py-2.5 text-xs leading-relaxed text-[#52555E]">
-          <div className="mb-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#717580]">
+        <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--fg-secondary)]">
+          <div className="mb-1 text-[13px] font-medium text-[var(--fg-primary)]">
             Beat {activeIndex + 1} Spoken Narration
           </div>
           <p>{activeBeat.speech}</p>
         </div>
       )}
 
-      {/* Grounded Check-In on Final Beat (or in View All Mode) */}
       {(viewAll || activeIndex === totalBeats - 1) && plan.check_in && (
-        <div className="rounded-xl border border-[#C7D7FE] bg-[#F7FAFF] p-3.5">
-          <div className="flex items-start gap-2 text-xs font-semibold text-[#141518]">
-            <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1D4ED8]" />
+        <div className="rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] p-3.5">
+          <div className="flex items-start gap-2 text-sm font-medium text-[var(--fg-primary)]">
+            <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
             <span>{plan.check_in.question}</span>
           </div>
-          {plan.check_in.suggested_replies && plan.check_in.suggested_replies.length > 0 && (
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {plan.check_in.suggested_replies.slice(0, 3).map((reply) => (
-                <button
-                  key={reply}
-                  type="button"
-                  onClick={() => onSendReply(reply)}
-                  className="cursor-pointer rounded-full border border-[#C7D7FE] bg-white px-3 py-1 text-[11px] font-semibold text-[#1D4ED8] transition-colors hover:border-[#1D4ED8] hover:bg-[#EEF3FE]"
-                >
-                  {reply}
-                </button>
-              ))}
-            </div>
-          )}
+          {plan.check_in.suggested_replies &&
+            plan.check_in.suggested_replies.length > 0 && (
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {plan.check_in.suggested_replies.slice(0, 3).map((reply) => (
+                  <button
+                    key={reply}
+                    type="button"
+                    onClick={() => onSendReply(reply)}
+                    className="cursor-pointer rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  >
+                    {reply}
+                  </button>
+                ))}
+              </div>
+            )}
         </div>
       )}
     </div>

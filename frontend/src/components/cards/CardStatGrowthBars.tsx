@@ -1,7 +1,5 @@
 "use client";
 
-import { Cpu, Gauge, MemoryStick, Wrench } from "lucide-react";
-
 import type { CardFourStats, CardLeague } from "@/types/battle";
 
 interface CardStatGrowthBarsProps {
@@ -17,39 +15,13 @@ interface CardStatGrowthBarsProps {
 
 const STAT_ROWS: Array<{
   key: keyof CardFourStats;
+  code: string;
   label: string;
-  icon: typeof Cpu;
-  baseColor: string;
-  bonusColor: string;
 }> = [
-  {
-    key: "logic",
-    label: "Logic",
-    icon: Cpu,
-    baseColor: "bg-sky-500",
-    bonusColor: "bg-cyan-300",
-  },
-  {
-    key: "efficiency",
-    label: "Efficiency",
-    icon: Gauge,
-    baseColor: "bg-emerald-500",
-    bonusColor: "bg-lime-300",
-  },
-  {
-    key: "memory",
-    label: "Memory",
-    icon: MemoryStick,
-    baseColor: "bg-violet-500",
-    bonusColor: "bg-fuchsia-300",
-  },
-  {
-    key: "debugging",
-    label: "Debugging",
-    icon: Wrench,
-    baseColor: "bg-amber-500",
-    bonusColor: "bg-yellow-300",
-  },
+  { key: "logic", code: "LOG", label: "Logic" },
+  { key: "efficiency", code: "EFF", label: "Efficiency" },
+  { key: "memory", code: "MEM", label: "Memory" },
+  { key: "debugging", code: "DBG", label: "Debugging" },
 ];
 
 export function CardStatGrowthBars({
@@ -70,35 +42,35 @@ export function CardStatGrowthBars({
 
   return (
     <div className={compact ? "space-y-1.5" : "space-y-2.5"}>
-      {STAT_ROWS.map(({ key, label, icon: Icon, baseColor, bonusColor }) => {
+      {STAT_ROWS.map(({ key, code, label }) => {
         const effVal = Math.min(99, Math.max(0, effective[key] ?? 0));
         const baseVal = Math.min(effVal, Math.max(0, base[key] ?? effVal));
         const bonusVal = Math.max(0, effVal - baseVal);
 
         return (
-          <div key={key} className="space-y-0.5">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="inline-flex items-center gap-1.5 text-slate-300 font-medium">
-                <Icon className="h-3 w-3 text-slate-400" />
+          <div key={key} className="space-y-1">
+            <div className="flex items-center justify-between text-xs font-medium">
+              <span className="text-[var(--fg-secondary)]">
+                <span className="mr-1.5 text-[var(--fg-muted)]">{code}</span>
                 {label}
               </span>
-              <span className="font-mono text-xs text-slate-100 tabular-nums">
+              <span className="tabular-nums text-[var(--fg-primary)]">
                 {effVal}
                 {bonusVal > 0 && (
-                  <span className="ml-1 text-[11px] font-semibold text-emerald-300">
-                    (+{bonusVal})
+                  <span className="ml-1 text-xs text-[var(--accent)]">
+                    +{bonusVal}
                   </span>
                 )}
               </span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90 flex">
+            <div className="flex h-[3px] w-full overflow-hidden bg-[var(--bg-surface-2)]">
               <div
-                className={`h-full ${baseColor} transition-all duration-300`}
+                className="h-full bg-[var(--fg-primary)] transition-all duration-300"
                 style={{ width: `${baseVal}%` }}
               />
               {bonusVal > 0 && (
                 <div
-                  className={`h-full ${bonusColor} transition-all duration-300`}
+                  className="h-full bg-[var(--accent)] transition-all duration-300"
                   style={{ width: `${bonusVal}%` }}
                 />
               )}
@@ -108,17 +80,17 @@ export function CardStatGrowthBars({
       })}
 
       {!compact && (
-        <div className="pt-1.5 border-t border-slate-800/80 space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span>Arena Record</span>
-            <span className="font-mono text-slate-200">
-              {arenaWins}W – {arenaLosses}L
+        <div className="space-y-1.5 border-t border-[var(--border)] pt-2">
+          <div className="flex items-center justify-between text-xs text-[var(--fg-secondary)]">
+            <span>Record</span>
+            <span className="font-medium tabular-nums text-[var(--fg-primary)]">
+              {arenaWins}W — {arenaLosses}L
             </span>
           </div>
 
           {nextLeague && nextLeagueRequirements && (
-            <p className="text-[11px] leading-snug text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-2.5 py-1.5">
-              <span className="font-semibold text-amber-300 uppercase tracking-wide mr-1">
+            <p className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-2.5 py-1.5 text-xs leading-snug text-[var(--fg-secondary)]">
+              <span className="mr-1 font-medium text-[var(--accent)]">
                 Next ({nextLeague}):
               </span>
               {nextLeagueRequirements}
@@ -126,8 +98,8 @@ export function CardStatGrowthBars({
           )}
 
           {isBotCappedTier && (
-            <p className="text-[10px] font-medium text-sky-300/90 bg-sky-500/10 border border-sky-500/25 rounded-md px-2 py-1">
-              PvP Ranked wins required to break Silver &amp; unlock Gold (+5+ stats).
+            <p className="rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-2.5 py-1.5 text-xs text-[var(--fg-secondary)]">
+              PvP Ranked wins required to break Silver &amp; unlock Gold.
             </p>
           )}
         </div>

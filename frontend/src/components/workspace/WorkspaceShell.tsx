@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { AlertTriangle, ArrowRight, Loader2, Lock, Sparkles, Swords, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { AlertTriangle, ArrowRight, Loader2, Lock, X } from "lucide-react";
 import { FifaConceptCard } from "@/components/arena/FifaConceptCard";
-import { NumberTicker } from "@/components/primitives/NumberTicker";
-import { SlidingTabs } from "@/components/primitives/SlidingTabs";
+import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
+import { Button } from "@/components/ui/Button";
 import { DiagnosticTestOutModal } from "@/components/skill-tree/DiagnosticTestOutModal";
 import { EditorConsolePane } from "@/components/workspace/EditorConsolePane";
 import { FloatingMentorOrb } from "@/components/workspace/FloatingMentorOrb";
@@ -15,6 +16,7 @@ import { LectureProblemPane } from "@/components/workspace/LectureProblemPane";
 import { MentorChatPane } from "@/components/workspace/MentorChatPane";
 import { WorkspaceHeader } from "@/components/workspace/WorkspaceHeader";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
+import { MOTION_DURATIONS, MOTION_EASINGS } from "@/components/motion/tokens";
 import type { WorkspaceStage } from "@/types/workspace";
 
 type MobileLearnPane = "code" | "mentor";
@@ -43,15 +45,27 @@ export function WorkspaceShell({
   const lockedConceptDetail = useWorkspaceStore((s) => s.lockedConceptDetail);
   const cardEvolution = useWorkspaceStore((s) => s.cardEvolution);
   const isMentorMinimized = useWorkspaceStore((s) => s.isMentorMinimized);
+  const lastEvaluation = useWorkspaceStore((s) => s.lastEvaluation);
+  const lastExecution = useWorkspaceStore((s) => s.lastExecution);
   const clearErrorBanner = useWorkspaceStore((s) => s.clearErrorBanner);
   const dismissCardEvolution = useWorkspaceStore((s) => s.dismissCardEvolution);
 
   const [isCoachCollapsed, setIsCoachCollapsed] = useState(false);
+  const [isFocusMode, setIsFocusMode] = useState(false);
   const [testOutOpen, setTestOutOpen] = useState(false);
+  const [passSweepKey, setPassSweepKey] = useState(0);
   const [mobileLearnPane, setMobileLearnPane] =
     useState<MobileLearnPane>("mentor");
   const [mobilePracticePane, setMobilePracticePane] =
     useState<MobilePracticePane>("code");
+
+  // Resizable split ratios
+  const [learnLeftPct, setLearnLeftPct] = useState(52);
+  const [problemPct, setProblemPct] = useState(34);
+  const [coachPct, setCoachPct] = useState(26);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const draggingSplitRef = useRef<"learn" | "problem" | "coach" | null>(null);
+  const prevAttemptIdRef = useRef<string | null>(null);
 
   const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
 
@@ -70,116 +84,215 @@ export function WorkspaceShell({
     };
   }, []);
 
+  // Trigger single restrained accent-line sweep when a submission passes
+  useEffect(() => {
+    if (
+      lastEvaluation?.attempt_id &&
+      lastEvaluation.attempt_id !== prevAttemptIdRef.current &&
+      lastExecution?.passed
+    ) {
+      prevAttemptIdRef.current = lastEvaluation.attempt_id;
+      const raf = window.requestAnimationFrame(() =>
+        setPassSweepKey((k) => k + 1),
+      );
+      return () => window.cancelAnimationFrame(raf);
+    }
+  }, [lastEvaluation?.attempt_id, lastExecution?.passed]);
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const kind = draggingSplitRef.current;
+      const container = mainRef.current;
+      if (!kind || !container) return;
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const relPct = ((e.clientX - rect.left) / rect.width) * 100;
+
+      if (kind === "learn") {
+        setLearnLeftPct(Math.max(30, Math.min(72, relPct)));
+      } else if (kind === "problem") {
+        setProblemPct(Math.max(22, Math.min(48, relPct)));
+      } else if (kind === "coach") {
+        const rightPct = 100 - relPct;
+        setCoachPct(Math.max(20, Math.min(42, rightPct)));
+      }
+    };
+
+    const onPointerUp = () => {
+      if (draggingSplitRef.current) {
+        draggingSplitRef.current = null;
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+      }
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  }, []);
+
+  const beginSplitDrag = (kind: "learn" | "problem" | "coach") => {
+    draggingSplitRef.current = kind;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+  };
+
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#F7F6F2] text-[#141518]">
-      <WorkspaceHeader />
+    <div className="relative flex h-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg-primary)]">
+      {/* Restrained single accent-line sweep across top on pass */}
+      <AnimatePresence>
+        {passSweepKey > 0 && (
+          <motion.div
+            key={passSweepKey}
+            aria-hidden="true"
+            initial={{ scaleX: 0, opacity: 1 }}
+            animate={{ scaleX: 1, opacity: 0 }}
+            transition={{
+              scaleX: { duration: MOTION_DURATIONS.slow, ease: MOTION_EASINGS.expoOut },
+              opacity: { duration: MOTION_DURATIONS.dramatic, delay: 0.25 },
+            }}
+            style={{ transformOrigin: "left center" }}
+            className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[2px] bg-[var(--accent)]"
+          />
+        )}
+      </AnimatePresence>
+
+      <WorkspaceHeader
+        isFocusMode={isFocusMode}
+        onToggleFocusMode={() => setIsFocusMode((prev) => !prev)}
+      />
 
       {errorBanner && (
         <div
           role="alert"
-          className="flex shrink-0 items-center justify-between gap-3 border-b border-[#FECDD3] bg-[#FFF1F2] px-4 py-2 text-xs text-[#BE123C]"
+          className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--danger-border)] bg-[var(--danger-soft)] px-4 py-2 font-mono text-xs text-[var(--danger)]"
         >
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
             <span>{errorBanner}</span>
           </div>
           <button
             type="button"
             onClick={clearErrorBanner}
-            className="rounded border border-[#FECDD3] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#BE123C] transition-colors hover:bg-[#FECDD3]/30"
+            className="cursor-pointer border border-[var(--danger-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[13px]"
             aria-label="Dismiss error"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
         </div>
       )}
 
-      {/* Responsive Mobile/Split-Screen Tab Switcher (<1024px) */}
+      {/* Responsive Mobile Tab Switcher (<1024px) */}
       {!isLoadingConcept && (
-        <div className="flex shrink-0 items-center justify-center border-b border-[#E2DFD7] bg-white px-4 py-2 lg:hidden">
+        <div className="flex shrink-0 items-center justify-center border-b border-[var(--border)] bg-[var(--bg-surface)] px-4 py-1.5 lg:hidden">
           {stage === "learn" ? (
-            <SlidingTabs<MobileLearnPane>
-              layoutId="mobile-learn-pane-tabs"
-              activeId={mobileLearnPane}
-              onChange={setMobileLearnPane}
-              items={[
-                { id: "mentor", label: "AI Mentor & Brief" },
-                { id: "code", label: "Scratchpad IDE" },
-              ]}
-            />
+            <div className="flex border border-[var(--border)] text-xs font-medium">
+              {(
+                [
+                  { id: "mentor" as const, label: "Mentor" },
+                  { id: "code" as const, label: "Scratchpad" },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setMobileLearnPane(t.id)}
+                  className={`cursor-pointer px-4 py-1.5 ${
+                    mobileLearnPane === t.id
+                      ? "bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
+                      : "text-[var(--fg-secondary)]"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           ) : (
-            <SlidingTabs<MobilePracticePane>
-              layoutId="mobile-practice-pane-tabs"
-              activeId={mobilePracticePane}
-              onChange={setMobilePracticePane}
-              items={[
-                { id: "problem", label: "Problem" },
-                { id: "code", label: "Code IDE" },
-                { id: "coach", label: "Coach" },
-              ]}
-            />
+            <div className="flex border border-[var(--border)] text-xs font-medium">
+              {(
+                [
+                  { id: "problem" as const, label: "Problem" },
+                  { id: "code" as const, label: "Editor" },
+                  { id: "coach" as const, label: "Coach" },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setMobilePracticePane(t.id)}
+                  className={`cursor-pointer px-4 py-1.5 ${
+                    mobilePracticePane === t.id
+                      ? "bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
+                      : "text-[var(--fg-secondary)]"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           )}
         </div>
       )}
 
       {isLoadingConcept ? (
-        <main className="flex flex-1 items-center justify-center bg-[#F7F6F2]">
-          <div className="flex items-center gap-2.5 text-sm font-medium text-[#52555E]">
-            <Loader2 className="h-5 w-5 animate-spin text-[#E04F33]" />
-            Loading editorial workspace...
+        <main className="flex flex-1 items-center justify-center bg-[var(--bg-canvas)]">
+          <div className="flex items-center gap-2.5 text-sm font-medium text-[var(--fg-secondary)]">
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" strokeWidth={1.5} />
+            Loading workspace telemetry
           </div>
         </main>
       ) : lockedConceptDetail ? (
-        <main className="flex flex-1 items-center justify-center bg-[#F7F6F2] p-6">
-          <div className="w-full max-w-lg rounded-2xl border border-[#E2DFD7] bg-white p-6 shadow-sm">
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FDE68A] bg-[#FEF7EC] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#B45309]">
-              <Lock className="h-3 w-3" />
-              Prerequisite Gate
+        <main className="flex flex-1 items-center justify-center bg-[var(--bg-canvas)] p-6">
+          <div className="w-full max-w-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-7">
+            <div className="flex items-center gap-2 text-xs font-medium text-[var(--accent)]">
+              <Lock className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Prerequisite Gate</span>
             </div>
-            <h1 className="mt-3 text-xl font-extrabold tracking-tight text-[#141518]">
+            <h1 className="mt-3 text-xl font-medium tracking-[-0.025em] text-[var(--fg-primary)]">
               Chapter Locked: {lockedConceptDetail.concept_slug}
             </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-[#52555E]">
+            <p className="mt-2 text-sm leading-relaxed text-[var(--fg-secondary)]">
               {lockedConceptDetail.message}
             </p>
 
             {lockedConceptDetail.missing_prerequisites.length > 0 && (
-              <div className="mt-4 space-y-2">
-                <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#5F626B]">
+              <div className="mt-5 space-y-2 border-t border-[var(--border)] pt-4">
+                <div className="text-xs font-medium text-[var(--fg-secondary)]">
                   Missing Prerequisites
                 </div>
                 {lockedConceptDetail.missing_prerequisites.map((p) => (
                   <Link
                     key={p.slug}
                     href={`/workspace/${p.slug}?stage=practice`}
-                    className="flex items-center justify-between rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-3.5 py-2.5 text-xs font-semibold text-[#141518] transition-colors hover:border-[#C7D7FE] hover:bg-[#EEF3FE]/60"
+                    className="flex items-center justify-between border border-[var(--border)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--accent)]"
                   >
                     <span>
                       {p.title}{" "}
-                      <span className="font-mono text-[11px] text-[#52555E]">
-                        ({Math.round(p.effective_mastery * 100)}% effective)
+                      <span className="tabular-nums text-[var(--fg-secondary)]">
+                        ({Math.round(p.effective_mastery * 100)}%)
                       </span>
                     </span>
-                    <ArrowRight className="h-3.5 w-3.5 text-[#1D4ED8]" />
+                    <ArrowRight className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.5} />
                   </Link>
                 ))}
               </div>
             )}
 
-            <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-[#ECE9E1] pt-4">
-              <button
-                type="button"
+            <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[var(--border)] pt-5">
+              <Button
+                variant="primary"
+                size="md"
                 onClick={() => setTestOutOpen(true)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#E04F33] px-4 py-2 text-xs font-bold text-white hover:bg-[#C94126]"
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                Take Diagnostic Test-Out →
-              </button>
-              <Link
-                href="/skill-tree"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-4 py-2 text-xs font-semibold text-[#141518] hover:bg-[#ECE9E1]"
-              >
-                Back to Skill Tree
+                Take Diagnostic Test-Out
+              </Button>
+              <Link href="/skill-tree">
+                <Button variant="secondary" size="md">
+                  Back to Skill Tree
+                </Button>
               </Link>
             </div>
           </div>
@@ -199,23 +312,53 @@ export function WorkspaceShell({
             />
           )}
         </main>
+      ) : isFocusMode ? (
+        <main className="flex flex-1 overflow-hidden bg-[var(--bg-canvas)]">
+          <div className="h-full w-full overflow-hidden">
+            <EditorConsolePane />
+          </div>
+        </main>
       ) : stage === "learn" ? (
-        <main className="flex flex-1 overflow-hidden bg-[#F7F6F2]">
-          {/* Left Half (52% on lg+, expands to 100% when Mentor is minimized to Orb) */}
+        <main
+          ref={mainRef}
+          className="flex flex-1 overflow-hidden bg-[var(--bg-canvas)]"
+        >
+          {/* Left: Editor + Output */}
           <div
-            className={`h-full overflow-hidden border-r border-[#2A2D36] transition-all duration-200 lg:block ${
+            style={
+              !isMentorMinimized
+                ? { ["--split-w" as string]: `${learnLeftPct}%` }
+                : undefined
+            }
+            className={`h-full overflow-hidden lg:block ${
               isMentorMinimized
-                ? "w-full border-r-0"
+                ? "w-full"
                 : mobileLearnPane === "code"
-                  ? "w-full lg:w-[52%] lg:shrink-0"
-                  : "hidden lg:w-[52%] lg:shrink-0"
+                  ? "w-full lg:w-[var(--split-w)] lg:shrink-0"
+                  : "hidden lg:w-[var(--split-w)] lg:shrink-0"
             }`}
           >
             <EditorConsolePane />
           </div>
-          {/* Right Half (kept mounted when minimized so speech & streaming never interrupt) */}
+
+          {/* Hairline draggable divider */}
+          {!isMentorMinimized && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize editor and mentor panes"
+              onPointerDown={() => beginSplitDrag("learn")}
+              onDoubleClick={() => setLearnLeftPct(52)}
+              title="Drag to resize · Double-click to reset"
+              className="group relative hidden w-[5px] shrink-0 cursor-col-resize items-center justify-center bg-[var(--bg-canvas)] lg:flex"
+            >
+              <span className="h-full w-[1px] bg-[var(--border)] transition-colors group-hover:bg-[var(--accent)]" />
+            </div>
+          )}
+
+          {/* Right: AI Mentor */}
           <div
-            className={`h-full min-w-0 flex-1 overflow-hidden transition-all duration-200 ${
+            className={`h-full min-w-0 flex-1 overflow-hidden ${
               isMentorMinimized
                 ? "hidden"
                 : mobileLearnPane === "mentor"
@@ -227,16 +370,41 @@ export function WorkspaceShell({
           </div>
         </main>
       ) : (
-        <main className="flex flex-1 overflow-hidden bg-[#F7F6F2]">
-          {/* Left Column: Collapsible Problem Statement */}
+        <main
+          ref={mainRef}
+          className="flex flex-1 overflow-hidden bg-[var(--bg-canvas)]"
+        >
+          {/* Left: Problem Spec */}
           <div
-            className={`h-full overflow-hidden transition-all duration-200 lg:block lg:shrink-0 ${
-              isProblemSidebarCollapsed ? "lg:w-[44px]" : "lg:w-[34%]"
+            style={
+              !isProblemSidebarCollapsed
+                ? { ["--prob-w" as string]: `${problemPct}%` }
+                : undefined
+            }
+            className={`h-full overflow-hidden lg:block lg:shrink-0 ${
+              isProblemSidebarCollapsed
+                ? "lg:w-[46px]"
+                : "lg:w-[var(--prob-w)]"
             } ${mobilePracticePane === "problem" ? "w-full" : "hidden"}`}
           >
             <LectureProblemPane />
           </div>
-          {/* Center Column: Full-Height Monaco IDE + Test Console */}
+
+          {!isProblemSidebarCollapsed && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize problem and editor panes"
+              onPointerDown={() => beginSplitDrag("problem")}
+              onDoubleClick={() => setProblemPct(34)}
+              title="Drag to resize · Double-click to reset"
+              className="group relative hidden w-[5px] shrink-0 cursor-col-resize items-center justify-center bg-[var(--bg-canvas)] lg:flex"
+            >
+              <span className="h-full w-[1px] bg-[var(--border)] transition-colors group-hover:bg-[var(--accent)]" />
+            </div>
+          )}
+
+          {/* Center: Editor + Output */}
           <div
             className={`h-full min-w-0 flex-1 overflow-hidden lg:block ${
               isMentorMinimized || mobilePracticePane === "code"
@@ -246,16 +414,36 @@ export function WorkspaceShell({
           >
             <EditorConsolePane />
           </div>
-          {/* Right Column: Socratic AI Coach (kept mounted when minimized to Orb) */}
+
+          {!isMentorMinimized && !isCoachCollapsed && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize editor and coach panes"
+              onPointerDown={() => beginSplitDrag("coach")}
+              onDoubleClick={() => setCoachPct(26)}
+              title="Drag to resize · Double-click to reset"
+              className="group relative hidden w-[5px] shrink-0 cursor-col-resize items-center justify-center bg-[var(--bg-canvas)] lg:flex"
+            >
+              <span className="h-full w-[1px] bg-[var(--border)] transition-colors group-hover:bg-[var(--accent)]" />
+            </div>
+          )}
+
+          {/* Right: Socratic AI Coach */}
           <div
-            className={`h-full overflow-hidden transition-all duration-200 lg:shrink-0 ${
+            style={
+              !isMentorMinimized && !isCoachCollapsed
+                ? { ["--coach-w" as string]: `${coachPct}%` }
+                : undefined
+            }
+            className={`h-full overflow-hidden lg:shrink-0 ${
               isMentorMinimized
                 ? "hidden"
                 : isCoachCollapsed
-                  ? "hidden lg:block lg:w-[44px]"
+                  ? "hidden lg:block lg:w-[46px]"
                   : mobilePracticePane === "coach"
-                    ? "w-full lg:block lg:w-[25%] lg:min-w-[270px]"
-                    : "hidden lg:block lg:w-[25%] lg:min-w-[270px]"
+                    ? "w-full lg:block lg:w-[var(--coach-w)] lg:min-w-[260px]"
+                    : "hidden lg:block lg:w-[var(--coach-w)] lg:min-w-[260px]"
             }`}
           >
             <MentorChatPane
@@ -279,33 +467,33 @@ export function WorkspaceShell({
           role="dialog"
           aria-modal="true"
           aria-label="Concept Card Tier-Up Evolution"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]"
         >
-          <div className="relative w-full max-w-md rounded-3xl border border-[#272E42] bg-[#141822] p-6 text-white shadow-2xl">
+          <div className="relative w-full max-w-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-6 text-[var(--fg-primary)]">
             <button
               type="button"
               onClick={dismissCardEvolution}
               aria-label="Close card evolution modal"
-              className="absolute top-4 right-4 cursor-pointer rounded-lg border border-[#272E42] bg-[#0C0E14] p-1.5 text-[#94A3B8] hover:text-white"
+              className="absolute top-4 right-4 flex h-8 w-8 cursor-pointer items-center justify-center border border-[var(--border)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} />
             </button>
 
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#FCD34D]">
-              <Sparkles className="h-3 w-3" />
-              Card Tier-Up · {cardEvolution.previousRarity} →{" "}
+            <p className="text-xs font-medium text-[var(--accent)]">
+              Tier Promotion · {cardEvolution.previousRarity} →{" "}
               {cardEvolution.newRarity}
-            </div>
+            </p>
 
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className="font-mono text-sm text-[#94A3B8]">OVR</span>
-              <span className="font-mono text-lg font-bold text-[#64748B] line-through">
+            <div className="mt-3 flex items-baseline gap-2.5">
+              <span className="text-xs font-medium text-[var(--fg-secondary)]">OVR</span>
+              <span className="text-base tabular-nums text-[var(--fg-muted)] line-through">
                 {cardEvolution.previousOvr}
               </span>
-              <span className="text-sm text-[#94A3B8]">→</span>
-              <NumberTicker
+              <span className="text-xs text-[var(--fg-muted)]">→</span>
+              <AnimatedNumber
                 value={cardEvolution.newOvr}
-                className="font-mono text-3xl font-black text-[#4ADE80]"
+                triggerOnView={false}
+                className="text-3xl font-medium text-[var(--accent)]"
               />
             </div>
 
@@ -313,31 +501,24 @@ export function WorkspaceShell({
               <FifaConceptCard card={cardEvolution.card} />
             </div>
 
-            <div className="mt-4 rounded-xl border border-[#15803D]/40 bg-[#052E16]/50 px-3.5 py-2.5 text-xs text-[#BBF7D0]">
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#4ADE80]">
+            <div className="mt-4 border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs">
+              <span className="text-xs font-medium text-[var(--accent)]">
                 Arena Passive Unlocked
               </span>
-              <p className="mt-0.5 font-semibold">
+              <p className="mt-1 font-medium text-[var(--fg-primary)]">
                 {cardEvolution.unlockedPassive}
               </p>
             </div>
 
             <div className="mt-5 flex items-center justify-end gap-2.5">
-              <Link
-                href="/arena"
-                onClick={dismissCardEvolution}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#E04F33] px-4 py-2 text-xs font-bold text-white hover:bg-[#C94126]"
-              >
-                <Swords className="h-3.5 w-3.5" />
-                Deploy in Arena
+              <Link href="/arena" onClick={dismissCardEvolution}>
+                <Button variant="primary" size="sm">
+                  Deploy in Arena
+                </Button>
               </Link>
-              <button
-                type="button"
-                onClick={dismissCardEvolution}
-                className="cursor-pointer rounded-xl border border-[#272E42] bg-[#0C0E14] px-4 py-2 text-xs font-semibold text-[#CBD5E1] hover:text-white"
-              >
+              <Button variant="secondary" size="sm" onClick={dismissCardEvolution}>
                 Continue
-              </button>
+              </Button>
             </div>
           </div>
         </div>

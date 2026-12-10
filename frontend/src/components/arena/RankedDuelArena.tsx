@@ -14,7 +14,6 @@ import {
   Loader2,
   Lock,
   Play,
-  Radar,
   RefreshCw,
   Send,
   Shield,
@@ -25,12 +24,22 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { ArenaGeometry } from "@/components/arena/ArenaGeometry";
+import { CountdownOverlay } from "@/components/arena/CountdownOverlay";
+import { MatchDebriefDrawer } from "@/components/arena/MatchDebriefDrawer";
+import { Modal } from "@/components/ui/Modal";
 import {
   CardLeagueFrame,
   LeagueBadge,
 } from "@/components/cards/CardLeagueFrame";
 import { CardStatGrowthBars } from "@/components/cards/CardStatGrowthBars";
-import { MatchDebriefDrawer } from "@/components/arena/MatchDebriefDrawer";
+import { MOTION_EASINGS } from "@/components/motion/tokens";
+import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
+import {
+  ensureCodemonMonacoThemes,
+  getCodemonMonacoTheme,
+} from "@/lib/monacoTheme";
+import { useThemeStore } from "@/store/useThemeStore";
 import {
   cancelRankedMatchmaking,
   enqueueRankedMatchmaking,
@@ -73,6 +82,7 @@ export function RankedDuelArena({
 }: RankedDuelArenaProps) {
   const userId = lobby?.user_id ?? null;
   const userElo = lobby?.elo_rating ?? 1000;
+  const themeMode = useThemeStore((s) => s.theme);
 
   const [queueStatus, setQueueStatus] =
     useState<MatchmakingStatusResponse | null>(null);
@@ -112,6 +122,7 @@ export function RankedDuelArena({
     null,
   );
   const [secondsLeft, setSecondsLeft] = useState<number>(90);
+  const [deckModalOpen, setDeckModalOpen] = useState(false);
 
   // 2.5s Round transition banner
   const [transitionBanner, setTransitionBanner] = useState<{
@@ -456,82 +467,117 @@ export function RankedDuelArena({
     );
 
     return (
-      <section className="mt-6 space-y-6">
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, ease: MOTION_EASINGS.expoOut }}
+        className="mt-6 space-y-6"
+      >
         <div
-          className={`rounded-3xl border p-6 sm:p-8 shadow-2xl ${
+          className={`relative overflow-hidden rounded-[2px] border p-6 sm:p-8 ${
             iWon
-              ? "border-emerald-500/50 bg-gradient-to-br from-emerald-950/60 via-[#141822] to-[#0C0E14]"
+              ? "border-[var(--status-ok)]/50 bg-[var(--bg-surface)]"
               : isDraw
-                ? "border-amber-500/40 bg-gradient-to-br from-amber-950/40 via-[#141822] to-[#0C0E14]"
-                : "border-rose-500/40 bg-gradient-to-br from-rose-950/50 via-[#141822] to-[#0C0E14]"
+                ? "border-[var(--status-warn)]/45 bg-[var(--bg-surface)]"
+                : "border-[var(--status-err)]/45 bg-[var(--bg-surface)]"
           }`}
         >
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-widest text-slate-200">
-                <Trophy className="h-3.5 w-3.5 text-amber-400" />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 left-0 right-0 h-[2px]"
+            style={{
+              backgroundColor: iWon
+                ? "var(--status-ok)"
+                : isDraw
+                  ? "var(--status-warn)"
+                  : "var(--status-err)",
+            }}
+          />
+
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, ease: MOTION_EASINGS.expoOut }}
+            >
+              <div className="inline-flex items-center gap-2 font-mono text-[13px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                <Trophy className="h-3.5 w-3.5 text-[var(--accent)]" />
+                —{" "}
                 {isForfeit
                   ? "Opponent Disconnected — Forfeit"
                   : matchState.is_bot_match
                     ? `Calibrated Bot Duel (${matchState.bot_name ?? "Bot"})`
                     : "Ranked 1v1 Duel Complete"}
               </div>
-              <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-                {iWon ? "Victory!" : isDraw ? "Draw Match" : "Defeat"}
+              <h2 className="mt-3 font-display text-[clamp(2.4rem,5vw,4rem)] font-medium leading-[0.92] tracking-[-0.04em] text-[var(--text-primary)]">
+                {iWon ? "Victory." : isDraw ? "Draw Match." : "Defeat."}
               </h2>
-              <p className="mt-1 text-sm text-slate-300">
+              <p className="mt-2 font-mono text-xs text-[var(--text-secondary)]">
                 Final Score:{" "}
-                <span className="font-mono font-bold text-white">
+                <span className="tabular-nums text-[var(--text-primary)]">
                   {isPlayer1
                     ? `${matchState.player1_score} – ${matchState.player2_score}`
                     : `${matchState.player2_score} – ${matchState.player1_score}`}
                 </span>
               </p>
-            </div>
+            </motion.div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#0C0E14]/90 px-5 py-4 text-right">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                Ranked Elo Update
+            <motion.div
+              initial={{ opacity: 0, x: 16 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.55, delay: 0.14, ease: MOTION_EASINGS.expoOut }}
+              className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-6 py-4 text-right"
+            >
+              <div className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                Ranked Elo Rating
               </div>
-              <div className="mt-1 flex items-baseline justify-end gap-2 font-mono">
-                <span className="text-lg text-slate-400">{eloBefore}</span>
-                <ArrowRight className="h-4 w-4 text-slate-500" />
-                <span className="text-3xl font-black text-white">
-                  {eloAfter}
+              <div className="mt-2 flex items-baseline justify-end gap-3">
+                <span className="font-mono text-sm tabular-nums text-[var(--text-muted)]">
+                  {eloBefore} →
                 </span>
-                <span
-                  className={`text-sm font-bold ${
-                    eloDelta >= 0 ? "text-emerald-400" : "text-rose-400"
+                <AnimatedNumber
+                  value={eloAfter}
+                  className="font-display text-4xl font-medium tracking-[-0.04em] tabular-nums text-[var(--text-primary)] sm:text-5xl"
+                />
+                <motion.span
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.45, delay: 0.35, ease: MOTION_EASINGS.expoOut }}
+                  className={`rounded-[2px] border px-2 py-0.5 font-mono text-xs font-medium tabular-nums ${
+                    eloDelta >= 0
+                      ? "border-[var(--status-ok)]/50 bg-[var(--status-ok)]/12 text-[var(--status-ok)]"
+                      : "border-[var(--status-err)]/50 bg-[var(--status-err)]/12 text-[var(--status-err)]"
                   }`}
                 >
-                  ({eloDelta >= 0 ? `+${eloDelta}` : eloDelta})
-                </span>
+                  {eloDelta >= 0 ? `+${eloDelta}` : eloDelta}
+                </motion.span>
               </div>
-            </div>
+            </motion.div>
           </div>
 
-          {/* Animated League Promotion Celebration */}
+          {/* League Promotion Unlock */}
           {promotedDeltas.length > 0 && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              className="mt-6 rounded-2xl border border-amber-400/60 bg-gradient-to-r from-amber-500/20 via-sky-500/15 to-purple-500/20 p-4"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, delay: 0.25, ease: MOTION_EASINGS.expoOut }}
+              className="mt-6 rounded-[2px] border border-[var(--accent)]/60 bg-[var(--accent-soft)] p-4"
             >
               <div className="flex flex-wrap items-center gap-3">
-                <Crown className="h-6 w-6 text-amber-300 shrink-0" />
+                <Crown className="h-5 w-5 shrink-0 text-[var(--accent)]" />
                 <div>
-                  <div className="text-sm font-extrabold text-amber-200">
-                    Card League Promotion Unlocked!
+                  <div className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--accent)]">
+                    — Card League Promotion Unlocked
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-200">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[var(--text-primary)]">
                     {promotedDeltas.map((d) => (
                       <span
                         key={d.round_number}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950/60 px-2.5 py-1 border border-white/10"
+                        className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1"
                       >
-                        <span className="font-semibold">{d.concept_slug}</span>
+                        <span className="font-mono text-xs">{d.concept_slug}</span>
                         <LeagueBadge league={d.previous_league} compact />
-                        <ArrowRight className="h-3 w-3 text-amber-300" />
+                        <ArrowRight className="h-3 w-3 text-[var(--accent)]" />
                         <LeagueBadge league={d.new_league} compact />
                       </span>
                     ))}
@@ -544,49 +590,57 @@ export function RankedDuelArena({
           {/* Per-Round Concept Recap */}
           {settlement && settlement.round_deltas.length > 0 && (
             <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-              {settlement.round_deltas.map((delta) => (
-                <CardLeagueFrame
+              {settlement.round_deltas.map((delta, idx) => (
+                <motion.div
                   key={delta.round_number}
-                  league={delta.new_league}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.45,
+                    delay: 0.18 + idx * 0.08,
+                    ease: MOTION_EASINGS.expoOut,
+                  }}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-bold text-slate-400">
-                      ROUND {delta.round_number}
-                    </span>
-                    <LeagueBadge league={delta.new_league} compact />
-                  </div>
-                  <div className="mt-1.5 text-sm font-bold text-white truncate">
-                    {delta.concept_slug}
-                  </div>
-                  <div className="mt-3 space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between text-slate-300">
-                      <span>BKT Mastery</span>
-                      <span className="font-mono font-semibold text-white">
-                        {Math.round(delta.p_mastery_before * 100)}% →{" "}
-                        {Math.round(delta.p_mastery_after * 100)}%
+                  <CardLeagueFrame league={delta.new_league}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                        ROUND {delta.round_number}
                       </span>
+                      <LeagueBadge league={delta.new_league} compact />
                     </div>
-                    {delta.stat_increased ? (
-                      <div className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 text-[11px] font-bold text-emerald-300">
-                        <Sparkles className="h-3 w-3" />
-                        +1 {delta.stat_increased.toUpperCase()} Earned
+                    <div className="mt-1.5 truncate text-sm font-medium text-[var(--text-primary)]">
+                      {delta.concept_slug}
+                    </div>
+                    <div className="mt-3 space-y-2 text-xs">
+                      <div className="flex items-center justify-between font-mono text-[13px] text-[var(--text-secondary)]">
+                        <span>BKT Mastery</span>
+                        <span className="tabular-nums text-[var(--text-primary)]">
+                          {Math.round(delta.p_mastery_before * 100)}% →{" "}
+                          {Math.round(delta.p_mastery_after * 100)}%
+                        </span>
                       </div>
-                    ) : delta.bot_cap_reached ? (
-                      <div className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
-                        Daily bot progression cap reached
-                      </div>
-                    ) : (
-                      <div className="text-[11px] text-slate-400">
-                        No stat gain this round
-                      </div>
-                    )}
-                  </div>
-                </CardLeagueFrame>
+                      {delta.stat_increased ? (
+                        <div className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--status-ok)]/40 bg-[var(--status-ok)]/12 px-2 py-0.5 font-mono text-xs uppercase text-[var(--status-ok)]">
+                          <Sparkles className="h-3 w-3" />
+                          +1 {delta.stat_increased.toUpperCase()}
+                        </div>
+                      ) : delta.bot_cap_reached ? (
+                        <div className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-xs text-[var(--text-muted)]">
+                          Daily bot cap reached
+                        </div>
+                      ) : (
+                        <div className="font-mono text-xs text-[var(--text-muted)]">
+                          No stat gain
+                        </div>
+                      )}
+                    </div>
+                  </CardLeagueFrame>
+                </motion.div>
               ))}
             </div>
           )}
 
-          {/* Post-Exam Teacher Debrief (Kokoro Voice + Whiteboard Breakdown) */}
+          {/* Post-Exam Teacher Debrief */}
           <MatchDebriefDrawer matchId={matchState.match_id} />
 
           <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -596,21 +650,21 @@ export function RankedDuelArena({
                 handleResetToLobby();
                 void handleEnqueue(Boolean(matchState.is_bot_match));
               }}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#E04F33] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#C94126]"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-[2px] bg-[var(--accent)] px-5 py-2.5 font-mono text-xs uppercase tracking-[0.08em] text-[var(--bg-canvas)] hover:opacity-90"
             >
-              <RefreshCw className="h-4 w-4" />
+              <RefreshCw className="h-3.5 w-3.5" />
               Queue Again
             </button>
             <button
               type="button"
               onClick={handleResetToLobby}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#272E42] bg-[#0C0E14] px-5 py-2.5 text-sm font-semibold text-slate-200 hover:bg-[#1B2130]"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-5 py-2.5 font-mono text-xs uppercase tracking-[0.08em] text-[var(--text-primary)] hover:border-[var(--accent)]"
             >
               Back to Deck
             </button>
           </div>
         </div>
-      </section>
+      </motion.section>
     );
   }
 
@@ -620,9 +674,33 @@ export function RankedDuelArena({
   if (matchState && activeRound) {
     const timerUrgent = secondsLeft < 10;
     const timerWarn = secondsLeft >= 10 && secondsLeft < 20;
+    const timerRatio = Math.min(1, Math.max(0, secondsLeft / 90));
 
     return (
-      <section className="mt-6 space-y-4">
+      <section className="relative mt-6 space-y-4">
+        <CountdownOverlay
+          triggerKey={`${matchState.match_id}-R${activeRound.round_number}`}
+          subtitle={`Round 0${activeRound.round_number} · ${activeRound.concept_slug}`}
+        />
+
+        {/* Top-Edge Depleting Timer Line */}
+        <div
+          aria-hidden="true"
+          className="fixed top-0 left-0 right-0 z-50 h-[2px] bg-[var(--border)]"
+        >
+          <div
+            className="h-full origin-left transition-transform duration-300 ease-linear"
+            style={{
+              transform: `scaleX(${timerRatio})`,
+              backgroundColor: timerUrgent
+                ? "var(--status-err)"
+                : timerWarn
+                  ? "var(--status-warn)"
+                  : "var(--accent)",
+            }}
+          />
+        </div>
+
         {/* 2.5s Round Transition Banner */}
         <AnimatePresence>
           {transitionBanner && (
@@ -630,29 +708,29 @@ export function RankedDuelArena({
               initial={{ opacity: 0, y: -12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
-              className="rounded-2xl border border-amber-400/60 bg-gradient-to-r from-amber-500/20 via-[#141822] to-sky-500/20 px-5 py-3.5 flex items-center justify-between"
+              className="flex items-center justify-between rounded-[2px] border border-[var(--accent)]/60 bg-[var(--accent-soft)] px-5 py-3.5"
             >
               <div className="flex items-center gap-3">
-                <Swords className="h-5 w-5 text-amber-300" />
+                <Swords className="h-4 w-4 text-[var(--accent)]" />
                 <div>
-                  <div className="text-xs font-mono uppercase tracking-wider text-amber-300">
+                  <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--accent)]">
                     Round {transitionBanner.completedRound} Resolved
                   </div>
-                  <div className="text-sm font-bold text-white">
+                  <div className="text-sm font-medium text-[var(--text-primary)]">
                     Advancing to Round {transitionBanner.nextRound}:{" "}
                     {transitionBanner.conceptTitle}
                   </div>
                 </div>
               </div>
-              <span className="font-mono text-xs text-slate-300">
+              <span className="font-mono text-xs text-[var(--text-muted)]">
                 v{matchState.state_version}
               </span>
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Top Match HUD: 3-Round Scoreboard + Server Countdown + Opponent Pill */}
-        <div className="rounded-2xl border border-[#272E42] bg-[#141822] p-4 flex flex-wrap items-center justify-between gap-4">
+        {/* Top Match HUD */}
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
           <div className="flex flex-wrap items-center gap-2">
             {matchState.rounds.map((r) => {
               const isCurr = r.round_number === matchState.current_round;
@@ -661,23 +739,23 @@ export function RankedDuelArena({
               return (
                 <div
                   key={r.round_number}
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                  className={`flex items-center gap-2 rounded-[2px] border px-3 py-1.5 font-mono text-xs ${
                     isCurr
-                      ? "border-amber-400/70 bg-amber-500/15 text-amber-200"
+                      ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
                       : resolved
                         ? won
-                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                          : "border-rose-500/40 bg-rose-500/10 text-rose-300"
-                        : "border-[#272E42] bg-[#0C0E14] text-slate-400"
+                          ? "border-[var(--status-ok)]/40 bg-[var(--status-ok)]/10 text-[var(--status-ok)]"
+                          : "border-[var(--status-err)]/40 bg-[var(--status-err)]/10 text-[var(--status-err)]"
+                        : "border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--text-muted)]"
                   }`}
                 >
-                  <span className="font-mono">R{r.round_number}</span>
+                  <span>R{r.round_number}</span>
                   <span className="max-w-[130px] truncate">{r.concept_slug}</span>
                   {resolved &&
                     (won ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-ok)]" />
                     ) : (
-                      <XCircle className="h-3.5 w-3.5 text-rose-400" />
+                      <XCircle className="h-3.5 w-3.5 text-[var(--status-err)]" />
                     ))}
                 </div>
               );
@@ -685,34 +763,34 @@ export function RankedDuelArena({
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Opponent Status Pill */}
-            <div className="inline-flex items-center gap-2 rounded-full border border-sky-500/35 bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-200">
+            {/* Opponent Status */}
+            <div className="inline-flex items-center gap-2 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono text-xs text-[var(--text-secondary)]">
               {matchState.is_bot_match ? (
-                <Bot className="h-3.5 w-3.5 text-sky-300" />
+                <Bot className="h-3.5 w-3.5 text-[var(--accent)]" />
               ) : (
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-ok)]" />
               )}
               <span>{matchState.opponent_status}</span>
             </div>
 
             {/* Server-Calibrated Countdown Timer */}
             <div
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 font-mono text-sm font-black tabular-nums ${
+              className={`inline-flex items-center gap-1.5 rounded-[2px] border px-3.5 py-1.5 font-mono text-sm font-medium tabular-nums ${
                 timerUrgent
-                  ? "border-rose-500 bg-rose-500/20 text-rose-200 animate-pulse"
+                  ? "border-[var(--status-err)] bg-[var(--status-err)]/15 text-[var(--status-err)]"
                   : timerWarn
-                    ? "border-amber-400 bg-amber-500/20 text-amber-200"
-                    : "border-[#272E42] bg-[#0C0E14] text-white"
+                    ? "border-[var(--status-warn)] bg-[var(--status-warn)]/15 text-[var(--status-warn)]"
+                    : "border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
               }`}
             >
-              <Clock className="h-4 w-4" />
+              <Clock className="h-3.5 w-3.5" />
               {secondsLeft}s
             </div>
           </div>
         </div>
 
         {errorMsg && (
-          <div className="flex items-center justify-between rounded-xl border border-rose-500/40 bg-rose-950/60 px-4 py-2.5 text-xs text-rose-200">
+          <div className="flex items-center justify-between rounded-[2px] border border-[var(--status-err)]/50 bg-[var(--status-err)]/10 px-4 py-2.5 font-mono text-xs text-[var(--status-err)]">
             <span className="inline-flex items-center gap-2">
               <AlertTriangle className="h-4 w-4" />
               {errorMsg}
@@ -720,7 +798,7 @@ export function RankedDuelArena({
             <button
               type="button"
               onClick={() => setErrorMsg(null)}
-              className="cursor-pointer text-rose-200 hover:text-white"
+              className="cursor-pointer hover:opacity-75"
             >
               <X className="h-4 w-4" />
             </button>
@@ -730,50 +808,50 @@ export function RankedDuelArena({
         {/* Main Split Duel Workspace */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Problem Brief & Sample I/O */}
-          <div className="lg:col-span-5 rounded-2xl border border-[#272E42] bg-[#141822] p-5 flex flex-col justify-between space-y-4">
+          <div className="flex flex-col justify-between space-y-4 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-5 lg:col-span-5">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                  Round {activeRound.round_number} of 3 · {activeRound.concept_slug}
+                <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--accent)]">
+                  — Round {activeRound.round_number} of 3 · {activeRound.concept_slug}
                 </span>
-                <span className="font-mono text-xs text-slate-400">
-                  Score:{" "}
-                  <strong className="text-white">
+                <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
+                  Score{" "}
+                  <strong className="text-[var(--text-primary)]">
                     {isPlayer1
-                      ? `${matchState.player1_score} - ${matchState.player2_score}`
-                      : `${matchState.player2_score} - ${matchState.player1_score}`}
+                      ? `${matchState.player1_score}–${matchState.player2_score}`
+                      : `${matchState.player2_score}–${matchState.player1_score}`}
                   </strong>
                 </span>
               </div>
 
               {matchState.is_bot_match && activeRound.calibration_reason && (
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/35 bg-indigo-500/15 px-3 py-1 font-mono text-[10px] font-semibold text-indigo-200">
-                  <Sparkles className="h-3 w-3 text-indigo-300" />
+                <div className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1 font-mono text-xs text-[var(--text-secondary)]">
+                  <Sparkles className="h-3 w-3 text-[var(--accent)]" />
                   {activeRound.calibration_reason}
                 </div>
               )}
 
-              <h3 className="text-xl font-extrabold text-white">
+              <h3 className="font-display text-2xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
                 {activeRound.title}
               </h3>
-              <p className="text-sm leading-relaxed text-slate-300 whitespace-pre-line">
+              <p className="whitespace-pre-line text-[15px] leading-[1.7] text-[var(--text-secondary)]">
                 {activeRound.prompt}
               </p>
 
               <div className="grid grid-cols-1 gap-2.5 pt-2 sm:grid-cols-2">
-                <div className="rounded-xl border border-[#272E42] bg-[#0C0E14] p-3">
-                  <div className="font-mono text-[10px] font-bold uppercase text-slate-400">
+                <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] p-3">
+                  <div className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                     Sample Input
                   </div>
-                  <pre className="mt-1 font-mono text-xs text-slate-200 whitespace-pre-wrap">
+                  <pre className="mt-1 whitespace-pre-wrap font-mono text-[13.5px] text-[var(--text-primary)]">
                     {activeRound.sample_input || "(empty)"}
                   </pre>
                 </div>
-                <div className="rounded-xl border border-[#272E42] bg-[#0C0E14] p-3">
-                  <div className="font-mono text-[10px] font-bold uppercase text-slate-400">
+                <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] p-3">
+                  <div className="font-mono text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">
                     Expected Output
                   </div>
-                  <pre className="mt-1 font-mono text-xs text-emerald-300 whitespace-pre-wrap">
+                  <pre className="mt-1 whitespace-pre-wrap font-mono text-[13.5px] text-[var(--status-ok)]">
                     {activeRound.expected_output}
                   </pre>
                 </div>
@@ -784,24 +862,24 @@ export function RankedDuelArena({
             <div className="space-y-2">
               {sampleOutput && (
                 <div
-                  className={`rounded-xl border p-3 font-mono text-xs ${
+                  className={`rounded-[2px] border p-3 font-mono text-[13.5px] ${
                     sampleOutput.passed
-                      ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-200"
-                      : "border-rose-500/40 bg-rose-950/40 text-rose-200"
+                      ? "border-[var(--status-ok)]/50 bg-[var(--status-ok)]/10 text-[var(--status-ok)]"
+                      : "border-[var(--status-err)]/50 bg-[var(--status-err)]/10 text-[var(--status-err)]"
                   }`}
                 >
-                  <div className="font-bold">
+                  <div className="uppercase tracking-[0.06em]">
                     {sampleOutput.passed
                       ? "Sample Test Passed"
                       : `Sample Test Failed (exit ${sampleOutput.exitCode})`}
                   </div>
                   {sampleOutput.stdout && (
-                    <pre className="mt-1 whitespace-pre-wrap text-slate-200">
+                    <pre className="mt-1 whitespace-pre-wrap text-[var(--text-primary)]">
                       stdout: {sampleOutput.stdout}
                     </pre>
                   )}
                   {sampleOutput.stderr && (
-                    <pre className="mt-1 whitespace-pre-wrap text-rose-300">
+                    <pre className="mt-1 whitespace-pre-wrap text-[var(--status-err)]">
                       stderr: {sampleOutput.stderr}
                     </pre>
                   )}
@@ -809,7 +887,7 @@ export function RankedDuelArena({
               )}
 
               {roundSubmitFeedback && (
-                <div className="rounded-xl border border-sky-500/40 bg-sky-950/40 px-3.5 py-2.5 text-xs font-semibold text-sky-200">
+                <div className="rounded-[2px] border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3.5 py-2.5 font-mono text-[13.5px] text-[var(--text-primary)]">
                   {roundSubmitFeedback}
                 </div>
               )}
@@ -817,19 +895,19 @@ export function RankedDuelArena({
           </div>
 
           {/* Monaco Code Editor + Actions */}
-          <div className="lg:col-span-7 rounded-2xl border border-[#272E42] bg-[#141822] overflow-hidden flex flex-col">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#272E42] bg-[#0C0E14] px-4 py-2.5">
-              <div className="flex items-center gap-2">
+          <div className="flex flex-col overflow-hidden rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-2.5">
+              <div className="flex items-center gap-1.5">
                 {(["cpp", "c", "python", "java"] as Language[]).map((lang) => (
                   <button
                     key={lang}
                     type="button"
                     disabled={myAlreadySubmitted}
                     onClick={() => setEditorLang(lang)}
-                    className={`cursor-pointer rounded-lg px-2.5 py-1 font-mono text-xs font-bold transition-colors ${
+                    className={`cursor-pointer rounded-[2px] border px-2.5 py-1 font-mono text-[13px] uppercase tracking-[0.06em] transition-colors ${
                       editorLang === lang
-                        ? "bg-[#E04F33] text-white"
-                        : "bg-[#141822] text-slate-400 hover:text-white"
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--bg-canvas)]"
+                        : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     } disabled:opacity-50`}
                   >
                     {LANG_LABELS[lang]}
@@ -842,20 +920,20 @@ export function RankedDuelArena({
                   type="button"
                   disabled={runningSample || myAlreadySubmitted}
                   onClick={() => void handleRunSample()}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#272E42] bg-[#141822] px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-[#1B2130] disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[13px] uppercase tracking-[0.06em] text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-50"
                 >
                   {runningSample ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
                   ) : (
-                    <Play className="h-3.5 w-3.5 text-emerald-400" />
+                    <Play className="h-3.5 w-3.5 text-[var(--accent)]" />
                   )}
-                  Run Sample Tests
+                  Run Sample
                 </button>
                 <button
                   type="button"
                   disabled={submittingRound || myAlreadySubmitted}
                   onClick={() => void handleSubmitRound()}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] bg-[var(--accent)] px-4 py-1.5 font-mono text-[13px] uppercase tracking-[0.06em] text-[var(--bg-canvas)] hover:opacity-90 disabled:opacity-50"
                 >
                   {submittingRound ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -864,7 +942,7 @@ export function RankedDuelArena({
                   )}
                   {myAlreadySubmitted
                     ? "Submitted — Waiting..."
-                    : "Submit Round Patch"}
+                    : "Submit Round"}
                 </button>
               </div>
             </div>
@@ -873,13 +951,14 @@ export function RankedDuelArena({
               <Editor
                 height="100%"
                 language={MONACO_LANG[editorLang]}
-                theme="vs-dark"
+                theme={getCodemonMonacoTheme(themeMode)}
+                beforeMount={ensureCodemonMonacoThemes}
                 value={editorCode}
                 onChange={(val) => setEditorCode(val ?? "")}
                 options={{
                   readOnly: myAlreadySubmitted,
                   minimap: { enabled: false },
-                  fontSize: 13,
+                  fontSize: 14.5,
                   scrollBeyondLastLine: false,
                   padding: { top: 12 },
                 }}
@@ -899,7 +978,7 @@ export function RankedDuelArena({
   return (
     <section className="mt-6 space-y-6">
       {errorMsg && (
-        <div className="flex items-center justify-between rounded-xl border border-rose-500/40 bg-rose-950/60 px-4 py-3 text-xs text-rose-200">
+        <div className="flex items-center justify-between rounded-[2px] border border-[var(--danger-border)] bg-[var(--danger-soft)] px-4 py-3 text-xs font-medium text-[var(--danger)]">
           <span className="inline-flex items-center gap-2">
             <AlertTriangle className="h-4 w-4" />
             {errorMsg}
@@ -907,25 +986,25 @@ export function RankedDuelArena({
           <button
             type="button"
             onClick={() => setErrorMsg(null)}
-            className="cursor-pointer text-rose-200 hover:text-white"
+            className="cursor-pointer hover:opacity-75"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
       )}
 
-      {/* Targeted Bot Drill Banner when deep-linked from Teacher Prescription */}
+      {/* Targeted Bot Drill Banner */}
       {!isQueued && (focusConceptSlug || focusSkillTag) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-400/50 bg-indigo-950/50 px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-5 py-4">
           <div className="flex items-center gap-3">
-            <Bot className="h-5 w-5 shrink-0 text-indigo-300" />
+            <Bot className="h-5 w-5 shrink-0 text-[var(--accent)]" />
             <div>
-              <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-indigo-300">
+              <div className="text-xs font-medium text-[var(--accent)]">
                 Targeted Bot Drill Calibrated
               </div>
-              <p className="text-sm font-bold text-white">
+              <p className="text-sm font-medium text-[var(--fg-primary)]">
                 Round 1 locked to{" "}
-                <span className="font-mono text-indigo-200">
+                <span className="text-[var(--accent)]">
                   {focusSkillTag ?? focusConceptSlug}
                 </span>{" "}
                 under 90s Arena pressure.
@@ -942,10 +1021,10 @@ export function RankedDuelArena({
                   focusSkill: focusSkillTag,
                 })
               }
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-500 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-400 disabled:opacity-45"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-[2px] bg-[var(--accent)] px-4 py-2 text-xs font-medium text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-45"
             >
               <Swords className="h-3.5 w-3.5" />
-              Launch Calibrated Bot Drill
+              Launch Calibrated Drill
             </button>
             <button
               type="button"
@@ -954,7 +1033,7 @@ export function RankedDuelArena({
                 setFocusSkillTag(null);
               }}
               aria-label="Clear targeted bot drill"
-              className="cursor-pointer rounded-lg border border-indigo-400/30 p-1.5 text-indigo-200 hover:bg-indigo-500/20"
+              className="cursor-pointer rounded-[2px] border border-[var(--border)] p-1.5 text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -964,26 +1043,29 @@ export function RankedDuelArena({
 
       {/* Matchmaking Control Card or Active Radar */}
       {isQueued ? (
-        <div className="rounded-3xl border border-sky-500/40 bg-gradient-to-br from-sky-950/40 via-[#141822] to-[#0C0E14] p-8 text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-sky-400/50 bg-sky-500/15 animate-pulse">
-            <Radar className="h-8 w-8 text-sky-300 animate-spin" />
-          </div>
-          <h2 className="mt-4 text-2xl font-extrabold text-white">
+        <div className="flex flex-col items-center rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-8 text-center">
+          <ArenaGeometry
+            seed="matchmaking-radar"
+            variant="radar"
+            active
+            className="h-32 w-32 text-[var(--fg-primary)]"
+          />
+          <h2 className="mt-4 text-2xl font-medium tracking-[-0.03em] text-[var(--fg-primary)]">
             Searching Ranked Pool (±100 Elo)
           </h2>
-          <p className="mt-1.5 text-sm text-slate-300">
+          <p className="mt-1.5 text-sm text-[var(--fg-secondary)]">
             Matching players between{" "}
-            <span className="font-mono font-bold text-sky-300">
+            <span className="font-medium tabular-nums text-[var(--accent)]">
               {Math.max(100, userElo - 100)} – {userElo + 100} Elo
             </span>{" "}
             sharing at least 3 Bronze+ concepts.
           </p>
-          <div className="mt-4 inline-flex items-center gap-3 rounded-xl border border-[#272E42] bg-[#0C0E14] px-4 py-2 font-mono text-xs text-slate-200">
+          <div className="mt-4 inline-flex items-center gap-3 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-2 text-xs font-medium tabular-nums text-[var(--fg-primary)]">
             <span>Elapsed: {queueWaitSec}s</span>
-            <span className="text-slate-600">|</span>
-            <span className="text-amber-300">
+            <span className="text-[var(--border-strong)]">|</span>
+            <span className="text-[var(--fg-secondary)]">
               {queueWaitSec < 10
-                ? `Calibrated bot fallback in ${10 - queueWaitSec}s`
+                ? `Bot fallback in ${10 - queueWaitSec}s`
                 : "Assigning calibrated opponent..."}
             </span>
           </div>
@@ -991,7 +1073,7 @@ export function RankedDuelArena({
             <button
               type="button"
               onClick={() => void handleCancelQueue()}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-950/50 px-5 py-2.5 text-xs font-bold text-rose-200 hover:bg-rose-900/60"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-[2px] border border-[var(--danger-border)] bg-[var(--danger-soft)] px-5 py-2.5 text-xs font-medium text-[var(--danger)] hover:opacity-90"
             >
               <X className="h-4 w-4" />
               Cancel Queue
@@ -999,29 +1081,38 @@ export function RankedDuelArena({
           </div>
         </div>
       ) : (
-        <div className="rounded-3xl border border-[#272E42] bg-[#141822] p-6 sm:p-7 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-500/10 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-amber-300">
-              <Shield className="h-3.5 w-3.5" />
-              3-Round Ranked Concept Duels
+        <div className="relative flex flex-col gap-6 overflow-hidden rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-6 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-6">
+            <div className="hidden shrink-0 sm:block">
+              <ArenaGeometry
+                seed="ranked-duel-instrument"
+                variant="duel"
+                active
+                className="h-28 w-28 text-[var(--fg-primary)]"
+              />
             </div>
-            <h2 className="mt-2.5 text-2xl font-extrabold text-white">
-              {eligibleCards.length} Arena-Eligible Cards ·{" "}
-              <span className="font-mono text-amber-300">{userElo} Elo</span>
-            </h2>
-            <p className="mt-1 text-sm text-slate-400 max-w-xl">
-              Queue into ±100 Elo opponents across 3 drafted Bronze+ concepts.
-              Winning rounds grows your card&apos;s Logic, Efficiency, Memory,
-              or Debugging stats and advances its League tier.
-            </p>
+            <div>
+              <div className="inline-flex items-center gap-2 text-xs font-medium text-[var(--fg-secondary)]">
+                <Shield className="h-3.5 w-3.5 text-[var(--accent)]" />
+                01 · 3-Round Ranked Concept Duels
+              </div>
+              <h2 className="mt-2 text-2xl font-medium tracking-[-0.03em] text-[var(--fg-primary)] sm:text-3xl">
+                {eligibleCards.length} Arena-Eligible Cards ·{" "}
+                <span className="tabular-nums text-[var(--accent)]">{userElo} Elo</span>
+              </h2>
+              <p className="mt-1.5 max-w-xl text-sm text-[var(--fg-secondary)]">
+                Queue into ±100 Elo opponents across 3 drafted Bronze+ concepts.
+                Winning rounds grows Logic, Efficiency, Memory, and Debugging stats.
+              </p>
+            </div>
           </div>
 
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
             <button
               type="button"
               disabled={neededForRanked > 0 || enqueueBusy || !userId}
               onClick={() => void handleEnqueue(false)}
-              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E04F33] px-5 py-3 text-sm font-bold text-white shadow-lg transition-all hover:bg-[#C94126] disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-[2px] bg-[var(--accent)] px-5 py-3 text-xs font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
             >
               {enqueueBusy ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -1034,19 +1125,26 @@ export function RankedDuelArena({
               type="button"
               disabled={neededForRanked > 0 || enqueueBusy || !userId}
               onClick={() => void handleEnqueue(true)}
-              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/15 px-4 py-3 text-sm font-bold text-sky-200 transition-all hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 py-3 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
             >
-              <Bot className="h-4 w-4" />
-              Quick Duel vs. Calibrated Bot
+              <Bot className="h-4 w-4 text-[var(--accent)]" />
+              Quick Duel vs. Bot
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeckModalOpen(true)}
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-3 text-xs font-medium text-[var(--fg-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
+            >
+              League Cards ({eligibleCards.length}/{deck.length})
             </button>
           </div>
         </div>
       )}
 
       {neededForRanked > 0 && (
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-950/30 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 text-sm text-amber-200">
-            <Lock className="h-4 w-4 shrink-0 text-amber-400" />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-4">
+          <div className="flex items-center gap-3 text-sm text-[var(--fg-primary)]">
+            <Lock className="h-4 w-4 shrink-0 text-[var(--accent)]" />
             <span>
               Unlock <strong>{neededForRanked} more</strong> Bronze+ concept{" "}
               {neededForRanked === 1 ? "card" : "cards"} (solve at least 2
@@ -1056,7 +1154,7 @@ export function RankedDuelArena({
           </div>
           <Link
             href="/skill-tree"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/20 border border-amber-400/50 px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/30"
+            className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] hover:border-[var(--accent)]"
           >
             Open Skill Tree
             <ArrowRight className="h-3.5 w-3.5" />
@@ -1064,98 +1162,101 @@ export function RankedDuelArena({
         </div>
       )}
 
-      {/* Eligible Bronze+ Deck */}
-      <div>
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-200">
-            Arena-Eligible Deck ({eligibleCards.length})
-          </h3>
-          <span className="font-mono text-xs text-slate-400">
-            Bronze → Silver → Gold → Diamond
-          </span>
-        </div>
+      {/* League Card Deck Popup */}
+      <Modal
+        open={deckModalOpen}
+        onClose={() => setDeckModalOpen(false)}
+        title={`Arena League Cards (${eligibleCards.length} Eligible · ${lockedCards.length} Unranked)`}
+        subtitle="Bronze → Silver → Gold → Diamond progression per concept chapter."
+        maxWidthClass="max-w-5xl"
+      >
+        <div className="space-y-8">
+          <div>
+            <h3 className="mb-3 text-xs font-medium text-[var(--fg-secondary)]">
+              Arena-Eligible Deck ({eligibleCards.length})
+            </h3>
+            {eligibleCards.length > 0 ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {eligibleCards.map((card: BattleCard) => (
+                  <CardLeagueFrame key={card.concept_id} league={card.card_league}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h4 className="text-sm font-medium text-[var(--fg-primary)]">
+                          {card.title}
+                        </h4>
+                        <p className="text-xs tabular-nums text-[var(--fg-secondary)]">
+                          Mastery {Math.round(card.p_mastery * 100)}%
+                        </p>
+                      </div>
+                      <LeagueBadge league={card.card_league} compact />
+                    </div>
 
-        {eligibleCards.length > 0 ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {eligibleCards.map((card: BattleCard) => (
-              <CardLeagueFrame key={card.concept_id} league={card.card_league}>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h4 className="text-sm font-extrabold text-white">
-                      {card.title}
-                    </h4>
-                    <p className="font-mono text-[11px] text-slate-400">
-                      Mastery {Math.round(card.p_mastery * 100)}%
-                    </p>
-                  </div>
-                  <LeagueBadge league={card.card_league} compact />
-                </div>
-
-                <div className="mt-3">
-                  <CardStatGrowthBars
-                    baseStats={card.base_stats}
-                    effectiveStats={card.effective_stats}
-                    league={card.card_league}
-                    nextLeague={card.next_league}
-                    nextLeagueRequirements={card.next_league_requirements}
-                    arenaWins={card.arena_wins}
-                    arenaLosses={card.arena_losses}
-                  />
-                </div>
-              </CardLeagueFrame>
-            ))}
+                    <div className="mt-3">
+                      <CardStatGrowthBars
+                        baseStats={card.base_stats}
+                        effectiveStats={card.effective_stats}
+                        league={card.card_league}
+                        nextLeague={card.next_league}
+                        nextLeagueRequirements={card.next_league_requirements}
+                        arenaWins={card.arena_wins}
+                        arenaLosses={card.arena_losses}
+                      />
+                    </div>
+                  </CardLeagueFrame>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-6 text-center text-xs text-[var(--fg-secondary)]">
+                No Bronze+ cards yet. Complete Practice Mode problems to promote
+                your first 3 concept cards to Bronze.
+              </div>
+            )}
           </div>
-        ) : (
-          <div className="rounded-2xl border border-[#272E42] bg-[#141822]/60 p-6 text-center text-sm text-slate-400">
-            No Bronze+ cards yet. Complete Practice Mode problems to promote
-            your first 3 concept cards to Bronze!
-          </div>
-        )}
-      </div>
 
-      {/* Locked Unranked Cards */}
-      {lockedCards.length > 0 && (
-        <div>
-          <h3 className="mb-3 text-sm font-extrabold uppercase tracking-wider text-slate-400">
-            Unranked Cards — Practice to Unlock ({lockedCards.length})
-          </h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {lockedCards.map((card: BattleCard) => (
-              <CardLeagueFrame
-                key={card.concept_id}
-                league="unranked"
-                locked
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-200">
-                      {card.title}
-                    </h4>
-                    <p className="mt-0.5 font-mono text-[11px] text-slate-400">
-                      Mastery {Math.round(card.p_mastery * 100)}% · Needs Bronze
-                    </p>
-                  </div>
-                  <LeagueBadge league="unranked" compact />
-                </div>
-                {card.next_league_requirements && (
-                  <p className="mt-2 text-[11px] text-slate-400">
-                    {card.next_league_requirements}
-                  </p>
-                )}
-                <div className="mt-3">
-                  <Link
-                    href={`/workspace/${encodeURIComponent(card.slug)}?stage=practice`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#272E42] bg-[#0C0E14] px-3 py-1.5 text-xs font-bold text-amber-300 hover:border-amber-400/50"
+          {lockedCards.length > 0 && (
+            <div>
+              <h3 className="mb-3 text-xs font-medium text-[var(--fg-secondary)]">
+                Unranked Cards · Practice to Unlock ({lockedCards.length})
+              </h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {lockedCards.map((card: BattleCard) => (
+                  <CardLeagueFrame
+                    key={card.concept_id}
+                    league="unranked"
+                    locked
                   >
-                    Practice to Unlock
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              </CardLeagueFrame>
-            ))}
-          </div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h4 className="text-sm font-medium text-[var(--fg-primary)]">
+                          {card.title}
+                        </h4>
+                        <p className="mt-0.5 text-xs tabular-nums text-[var(--fg-secondary)]">
+                          Mastery {Math.round(card.p_mastery * 100)}% · Needs Bronze
+                        </p>
+                      </div>
+                      <LeagueBadge league="unranked" compact />
+                    </div>
+                    {card.next_league_requirements && (
+                      <p className="mt-2 text-xs text-[var(--fg-secondary)]">
+                        {card.next_league_requirements}
+                      </p>
+                    )}
+                    <div className="mt-3">
+                      <Link
+                        href={`/workspace/${encodeURIComponent(card.slug)}?stage=practice`}
+                        className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] hover:border-[var(--accent)]"
+                      >
+                        Practice to Unlock
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+                  </CardLeagueFrame>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      </Modal>
     </section>
   );
 }

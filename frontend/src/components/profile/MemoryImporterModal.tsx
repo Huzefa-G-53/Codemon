@@ -6,8 +6,6 @@ import {
   Copy,
   ExternalLink,
   Loader2,
-  Sparkles,
-  Upload,
   X,
 } from "lucide-react";
 import {
@@ -15,6 +13,7 @@ import {
   fetchMemoryExportPrompt,
   previewImportedMemory,
 } from "@/lib/api";
+import { Button } from "@/components/ui/Button";
 import type {
   MemoryExportPromptResponse,
   MemoryImportCommitResponse,
@@ -30,23 +29,11 @@ const SOURCE_OPTIONS: Array<{ id: MemoryImportSource; label: string }> = [
   { id: "other", label: "Other" },
 ];
 
-const CATEGORY_BADGES: Record<string, { label: string; badgeClass: string }> = {
-  learning_style: {
-    label: "Learning Style",
-    badgeClass: "bg-[#EEF3FE] text-[#1D4ED8] border-[#C7D7FE]",
-  },
-  strengths: {
-    label: "Strengths",
-    badgeClass: "bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]",
-  },
-  focus_areas: {
-    label: "Focus Areas",
-    badgeClass: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
-  },
-  coding_habits: {
-    label: "Coding Habits",
-    badgeClass: "bg-[#FDF1EE] text-[#C2410C] border-[#FED7AA]",
-  },
+const CATEGORY_LABELS: Record<string, string> = {
+  learning_style: "Learning Style",
+  strengths: "Strengths",
+  focus_areas: "Focus Areas",
+  coding_habits: "Coding Habits",
 };
 
 interface EditablePreviewRow extends MemoryImportItemInput {
@@ -79,9 +66,7 @@ export function MemoryImporterModal({
     let active = true;
     fetchMemoryExportPrompt()
       .then((res) => {
-        if (active) {
-          setPromptData(res);
-        }
+        if (active) setPromptData(res);
       })
       .catch((err: unknown) => {
         if (active) {
@@ -164,42 +149,41 @@ export function MemoryImporterModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="memory-importer-title"
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E2DFD7] bg-white shadow-xl">
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--fg-primary)]">
         {/* Header */}
-        <div className="flex items-start justify-between border-b border-[#ECE9E1] px-6 py-4">
+        <div className="flex items-start justify-between border-b border-[var(--border)] px-6 py-4">
           <div>
+            <p className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--fg-muted)]">
+              — External Context Import
+            </p>
             <h2
               id="memory-importer-title"
-              className="flex items-center gap-2 text-base font-extrabold text-[#141518]"
+              className="mt-1 text-base font-medium tracking-[-0.02em]"
             >
-              <Upload className="h-4 w-4 text-[#E04F33]" />
-              Import AI Memory from ChatGPT / Gemini
+              Import AI Memory
             </h2>
-            <p className="mt-0.5 text-xs text-[#52555E]">
-              Bring your coding strengths, recurring blind spots, and preferred explanations into CodeMon.
-            </p>
           </div>
           <button
             type="button"
             aria-label="Close memory importer"
             onClick={onClose}
-            className="cursor-pointer rounded-lg p-1.5 text-[#7A7E87] transition-colors hover:bg-[#F7F6F2] hover:text-[#141518]"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center border border-[var(--border)] text-[var(--fg-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
 
         {/* Step Indicator */}
-        <div className="flex items-center gap-2 border-b border-[#ECE9E1] bg-[#FAF9F6] px-6 py-2.5 text-xs font-bold">
+        <div className="flex items-center gap-1 border-b border-[var(--border)] bg-[var(--bg-surface)] px-6 py-2.5 font-mono text-[13px] uppercase tracking-[0.08em]">
           {[
-            { num: 1 as const, label: "1. Copy This Prompt" },
-            { num: 2 as const, label: "2. Paste Their Response" },
-            { num: 3 as const, label: "3. Review & Save" },
+            { num: 1 as const, label: "01 Copy Prompt" },
+            { num: 2 as const, label: "02 Paste Brief" },
+            { num: 3 as const, label: "03 Review" },
           ].map((s) => {
             const active = step === s.num;
             const clickable = s.num < 3 || previewMeta !== null;
@@ -209,12 +193,12 @@ export function MemoryImporterModal({
                 type="button"
                 disabled={!clickable}
                 onClick={() => clickable && setStep(s.num)}
-                className={`rounded-lg px-2.5 py-1 transition-colors ${
+                className={`px-3 py-1.5 transition-colors ${
                   active
-                    ? "bg-[#141518] text-white"
+                    ? "bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
                     : clickable
-                      ? "cursor-pointer text-[#52555E] hover:bg-[#ECE9E1]"
-                      : "cursor-not-allowed text-[#9CA3AF]"
+                      ? "cursor-pointer text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                      : "cursor-not-allowed text-[var(--fg-muted)] opacity-50"
                 }`}
               >
                 {s.label}
@@ -224,9 +208,9 @@ export function MemoryImporterModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
           {errorMsg && (
-            <div className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-4 py-2.5 text-xs font-semibold text-[#BE123C]">
+            <div className="border border-[var(--danger-border)] bg-[var(--danger-soft)] px-4 py-2.5 font-mono text-xs text-[var(--danger)]">
               {errorMsg}
             </div>
           )}
@@ -234,17 +218,19 @@ export function MemoryImporterModal({
           {/* Source AI selector */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-[#52555E]">Source AI:</span>
-              <div className="flex flex-wrap gap-1.5">
+              <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--fg-muted)]">
+                Source:
+              </span>
+              <div className="flex border border-[var(--border)]">
                 {SOURCE_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => setSourceAi(opt.id)}
-                    className={`cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-[11px] font-bold transition-colors ${
+                    className={`cursor-pointer px-2.5 py-1 font-mono text-[13px] uppercase tracking-[0.08em] transition-colors ${
                       sourceAi === opt.id
-                        ? "border-[#141518] bg-[#141518] text-white"
-                        : "border-[#E2DFD7] bg-[#F7F6F2] text-[#374151] hover:bg-[#ECE9E1]"
+                        ? "bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
+                        : "bg-[var(--bg-surface)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
                     }`}
                   >
                     {opt.label}
@@ -253,24 +239,24 @@ export function MemoryImporterModal({
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-4 font-mono text-[13px] uppercase tracking-[0.08em]">
               <a
                 href="https://chatgpt.com"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-2.5 py-1 text-[11px] font-bold text-[#141518] hover:bg-[#ECE9E1]"
+                className="editorial-link text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
               >
-                Open ChatGPT
-                <ExternalLink className="h-3 w-3" />
+                ChatGPT
+                <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
               </a>
               <a
                 href="https://gemini.google.com"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-2.5 py-1 text-[11px] font-bold text-[#141518] hover:bg-[#ECE9E1]"
+                className="editorial-link text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
               >
-                Open Gemini
-                <ExternalLink className="h-3 w-3" />
+                Gemini
+                <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
               </a>
             </div>
           </div>
@@ -278,44 +264,44 @@ export function MemoryImporterModal({
           {step === 1 && (
             <div className="space-y-4">
               {loadingPrompt ? (
-                <div className="flex items-center gap-2 py-8 text-xs text-[#5F626B]">
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                <div className="flex items-center gap-2 py-8 font-mono text-xs text-[var(--fg-muted)]">
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
                   Loading canonical export prompt...
                 </div>
               ) : (
                 <>
                   {promptData?.instructions && (
-                    <ol className="list-inside list-decimal space-y-1 rounded-xl border border-[#ECE9E1] bg-[#FAF9F6] px-4 py-3 text-xs text-[#374151]">
+                    <ol className="list-inside list-decimal space-y-1 border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3 text-sm text-[var(--fg-secondary)]">
                       {promptData.instructions.map((ins, i) => (
                         <li key={i}>{ins}</li>
                       ))}
                     </ol>
                   )}
 
-                  <div className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2]">
-                    <div className="flex items-center justify-between border-b border-[#E2DFD7] px-3.5 py-2">
-                      <span className="font-mono text-[11px] font-bold text-[#52555E]">
-                        EXPORT PROMPT (READ-ONLY)
+                  <div className="border border-[var(--border)] bg-[var(--bg-surface)]">
+                    <div className="flex items-center justify-between border-b border-[var(--border)] px-3.5 py-2">
+                      <span className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--fg-muted)]">
+                        Export Prompt (Read-Only)
                       </span>
                       <button
                         type="button"
                         onClick={() => void handleCopyPrompt()}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#141518] px-3 py-1 text-xs font-bold text-white transition-colors hover:bg-[#272A34]"
+                        className="inline-flex cursor-pointer items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono text-[13px] text-[var(--fg-primary)] hover:border-[var(--accent)]"
                       >
                         {copied ? (
                           <>
-                            <Check className="h-3.5 w-3.5 text-[#34D399]" />
-                            Copied!
+                            <Check className="h-3 w-3 text-[var(--success)]" strokeWidth={1.5} />
+                            Copied
                           </>
                         ) : (
                           <>
-                            <Copy className="h-3.5 w-3.5" />
-                            Copy Prompt
+                            <Copy className="h-3 w-3" strokeWidth={1.5} />
+                            Copy
                           </>
                         )}
                       </button>
                     </div>
-                    <pre className="max-h-60 overflow-y-auto whitespace-pre-wrap px-4 py-3 font-mono text-[11px] leading-relaxed text-[#141518]">
+                    <pre className="max-h-60 overflow-y-auto whitespace-pre-wrap px-4 py-3 font-mono text-[13.5px] leading-relaxed text-[var(--fg-primary)]">
                       {promptData?.prompt_text ?? ""}
                     </pre>
                   </div>
@@ -326,180 +312,147 @@ export function MemoryImporterModal({
 
           {step === 2 && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <label htmlFor="external-brief-input" className="font-bold text-[#141518]">
-                  Paste the Learner Profile Brief
+              <div className="flex items-center justify-between font-mono text-[13px]">
+                <label htmlFor="external-brief-input" className="uppercase tracking-[0.08em] text-[var(--fg-secondary)]">
+                  Learner Profile Brief
                 </label>
                 <span
-                  className={`font-mono text-[11px] ${
-                    rawText.length > 20000 ? "font-bold text-[#BE123C]" : "text-[#5F626B]"
-                  }`}
+                  className={
+                    rawText.length > 20000
+                      ? "text-[var(--danger)]"
+                      : "text-[var(--fg-muted)]"
+                  }
                 >
                   {rawText.length.toLocaleString()} / 20,000
                 </span>
               </div>
               <textarea
                 id="external-brief-input"
+                name="external_brief"
                 rows={10}
                 value={rawText}
                 onChange={(e) => setRawText(e.target.value)}
                 placeholder="Paste the Learner Profile Brief from ChatGPT or Gemini here..."
-                className="w-full rounded-xl border border-[#E2DFD7] bg-[#FAF9F6] p-3.5 text-xs leading-relaxed text-[#141518] placeholder:text-[#7A7E87] focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                className="w-full border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3.5 text-sm leading-relaxed text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)] focus:outline-none"
               />
-              <p className="text-[11px] text-[#5F626B]">
-                CodeMon distills long paragraphs into crisp memory takeaways and filters near-duplicates automatically.
-              </p>
             </div>
           )}
 
           {step === 3 && previewMeta && (
             <div className="space-y-4">
-              <div className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-4 py-3 text-xs leading-relaxed text-[#374151]">
-                <span className="font-bold text-[#141518]">Distilled Summary: </span>
+              <div className="border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3 text-sm leading-relaxed text-[var(--fg-secondary)]">
+                <span className="font-mono uppercase tracking-[0.08em] text-[var(--fg-primary)]">
+                  Summary:{" "}
+                </span>
                 {previewMeta.summary_blurb}
               </div>
 
               {previewMeta.duplicate_skipped_count > 0 && (
-                <div className="rounded-lg border border-[#C7D7FE] bg-[#EEF3FE] px-3 py-2 text-[11px] font-semibold text-[#1D4ED8]">
-                  Skipped {previewMeta.duplicate_skipped_count} near-duplicate item(s) already covered in your CodeMon memory.
+                <div className="border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 font-mono text-[13px] text-[var(--accent)]">
+                  Skipped {previewMeta.duplicate_skipped_count} near-duplicate item(s).
                 </div>
               )}
 
               {rows.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#E2DFD7] px-4 py-6 text-center text-xs text-[#5F626B]">
-                  All distilled takeaways from this brief already match your saved CodeMon memories.
+                <div className="border border-dashed border-[var(--border)] px-4 py-6 text-center font-mono text-xs text-[var(--fg-muted)]">
+                  — All takeaways already covered in your saved memory.
                 </div>
               ) : (
-                <ul className="space-y-2.5">
-                  {rows.map((row, idx) => {
-                    const meta = CATEGORY_BADGES[row.category] ?? {
-                      label: row.category,
-                      badgeClass: "bg-[#F7F6F2] text-[#52555E] border-[#E2DFD7]",
-                    };
-                    return (
-                      <li
-                        key={idx}
-                        className="flex items-start gap-3 rounded-xl border border-[#ECE9E1] bg-[#FAF9F6] px-3.5 py-2.5"
-                      >
+                <ul className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
+                  {rows.map((row, idx) => (
+                    <li
+                      key={idx}
+                      className="flex items-start gap-3 py-3"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={row.selected}
+                        aria-label={`Toggle memory item ${idx + 1}`}
+                        onChange={(e) =>
+                          setRows((prev) =>
+                            prev.map((r, i) =>
+                              i === idx ? { ...r, selected: e.target.checked } : r,
+                            ),
+                          )
+                        }
+                        className="mt-1.5 h-4 w-4 cursor-pointer accent-[var(--accent)]"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <span className="inline-block border border-[var(--border)] px-2 py-0.5 font-mono text-xs uppercase tracking-[0.08em] text-[var(--fg-secondary)]">
+                          {CATEGORY_LABELS[row.category] ?? row.category}
+                        </span>
                         <input
-                          type="checkbox"
-                          checked={row.selected}
-                          aria-label={`Toggle memory item ${idx + 1}`}
+                          type="text"
+                          maxLength={160}
+                          value={row.content}
                           onChange={(e) =>
                             setRows((prev) =>
                               prev.map((r, i) =>
-                                i === idx ? { ...r, selected: e.target.checked } : r,
+                                i === idx ? { ...r, content: e.target.value } : r,
                               ),
                             )
                           }
-                          className="mt-1.5 h-4 w-4 cursor-pointer accent-[#141518]"
+                          className="w-full border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-sm text-[var(--fg-primary)] focus:border-[var(--accent)] focus:outline-none"
                         />
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          <span
-                            className={`inline-block rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${meta.badgeClass}`}
-                          >
-                            {meta.label}
-                          </span>
-                          <input
-                            type="text"
-                            maxLength={160}
-                            value={row.content}
-                            onChange={(e) =>
-                              setRows((prev) =>
-                                prev.map((r, i) =>
-                                  i === idx ? { ...r, content: e.target.value } : r,
-                                ),
-                              )
-                            }
-                            className="w-full rounded-lg border border-[#E2DFD7] bg-white px-2.5 py-1.5 text-xs text-[#141518] focus:border-[#1D4ED8] focus:outline-none"
-                          />
-                        </div>
-                      </li>
-                    );
-                  })}
+                      </div>
+                    </li>
+                  ))}
                 </ul>
               )}
-
-              <p className="rounded-xl border border-[#ECE9E1] bg-[#FAF9F6] px-3.5 py-2 text-[11px] font-medium text-[#52555E]">
-                Personalizes your AI Mentor immediately — verified Mastery, XP, and Elo remain earned through code.
-              </p>
             </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-[#ECE9E1] bg-[#FAF9F6] px-6 py-3.5">
+        <div className="flex items-center justify-between border-t border-[var(--border)] bg-[var(--bg-surface)] px-6 py-3.5">
           <div>
             {step > 1 && (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => setStep(step === 3 ? 2 : 1)}
-                className="cursor-pointer rounded-xl border border-[#E2DFD7] bg-white px-3.5 py-2 text-xs font-bold text-[#141518] hover:bg-[#F7F6F2]"
               >
                 Back
-              </button>
+              </Button>
             )}
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="cursor-pointer rounded-xl border border-[#E2DFD7] bg-white px-3.5 py-2 text-xs font-bold text-[#52555E] hover:bg-[#F7F6F2]"
-            >
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
               Cancel
-            </button>
+            </Button>
 
             {step === 1 && (
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="cursor-pointer rounded-xl bg-[#141518] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#272A34]"
-              >
-                Next: Paste Response
-              </button>
+              <Button type="button" variant="primary" size="sm" onClick={() => setStep(2)}>
+                Next: Paste Brief
+              </Button>
             )}
 
             {step === 2 && (
-              <button
+              <Button
                 type="button"
+                variant="primary"
+                size="sm"
+                loading={analyzing}
                 disabled={analyzing || rawText.trim().length < 12 || rawText.length > 20000}
                 onClick={() => void handleAnalyze()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#E04F33] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#C94328] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {analyzing ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Analyzing...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Analyze &amp; Preview
-                  </>
-                )}
-              </button>
+                Analyze Brief
+              </Button>
             )}
 
             {step === 3 && (
-              <button
+              <Button
                 type="button"
+                variant="primary"
+                size="sm"
+                loading={saving}
                 disabled={saving}
                 onClick={() => void handleSave()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#047857] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#065F46] disabled:opacity-50"
               >
-                {saving ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Saving...
-                  </>
-                ) : (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    Save Selected to Memory ({selectedItems.length})
-                  </>
-                )}
-              </button>
+                Save ({selectedItems.length})
+              </Button>
             )}
           </div>
         </div>

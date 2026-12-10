@@ -24,8 +24,8 @@ export default function ConceptWorkspacePage() {
   return (
     <Suspense
       fallback={
-        <div className="flex h-screen items-center justify-center bg-[#F7F6F2] text-sm font-medium text-[#52555E]">
-          Loading editorial workspace...
+        <div className="flex h-screen items-center justify-center bg-[var(--bg-canvas)] text-xs font-medium text-[var(--text-secondary)]">
+          Loading workspace...
         </div>
       }
     >

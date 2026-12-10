@@ -369,7 +369,7 @@ export function FloatingVideoPlayer() {
         width: isMinimized ? "270px" : `${size.width}px`,
         height: isMinimized ? "auto" : `${size.height}px`,
       }}
-      className={`fixed flex flex-col overflow-hidden rounded-xl border border-[#2A2D36] bg-[#16181D] shadow-[0_16px_40px_rgba(20,21,24,0.28)] ${
+      className={`fixed flex flex-col overflow-hidden rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] ${
         isVideoPipOpen
           ? "z-40 opacity-100"
           : "invisible pointer-events-none opacity-0 -z-10"
@@ -378,12 +378,14 @@ export function FloatingVideoPlayer() {
       {/* Top Drag Header Bar */}
       <div
         onMouseDown={startDrag}
-        className="flex shrink-0 cursor-grab select-none items-center justify-between border-b border-[#2A2D36] bg-[#16181D] px-3 py-2 text-white active:cursor-grabbing"
+        className="flex shrink-0 cursor-grab select-none items-center justify-between border-b border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-[var(--text-primary)] active:cursor-grabbing"
       >
         <div className="flex items-center gap-2">
-          <GripHorizontal className="h-4 w-4 text-[#8A8D96]" />
-          <span className="text-xs font-semibold">Lecture Video</span>
-          <span className="rounded bg-[#272A34] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[#F7F6F2]">
+          <GripHorizontal className="h-4 w-4 text-[var(--fg-secondary)]" />
+          <span className="text-xs font-medium text-[var(--fg-primary)]">
+            Lecture Video
+          </span>
+          <span className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-xs font-medium tabular-nums text-[var(--fg-primary)]">
             {formatMMSS(videoTimestampSec)}
           </span>
         </div>
@@ -393,9 +395,9 @@ export function FloatingVideoPlayer() {
             <button
               type="button"
               onClick={() => setShowUrlBar((prev) => !prev)}
-              className="rounded bg-[#272A34] px-2 py-0.5 text-[11px] font-medium text-white transition-colors hover:bg-[#343846]"
+              className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--border-strong)]"
             >
-              Change URL
+              Source
             </button>
           )}
           {hasAnyVideo && !isMinimized && (
@@ -404,7 +406,7 @@ export function FloatingVideoPlayer() {
               disabled={isUpdatingVideo}
               onClick={() => void handleClearVideo()}
               title="Remove video"
-              className="rounded bg-[#272A34] p-1 text-[#8A8D96] transition-colors hover:text-[#FECDD3]"
+              className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-1 text-[var(--text-muted)] transition-colors hover:text-[var(--status-err)]"
             >
               <Trash2 className="h-3 w-3" />
             </button>
@@ -416,7 +418,7 @@ export function FloatingVideoPlayer() {
               setIsMinimized((prev) => !prev);
             }}
             title={isMinimized ? "Restore video window" : "Minimize to pill"}
-            className="rounded bg-[#272A34] p-1 text-white transition-colors hover:bg-[#343846]"
+            className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-1 text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)]"
           >
             {isMinimized ? (
               <Maximize2 className="h-3 w-3" />
@@ -431,7 +433,7 @@ export function FloatingVideoPlayer() {
               setVideoPipOpen(false);
             }}
             title="Close floating video"
-            className="rounded bg-[#272A34] p-1 text-white transition-colors hover:bg-[#BE123C]"
+            className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-1 text-[var(--text-primary)] transition-colors hover:border-[var(--status-err)] hover:text-[var(--status-err)]"
           >
             <X className="h-3 w-3" />
           </button>
@@ -443,21 +445,21 @@ export function FloatingVideoPlayer() {
         aria-hidden={isMinimized}
         className={
           isMinimized
-            ? "invisible pointer-events-none absolute inset-0 -z-10 flex flex-col bg-[#111317] opacity-0"
-            : "relative flex min-h-0 flex-1 flex-col bg-[#111317]"
+            ? "invisible pointer-events-none absolute inset-0 -z-10 flex flex-col bg-[var(--bg-canvas)] opacity-0"
+            : "relative flex min-h-0 flex-1 flex-col bg-[var(--bg-canvas)]"
         }
       >
           {/* Inline URL / Upload Bar */}
           {(showUrlBar || !hasAnyVideo) && (
-            <div className="shrink-0 space-y-2 border-b border-[#2A2D36] bg-[#16181D] p-3">
+            <div className="shrink-0 space-y-2 border-b border-[var(--border)] bg-[var(--bg-surface)] p-3">
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setPickerTab("youtube")}
-                  className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold ${
+                  className={`inline-flex items-center gap-1 rounded-[2px] border px-2.5 py-1 text-xs font-medium ${
                     pickerTab === "youtube"
-                      ? "bg-[#272A34] text-white"
-                      : "text-[#8A8D96] hover:text-white"
+                      ? "border-[var(--border-strong)] bg-[var(--bg-surface-2)] text-[var(--fg-primary)]"
+                      : "border-transparent text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
                   }`}
                 >
                   <Link2 className="h-3 w-3" />
@@ -466,10 +468,10 @@ export function FloatingVideoPlayer() {
                 <button
                   type="button"
                   onClick={() => setPickerTab("upload")}
-                  className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold ${
+                  className={`inline-flex items-center gap-1 rounded-[2px] border px-2.5 py-1 text-xs font-medium ${
                     pickerTab === "upload"
-                      ? "bg-[#272A34] text-white"
-                      : "text-[#8A8D96] hover:text-white"
+                      ? "border-[var(--border-strong)] bg-[var(--bg-surface-2)] text-[var(--fg-primary)]"
+                      : "border-transparent text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
                   }`}
                 >
                   <Upload className="h-3 w-3" />
@@ -484,13 +486,13 @@ export function FloatingVideoPlayer() {
                     value={ytUrl}
                     onChange={(e) => setYtUrl(e.target.value)}
                     placeholder="Paste YouTube URL or 11-char ID..."
-                    className="flex-1 rounded border border-[#2A2D36] bg-[#111317] px-2.5 py-1 text-xs text-white placeholder:text-[#8A8D96] focus:border-[#E04F33] focus:outline-none"
+                    className="flex-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                   />
                   <button
                     type="button"
                     disabled={isUpdatingVideo || !ytUrl.trim()}
                     onClick={() => void handleSaveYoutube()}
-                    className="rounded bg-[#E04F33] px-3 py-1 text-xs font-semibold text-white hover:bg-[#C94126] disabled:opacity-50"
+                    className="rounded-[2px] bg-[var(--accent)] px-3 py-1 font-mono text-xs uppercase tracking-[0.08em] text-[var(--bg-canvas)] hover:opacity-90 disabled:opacity-50"
                   >
                     {isUpdatingVideo ? "Saving..." : "Load"}
                   </button>
@@ -503,13 +505,13 @@ export function FloatingVideoPlayer() {
                     onChange={(e) =>
                       setSelectedFile(e.target.files?.[0] ?? null)
                     }
-                    className="flex-1 text-[11px] text-[#8A8D96] file:mr-2 file:rounded file:border-0 file:bg-[#272A34] file:px-2 file:py-1 file:text-[11px] file:font-semibold file:text-white"
+                    className="flex-1 font-mono text-[13px] text-[var(--text-muted)] file:mr-2 file:rounded-[2px] file:border file:border-[var(--border)] file:bg-[var(--bg-surface-2)] file:px-2 file:py-1 file:font-mono file:text-xs file:uppercase file:text-[var(--text-primary)]"
                   />
                   <button
                     type="button"
                     disabled={isUpdatingVideo || !selectedFile}
                     onClick={() => void handleUploadFile()}
-                    className="rounded bg-[#E04F33] px-3 py-1 text-xs font-semibold text-white hover:bg-[#C94126] disabled:opacity-50"
+                    className="rounded-[2px] bg-[var(--accent)] px-3 py-1 font-mono text-xs uppercase tracking-[0.08em] text-[var(--bg-canvas)] hover:opacity-90 disabled:opacity-50"
                   >
                     {isUpdatingVideo ? "..." : "Upload"}
                   </button>
@@ -533,7 +535,7 @@ export function FloatingVideoPlayer() {
                 onTimeUpdate={(e) =>
                   setVideoTimestampSec(e.currentTarget.currentTime)
                 }
-                className="h-full w-full bg-[#111317] object-contain"
+                className="h-full w-full bg-[var(--bg-canvas)] object-contain"
               />
             ) : videoId && embedSrc ? (
               <iframe
@@ -547,9 +549,9 @@ export function FloatingVideoPlayer() {
                 allowFullScreen
               />
             ) : (
-              <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-[#8A8D96]">
+              <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-[var(--text-muted)]">
                 <PlaySquare className="h-7 w-7" />
-                <p className="text-xs">
+                <p className="font-mono text-[13px]">
                   Paste a YouTube lecture URL above to watch while coding.
                 </p>
               </div>
@@ -560,7 +562,7 @@ export function FloatingVideoPlayer() {
           <div
             onMouseDown={startResize}
             title="Drag to resize"
-            className="absolute bottom-0 right-0 z-10 flex h-5 w-5 cursor-nwse-resize items-end justify-end p-1 text-[#8A8D96] hover:text-white"
+            className="absolute bottom-0 right-0 z-10 flex h-5 w-5 cursor-nwse-resize items-end justify-end p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
           >
             <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
               <path

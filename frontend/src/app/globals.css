@@ -1,35 +1,380 @@
 @import "tailwindcss";
 
+:root,
+[data-theme="dark"],
+.band-dark {
+  /* Monochrome depth hierarchy + single accent */
+  --bg-canvas: #0d0d0c;
+  --bg-surface: #151513;
+  --bg-elevated: #1e1e1b;
+  --bg-hover: #262622;
+  --bg-subtle: #181816;
+  --bg-code: #0a0a09;
+
+  /* High-contrast readable ink hierarchy */
+  --fg-primary: #f5f4f0;
+  --fg-secondary: #d4d2ca;
+  --fg-muted: #b0aea5;
+  --fg-code: #f5f4f0;
+  --fg-code-muted: #c8c6be;
+
+  /* Hairline borders */
+  --border: rgba(245, 244, 240, 0.16);
+  --border-strong: rgba(245, 244, 240, 0.32);
+  --border-subtle: rgba(245, 244, 240, 0.09);
+  --border-code: rgba(245, 244, 240, 0.16);
+
+  /* Single restraint accent — Signal Vermilion */
+  --accent: #e24d28;
+  --accent-hover: #c9401d;
+  --accent-fg: #f5f4f0;
+  --accent-ink: #f5f4ee;
+  --accent-soft: rgba(226, 77, 40, 0.12);
+  --accent-border: rgba(226, 77, 40, 0.48);
+  --accent-shimmer: rgba(226, 77, 40, 0.05);
+
+  /* Status tokens strictly collapsed to monochrome + single accent */
+  --success: var(--fg-primary);
+  --success-soft: rgba(245, 244, 240, 0.08);
+  --success-border: rgba(245, 244, 240, 0.28);
+
+  --danger: var(--accent);
+  --danger-soft: var(--accent-soft);
+  --danger-border: var(--accent-border);
+
+  --warning: var(--fg-secondary);
+  --warning-soft: rgba(245, 244, 240, 0.07);
+  --warning-border: rgba(245, 244, 240, 0.24);
+
+  --status-ok: var(--success);
+  --status-warn: var(--warning);
+  --status-err: var(--danger);
+
+  /* Legacy alias bindings */
+  --text-primary: var(--fg-primary);
+  --text-secondary: var(--fg-secondary);
+  --text-muted: var(--fg-muted);
+  --bg-surface-1: var(--bg-surface);
+  --bg-surface-2: var(--bg-elevated);
+  --bg-surface-3: var(--bg-hover);
+  --border-hairline: var(--border);
+  --border-default: var(--border);
+  --emerald: var(--success);
+  --emerald-soft: var(--success-soft);
+  --emerald-border: var(--success-border);
+  --crimson: var(--danger);
+  --crimson-soft: var(--danger-soft);
+  --crimson-border: var(--danger-border);
+  --amber: var(--warning);
+  --amber-soft: var(--warning-soft);
+  --amber-border: var(--warning-border);
+  --blue: var(--fg-primary);
+  --blue-soft: rgba(245, 244, 240, 0.06);
+  --blue-border: var(--border-strong);
+
+  color-scheme: dark;
+}
+
+[data-theme="light"],
+.band-light {
+  --bg-canvas: #f7f6f2;
+  --bg-surface: #eeede7;
+  --bg-elevated: #e3e1d9;
+  --bg-hover: #d7d4cb;
+  --bg-subtle: #f1f0ea;
+  --bg-code: #121211;
+
+  --fg-primary: #111110;
+  --fg-secondary: #353431;
+  --fg-muted: #52504b;
+  --fg-code: #f5f4f0;
+  --fg-code-muted: #c8c6be;
+
+  --border: rgba(17, 17, 16, 0.15);
+  --border-strong: rgba(17, 17, 16, 0.30);
+  --border-subtle: rgba(17, 17, 16, 0.08);
+  --border-code: rgba(17, 17, 16, 0.18);
+
+  --accent: #c93e1b;
+  --accent-hover: #b03314;
+  --accent-fg: #f7f6f2;
+  --accent-ink: #f7f6f2;
+  --accent-soft: rgba(201, 62, 27, 0.09);
+  --accent-border: rgba(201, 62, 27, 0.42);
+  --accent-shimmer: rgba(201, 62, 27, 0.05);
+
+  --success: var(--fg-primary);
+  --success-soft: rgba(17, 17, 16, 0.07);
+  --success-border: rgba(17, 17, 16, 0.25);
+
+  --danger: var(--accent);
+  --danger-soft: var(--accent-soft);
+  --danger-border: var(--accent-border);
+
+  --warning: var(--fg-secondary);
+  --warning-soft: rgba(17, 17, 16, 0.06);
+  --warning-border: rgba(17, 17, 16, 0.22);
+
+  --status-ok: var(--success);
+  --status-warn: var(--warning);
+  --status-err: var(--danger);
+
+  --text-primary: var(--fg-primary);
+  --text-secondary: var(--fg-secondary);
+  --text-muted: var(--fg-muted);
+  --bg-surface-1: var(--bg-surface);
+  --bg-surface-2: var(--bg-elevated);
+  --bg-surface-3: var(--bg-hover);
+  --border-hairline: var(--border);
+  --border-default: var(--border);
+  --emerald: var(--success);
+  --emerald-soft: var(--success-soft);
+  --emerald-border: var(--success-border);
+  --crimson: var(--danger);
+  --crimson-soft: var(--danger-soft);
+  --crimson-border: var(--danger-border);
+  --amber: var(--warning);
+  --amber-soft: var(--warning-soft);
+  --amber-border: var(--warning-border);
+  --blue: var(--fg-primary);
+  --blue-soft: rgba(17, 17, 16, 0.06);
+  --blue-border: var(--border-strong);
+
+  color-scheme: light;
+}
+
+/* Global design & motion tokens */
 :root {
-  --font-jakarta: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-jetbrains: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace;
+  --ease-expo-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-scrub: cubic-bezier(0.45, 0, 0.55, 1);
+  --ease-editorial: var(--ease-expo-out);
+
+  --radius-none: 0px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 4px;
+
+  /* Fluid Type Scale */
+  --text-hero-xl: clamp(3rem, 11.5vw, 10.5rem);
+  --text-display: clamp(2.4rem, 6.2vw, 5.4rem);
+  --text-h1: clamp(2.1rem, 4.4vw, 3.8rem);
+  --text-h2: clamp(1.65rem, 3.2vw, 2.75rem);
+  --text-h3: clamp(1.2rem, 1.9vw, 1.65rem);
+  --text-body: clamp(1rem, 1vw, 1.0625rem);
+  --text-label: 13px;
+
+  /* 12-Column Grid — Novapharm-calibrated breathing room */
+  --gutter: clamp(20px, 4vw, 60px);
+  --grid-gap: clamp(20px, 2.4vw, 32px);
+  --section-space: clamp(96px, 11vw, 176px);
+  --max-content: 1440px;
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 992px) {
+  @view-transition {
+    navigation: auto;
+  }
 }
 
 @theme inline {
-  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+  --color-background: var(--bg-canvas);
+  --color-foreground: var(--fg-primary);
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.2rem;
+  --font-sans: var(--font-schibsted), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: var(--font-schibsted), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-html,
-body {
-  background-color: #F7F6F2;
-  color: #141518;
-}
-
-/* Theme browser surfaces to match Computational Atelier */
 ::selection {
-  background-color: #FDF1EE;
-  color: #E04F33;
+  background-color: var(--accent);
+  color: var(--accent-fg);
 }
 
-:focus-visible {
-  outline: 2px solid #E04F33;
-  outline-offset: 2px;
+html {
+  background-color: var(--bg-canvas);
+  color: var(--fg-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
+body {
+  background-color: var(--bg-canvas);
+  color: var(--fg-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: 1.6;
+  overflow-x: clip;
+  transition: background-color 260ms var(--ease-expo-out), color 260ms var(--ease-expo-out);
+}
+
+/* Signature smooth row indent & surface shift (Novapharm-inspired) */
+.editorial-row {
+  transition:
+    background-color 350ms ease,
+    padding-inline 500ms var(--ease-expo-out);
+}
+
+@media (hover: hover) {
+  .editorial-row:hover {
+    background-color: var(--bg-surface-2);
+    padding-inline: 12px;
+  }
+}
+
+/* Core layout container & editorial links */
+.editorial-shell {
+  width: 100%;
+  max-width: var(--max-content);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.editorial-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  transition: color 180ms ease;
+}
+
+.editorial-link:hover {
+  color: var(--fg-primary);
+}
+
+.arrow-nudge {
+  transition: transform 220ms var(--ease-expo-out);
+}
+
+@media (hover: hover) {
+  .group:hover .arrow-nudge,
+  .editorial-link:hover .arrow-nudge {
+    transform: translateX(3px);
+  }
+}
+
+/* Circular reveal View Transitions API theme toggle */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+/* SplitText line clipping mask */
+.split-line-mask {
+  display: block;
+  overflow: hidden;
+  vertical-align: top;
+}
+
+.split-word-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+}
+
+/* Progressive enhancement helper: only hide initial reveal states when JS confirms */
+html.js-motion [data-reveal-init="hidden"] {
+  opacity: 0;
+}
+
+/* Button rolling text wrapper */
+.btn-roll-wrap {
+  position: relative;
+  display: inline-flex;
+  overflow: hidden;
+  align-items: center;
+}
+
+.btn-roll-inner {
+  display: inline-block;
+  transition: transform 320ms var(--ease-expo-out);
+}
+
+.btn-roll-clone {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  display: inline-block;
+  transition: transform 320ms var(--ease-expo-out);
+}
+
+@media (hover: hover) {
+  .group\/btn:hover .btn-roll-inner,
+  .group\/btn:hover .btn-roll-clone {
+    transform: translateY(-100%);
+  }
+}
+
+/* Animated left-to-right link underline */
+.link-wipe {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.link-wipe::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 1px;
+  background-color: currentColor;
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform 320ms var(--ease-expo-out);
+}
+
+@media (hover: hover) {
+  .link-wipe:hover::after {
+    transform: scaleX(1);
+    transform-origin: left center;
+  }
+}
+
+/* Shimmer skeleton */
+@keyframes codemon-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.codemon-skeleton {
+  border: 1px solid var(--border);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--accent-shimmer) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: codemon-shimmer 1.6s var(--ease-scrub) infinite;
+}
+
+/* Monaco execution trace active & crash line highlights */
+.codemon-trace-active-line {
+  background-color: rgba(226, 77, 40, 0.14);
+  border-left: 2px solid var(--accent);
+}
+
+.codemon-trace-crash-line {
+  background-color: rgba(226, 85, 79, 0.18);
+  border-left: 2px solid var(--danger);
+}
+
+/* Minimal scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -37,21 +382,50 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: #D4CFC4;
-  border-radius: 9999px;
+  background: var(--border-strong);
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background-color: #B8B2A4;
+/* Accessible visible focus ring */
+:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
 }
 
-/* Monaco active execution trace line highlights */
-.codemon-trace-active-line {
-  background-color: rgba(29, 78, 216, 0.24);
-  box-shadow: inset 3px 0 0 0 #3B82F6;
+@keyframes codemon-flow-left {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
 }
 
-.codemon-trace-crash-line {
-  background-color: rgba(190, 18, 60, 0.26);
-  box-shadow: inset 3px 0 0 0 #F43F5E;
+@keyframes codemon-flow-right {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0%, 0, 0);
+  }
+}
+
+@keyframes arenaOrbitSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -115,30 +115,10 @@ export function DsaPracticeSection({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {(
           [
-            {
-              key: "all",
-              label: "All",
-              accent: "border-[#38BDF8]/40 text-[#38BDF8]",
-              activeRing: "ring-2 ring-[#38BDF8]/50 bg-[#141822]",
-            },
-            {
-              key: "easy",
-              label: "Easy",
-              accent: "border-[#15803D]/50 text-[#4ADE80]",
-              activeRing: "ring-2 ring-[#15803D] bg-[#15803D]/10",
-            },
-            {
-              key: "medium",
-              label: "Medium",
-              accent: "border-[#F59E0B]/50 text-[#FCD34D]",
-              activeRing: "ring-2 ring-[#F59E0B]/70 bg-[#F59E0B]/10",
-            },
-            {
-              key: "hard",
-              label: "Hard",
-              accent: "border-[#E04F33]/50 text-[#FCA5A5]",
-              activeRing: "ring-2 ring-[#E04F33] bg-[#E04F33]/10",
-            },
+            { key: "all", label: "All", tone: "text-[var(--fg-primary)]" },
+            { key: "easy", label: "Easy", tone: "text-[var(--fg-secondary)]" },
+            { key: "medium", label: "Medium", tone: "text-[var(--fg-secondary)]" },
+            { key: "hard", label: "Hard", tone: "text-[var(--accent)]" },
           ] as const
         ).map((card) => {
           const active = difficulty === card.key;
@@ -150,18 +130,18 @@ export function DsaPracticeSection({
                 setDifficulty(card.key);
                 setPage(1);
               }}
-              className={`cursor-pointer rounded-2xl border p-4 text-left transition-all ${card.accent} ${
+              className={`cursor-pointer rounded-[2px] border p-4 text-left transition-colors ${
                 active
-                  ? card.activeRing
-                  : "border-[#272E42] bg-[#141822]/90 hover:border-[#475569]"
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                  : "border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
               }`}
             >
-              <div className="font-mono text-[11px] font-bold uppercase tracking-wider opacity-85">
+              <div className={`text-xs font-medium ${card.tone}`}>
                 {card.label}
               </div>
-              <div className="mt-1.5 text-2xl font-black text-white">
+              <div className="mt-1.5 text-2xl font-medium tabular-nums text-[var(--fg-primary)]">
                 {solved[card.key] ?? 0}{" "}
-                <span className="text-sm font-semibold text-[#94A3B8]">
+                <span className="text-xs font-normal text-[var(--fg-secondary)]">
                   / {counts[card.key] ?? 0}
                 </span>
               </div>
@@ -171,15 +151,15 @@ export function DsaPracticeSection({
       </div>
 
       {/* Filter Controls */}
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#272E42] bg-[#141822]/90 p-3.5">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+      <div className="flex flex-wrap items-center gap-3 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-3.5">
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--fg-secondary)]" />
           <input
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search by #ID, problem title, or topic..."
-            className="w-full rounded-xl border border-[#272E42] bg-[#0C0E14] py-2 pl-9 pr-3 text-xs text-white placeholder:text-[#64748B] focus:border-[#E04F33] focus:outline-none"
+            className="w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] py-2 pr-3 pl-9 text-sm text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
 
@@ -190,7 +170,7 @@ export function DsaPracticeSection({
             setPage(1);
           }}
           aria-label="Filter by topic tag"
-          className="rounded-xl border border-[#272E42] bg-[#0C0E14] px-3 py-2 text-xs font-medium text-[#E2E8F0] focus:border-[#E04F33] focus:outline-none"
+          className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--fg-primary)] focus:border-[var(--accent)] focus:outline-none"
         >
           <option value="all">All Topics</option>
           {(data?.available_tags ?? []).map((t) => (
@@ -207,7 +187,7 @@ export function DsaPracticeSection({
             setPage(1);
           }}
           aria-label="Filter by completion status"
-          className="rounded-xl border border-[#272E42] bg-[#0C0E14] px-3 py-2 text-xs font-medium text-[#E2E8F0] focus:border-[#E04F33] focus:outline-none"
+          className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--fg-primary)] focus:border-[var(--accent)] focus:outline-none"
         >
           <option value="all">All Status</option>
           <option value="solved">Solved</option>
@@ -217,19 +197,19 @@ export function DsaPracticeSection({
       </div>
 
       {/* Problems Table */}
-      <div className="overflow-hidden rounded-3xl border border-[#272E42] bg-[#141822]/90">
+      <div className="overflow-hidden rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)]">
         {error ? (
-          <div className="p-6 text-xs text-[#FECACA]">{error}</div>
+          <div className="p-6 text-sm text-[var(--danger)]">{error}</div>
         ) : !data ? (
-          <div className="flex h-48 items-center justify-center gap-2 text-xs text-[#94A3B8]">
-            <Loader2 className="h-4 w-4 animate-spin text-[#E04F33]" />
+          <div className="flex h-48 items-center justify-center gap-2 text-xs font-medium text-[var(--fg-secondary)]">
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
             Loading DSA bank...
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
+            <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-[#272E42] bg-[#0C0E14] font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
+                <tr className="border-b border-[var(--border)] bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--fg-secondary)]">
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Problem</th>
                   <th className="px-4 py-3">Topics</th>
@@ -241,7 +221,7 @@ export function DsaPracticeSection({
               <tbody>
                 {(data?.items ?? []).length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-[#94A3B8]">
+                    <td colSpan={6} className="px-4 py-8 text-center text-[var(--fg-secondary)]">
                       No DSA problems matched your filters.
                     </td>
                   </tr>
@@ -250,19 +230,19 @@ export function DsaPracticeSection({
                     <tr
                       key={item.slug}
                       onClick={() => setSelectedSlug(item.slug)}
-                      className="cursor-pointer border-b border-[#272E42]/60 transition-colors hover:bg-[#1E2538]"
+                      className="cursor-pointer border-b border-[var(--border)] transition-colors hover:bg-[var(--bg-surface-2)]"
                     >
                       <td className="px-4 py-3">
                         {item.solved ? (
-                          <CheckCircle2 className="h-4 w-4 text-[#4ADE80]" />
+                          <CheckCircle2 className="h-4 w-4 text-[var(--accent)]" />
                         ) : item.attempted ? (
-                          <Clock className="h-4 w-4 text-[#FCD34D]" />
+                          <Clock className="h-4 w-4 text-[var(--fg-primary)]" />
                         ) : (
-                          <Circle className="h-4 w-4 text-[#475569]" />
+                          <Circle className="h-4 w-4 text-[var(--fg-muted)]" />
                         )}
                       </td>
-                      <td className="px-4 py-3 font-semibold text-white">
-                        <span className="mr-2 font-mono text-[#94A3B8]">
+                      <td className="px-4 py-3 font-medium text-[var(--fg-primary)]">
+                        <span className="mr-2 tabular-nums text-[var(--fg-secondary)]">
                           #{item.question_id}
                         </span>
                         {item.title}
@@ -272,7 +252,7 @@ export function DsaPracticeSection({
                           {item.tags.slice(0, 3).map((t) => (
                             <span
                               key={t}
-                              className="rounded-md border border-[#272E42] bg-[#0C0E14] px-2 py-0.5 text-[10px] text-[#CBD5E1]"
+                              className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-0.5 text-xs text-[var(--fg-secondary)]"
                             >
                               {t}
                             </span>
@@ -281,23 +261,21 @@ export function DsaPracticeSection({
                       </td>
                       <td className="px-4 py-3">
                         <span
-                          className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
-                            item.difficulty === "easy"
-                              ? "border-[#15803D]/50 bg-[#15803D]/15 text-[#4ADE80]"
-                              : item.difficulty === "medium"
-                                ? "border-[#F59E0B]/50 bg-[#F59E0B]/15 text-[#FCD34D]"
-                                : "border-[#E04F33]/50 bg-[#E04F33]/15 text-[#FCA5A5]"
+                          className={`rounded-[2px] border px-2 py-0.5 text-xs font-medium capitalize ${
+                            item.difficulty === "hard"
+                              ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                              : "border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--fg-primary)]"
                           }`}
                         >
                           {item.difficulty}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-mono text-[#FCD34D]">
+                      <td className="px-4 py-3 font-medium tabular-nums text-[var(--fg-primary)]">
                         <span className="inline-flex items-center gap-1">
-                          <Sparkles className="h-3 w-3" />+{item.xp_reward}
+                          <Sparkles className="h-3 w-3 text-[var(--accent)]" />+{item.xp_reward}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-mono text-[#94A3B8]">
+                      <td className="px-4 py-3 tabular-nums text-[var(--fg-secondary)]">
                         {item.best_runtime_ms !== null
                           ? `${item.best_runtime_ms} ms`
                           : "—"}
@@ -311,7 +289,7 @@ export function DsaPracticeSection({
         )}
 
         {/* Pagination */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#272E42] bg-[#0C0E14] px-4 py-3 text-xs text-[#94A3B8]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-3 font-mono text-xs text-[var(--text-muted)]">
           <span>
             Showing {data?.items.length ?? 0} of {data?.total ?? 0} problems
           </span>
@@ -320,19 +298,19 @@ export function DsaPracticeSection({
               type="button"
               disabled={!data || page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#272E42] bg-[#141822] px-2.5 py-1 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
-              Previous
+              Prev
             </button>
-            <span className="font-mono text-xs text-white">
+            <span className="font-mono text-xs tabular-nums text-[var(--text-primary)]">
               Page {data?.page ?? 1} of {data?.total_pages ?? 1}
             </span>
             <button
               type="button"
               disabled={!data || page >= data.total_pages}
               onClick={() => setPage((p) => p + 1)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#272E42] bg-[#141822] px-2.5 py-1 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               Next
               <ChevronRight className="h-3.5 w-3.5" />

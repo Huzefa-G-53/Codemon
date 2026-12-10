@@ -25,6 +25,11 @@ import {
   type ArenaDsaRunResponse,
   type ArenaDsaSubmitResponse,
 } from "@/lib/api";
+import {
+  ensureCodemonMonacoThemes,
+  getCodemonMonacoTheme,
+} from "@/lib/monacoTheme";
+import { useThemeStore } from "@/store/useThemeStore";
 
 const DSA_DRAFT_PREFIX = "codemon:dsa:draft:";
 
@@ -48,12 +53,12 @@ function writeDraft(slug: string, lang: ArenaDsaLanguage, code: string): void {
 
 function difficultyBadgeClass(diff: string): string {
   if (diff === "easy") {
-    return "border-[#15803D]/50 bg-[#15803D]/15 text-[#4ADE80]";
+    return "border-[var(--status-ok)]/50 bg-[var(--status-ok)]/12 text-[var(--status-ok)]";
   }
   if (diff === "medium") {
-    return "border-[#F59E0B]/50 bg-[#F59E0B]/15 text-[#FCD34D]";
+    return "border-[var(--status-warn)]/50 bg-[var(--status-warn)]/12 text-[var(--status-warn)]";
   }
-  return "border-[#E04F33]/50 bg-[#E04F33]/15 text-[#FCA5A5]";
+  return "border-[var(--status-err)]/50 bg-[var(--status-err)]/12 text-[var(--status-err)]";
 }
 
 interface DsaSolverViewProps {
@@ -69,6 +74,7 @@ export function DsaSolverView({
   onBack,
   onSolvedOrSubmitted,
 }: DsaSolverViewProps) {
+  const themeMode = useThemeStore((s) => s.theme);
   const [detail, setDetail] = useState<ArenaDsaProblemDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -195,9 +201,9 @@ export function DsaSolverView({
 
   if (loading) {
     return (
-      <div className="flex h-80 items-center justify-center rounded-3xl border border-[#272E42] bg-[#141822]/90">
-        <div className="flex items-center gap-2.5 text-sm font-medium text-[#94A3B8]">
-          <Loader2 className="h-4 w-4 animate-spin text-[#E04F33]" />
+      <div className="flex h-80 items-center justify-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)]">
+        <div className="flex items-center gap-2.5 text-sm font-medium text-[var(--fg-secondary)]">
+          <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
           Loading DSA Problem...
         </div>
       </div>
@@ -206,12 +212,12 @@ export function DsaSolverView({
 
   if (loadError || !detail) {
     return (
-      <div className="rounded-3xl border border-[#EF4444]/40 bg-[#450A0A]/40 p-6 text-sm text-[#FECACA]">
+      <div className="rounded-[2px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-6 text-sm text-[var(--fg-primary)]">
         <p>{loadError ?? "Problem not found."}</p>
         <button
           type="button"
           onClick={onBack}
-          className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#272E42] bg-[#0C0E14] px-3 py-1.5 text-xs font-semibold text-white"
+          className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--fg-primary)]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to Practice Bank
@@ -229,7 +235,7 @@ export function DsaSolverView({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#272E42] bg-[#141822] px-3.5 py-2 text-xs font-semibold text-[#E2E8F0] transition-colors hover:border-[#475569] hover:text-white"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2 font-mono text-xs uppercase tracking-[0.06em] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to Practice Bank
@@ -237,39 +243,39 @@ export function DsaSolverView({
 
         <div className="flex flex-wrap items-center gap-2">
           {detail.solved && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#15803D]/50 bg-[#15803D]/15 px-3 py-1 font-mono text-[11px] font-bold text-[#4ADE80]">
-              <CheckCircle2 className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-medium text-[var(--fg-primary)]">
+              <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent)]" />
               Solved{detail.best_runtime_ms !== null ? ` · ${detail.best_runtime_ms}ms` : ""}
             </span>
           )}
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-1 font-mono text-[11px] font-bold text-[#FCD34D]">
-            <Sparkles className="h-3 w-3" />+{detail.xp_reward} XP
+          <span className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-medium text-[var(--fg-primary)]">
+            <Sparkles className="h-3 w-3 text-[var(--accent)]" />+{detail.xp_reward} XP
           </span>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* LEFT PANE: Problem Statement + Concept Cards + Unlocked Editorial */}
-        <section className="flex max-h-[760px] flex-col overflow-y-auto rounded-3xl border border-[#272E42] bg-[#141822]/95 p-6 lg:col-span-5">
+        {/* LEFT PANE */}
+        <section className="flex max-h-[760px] flex-col overflow-y-auto rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-6 lg:col-span-5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs font-bold text-[#94A3B8]">
+            <span className="font-mono text-xs text-[var(--text-muted)]">
               #{detail.question_id}
             </span>
-            <h2 className="text-xl font-extrabold tracking-tight text-white">
+            <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
               {detail.title}
             </h2>
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span
-              className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase ${difficultyBadgeClass(detail.difficulty)}`}
+              className={`rounded-[2px] border px-2.5 py-0.5 text-xs font-medium capitalize ${difficultyBadgeClass(detail.difficulty)}`}
             >
               {detail.difficulty}
             </span>
             {detail.tags.map((tag) => (
               <span
                 key={tag}
-                className="rounded-full border border-[#272E42] bg-[#0C0E14] px-2.5 py-0.5 text-[11px] font-medium text-[#CBD5E1]"
+                className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-0.5 text-xs text-[var(--fg-secondary)]"
               >
                 {tag}
               </span>
@@ -277,15 +283,15 @@ export function DsaSolverView({
           </div>
 
           {detail.mapped_concept_slugs.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#272E42]/70 pt-3">
-              <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
-                <Layers className="h-3 w-3 text-[#38BDF8]" />
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-3">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--fg-secondary)]">
+                <Layers className="h-3 w-3 text-[var(--accent)]" />
                 Concept Cards:
               </span>
               {detail.mapped_concept_slugs.map((slugItem) => (
                 <span
                   key={slugItem}
-                  className="rounded-md border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#BAE6FD]"
+                  className="rounded-[2px] border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent)]"
                 >
                   {slugItem}
                 </span>
@@ -293,25 +299,25 @@ export function DsaSolverView({
             </div>
           )}
 
-          <div className="mt-4 whitespace-pre-wrap text-[13.5px] leading-relaxed text-[#E2E8F0]">
+          <div className="mt-4 whitespace-pre-wrap text-[15px] leading-[1.7] text-[var(--fg-secondary)]">
             {detail.problem_description}
           </div>
 
           {detail.sample_cases.length > 0 && (
-            <div className="mt-5 space-y-2.5 border-t border-[#272E42] pt-4">
-              <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">
+            <div className="mt-5 space-y-2.5 border-t border-[var(--border)] pt-4">
+              <div className="text-xs font-medium text-[var(--fg-secondary)]">
                 Sample Examples
               </div>
               {detail.sample_cases.map((sc, i) => (
                 <div
                   key={i}
-                  className="rounded-xl border border-[#272E42] bg-[#0C0E14] p-3 font-mono text-xs"
+                  className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] p-3 font-mono text-[13.5px]"
                 >
-                  <div className="text-[#94A3B8]">
-                    <span className="font-bold text-white">Input:</span> {sc.input}
+                  <div className="text-[var(--text-muted)]">
+                    <span className="text-[var(--text-primary)]">Input:</span> {sc.input}
                   </div>
-                  <div className="mt-1 text-[#4ADE80]">
-                    <span className="font-bold text-white">Output:</span> {sc.output}
+                  <div className="mt-1 text-[var(--status-ok)]">
+                    <span className="text-[var(--text-primary)]">Output:</span> {sc.output}
                   </div>
                 </div>
               ))}
@@ -319,23 +325,23 @@ export function DsaSolverView({
           )}
 
           {detail.solved && detail.explanation && (
-            <div className="mt-5 rounded-2xl border border-[#15803D]/40 bg-[#15803D]/10 p-4">
-              <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#4ADE80]">
+            <div className="mt-5 rounded-[2px] border border-[var(--status-ok)]/40 bg-[var(--status-ok)]/10 p-4">
+              <div className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.1em] text-[var(--status-ok)]">
                 <Trophy className="h-3.5 w-3.5" />
                 Editorial &amp; Complexity (Unlocked)
               </div>
-              <div className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[#DCFCE7]">
+              <div className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[var(--text-primary)]">
                 {detail.explanation}
               </div>
             </div>
           )}
         </section>
 
-        {/* RIGHT PANE: Monaco C++17 Default Editor + Testcase / Verdict Console */}
-        <section className="flex flex-col overflow-hidden rounded-3xl border border-[#272E42] bg-[#141822]/95 lg:col-span-7">
+        {/* RIGHT PANE */}
+        <section className="flex flex-col overflow-hidden rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] lg:col-span-7">
           {/* Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#272E42] bg-[#0C0E14] px-4 py-2.5">
-            <div className="flex items-center gap-1 rounded-lg border border-[#272E42] bg-[#141822] p-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-2.5">
+            <div className="flex items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5">
               {(
                 [
                   { id: "cpp", label: "C++17" },
@@ -346,10 +352,10 @@ export function DsaSolverView({
                   key={opt.id}
                   type="button"
                   onClick={() => handleLanguageChange(opt.id)}
-                  className={`cursor-pointer rounded-md px-3 py-1 font-mono text-xs font-semibold transition-colors ${
+                  className={`cursor-pointer rounded-[2px] px-3 py-1 font-mono text-xs uppercase tracking-[0.06em] transition-colors ${
                     language === opt.id
-                      ? "bg-[#E04F33] text-white"
-                      : "text-[#94A3B8] hover:text-white"
+                      ? "bg-[var(--accent)] text-[var(--bg-canvas)]"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   {opt.label}
@@ -362,7 +368,7 @@ export function DsaSolverView({
                 type="button"
                 onClick={handleReset}
                 disabled={running || submitting}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#272E42] bg-[#141822] px-2.5 py-1.5 text-xs font-semibold text-[#CBD5E1] transition-colors hover:border-[#475569] hover:text-white disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-[13px] uppercase tracking-[0.06em] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset
@@ -371,12 +377,12 @@ export function DsaSolverView({
                 type="button"
                 onClick={() => void handleRun()}
                 disabled={running || submitting}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#38BDF8]/40 bg-[#38BDF8]/15 px-3 py-1.5 text-xs font-semibold text-[#BAE6FD] transition-colors hover:bg-[#38BDF8]/25 disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-3 py-1.5 font-mono text-[13px] uppercase tracking-[0.06em] text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] disabled:opacity-50"
               >
                 {running ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
                 ) : (
-                  <Play className="h-3.5 w-3.5" />
+                  <Play className="h-3.5 w-3.5 text-[var(--accent)]" />
                 )}
                 Run
               </button>
@@ -384,7 +390,7 @@ export function DsaSolverView({
                 type="button"
                 onClick={() => void handleSubmit()}
                 disabled={running || submitting}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border-b-2 border-[#0E5A2B] bg-[#15803D] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#116932] disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] bg-[var(--accent)] px-3.5 py-1.5 font-mono text-[13px] uppercase tracking-[0.06em] text-[var(--bg-canvas)] transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {submitting ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -397,16 +403,17 @@ export function DsaSolverView({
           </div>
 
           {/* Monaco Editor */}
-          <div className="h-[390px] w-full border-b border-[#272E42]">
+          <div className="h-[390px] w-full border-b border-[var(--border)]">
             <Editor
               height="100%"
               language={language === "cpp" ? "cpp" : "python"}
-              theme="vs-dark"
+              theme={getCodemonMonacoTheme(themeMode)}
+              beforeMount={ensureCodemonMonacoThemes}
               value={code}
               onChange={(val) => handleCodeChange(val ?? "")}
               options={{
                 minimap: { enabled: false },
-                fontSize: 13,
+                fontSize: 14.5,
                 tabSize: language === "python" ? 4 : 2,
                 scrollBeyondLastLine: false,
                 automaticLayout: true,
@@ -415,17 +422,17 @@ export function DsaSolverView({
             />
           </div>
 
-          {/* Bottom Console: Testcases / Test Result */}
-          <div className="flex min-h-[250px] flex-col bg-[#0C0E14] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#272E42] pb-2.5">
+          {/* Bottom Console */}
+          <div className="flex min-h-[250px] flex-col bg-[var(--bg-canvas)] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setConsoleTab("testcases")}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 font-mono text-xs font-semibold ${
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] px-2.5 py-1 font-mono text-xs uppercase tracking-[0.06em] ${
                     consoleTab === "testcases"
-                      ? "bg-[#272E42] text-white"
-                      : "text-[#94A3B8] hover:text-white"
+                      ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   <Terminal className="h-3.5 w-3.5" />
@@ -434,10 +441,10 @@ export function DsaSolverView({
                 <button
                   type="button"
                   onClick={() => setConsoleTab("result")}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 font-mono text-xs font-semibold ${
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] px-2.5 py-1 font-mono text-xs uppercase tracking-[0.06em] ${
                     consoleTab === "result"
-                      ? "bg-[#272E42] text-white"
-                      : "text-[#94A3B8] hover:text-white"
+                      ? "bg-[var(--bg-surface-2)] text-[var(--text-primary)]"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   Test Result
@@ -445,12 +452,12 @@ export function DsaSolverView({
               </div>
 
               {consoleTab === "testcases" && (
-                <label className="flex cursor-pointer items-center gap-1.5 font-mono text-[11px] text-[#94A3B8]">
+                <label className="flex cursor-pointer items-center gap-1.5 font-mono text-[13px] text-[var(--text-muted)]">
                   <input
                     type="checkbox"
                     checked={customInputEnabled}
                     onChange={(e) => setCustomInputEnabled(e.target.checked)}
-                    className="accent-[#E04F33]"
+                    className="accent-[var(--accent)]"
                   />
                   Custom Input
                 </label>
@@ -458,7 +465,7 @@ export function DsaSolverView({
             </div>
 
             {actionError && (
-              <div className="mt-3 rounded-xl border border-[#EF4444]/40 bg-[#450A0A]/50 p-3 text-xs text-[#FECACA]">
+              <div className="mt-3 rounded-[2px] border border-[var(--status-err)]/50 bg-[var(--status-err)]/10 p-3 font-mono text-xs text-[var(--status-err)]">
                 {actionError}
               </div>
             )}
@@ -466,14 +473,14 @@ export function DsaSolverView({
             {consoleTab === "testcases" ? (
               customInputEnabled ? (
                 <div className="mt-3 space-y-2">
-                  <div className="font-mono text-[11px] text-[#94A3B8]">
-                    Custom Input (e.g. <code className="text-white">{detail.sample_cases[0]?.input}</code>)
+                  <div className="font-mono text-[13px] text-[var(--text-muted)]">
+                    Custom Input (e.g. <code className="text-[var(--text-primary)]">{detail.sample_cases[0]?.input}</code>)
                   </div>
                   <textarea
                     value={customInputText}
                     onChange={(e) => setCustomInputText(e.target.value)}
                     rows={3}
-                    className="w-full rounded-xl border border-[#272E42] bg-[#141822] p-3 font-mono text-xs text-white focus:border-[#E04F33] focus:outline-none"
+                    className="w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-3 font-mono text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                   />
                 </div>
               ) : (
@@ -484,10 +491,10 @@ export function DsaSolverView({
                         key={idx}
                         type="button"
                         onClick={() => setActiveCaseIndex(idx)}
-                        className={`cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-xs font-semibold ${
+                        className={`cursor-pointer rounded-[2px] border px-2.5 py-1 font-mono text-xs ${
                           activeCaseIndex === idx
-                            ? "border-[#E04F33] bg-[#E04F33]/15 text-white"
-                            : "border-[#272E42] bg-[#141822] text-[#94A3B8]"
+                            ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]"
+                            : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-muted)]"
                         }`}
                       >
                         Case {idx + 1}
@@ -495,14 +502,14 @@ export function DsaSolverView({
                     ))}
                   </div>
                   {activeSample && (
-                    <div className="space-y-2 rounded-xl border border-[#272E42] bg-[#141822] p-3 font-mono text-xs">
+                    <div className="space-y-2 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-3 font-mono text-[13.5px]">
                       <div>
-                        <div className="text-[10px] uppercase text-[#94A3B8]">Input</div>
-                        <div className="mt-0.5 text-white">{activeSample.input}</div>
+                        <div className="text-xs uppercase tracking-[0.08em] text-[var(--text-muted)]">Input</div>
+                        <div className="mt-0.5 text-[var(--text-primary)]">{activeSample.input}</div>
                       </div>
                       <div>
-                        <div className="text-[10px] uppercase text-[#94A3B8]">Expected Output</div>
-                        <div className="mt-0.5 text-[#4ADE80]">{activeSample.output}</div>
+                        <div className="text-xs uppercase tracking-[0.08em] text-[var(--text-muted)]">Expected Output</div>
+                        <div className="mt-0.5 text-[var(--status-ok)]">{activeSample.output}</div>
                       </div>
                     </div>
                   )}
@@ -511,37 +518,37 @@ export function DsaSolverView({
             ) : submitResult ? (
               <div className="mt-3 space-y-3">
                 <div
-                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 ${
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-[2px] border p-3.5 ${
                     submitResult.passed
-                      ? "border-[#15803D]/50 bg-[#15803D]/15 text-[#DCFCE7]"
-                      : "border-[#EF4444]/50 bg-[#450A0A]/40 text-[#FECACA]"
+                      ? "border-[var(--status-ok)]/50 bg-[var(--status-ok)]/10 text-[var(--text-primary)]"
+                      : "border-[var(--status-err)]/50 bg-[var(--status-err)]/10 text-[var(--text-primary)]"
                   }`}
                 >
                   <div className="flex items-center gap-2">
                     {submitResult.passed ? (
-                      <CheckCircle2 className="h-5 w-5 text-[#4ADE80]" />
+                      <CheckCircle2 className="h-5 w-5 text-[var(--status-ok)]" />
                     ) : (
-                      <XCircle className="h-5 w-5 text-[#F87171]" />
+                      <XCircle className="h-5 w-5 text-[var(--status-err)]" />
                     )}
                     <div>
-                      <div className="text-sm font-extrabold">{submitResult.verdict}</div>
-                      <div className="font-mono text-[11px] opacity-85">
+                      <div className="font-mono text-sm uppercase tracking-[0.06em]">{submitResult.verdict}</div>
+                      <div className="font-mono text-[13px] tabular-nums text-[var(--text-secondary)]">
                         {submitResult.tests_passed} / {submitResult.tests_total} testcases passed ·{" "}
                         {submitResult.runtime_ms} ms
                       </div>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums">
                     {submitResult.xp_awarded > 0 && (
-                      <span className="rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2.5 py-1 font-bold text-[#FCD34D]">
+                      <span className="rounded-[2px] border border-[var(--status-warn)]/40 bg-[var(--status-warn)]/12 px-2.5 py-1 text-[var(--status-warn)]">
                         +{submitResult.xp_awarded} XP
                       </span>
                     )}
                     <span
-                      className={`rounded-lg border px-2.5 py-1 font-bold ${
+                      className={`rounded-[2px] border px-2.5 py-1 ${
                         submitResult.elo_delta >= 0
-                          ? "border-[#4ADE80]/40 bg-[#15803D]/20 text-[#4ADE80]"
-                          : "border-[#F87171]/40 bg-[#7F1D1D]/40 text-[#FCA5A5]"
+                          ? "border-[var(--status-ok)]/40 bg-[var(--status-ok)]/12 text-[var(--status-ok)]"
+                          : "border-[var(--status-err)]/40 bg-[var(--status-err)]/12 text-[var(--status-err)]"
                       }`}
                     >
                       Elo {submitResult.elo_delta >= 0 ? `+${submitResult.elo_delta}` : submitResult.elo_delta}{" "}
@@ -551,41 +558,41 @@ export function DsaSolverView({
                 </div>
 
                 {submitResult.failing_detail && (
-                  <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#272E42] bg-[#141822] p-3 font-mono text-[11px] text-[#FCA5A5]">
+                  <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-3 font-mono text-[13.5px] text-[var(--status-err)]">
                     {submitResult.failing_detail}
                   </pre>
                 )}
 
                 {submitResult.stdout && (
-                  <div className="rounded-xl border border-[#272E42] bg-[#141822] p-2.5 font-mono text-[11px] text-[#E2E8F0]">
-                    <div className="text-[10px] uppercase text-[#94A3B8]">Stdout</div>
+                  <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-2.5 font-mono text-[13.5px] text-[var(--text-primary)]">
+                    <div className="text-xs uppercase tracking-[0.08em] text-[var(--text-muted)]">Stdout</div>
                     <pre className="mt-1 whitespace-pre-wrap">{submitResult.stdout}</pre>
                   </div>
                 )}
 
                 {submitResult.updated_concept_cards.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                    <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                       Concept Card Impact
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {submitResult.updated_concept_cards.map((card) => (
                         <div
                           key={`${card.slug}-${card.role}`}
-                          className="rounded-xl border border-[#272E42] bg-[#141822] px-3 py-1.5 text-xs"
+                          className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs"
                         >
-                          <div className="flex items-center gap-1.5 font-semibold text-white">
+                          <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
                             <span>{card.title}</span>
-                            <span className="rounded bg-[#272E42] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#94A3B8]">
+                            <span className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-xs uppercase text-[var(--text-muted)]">
                               {card.role === "primary" ? "Primary" : "Code"}
                             </span>
                           </div>
-                          <div className="mt-0.5 font-mono text-[11px]">
-                            <span className="text-[#94A3B8]">{card.old_score}% → </span>
-                            <span className="font-bold text-white">{card.new_score}%</span>{" "}
+                          <div className="mt-0.5 font-mono text-[13px] tabular-nums">
+                            <span className="text-[var(--text-muted)]">{card.old_score}% → </span>
+                            <span className="text-[var(--text-primary)]">{card.new_score}%</span>{" "}
                             <span
                               className={
-                                card.delta >= 0 ? "text-[#4ADE80]" : "text-[#F87171]"
+                                card.delta >= 0 ? "text-[var(--status-ok)]" : "text-[var(--status-err)]"
                               }
                             >
                               ({card.delta >= 0 ? `+${card.delta}` : card.delta})
@@ -600,7 +607,7 @@ export function DsaSolverView({
             ) : runResult ? (
               <div className="mt-3 space-y-3">
                 {runResult.compile_error ? (
-                  <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#EF4444]/40 bg-[#450A0A]/40 p-3 font-mono text-[11px] text-[#FECACA]">
+                  <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-[2px] border border-[var(--status-err)]/40 bg-[var(--status-err)]/10 p-3 font-mono text-[13.5px] text-[var(--status-err)]">
                     {runResult.compile_error}
                   </pre>
                 ) : (
@@ -612,23 +619,23 @@ export function DsaSolverView({
                             key={idx}
                             type="button"
                             onClick={() => setActiveCaseIndex(idx)}
-                            className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-xs font-semibold ${
+                            className={`inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2.5 py-1 font-mono text-xs ${
                               activeCaseIndex === idx
-                                ? "border-[#E04F33] bg-[#E04F33]/15 text-white"
-                                : "border-[#272E42] bg-[#141822] text-[#94A3B8]"
+                                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]"
+                                : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-muted)]"
                             }`}
                           >
                             {c.passed ? (
-                              <CheckCircle2 className="h-3 w-3 text-[#4ADE80]" />
+                              <CheckCircle2 className="h-3 w-3 text-[var(--status-ok)]" />
                             ) : (
-                              <XCircle className="h-3 w-3 text-[#F87171]" />
+                              <XCircle className="h-3 w-3 text-[var(--status-err)]" />
                             )}
                             Case {idx + 1}
                           </button>
                         ))}
                       </div>
                       {activeRunCase && (
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#94A3B8]">
+                        <span className="inline-flex items-center gap-1 font-mono text-[13px] tabular-nums text-[var(--text-muted)]">
                           <Clock className="h-3 w-3" />
                           {activeRunCase.runtime_ms} ms
                         </span>
@@ -636,32 +643,32 @@ export function DsaSolverView({
                     </div>
 
                     {activeRunCase && (
-                      <div className="space-y-2 rounded-xl border border-[#272E42] bg-[#141822] p-3 font-mono text-xs">
+                      <div className="space-y-2 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-3 font-mono text-[13.5px]">
                         <div>
-                          <div className="text-[10px] uppercase text-[#94A3B8]">Input</div>
-                          <div className="mt-0.5 text-white">{activeRunCase.input}</div>
+                          <div className="text-xs uppercase tracking-[0.08em] text-[var(--text-muted)]">Input</div>
+                          <div className="mt-0.5 text-[var(--text-primary)]">{activeRunCase.input}</div>
                         </div>
                         {activeRunCase.stdout && (
                           <div>
-                            <div className="text-[10px] uppercase text-[#94A3B8]">Stdout</div>
-                            <pre className="mt-0.5 whitespace-pre-wrap text-[#BAE6FD]">
+                            <div className="text-xs uppercase tracking-[0.08em] text-[var(--text-muted)]">Stdout</div>
+                            <pre className="mt-0.5 whitespace-pre-wrap text-[var(--accent)]">
                               {activeRunCase.stdout}
                             </pre>
                           </div>
                         )}
                         <div>
-                          <div className="text-[10px] uppercase text-[#94A3B8]">Output</div>
+                          <div className="text-xs uppercase tracking-[0.08em] text-[var(--text-muted)]">Output</div>
                           <div
                             className={`mt-0.5 ${
-                              activeRunCase.passed ? "text-[#4ADE80]" : "text-[#F87171]"
+                              activeRunCase.passed ? "text-[var(--status-ok)]" : "text-[var(--status-err)]"
                             }`}
                           >
                             {activeRunCase.actual_output || activeRunCase.error || "(empty)"}
                           </div>
                         </div>
                         <div>
-                          <div className="text-[10px] uppercase text-[#94A3B8]">Expected</div>
-                          <div className="mt-0.5 text-[#4ADE80]">
+                          <div className="text-xs uppercase tracking-[0.08em] text-[var(--text-muted)]">Expected</div>
+                          <div className="mt-0.5 text-[var(--status-ok)]">
                             {activeRunCase.expected_output}
                           </div>
                         </div>
@@ -671,9 +678,8 @@ export function DsaSolverView({
                 )}
               </div>
             ) : (
-              <div className="mt-4 text-xs text-[#94A3B8]">
-                Click <strong>Run</strong> to test against sample cases or{" "}
-                <strong>Submit</strong> for full C++17 / Python grading.
+              <div className="mt-4 font-mono text-xs text-[var(--text-muted)]">
+                Click Run to test against sample cases or Submit for full grading.
               </div>
             )}
           </div>

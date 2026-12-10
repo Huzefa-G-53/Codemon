@@ -1,273 +1,273 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  CheckCircle2,
-  Loader2,
-  Send,
-  Sparkles,
-  XCircle,
-} from "lucide-react";
-
+import { Check, X } from "lucide-react";
 import {
   fetchDailyReview,
   submitDailyReview,
+  type DailyReviewItemPublic,
   type DailyReviewResponse,
   type DailyReviewSubmitResponse,
 } from "@/lib/api";
+import { Button, EmptyState } from "@/components/ui/ds";
+import { Label } from "@/components/ui/Label";
+import { pushToast } from "@/components/ui/Toast";
 
-export function DailyReviewDeck() {
-  const [deck, setDeck] = useState<DailyReviewResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [activeSlot, setActiveSlot] = useState(0);
-  const [predictionById, setPredictionById] = useState<Record<string, string>>(
-    {},
+interface DailyReviewDeckProps {
+  initialQueue?: DailyReviewResponse | null;
+}
+
+export function DailyReviewDeck({ initialQueue }: DailyReviewDeckProps) {
+  const [fetchedQueue, setFetchedQueue] = useState<DailyReviewResponse | null>(
+    null,
   );
-  const [resultsById, setResultsById] = useState<
-    Record<string, DailyReviewSubmitResponse>
-  >({});
+  const [loading, setLoading] = useState(!initialQueue);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [answer, setAnswer] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [results, setResults] = useState<Record<string, DailyReviewSubmitResponse>>({});
 
   useEffect(() => {
-    let mounted = true;
-    fetchDailyReview()
+    if (initialQueue) return;
+    let active = true;
+    void fetchDailyReview()
       .then((res) => {
-        if (!mounted) return;
-        setDeck(res);
-        const firstOpen = res.items.findIndex((it) => !it.completed);
-        setActiveSlot(firstOpen >= 0 ? firstOpen : 0);
+        if (active) setFetchedQueue(res);
       })
-      .catch((err) => {
-        if (!mounted) return;
-        setError(
-          err instanceof Error ? err.message : "Unable to load daily review",
-        );
-      })
+      .catch(() => {})
       .finally(() => {
-        if (mounted) setLoading(false);
+        if (active) setLoading(false);
       });
     return () => {
-      mounted = false;
+      active = false;
     };
-  }, []);
+  }, [initialQueue]);
 
-  if (loading) {
-    return (
-      <section className="mt-8 rounded-3xl border border-[#E2DFD7] bg-[#F6F4EF] p-6">
-        <div className="h-44 animate-pulse rounded-2xl bg-[#ECE8DF]" />
-      </section>
-    );
-  }
+  const queue = initialQueue ?? fetchedQueue;
+  const items: DailyReviewItemPublic[] = queue?.items ?? [];
+  const totalCount = queue?.total_count || items.length || 3;
+  const completedCount =
+    items.filter((it) => it.completed).length +
+    Object.keys(results).filter((id) => {
+      return !items.find((it) => it.review_id === id)?.completed;
+    }).length;
 
-  if (error || !deck || deck.items.length === 0) {
-    return null;
-  }
+  const activeItem = items[activeIdx] ?? null;
+  const activeResult = activeItem ? results[activeItem.review_id] : undefined;
 
-  const safeSlot = Math.min(activeSlot, deck.items.length - 1);
-  const activeItem = deck.items[safeSlot];
-  const activeResult = resultsById[activeItem.review_id] ?? null;
-  const inputVal = predictionById[activeItem.review_id] ?? "";
-  const allDone = deck.completed_count >= deck.total_count;
-
-  const handleVerify = async () => {
-    if (!inputVal.trim() || submitting) return;
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeItem || !answer.trim() || submitting) return;
     setSubmitting(true);
     try {
-      const res = await submitDailyReview(activeItem.review_id, inputVal);
-      setResultsById((prev) => ({ ...prev, [activeItem.review_id]: res }));
-      setDeck((prev) =>
-        prev
-          ? {
-              ...prev,
-              completed_count: res.completed_count,
-              items: prev.items.map((it) =>
-                it.review_id === activeItem.review_id
-                  ? { ...it, completed: true }
-                  : it,
-              ),
-            }
-          : prev,
+      const res = await submitDailyReview(activeItem.review_id, answer.trim());
+      setResults((prev) => ({ ...prev, [activeItem.review_id]: res }));
+      pushToast(
+        res.passed ? "Stdout matched" : "Stdout mismatch",
+        res.passed
+          ? "Retention curve reinforced."
+          : `Expected: ${res.expected_stdout}`,
+        res.passed ? "success" : "danger",
       );
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to verify prediction",
+      pushToast(
+        "Calibration failed",
+        err instanceof Error ? err.message : "Could not submit prediction.",
+        "danger",
       );
     } finally {
       setSubmitting(false);
     }
   };
 
+  const isLoading = !initialQueue && loading;
+
+  if (isLoading) {
+    return (
+      <div className="text-sm text-[var(--fg-secondary)]">
+        Loading daily calibration queue...
+      </div>
+    );
+  }
+
   return (
-    <section className="mt-8 rounded-3xl border border-[#E2DFD7] border-b-[3px] border-b-[#D4CFC4] bg-[#F6F4EF] p-6 text-[#111215] sm:p-7">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-widest text-[#E04F33]">
-            <Sparkles className="h-3.5 w-3.5" />
-            Daily 3-Question Memory Calibration · {deck.date_utc}
-          </div>
-          <h2 className="mt-1 text-xl font-extrabold tracking-tight text-[#111215]">
-            Recalibrate Decaying Concepts Without Repeating Old Problems
+          <Label index="03">Daily Calibration</Label>
+          <h2
+            className="mt-3 font-medium tracking-[-0.03em] text-[var(--fg-primary)]"
+            style={{ fontSize: "clamp(1.35rem, 2.2vw, 1.85rem)" }}
+          >
+            Predict exact stdout on fresh inputs.
           </h2>
         </div>
-
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-bold tabular-nums ${
-            allDone
-              ? "border-[#BBF7D0] bg-[#ECFDF3] text-[#15803D]"
-              : "border-[#E2DFD7] bg-white text-[#111215]"
-          }`}
-        >
-          {allDone && <CheckCircle2 className="h-3.5 w-3.5 text-[#15803D]" />}
-          {deck.completed_count}/{deck.total_count}{" "}
-          {allDone ? "Calibrated" : "Completed"}
-        </span>
-      </div>
-
-      {/* 3 Clickable Slot Tabs */}
-      <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-        {deck.items.map((item, idx) => {
-          const isSelected = idx === safeSlot;
-          const isTrap = item.variant_kind === "pitfall_trap_predict";
-          return (
-            <button
-              key={item.review_id}
-              type="button"
-              onClick={() => setActiveSlot(idx)}
-              className={`flex cursor-pointer flex-col items-start rounded-2xl border p-3 text-left transition-all ${
-                isSelected
-                  ? "border-[#111215] bg-white shadow-sm"
-                  : "border-[#E2DFD7] bg-white/60 hover:bg-white"
-              }`}
-            >
-              <div className="flex w-full items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-black text-[#111215]">
-                  N°0{idx + 1}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <span
-                    className={`rounded-full px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider ${
-                      isTrap
-                        ? "bg-[#FFF1EE] text-[#E04F33]"
-                        : "bg-[#ECFDF3] text-[#15803D]"
-                    }`}
-                  >
-                    {isTrap ? "TRAP SPOTTER" : "FRESH INPUT"}
-                  </span>
-                  {item.completed && (
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#15803D]" />
-                  )}
-                </div>
-              </div>
-              <span className="mt-1 line-clamp-1 text-xs font-bold text-[#111215]">
-                {item.concept_title}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Active Slot: Obsidian Code Chamber + Prediction Form */}
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-7 overflow-hidden rounded-2xl border border-[#272B36] bg-[#14161B] text-white">
-          <div className="flex items-center justify-between border-b border-[#272B36] px-4 py-2 font-mono text-[11px] text-[#94A3B8]">
-            <span>
-              {activeItem.concept_title} · {activeItem.language.toUpperCase()}
-            </span>
-            <span className="text-[#CBD5E1]">Read-Only Trace</span>
-          </div>
-          <pre className="max-h-56 overflow-auto p-4 font-mono text-xs leading-relaxed text-[#E2E8F0]">
-            {activeItem.code}
-          </pre>
-          <div className="border-t border-[#272B36] bg-[#0E1015] px-4 py-2.5">
-            <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
-              Input (stdin)
-            </div>
-            <pre className="mt-1 max-h-20 overflow-auto font-mono text-xs tabular-nums text-[#7DD3FC] whitespace-pre-wrap">
-              {activeItem.stdin || "(empty)"}
-            </pre>
-          </div>
+        <div className="flex items-center gap-6 text-xs font-medium">
+          <span className="text-[var(--fg-secondary)]">Streak-safe · 0 Elo risk</span>
+          <span className="tabular-nums text-[var(--fg-primary)]">
+            {Math.min(completedCount, totalCount)} / {totalCount} done
+          </span>
         </div>
+      </div>
 
-        <div className="lg:col-span-5 flex flex-col justify-between rounded-2xl border border-[#E2DFD7] bg-white p-4">
-          <div>
-            <p className="text-xs font-semibold leading-relaxed text-[#111215]">
-              {activeItem.prompt}
-            </p>
+      {items.length === 0 ? (
+        <EmptyState
+          className="mt-10"
+          title="No calibration drills due"
+          description="Complete a chapter problem in Studio to seed your daily stdout retention queue."
+        />
+      ) : (
+        <div className="mt-12 grid grid-cols-1 gap-8 lg:grid-cols-12">
+          {/* Left 4 cols: 01 / 02 / 03 numbered selector */}
+          <div className="divide-y divide-[var(--border)] border-y border-[var(--border)] lg:col-span-4">
+            {items.map((item, idx) => {
+              const res = results[item.review_id];
+              const done = item.completed || Boolean(res);
+              const isSelected = idx === activeIdx;
+              const num = String(idx + 1).padStart(2, "0");
 
-            {!activeResult && !activeItem.completed ? (
-              <div className="mt-3 space-y-2.5">
-                <textarea
-                  rows={3}
-                  value={inputVal}
-                  onChange={(e) =>
-                    setPredictionById((prev) => ({
-                      ...prev,
-                      [activeItem.review_id]: e.target.value,
-                    }))
-                  }
-                  placeholder="Type exact predicted stdout..."
-                  className="w-full resize-none rounded-xl border border-[#D4CFC4] bg-[#F6F4EF] p-3 font-mono text-xs text-[#111215] placeholder:text-[#6B7280] focus:border-[#111215] focus:outline-none"
-                />
+              return (
                 <button
+                  key={item.review_id}
                   type="button"
-                  disabled={submitting || !inputVal.trim()}
-                  onClick={() => void handleVerify()}
-                  className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#116932] disabled:cursor-not-allowed disabled:opacity-50"
+                  onClick={() => {
+                    setActiveIdx(idx);
+                    setAnswer("");
+                  }}
+                  className={`flex w-full cursor-pointer items-baseline justify-between py-5 text-left transition-colors ${
+                    isSelected
+                      ? "text-[var(--fg-primary)]"
+                      : "text-[var(--fg-muted)] hover:text-[var(--fg-secondary)]"
+                  }`}
                 >
-                  {submitting ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Send className="h-3.5 w-3.5" />
-                  )}
-                  Verify Prediction →
+                  <div className="flex items-baseline gap-4">
+                    <span
+                      className="text-xs font-medium tabular-nums"
+                      style={{
+                        color: isSelected ? "var(--accent)" : undefined,
+                      }}
+                    >
+                      {num}
+                    </span>
+                    <div>
+                      <p className="text-sm font-medium">{item.concept_title}</p>
+                      <p className="mt-0.5 text-xs text-[var(--fg-secondary)]">
+                        {done
+                          ? res?.passed === false
+                            ? "Reviewed · Mismatch"
+                            : "Verified"
+                          : "Awaiting prediction"}
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className="h-2 w-2 rounded-full border"
+                    style={{
+                      borderColor: done ? "var(--accent)" : "var(--border-strong)",
+                      backgroundColor: done ? "var(--accent)" : "transparent",
+                    }}
+                  />
                 </button>
+              );
+            })}
+          </div>
+
+          {/* Right 8 cols: Read-only code trace + stdout input */}
+          {activeItem && (
+            <div className="border border-[var(--border)] bg-[var(--bg-surface)] lg:col-span-8">
+              <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3 text-xs font-medium text-[var(--fg-secondary)]">
+                <span>
+                  #{String(activeIdx + 1).padStart(2, "0")} · {activeItem.concept_title}
+                </span>
+                <span>Read-Only · {activeItem.language}</span>
               </div>
-            ) : activeResult ? (
-              <div
-                className={`mt-3 rounded-xl border p-3.5 text-xs ${
-                  activeResult.passed
-                    ? "border-[#BBF7D0] bg-[#ECFDF3] text-[#14532D]"
-                    : "border-[#F8C9BE] bg-[#FFF1EE] text-[#9A2E1A]"
-                }`}
-              >
-                <div className="flex items-center gap-1.5 font-bold">
-                  {activeResult.passed ? (
-                    <>
-                      <CheckCircle2 className="h-4 w-4 text-[#15803D]" />
-                      <span>Exact Match — Decay Recalibrated!</span>
-                    </>
-                  ) : (
-                    <>
-                      <XCircle className="h-4 w-4 text-[#E04F33]" />
-                      <span>Output Mismatch — Review Trace Below</span>
-                    </>
-                  )}
-                </div>
-                <div className="mt-2 font-mono text-[11px]">
-                  Expected Output:{" "}
-                  <strong className="text-[#111215]">
-                    {activeResult.expected_stdout || "(empty)"}
-                  </strong>
-                </div>
-                {activeResult.explanation && (
-                  <p className="mt-1.5 text-[11px] leading-snug text-[#27272A]">
-                    {activeResult.explanation}
+
+              <div className="p-5 sm:p-7">
+                {activeItem.prompt && (
+                  <p className="mb-4 text-sm text-[var(--fg-secondary)]">
+                    {activeItem.prompt}
                   </p>
                 )}
-                <div className="mt-2.5 border-t border-black/10 pt-2 font-mono text-[11px] font-bold text-[#15803D]">
-                  Recalibrated Effective Mastery:{" "}
-                  {Math.round(activeResult.updated_effective_mastery * 100)}%
-                </div>
+
+                <pre className="overflow-x-auto border border-[var(--border)] bg-[var(--bg-code)] p-4 font-mono text-[13.5px] leading-6 text-[var(--fg-code)]">
+                  {activeItem.code
+                    .split("\n")
+                    .map((line, i) => `${String(i + 1).padStart(2, "0")}  ${line}`)
+                    .join("\n")}
+                </pre>
+
+                {activeItem.stdin && (
+                  <div className="mt-3 border border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-2 font-mono text-[13px] text-[var(--fg-secondary)]">
+                    stdin: {activeItem.stdin}
+                  </div>
+                )}
+
+                {activeResult ? (
+                  <div
+                    className="mt-5 border px-4 py-3.5 text-sm"
+                    style={{
+                      borderColor: activeResult.passed
+                        ? "var(--success-border)"
+                        : "var(--danger-border)",
+                      backgroundColor: activeResult.passed
+                        ? "var(--success-soft)"
+                        : "var(--danger-soft)",
+                    }}
+                  >
+                    <div className="flex items-center gap-2 text-xs font-medium">
+                      {activeResult.passed ? (
+                        <Check className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.5} />
+                      ) : (
+                        <X className="h-4 w-4 text-[var(--danger)]" strokeWidth={1.5} />
+                      )}
+                      <span className="text-[var(--fg-primary)]">
+                        {activeResult.passed
+                          ? "Exact stdout match"
+                          : `Expected: ${activeResult.expected_stdout}`}
+                      </span>
+                    </div>
+                    {activeResult.explanation && (
+                      <p className="mt-2 leading-relaxed text-[var(--fg-secondary)]">
+                        {activeResult.explanation}
+                      </p>
+                    )}
+                  </div>
+                ) : activeItem.completed ? (
+                  <div className="mt-5 border border-[var(--border)] px-4 py-3 text-xs font-medium text-[var(--fg-primary)]">
+                    Completed for today.
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleSubmit}
+                    className="mt-5 flex flex-col gap-3 sm:flex-row"
+                  >
+                    <input
+                      id="daily-stdout-input"
+                      name="stdout_prediction"
+                      type="text"
+                      value={answer}
+                      onChange={(e) => setAnswer(e.target.value)}
+                      placeholder="Type exact stdout output..."
+                      aria-label="Predicted stdout output"
+                      className="h-11 flex-1 border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 font-mono text-sm text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="lg"
+                      className="h-11"
+                      loading={submitting}
+                      disabled={!answer.trim()}
+                    >
+                      Verify stdout
+                    </Button>
+                  </form>
+                )}
               </div>
-            ) : (
-              <div className="mt-3 rounded-xl border border-[#BBF7D0] bg-[#ECFDF3] p-3 text-xs font-semibold text-[#15803D]">
-                Slot already calibrated for today ({deck.date_utc}).
-              </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
-      </div>
-    </section>
+      )}
+    </div>
   );
 }

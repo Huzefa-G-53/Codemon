@@ -3,10 +3,7 @@
 import { useRef, type PointerEvent } from "react";
 import { Sparkles, ShieldCheck } from "lucide-react";
 import { LeagueBadge } from "@/components/cards/CardLeagueFrame";
-import { GlareCard } from "@/components/primitives/GlareCard";
-import { NumberTicker } from "@/components/primitives/NumberTicker";
-import { TiltCard } from "@/components/primitives/TiltCard";
-import { BorderBeam } from "@/components/ui/border-beam";
+import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import type { BattleCard, CardRarity } from "@/types/battle";
 
 interface RarityTheme {
@@ -22,49 +19,44 @@ interface RarityTheme {
 
 const RARITY_THEMES: Record<CardRarity, RarityTheme> = {
   BRONZE: {
-    frame:
-      "border-[#C49A6C] border-b-[#8F6538] bg-gradient-to-b from-[#FFFDF9] to-[#FBF5EC]",
-    headerBg: "bg-gradient-to-r from-[#F9EDE0] via-[#FFF6EB] to-[#F5E1CC]",
-    crestBg: "border-[#E6C7A3] bg-[#FFF8F0]",
-    badgeClass: "border-[#E6C7A3] bg-white text-[#92400E]",
-    ovrText: "text-[#92400E]",
-    barColor: "bg-[#B45309]",
-    subLabel: "BRONZE",
-    label: "BRONZE",
+    frame: "border-[var(--border)] bg-[var(--bg-surface)]",
+    headerBg: "border-b border-[var(--border)] bg-[var(--bg-surface-2)]",
+    crestBg: "border-[var(--border)] bg-[var(--bg-canvas)]",
+    badgeClass: "border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--fg-secondary)]",
+    ovrText: "text-[var(--fg-primary)]",
+    barColor: "bg-[var(--fg-secondary)]",
+    subLabel: "Bronze",
+    label: "Bronze",
   },
   SILVER: {
-    frame:
-      "border-[#94A3B8] border-b-[#475569] bg-gradient-to-b from-[#FFFFFF] to-[#F1F5F9]",
-    headerBg: "bg-gradient-to-r from-[#E2E8F0] via-[#F8FAFC] to-[#CBD5E1]",
-    crestBg: "border-[#CBD5E1] bg-[#F8FAFC]",
-    badgeClass: "border-[#CBD5E1] bg-white text-[#334155]",
-    ovrText: "text-[#1E293B]",
-    barColor: "bg-[#475569]",
-    subLabel: "SILVER",
-    label: "SILVER",
+    frame: "border-[var(--border-strong)] bg-[var(--bg-surface)]",
+    headerBg: "border-b border-[var(--border)] bg-[var(--bg-surface-2)]",
+    crestBg: "border-[var(--border)] bg-[var(--bg-canvas)]",
+    badgeClass: "border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--fg-primary)]",
+    ovrText: "text-[var(--fg-primary)]",
+    barColor: "bg-[var(--fg-primary)]",
+    subLabel: "Silver",
+    label: "Silver",
   },
   GOLD: {
-    frame:
-      "border-[#F59E0B] border-b-[#B45309] bg-gradient-to-b from-[#FFFDF5] to-[#FEF3C7]/45",
-    headerBg: "bg-gradient-to-r from-[#FDE68A] via-[#FEF9C3] to-[#FCD34D]",
-    crestBg: "border-[#FCD34D] bg-[#FFFBEB]",
-    badgeClass: "border-[#F59E0B] bg-white text-[#92400E]",
-    ovrText: "text-[#92400E]",
-    barColor: "bg-[#D97706]",
-    subLabel: "GOLD",
-    label: "GOLD",
+    frame: "border-[var(--fg-primary)]/45 bg-[var(--bg-surface)]",
+    headerBg: "border-b border-[var(--border-strong)] bg-[var(--bg-elevated)]",
+    crestBg: "border-[var(--border)] bg-[var(--bg-canvas)]",
+    badgeClass: "border-[var(--fg-primary)]/45 bg-[var(--bg-canvas)] text-[var(--fg-primary)]",
+    ovrText: "text-[var(--fg-primary)]",
+    barColor: "bg-[var(--fg-primary)]",
+    subLabel: "Gold",
+    label: "Gold",
   },
   FOIL: {
-    frame:
-      "border-[#15803D] border-b-[#0E5A2B] bg-gradient-to-b from-[#F7FEFA] via-[#F4F8FF] to-[#ECFDF5]",
-    headerBg:
-      "bg-gradient-to-r from-[#BBF7D0] via-[#DBEAFE] via-50% to-[#FDE68A]",
-    crestBg: "border-[#86EFAC] bg-gradient-to-br from-[#ECFDF5] to-[#EEF3FE]",
-    badgeClass: "border-[#86EFAC] bg-white text-[#15803D]",
-    ovrText: "text-[#15803D]",
-    barColor: "bg-[#15803D]",
-    subLabel: "PRISM FOIL",
-    label: "FOIL",
+    frame: "border-[var(--accent)] bg-[var(--bg-surface)]",
+    headerBg: "border-b border-[var(--accent-border)] bg-[var(--accent-soft)]",
+    crestBg: "border-[var(--border)] bg-[var(--bg-canvas)]",
+    badgeClass: "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]",
+    ovrText: "text-[var(--accent)]",
+    barColor: "bg-[var(--accent)]",
+    subLabel: "Foil",
+    label: "Foil",
   },
 };
 
@@ -86,22 +78,15 @@ function ConceptHeraldry({
   rarity: CardRarity;
   compact: boolean;
 }) {
-  const primary =
-    rarity === "FOIL"
-      ? "#15803D"
-      : rarity === "GOLD"
-        ? "#D97706"
-        : rarity === "SILVER"
-          ? "#334155"
-          : "#92400E";
-  const secondary = rarity === "FOIL" ? "#1D4ED8" : "#E04F33";
+  const primary = rarity === "FOIL" ? "var(--accent)" : "var(--fg-primary)";
+  const secondary = "var(--accent)";
   const sizeClass = compact ? "h-[48px] w-[108px]" : "h-[64px] w-[132px]";
 
   // Multi-layered bespoke geometric heraldry per concept domain
   if (slug.includes("pointer")) {
     return (
       <svg viewBox="0 0 120 60" fill="none" className={sizeClass} aria-hidden="true">
-        <rect x="8" y="16" width="32" height="28" rx="6" stroke={primary} strokeWidth="2" fill="white" fillOpacity="0.6" />
+        <rect x="8" y="16" width="32" height="28" rx="6" stroke={primary} strokeWidth="2" fill="var(--bg-surface)" />
         <circle cx="24" cy="30" r="4.5" fill={secondary} />
         <path d="M29 30 C 48 30, 56 14, 76 24" stroke={secondary} strokeWidth="2.2" strokeLinecap="round" />
         <path d="M72 19 L78 24.5 L71 27" stroke={secondary} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -115,7 +100,7 @@ function ConceptHeraldry({
       <svg viewBox="0 0 120 60" fill="none" className={sizeClass} aria-hidden="true">
         {[10, 48, 86].map((x, idx) => (
           <g key={x}>
-            <rect x={x} y="19" width="24" height="22" rx="5" stroke={primary} strokeWidth="2" fill="white" fillOpacity="0.7" />
+            <rect x={x} y="19" width="24" height="22" rx="5" stroke={primary} strokeWidth="2" fill="var(--bg-surface)" />
             <line x1={x + 15} y1="19" x2={x + 15} y2="41" stroke={primary} strokeWidth="1.5" strokeOpacity="0.5" />
             <circle cx={x + 7.5} cy="30" r="2.8" fill={idx === 0 ? secondary : primary} />
             {idx < 2 && (
@@ -171,8 +156,7 @@ function ConceptHeraldry({
             rx="4"
             stroke={i === 2 ? secondary : primary}
             strokeWidth="2"
-            fill="white"
-            fillOpacity="0.75"
+            fill="var(--bg-surface)"
           />
         ))}
       </svg>
@@ -248,88 +232,67 @@ export function FifaConceptCard({
     <div
       ref={specularRef}
       onPointerMove={handlePointerMove}
-      className="group/foil relative h-full rounded-2xl"
+      className="relative h-full"
     >
-      <GlareCard
-        rarity={rarity}
-        className={`relative h-full overflow-hidden rounded-2xl border border-b-[3px] text-[#141518] shadow-sm transition-all ${
+      <div
+        className={`relative h-full overflow-hidden rounded-[2px] border text-[var(--text-primary)] transition-colors ${
           selected
-            ? "border-[#1D4ED8] border-b-[#1E40AF] ring-2 ring-[#60A5FA]/70"
+            ? "border-[var(--accent)]"
             : theme.frame
         }`}
       >
-        {(rarity === "FOIL" || rarity === "GOLD") && (
-          <BorderBeam
-            size={rarity === "FOIL" ? 84 : 64}
-            duration={rarity === "FOIL" ? 5 : 7}
-            colorFrom={rarity === "FOIL" ? "#15803D" : "#F59E0B"}
-            colorTo={rarity === "FOIL" ? "#1D4ED8" : "#E04F33"}
-          />
-        )}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 opacity-0 transition-opacity duration-300 group-hover/foil:opacity-100"
-          style={{
-            background:
-              rarity === "FOIL"
-                ? "radial-gradient(240px circle at var(--pointer-x, 50%) var(--pointer-y, 50%), rgba(21,128,61,0.18), rgba(29,78,216,0.10) 42%, transparent 72%)"
-                : "radial-gradient(220px circle at var(--pointer-x, 50%) var(--pointer-y, 50%), rgba(245,158,11,0.16), transparent 70%)",
-          }}
-        />
         <div className="relative z-20 flex h-full flex-col justify-between">
         <div>
-          {/* Metallic Crest Header */}
           <div
-            className={`flex items-center justify-between gap-2 border-b border-black/10 ${
+            className={`flex items-center justify-between gap-2 ${
               compact ? "px-3 py-2" : "px-4 py-2.5"
             } ${theme.headerBg}`}
           >
             <div className="flex items-baseline gap-1.5 leading-none">
-              <NumberTicker
+              <AnimatedNumber
                 value={ovr}
                 className={`${
                   compact ? "text-2xl" : "text-3xl"
-                } font-black tracking-tight ${theme.ovrText}`}
+                } font-medium tracking-[-0.04em] tabular-nums ${theme.ovrText}`}
               />
-              <span className="font-mono text-[10px] font-bold tracking-wider text-[#3F434D]">
+              <span className="text-xs font-medium text-[var(--fg-secondary)]">
                 OVR
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 flex-wrap justify-end">
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
               {card.card_league && (
                 <LeagueBadge league={card.card_league} compact />
               )}
               <span
-                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-bold tracking-wider ${theme.badgeClass}`}
+                className={`inline-flex items-center gap-1 rounded-[2px] border px-2 py-0.5 text-xs font-medium ${theme.badgeClass}`}
               >
-                {rarity === "FOIL" && <Sparkles className="h-2.5 w-2.5" />}
+                {rarity === "FOIL" && <Sparkles className="h-3 w-3" />}
                 {theme.subLabel}
               </span>
               {card.is_sealed && (
                 <span
                   title="Mastered Concept: 1.25x Sealed Attack Multiplier"
-                  className="inline-flex items-center gap-0.5 rounded-full bg-[#15803D] px-2 py-0.5 font-mono text-[9.5px] font-bold text-white"
+                  className="inline-flex items-center gap-0.5 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2 py-0.5 text-xs font-medium text-[var(--fg-primary)]"
                 >
-                  <ShieldCheck className="h-2.5 w-2.5" />
+                  <ShieldCheck className="h-3 w-3 text-[var(--accent)]" />
                   1.25x
                 </span>
               )}
               {counterBadge && (
                 <span
                   title="Specialty Counter: 1.3x Bonus Damage against this Boss"
-                  className="inline-flex items-center rounded-full bg-[#E04F33] px-2 py-0.5 font-mono text-[9.5px] font-black tracking-wide text-white"
+                  className="inline-flex items-center rounded-[2px] bg-[var(--accent)] px-2 py-0.5 text-xs font-medium text-[var(--accent-fg)]"
                 >
-                  1.3x COUNTER
+                  1.3x Counter
                 </span>
               )}
             </div>
           </div>
 
-          {/* Concept Crest Artwork */}
           <div className={compact ? "px-3 pt-2.5" : "px-4 pt-3"}>
             <div
-              className={`flex items-center justify-center rounded-xl border ${
+              className={`flex items-center justify-center rounded-[2px] border ${
                 compact ? "p-1.5" : "p-2.5"
               } ${theme.crestBg}`}
             >
@@ -342,19 +305,18 @@ export function FifaConceptCard({
 
             <div className="mt-2.5 flex items-start justify-between gap-2">
               <h4
-                className={`line-clamp-1 font-extrabold tracking-tight text-[#141518] ${
+                className={`line-clamp-1 font-medium tracking-[-0.01em] text-[var(--fg-primary)] ${
                   compact ? "text-xs" : "text-sm"
                 }`}
               >
                 {card.title}
               </h4>
-              <span className="shrink-0 rounded bg-[#141518] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-white">
+              <span className="shrink-0 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-xs font-medium tabular-nums text-[var(--fg-primary)]">
                 ATK {card.attack_power}
               </span>
             </div>
           </div>
 
-          {/* 6 BKT-Derived Sub-Stats Grid with Tooltips */}
           <div
             className={`grid grid-cols-2 gap-x-3 gap-y-1.5 ${
               compact ? "px-3 py-2.5" : "px-4 py-3"
@@ -366,13 +328,13 @@ export function FifaConceptCard({
                 title={`${STAT_TOOLTIPS[label]} (${val}/99)`}
                 className="cursor-help space-y-0.5"
               >
-                <div className="flex items-center justify-between font-mono text-[10px] tabular-nums">
-                  <span className="font-bold text-[#52555E]">{label}</span>
-                  <span className="font-extrabold text-[#141518]">{val}</span>
+                <div className="flex items-center justify-between text-xs tabular-nums">
+                  <span className="text-[var(--fg-secondary)]">{label}</span>
+                  <span className="font-medium text-[var(--fg-primary)]">{val}</span>
                 </div>
-                <div className="h-1 w-full overflow-hidden rounded-full bg-black/10">
+                <div className="h-[2px] w-full overflow-hidden bg-[var(--bg-surface-2)]">
                   <div
-                    className={`h-full rounded-full ${theme.barColor}`}
+                    className={`h-full ${theme.barColor}`}
                     style={{ width: `${val}%` }}
                   />
                 </div>
@@ -381,39 +343,34 @@ export function FifaConceptCard({
           </div>
         </div>
 
-        {/* Footer Action */}
         {actionLabel && (
           <div
-            className={`border-t border-black/10 ${
+            className={`border-t border-[var(--border)] ${
               compact ? "px-3 py-2" : "px-4 py-2.5"
             }`}
           >
-            <div className="flex items-center justify-between text-[11px] font-bold text-[#141518]">
+            <div className="flex items-center justify-between text-xs font-medium text-[var(--fg-primary)]">
               <span>{actionLabel}</span>
-              <span className="font-mono text-[#E04F33]">→</span>
+              <span className="text-[var(--accent)]">→</span>
             </div>
           </div>
         )}
         </div>
-      </GlareCard>
+      </div>
     </div>
   );
 
   if (!onSelect) {
-    return (
-      <TiltCard className="h-full">
-        {cardBody}
-      </TiltCard>
-    );
+    return <div className="h-full">{cardBody}</div>;
   }
 
   return (
-    <TiltCard className="h-full">
+    <div className="h-full">
       <button
         type="button"
         disabled={disabled}
         onClick={() => onSelect(card)}
-        className={`h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E04F33] focus-visible:ring-offset-2 rounded-2xl ${
+        className={`h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
           disabled
             ? "cursor-not-allowed opacity-55"
             : "cursor-pointer"
@@ -421,6 +378,6 @@ export function FifaConceptCard({
       >
         {cardBody}
       </button>
-    </TiltCard>
+    </div>
   );
 }

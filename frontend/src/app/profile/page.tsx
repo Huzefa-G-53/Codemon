@@ -5,27 +5,23 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
-  BookOpen,
-  Brain,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  Code2,
-  Flame,
   Loader2,
-  LockOpen,
   LogOut,
   RefreshCw,
   Search,
-  Sparkles,
-  Swords,
-  Trophy,
   Upload,
   UserRoundCheck,
   X,
 } from "lucide-react";
 import { MemoryImporterModal } from "@/components/profile/MemoryImporterModal";
 import { AppNavbar } from "@/components/ui/AppNavbar";
+import { EditorialFooter } from "@/components/ui/EditorialFooter";
+import { Divider } from "@/components/ui/Divider";
+import { Label } from "@/components/ui/Label";
+import { Modal } from "@/components/ui/Modal";
+import { ScrollFlow } from "@/components/motion/ScrollFlow";
+import { Stat } from "@/components/ui/Stat";
+import { Button, Chip, EmptyState, ErrorState, ProgressBar, Skeleton } from "@/components/ui/ds";
 import {
   deleteProfileMemoryItem,
   fetchProfileMe,
@@ -36,66 +32,12 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
 import type { ProfileMeResponse } from "@/types/workspace";
 
-const CATEGORY_META: Record<
-  string,
-  { label: string; badgeClass: string }
-> = {
-  learning_style: {
-    label: "Learning Style",
-    badgeClass: "bg-[#EEF3FE] text-[#1D4ED8] border-[#C7D7FE]",
-  },
-  strengths: {
-    label: "Strengths",
-    badgeClass: "bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]",
-  },
-  focus_areas: {
-    label: "Focus Areas",
-    badgeClass: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
-  },
-  coding_habits: {
-    label: "Coding Habits",
-    badgeClass: "bg-[#FDF1EE] text-[#C2410C] border-[#FED7AA]",
-  },
-};
-
 const LANG_DISPLAY: Record<string, string> = {
-  cpp: "C++17",
+  cpp: "C++20",
   c: "C17",
   python: "Python",
   java: "Java",
 };
-
-function formatMemorySourceBadge(source?: string): { label: string; className: string } {
-  const s = (source || "").toLowerCase();
-  if (s === "imported:chatgpt") {
-    return {
-      label: "ChatGPT",
-      className: "bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]",
-    };
-  }
-  if (s === "imported:gemini") {
-    return {
-      label: "Gemini",
-      className: "bg-[#EEF3FE] text-[#1D4ED8] border-[#C7D7FE]",
-    };
-  }
-  if (s === "imported:claude") {
-    return {
-      label: "Claude",
-      className: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
-    };
-  }
-  if (s.startsWith("imported:")) {
-    return {
-      label: "Imported AI",
-      className: "bg-[#F3F4F6] text-[#374151] border-[#D1D5DB]",
-    };
-  }
-  return {
-    label: "CodeMon Telemetry",
-    className: "bg-[#F7F6F2] text-[#52555E] border-[#E2DFD7]",
-  };
-}
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -105,7 +47,8 @@ export default function ProfilePage() {
   const [profile, setProfile] = useState<ProfileMeResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [conceptsOpen, setConceptsOpen] = useState(true);
+  const [ledgerModalOpen, setLedgerModalOpen] = useState(false);
+  const [memoryModalOpen, setMemoryModalOpen] = useState(false);
   const [conceptQuery, setConceptQuery] = useState("");
   const [refreshingMemory, setRefreshingMemory] = useState(false);
   const [deletingMemoryId, setDeletingMemoryId] = useState<string | null>(null);
@@ -123,7 +66,9 @@ export default function ProfilePage() {
       })
       .catch((err: unknown) => {
         if (active) {
-          setErrorMsg(err instanceof Error ? err.message : "Failed to load profile");
+          setErrorMsg(
+            err instanceof Error ? err.message : "Failed to load profile",
+          );
           setLoading(false);
         }
       });
@@ -151,7 +96,9 @@ export default function ProfilePage() {
       const updated = await refreshProfileMemory();
       setProfile((prev) => (prev ? { ...prev, ai_memory: updated } : prev));
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to refresh AI memory");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to refresh AI memory",
+      );
     } finally {
       setRefreshingMemory(false);
     }
@@ -162,9 +109,13 @@ export default function ProfilePage() {
     setDeletingMemoryId(itemId);
     try {
       const res = await deleteProfileMemoryItem(itemId);
-      setProfile((prev) => (prev ? { ...prev, ai_memory: res.ai_memory } : prev));
+      setProfile((prev) =>
+        prev ? { ...prev, ai_memory: res.ai_memory } : prev,
+      );
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to remove memory item");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to remove memory item",
+      );
     } finally {
       setDeletingMemoryId(null);
     }
@@ -178,353 +129,299 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F6F2] text-[#141518]">
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--fg-primary)]">
       <AppNavbar
+        active="profile"
         username={profile?.user.username}
         eloRating={profile?.user.elo}
+        streakDays={profile?.user.streak_days}
       />
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <main className="editorial-shell pt-24 pb-16 sm:pt-28 sm:pb-20">
         {loading ? (
-          <div className="space-y-4">
-            <div className="h-36 animate-pulse rounded-2xl border border-[#E2DFD7] bg-white" />
+          <div className="space-y-8">
+            <Skeleton className="h-32 w-full" />
             <div className="grid gap-4 sm:grid-cols-4">
               {Array.from({ length: 4 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="h-24 animate-pulse rounded-2xl border border-[#E2DFD7] bg-white"
-                />
+                <Skeleton key={i} className="h-28 w-full" />
               ))}
             </div>
-            <div className="h-64 animate-pulse rounded-2xl border border-[#E2DFD7] bg-white" />
+            <Skeleton className="h-64 w-full" />
           </div>
         ) : errorMsg && !profile ? (
-          <div className="rounded-2xl border border-[#FECDD3] bg-[#FFF1F2] p-6 text-sm font-semibold text-[#BE123C]">
-            {errorMsg}
-          </div>
+          <ErrorState message={errorMsg} />
         ) : profile ? (
-          <div className="space-y-6">
-            {errorMsg && (
-              <div className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-4 py-2.5 text-xs font-semibold text-[#BE123C]">
-                {errorMsg}
-              </div>
-            )}
+          <div className="space-y-16">
+            {errorMsg && <ErrorState message={errorMsg} />}
 
             {/* Identity Header */}
-            <section className="rounded-2xl border border-[#E2DFD7] bg-white p-6 shadow-xs">
-              <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+            <ScrollFlow variant="headline" intensity={0.65}>
+              <section className="border-b border-[var(--border)] pb-10">
+              <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
                 <div>
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h1 className="text-2xl font-extrabold tracking-tight text-[#141518] sm:text-3xl">
+                  <Label>Profile</Label>
+                  <div className="mt-3 flex flex-wrap items-baseline gap-4">
+                    <h1
+                      className="font-medium leading-[0.96] tracking-[-0.04em]"
+                      style={{ fontSize: "clamp(2.2rem, 5vw, 4.2rem)" }}
+                    >
                       {profile.user.display_name}
                     </h1>
-                    {profile.user.unlock_all && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#E04F33] px-2.5 py-0.5 font-mono text-[11px] font-bold text-white">
-                        <LockOpen className="h-3 w-3" />
-                        ALL UNLOCKED
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#E2DFD7] bg-[#F7F6F2] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#141518]">
-                      <Code2 className="h-3 w-3 text-[#1D4ED8]" />
-                      {LANG_DISPLAY[profile.user.default_language] ?? "C++17"}
+                    <span className="text-base font-medium text-[var(--fg-secondary)]">
+                      @{profile.user.username}
                     </span>
                   </div>
 
-                  <p className="mt-1 font-mono text-xs text-[#5F626B]">
-                    @{profile.user.username} · {profile.user.league} League · Level{" "}
-                    {profile.user.level}
-                  </p>
+                  <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+                    <Chip tone="neutral">
+                      {LANG_DISPLAY[profile.user.default_language] ?? "C++20"}
+                    </Chip>
+                    <Chip tone="neutral">
+                      {profile.user.league} · Lv.{profile.user.level}
+                    </Chip>
+                    {profile.user.unlock_all && (
+                      <Chip tone="accent">
+                        All Unlocked
+                      </Chip>
+                    )}
+                    <span className="tabular-nums text-[var(--fg-secondary)]">
+                      {profile.user.xp.toLocaleString()} XP · {profile.user.elo} Elo ·{" "}
+                      {profile.user.streak_days}d streak
+                    </span>
+                  </div>
+
                   {profile.user.tagline && (
-                    <p className="mt-2.5 max-w-2xl text-sm text-[#52555E]">
+                    <p className="mt-4 max-w-2xl text-base leading-relaxed text-[var(--fg-secondary)]">
                       {profile.user.tagline}
                     </p>
                   )}
-
-                  <div className="mt-4 flex flex-wrap items-center gap-3 font-mono text-xs">
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-1.5 font-bold text-[#141518]">
-                      <Sparkles className="h-3.5 w-3.5 text-[#1D4ED8]" />
-                      {profile.user.xp.toLocaleString()} XP · Lv.{profile.user.level}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-1.5 font-bold text-[#141518]">
-                      <Trophy className="h-3.5 w-3.5 text-[#D97706]" />
-                      Elo {profile.user.elo} ({profile.user.league})
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-1.5 font-bold text-[#141518]">
-                      <Flame className="h-3.5 w-3.5 text-[#E04F33]" />
-                      {profile.user.streak_days} Day Streak
-                    </span>
-                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href="/login"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-3.5 py-2 text-xs font-bold text-[#141518] transition-colors hover:bg-[#ECE9E1]"
-                  >
-                    <UserRoundCheck className="h-3.5 w-3.5 text-[#1D4ED8]" />
-                    Switch Account
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link href="/login">
+                    <Button
+                      size="md"
+                      variant="secondary"
+                      iconLeft={<UserRoundCheck className="h-3.5 w-3.5" strokeWidth={1.5} />}
+                    >
+                      Switch Account
+                    </Button>
                   </Link>
-                  <button
-                    type="button"
+                  <Button
+                    size="md"
+                    variant="danger"
                     onClick={() => void handleLogout()}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2 text-xs font-bold text-[#BE123C] transition-colors hover:bg-[#FFE4E6]"
+                    iconLeft={<LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />}
                   >
-                    <LogOut className="h-3.5 w-3.5" />
-                    Log Out
-                  </button>
+                    Sign Out
+                  </Button>
                 </div>
               </div>
             </section>
+            </ScrollFlow>
 
             {/* Core Performance Strip */}
-            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-xs">
-                <div className="flex items-center justify-between text-xs font-semibold text-[#5F626B]">
-                  <span>Concepts Unlocked</span>
-                  <BookOpen className="h-4 w-4 text-[#047857]" />
+            <ScrollFlow variant="card" intensity={0.6}>
+              <section>
+                <Label index="01">Telemetry Summary</Label>
+                <Divider className="mt-4" />
+                <div className="grid grid-cols-2 divide-y divide-[var(--border)] border-b border-[var(--border)] lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+                  <Stat
+                    label="Unlocked Chapters"
+                    value={profile.stats.concepts_unlocked}
+                    meta={`/${profile.stats.concepts_total}`}
+                    className="py-7 pr-4 lg:pr-8"
+                  />
+                  <Stat
+                    label="Pass Rate"
+                    value={profile.stats.pass_rate}
+                    suffix="%"
+                    className="py-7 pl-4 lg:px-8"
+                  />
+                  <Stat
+                    label="DSA Solved"
+                    value={profile.stats.dsa_solved.total}
+                    className="py-7 pr-4 lg:px-8"
+                  />
+                  <Stat
+                    label="Arena Wins"
+                    value={profile.stats.arena_wins}
+                    meta={`/${profile.stats.arena_matches}`}
+                    className="py-7 pl-4 lg:pl-8"
+                  />
                 </div>
-                <div className="mt-2 text-2xl font-extrabold tabular-nums">
-                  {profile.stats.concepts_unlocked} / {profile.stats.concepts_total}
-                </div>
-                <div className="mt-1 text-[11px] text-[#5F626B]">
-                  {profile.user.unlock_all
-                    ? "All curriculum nodes accessible"
-                    : "Earned via Skill Tree DAG"}
-                </div>
-              </div>
+              </section>
+            </ScrollFlow>
 
-              <div className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-xs">
-                <div className="flex items-center justify-between text-xs font-semibold text-[#5F626B]">
-                  <span>Practice Pass Rate</span>
-                  <Sparkles className="h-4 w-4 text-[#1D4ED8]" />
-                </div>
-                <div className="mt-2 text-2xl font-extrabold tabular-nums">
-                  {profile.stats.pass_rate}%
-                </div>
-                <div className="mt-1 text-[11px] text-[#5F626B]">
-                  {profile.stats.passed_attempts} / {profile.stats.total_attempts} passed submissions
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-xs">
-                <div className="flex items-center justify-between text-xs font-semibold text-[#5F626B]">
-                  <span>Arena DSA Solved</span>
-                  <Code2 className="h-4 w-4 text-[#E04F33]" />
-                </div>
-                <div className="mt-2 text-2xl font-extrabold tabular-nums">
-                  {profile.stats.dsa_solved.total}
-                </div>
-                <div className="mt-1 font-mono text-[11px] text-[#5F626B]">
-                  E:{profile.stats.dsa_solved.easy} · M:{profile.stats.dsa_solved.medium} · H:
-                  {profile.stats.dsa_solved.hard}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-xs">
-                <div className="flex items-center justify-between text-xs font-semibold text-[#5F626B]">
-                  <span>Arena Battles</span>
-                  <Swords className="h-4 w-4 text-[#D97706]" />
-                </div>
-                <div className="mt-2 text-2xl font-extrabold tabular-nums">
-                  {profile.stats.arena_wins} W / {profile.stats.arena_matches} Matches
-                </div>
-                <div className="mt-1 text-[11px] text-[#5F626B]">
-                  Boss Raids & Ranked 1v1 Duels
-                </div>
-              </div>
-            </section>
-
-            {/* Collapsible Concepts Unlocked + Mastery Dropdown */}
-            <section className="overflow-hidden rounded-2xl border border-[#E2DFD7] bg-white shadow-xs">
-              <button
-                type="button"
-                aria-expanded={conceptsOpen}
-                onClick={() => setConceptsOpen((prev) => !prev)}
-                className="flex w-full cursor-pointer items-center justify-between px-6 py-4 text-left transition-colors hover:bg-[#FAF9F6]"
-              >
-                <div>
-                  <h2 className="text-base font-extrabold text-[#141518]">
-                    Concepts Unlocked ({profile.stats.concepts_unlocked} /{" "}
-                    {profile.stats.concepts_total})
-                  </h2>
-                  <p className="mt-0.5 text-xs text-[#52555E]">
-                    Expand to inspect mastery %, card Elo, review status, or jump straight
-                    into Practice/Studio.
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-2.5 py-1.5 text-xs font-bold text-[#141518]">
-                  {conceptsOpen ? "Collapse" : "Expand"}
-                  {conceptsOpen ? (
-                    <ChevronUp className="h-4 w-4" />
-                  ) : (
-                    <ChevronDown className="h-4 w-4" />
-                  )}
-                </span>
-              </button>
-
-              {conceptsOpen && (
-                <div className="border-t border-[#ECE9E1] px-6 py-4">
-                  <div className="relative mb-4">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7A7E87]" />
-                    <input
-                      type="text"
-                      value={conceptQuery}
-                      onChange={(e) => setConceptQuery(e.target.value)}
-                      placeholder="Filter unlocked concepts by title or category..."
-                      className="w-full rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] py-2 pl-9 pr-3 text-xs font-medium text-[#141518] placeholder:text-[#7A7E87] focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
-                    />
-                  </div>
-
-                  {filteredConcepts.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-[#E2DFD7] px-4 py-6 text-center text-xs text-[#5F626B]">
-                      No unlocked concepts match &ldquo;{conceptQuery}&rdquo;.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-[#F1EFEA]">
-                      {filteredConcepts.map((c) => (
-                        <div
-                          key={c.slug}
-                          className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Link
-                                href={`/workspace/${c.slug}`}
-                                className="inline-flex items-center gap-1 text-sm font-bold text-[#141518] hover:text-[#E04F33]"
-                              >
-                                {c.title}
-                                <ArrowUpRight className="h-3.5 w-3.5" />
-                              </Link>
-                              <span className="rounded border border-[#E2DFD7] bg-[#F7F6F2] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#52555E]">
-                                {c.category}
-                              </span>
-                              {c.is_due_review && (
-                                <span className="inline-flex items-center gap-1 rounded border border-[#FDE68A] bg-[#FFFBEB] px-2 py-0.5 font-mono text-[10px] font-bold text-[#B45309]">
-                                  <Clock className="h-2.5 w-2.5" />
-                                  Due Review
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-4 sm:w-72 sm:justify-end">
-                            <div className="flex-1 sm:max-w-[140px]">
-                              <div className="h-2 overflow-hidden rounded-full bg-[#ECE9E1]">
-                                <div
-                                  className={`h-full rounded-full transition-all ${
-                                    c.mastery_pct >= 85
-                                      ? "bg-[#047857]"
-                                      : c.mastery_pct >= 60
-                                        ? "bg-[#1D4ED8]"
-                                        : "bg-[#E04F33]"
-                                  }`}
-                                  style={{ width: `${c.mastery_pct}%` }}
-                                />
-                              </div>
-                            </div>
-                            <span className="w-12 text-right font-mono text-xs font-bold tabular-nums text-[#141518]">
-                              {c.mastery_pct}%
-                            </span>
-                            <span className="w-16 text-right font-mono text-[11px] font-semibold tabular-nums text-[#5F626B]">
-                              Elo {c.elo}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
-
-            {/* AI Memory Section */}
-            <section className="rounded-2xl border border-[#E2DFD7] bg-white p-6 shadow-xs">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Brain className="h-4 w-4 text-[#E04F33]" />
-                    <h2 className="text-base font-extrabold text-[#141518]">
-                      AI Mentor Memory
+            {/* Curriculum Ledger & Mentor Memory Summary Triggers */}
+            <section className="grid grid-cols-1 gap-6 border-t border-[var(--border)] pt-8 lg:grid-cols-2">
+              <ScrollFlow variant="column-up" intensity={0.55}>
+                <div className="flex h-full flex-col justify-between border border-[var(--border)] bg-[var(--bg-surface)] p-6">
+                  <div>
+                    <Label index="02">Curriculum Ledger</Label>
+                    <h2 className="mt-2 text-xl font-medium tracking-[-0.025em]">
+                      Unlocked Chapters ({profile.stats.concepts_unlocked}/
+                      {profile.stats.concepts_total})
                     </h2>
+                    <p className="mt-2 text-[15px] leading-relaxed text-[var(--fg-secondary)]">
+                      Review chapter mastery progress, fading alerts, and direct links into Practice Mode.
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-xs text-[#52555E]">
-                    Concise personal takeaways synthesized from your mastery, code errors,
-                    FSRS review state, and Arena solves. Your AI Mentor adapts from these
-                    memories directly.
-                  </p>
+                  <div className="mt-6">
+                    <Button
+                      size="md"
+                      variant="secondary"
+                      onClick={() => setLedgerModalOpen(true)}
+                    >
+                      Inspect Chapters ({profile.unlocked_concepts.length})
+                    </Button>
+                  </div>
                 </div>
+              </ScrollFlow>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setImportNotice(null);
-                      setImporterOpen(true);
-                    }}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E04F33] bg-[#FDF1EE] px-3.5 py-2 text-xs font-bold text-[#C2410C] transition-colors hover:bg-[#FDE2DB]"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    Import from ChatGPT / Gemini
-                  </button>
-                  <button
-                    type="button"
-                    disabled={refreshingMemory}
-                    onClick={() => void handleRefreshMemory()}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#141518] px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#272A34] disabled:opacity-50"
-                  >
-                    {refreshingMemory ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="h-3.5 w-3.5" />
+              <ScrollFlow variant="column-down" intensity={0.55}>
+                <div className="flex h-full flex-col justify-between border border-[var(--border)] bg-[var(--bg-surface)] p-6">
+                  <div>
+                    <Label index="03">Mentor Context</Label>
+                    <h2 className="mt-2 text-xl font-medium tracking-[-0.025em]">
+                      AI Mentor Memory ({profile.ai_memory.items.length})
+                    </h2>
+                    <p className="mt-2 line-clamp-3 text-[15px] leading-relaxed text-[var(--fg-secondary)]">
+                      {profile.ai_memory.summary_blurb}
+                    </p>
+                    {importNotice && (
+                      <div className="mt-3 border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-sm font-medium text-[var(--fg-primary)]">
+                        {importNotice}
+                      </div>
                     )}
-                    Refresh Memory
-                  </button>
+                  </div>
+                  <div className="mt-6 flex flex-wrap items-center gap-2.5">
+                    <Button
+                      size="md"
+                      variant="secondary"
+                      onClick={() => setMemoryModalOpen(true)}
+                    >
+                      Manage Notes ({profile.ai_memory.items.length})
+                    </Button>
+                    <Button
+                      size="md"
+                      variant="secondary"
+                      onClick={() => {
+                        setImportNotice(null);
+                        setImporterOpen(true);
+                      }}
+                      iconLeft={<Upload className="h-3.5 w-3.5" strokeWidth={1.5} />}
+                    >
+                      Import
+                    </Button>
+                    <Button
+                      size="md"
+                      variant="primary"
+                      loading={refreshingMemory}
+                      onClick={() => void handleRefreshMemory()}
+                      iconLeft={<RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />}
+                    >
+                      Refresh
+                    </Button>
+                  </div>
                 </div>
+              </ScrollFlow>
+            </section>
+
+            {/* Unlocked Concepts Modal */}
+            <Modal
+              open={ledgerModalOpen}
+              onClose={() => setLedgerModalOpen(false)}
+              title={`Curriculum Ledger (${profile.stats.concepts_unlocked}/${profile.stats.concepts_total})`}
+              subtitle="Filter chapters and jump straight into Practice Mode."
+              maxWidthClass="max-w-4xl"
+            >
+              <div>
+                <div className="relative mb-5">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--fg-secondary)]" strokeWidth={1.5} />
+                  <input
+                    id="profile-concept-filter"
+                    name="concept_filter"
+                    type="text"
+                    value={conceptQuery}
+                    onChange={(e) => setConceptQuery(e.target.value)}
+                    placeholder="Filter chapters..."
+                    className="h-10 w-full border border-[var(--border-strong)] bg-[var(--bg-surface)] pr-3 pl-10 text-sm text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </div>
+
+                {filteredConcepts.length === 0 ? (
+                  <EmptyState title="No matching chapters" />
+                ) : (
+                  <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
+                    {filteredConcepts.map((c) => (
+                      <div
+                        key={c.slug}
+                        className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="flex flex-wrap items-center gap-3">
+                          <Link
+                            href={`/workspace/${c.slug}`}
+                            onClick={() => setLedgerModalOpen(false)}
+                            className="editorial-link text-sm font-medium text-[var(--fg-primary)] hover:text-[var(--accent)]"
+                          >
+                            {c.title}
+                            <ArrowUpRight className="arrow-nudge h-3.5 w-3.5" strokeWidth={1.5} />
+                          </Link>
+                          <Chip tone="neutral">{c.category}</Chip>
+                          {c.is_due_review && <Chip tone="accent">Fading</Chip>}
+                        </div>
+                        <div className="flex items-center gap-4 sm:w-64 sm:justify-end">
+                          <div className="w-28">
+                            <ProgressBar
+                              value={c.mastery_pct}
+                              tone={c.mastery_pct >= 80 ? "neutral" : "accent"}
+                            />
+                          </div>
+                          <span className="w-10 text-right text-xs font-medium tabular-nums">
+                            {c.mastery_pct}%
+                          </span>
+                          <span className="w-14 text-right text-xs tabular-nums text-[var(--fg-secondary)]">
+                            {c.elo}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
+            </Modal>
 
-              {importNotice && (
-                <div className="mt-3 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2 text-xs font-semibold text-[#047857]">
-                  {importNotice}
+            {/* AI Mentor Memory Modal */}
+            <Modal
+              open={memoryModalOpen}
+              onClose={() => setMemoryModalOpen(false)}
+              title="AI Mentor Memory"
+              subtitle="Saved learning-style takeaways and session notes."
+              maxWidthClass="max-w-3xl"
+            >
+              <div className="space-y-4">
+                <div className="border border-[var(--border)] bg-[var(--bg-surface)] px-5 py-4 text-sm leading-relaxed text-[var(--fg-secondary)]">
+                  {profile.ai_memory.summary_blurb}
                 </div>
-              )}
 
-              <div className="mt-4 rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-4 py-3 text-xs leading-relaxed text-[#374151]">
-                <span className="font-bold text-[#141518]">Mentor Summary: </span>
-                {profile.ai_memory.summary_blurb}
-              </div>
-
-              {profile.ai_memory.items.length === 0 ? (
-                <div className="mt-4 rounded-xl border border-dashed border-[#E2DFD7] px-4 py-6 text-center text-xs text-[#5F626B]">
-                  No AI memory takeaways saved yet. Click &ldquo;Refresh Memory&rdquo; to
-                  distill takeaways from your latest activity.
-                </div>
-              ) : (
-                <ul className="mt-4 space-y-2.5">
-                  {profile.ai_memory.items.map((item) => {
-                    const meta = CATEGORY_META[item.category] ?? {
-                      label: item.category.replace("_", " "),
-                      badgeClass: "bg-[#F7F6F2] text-[#52555E] border-[#E2DFD7]",
-                    };
-                    const srcMeta = formatMemorySourceBadge(item.source);
-                    return (
+                {profile.ai_memory.items.length === 0 ? (
+                  <EmptyState
+                    title="No saved memory takeaways yet"
+                    description="Import your learning style from an external LLM or complete mentor sessions."
+                  />
+                ) : (
+                  <ul className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
+                    {profile.ai_memory.items.map((item) => (
                       <li
                         key={item.id}
-                        className="flex items-start justify-between gap-3 rounded-xl border border-[#ECE9E1] bg-[#FAF9F6] px-4 py-3"
+                        className="flex items-start justify-between gap-4 py-3.5"
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              className={`inline-block rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${meta.badgeClass}`}
-                            >
-                              {meta.label}
-                            </span>
-                            <span
-                              className={`inline-block rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${srcMeta.className}`}
-                            >
-                              {srcMeta.label}
-                            </span>
-                          </div>
-                          <p className="mt-1.5 text-sm leading-snug text-[#141518]">
+                          <Chip tone="neutral">
+                            {item.category.replace("_", " ")}
+                          </Chip>
+                          <p className="mt-2 text-sm leading-relaxed text-[var(--fg-primary)]">
                             {item.content}
                           </p>
                         </div>
@@ -533,36 +430,34 @@ export default function ProfilePage() {
                           aria-label={`Remove memory item: ${item.content}`}
                           disabled={deletingMemoryId === item.id}
                           onClick={() => void handleDeleteMemory(item.id)}
-                          className="shrink-0 cursor-pointer rounded-lg p-1.5 text-[#7A7E87] transition-colors hover:bg-[#FFF1F2] hover:text-[#BE123C] disabled:opacity-50"
+                          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border border-transparent text-[var(--fg-secondary)] transition-colors hover:border-[var(--border)] hover:text-[var(--danger)] disabled:opacity-50"
                         >
                           {deletingMemoryId === item.id ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
                           ) : (
-                            <X className="h-4 w-4" />
+                            <X className="h-3.5 w-3.5" strokeWidth={1.5} />
                           )}
                         </button>
                       </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </Modal>
           </div>
         ) : null}
       </main>
+
+      <EditorialFooter />
 
       {importerOpen && (
         <MemoryImporterModal
           onClose={() => setImporterOpen(false)}
           onCommitted={(res) => {
-            setProfile((prev) => (prev ? { ...prev, ai_memory: res.ai_memory } : prev));
-            setImportNotice(
-              `Saved ${res.imported_count} new memory item(s)${
-                res.merged_count > 0
-                  ? ` (${res.merged_count} near-duplicate skipped)`
-                  : ""
-              }.`,
+            setProfile((prev) =>
+              prev ? { ...prev, ai_memory: res.ai_memory } : prev,
             );
+            setImportNotice(`Saved ${res.imported_count} new memory item(s).`);
           }}
         />
       )}

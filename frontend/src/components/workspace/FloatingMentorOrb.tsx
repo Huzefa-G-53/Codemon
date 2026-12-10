@@ -44,15 +44,11 @@ function readInitialPos(): OrbPos {
 
 function radialBarColor(index: number, paused: boolean): string {
   if (paused) {
-    return index % 2 === 0 ? "#D97706" : "#F59E0B";
+    return "var(--fg-secondary)";
   }
-  // Sweep smoothly from Cobalt (#1D4ED8) on the left to Electric Cyan (#38BDF8) on the right
   const angle = (index / RADIAL_BAR_COUNT) * Math.PI * 2;
-  const t = (Math.cos(angle) + 1) / 2; // 0 on left, 1 on right
-  const r = Math.round(29 + (56 - 29) * t);
-  const g = Math.round(78 + (189 - 78) * t);
-  const b = Math.round(216 + (248 - 216) * t);
-  return `rgb(${r}, ${g}, ${b})`;
+  const activeSector = Math.sin(angle * 2) > 0.65;
+  return activeSector ? "var(--accent)" : "var(--fg-secondary)";
 }
 
 const EMOTION_PILL_LABELS: Record<string, string> = {
@@ -234,11 +230,10 @@ export function FloatingMentorOrb() {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        className={`relative flex h-full w-full touch-none items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] ${
+        className={`relative flex h-full w-full touch-none items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)] ${
           dragging ? "cursor-grabbing" : "cursor-grab"
         }`}
       >
-        {/* Outer Architectural Dial & 64-Bar Radial Acoustic Halo */}
         <svg
           width={ORB_SIZE}
           height={ORB_SIZE}
@@ -246,25 +241,24 @@ export function FloatingMentorOrb() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-visible"
         >
-          {/* Outer delicate architectural dial rings */}
           <circle
             cx="54"
             cy="54"
             r="52"
             fill="none"
-            stroke={isPaused ? "rgba(217,119,6,0.28)" : "rgba(148,163,184,0.34)"}
+            stroke={isPaused ? "var(--fg-secondary)" : "var(--border-strong)"}
+            strokeOpacity={0.55}
             strokeWidth="0.75"
           />
           <circle
             cx="54"
             cy="54"
-            r="48"
+            r="47.5"
             fill="none"
-            stroke={isPaused ? "rgba(245,158,11,0.24)" : "rgba(96,165,250,0.26)"}
+            stroke="var(--border)"
             strokeWidth="0.6"
           />
 
-          {/* Fine perimeter dial ticks */}
           {Array.from({ length: 36 }).map((_, i) => {
             const rad = (i / 36) * Math.PI * 2;
             const isMajor = i % 9 === 0;
@@ -279,17 +273,17 @@ export function FloatingMentorOrb() {
                 y2={54 + Math.sin(rad) * r2}
                 stroke={
                   isPaused
-                    ? "rgba(217,119,6,0.45)"
+                    ? "var(--fg-secondary)"
                     : isMajor
-                      ? "rgba(59,130,246,0.65)"
-                      : "rgba(148,163,184,0.35)"
+                      ? "var(--accent)"
+                      : "var(--fg-muted)"
                 }
-                strokeWidth={isMajor ? 0.9 : 0.55}
+                strokeOpacity={isMajor ? 0.85 : 0.45}
+                strokeWidth={isMajor ? 1 : 0.6}
               />
             );
           })}
 
-          {/* 64 Radial Acoustic Waveform Bars */}
           {Array.from({ length: RADIAL_BAR_COUNT }).map((_, i) => {
             const rad = (i / RADIAL_BAR_COUNT) * Math.PI * 2;
             const wave = isSpeaking
@@ -311,118 +305,81 @@ export function FloatingMentorOrb() {
                 x2={54 + Math.cos(rad) * rEnd}
                 y2={54 + Math.sin(rad) * rEnd}
                 stroke={radialBarColor(i, isPaused)}
-                strokeWidth="1.45"
-                strokeLinecap="round"
-                opacity={isSpeaking ? 0.94 : isPaused ? 0.82 : 0.62}
+                strokeWidth="1.25"
+                opacity={isSpeaking ? 0.92 : isPaused ? 0.75 : 0.45}
               />
             );
           })}
         </svg>
 
-        {/* 28x28 Brushed Cobalt Metallic Bezel + Glossy Obsidian Glass Core */}
-        <div
-          className="relative flex h-[28px] w-[28px] items-center justify-center rounded-full p-[2px] shadow-[0_4px_12px_rgba(15,23,42,0.5)] transition-transform duration-150 hover:scale-[1.06]"
-          style={{
-            background: isPaused
-              ? "linear-gradient(135deg, #F59E0B 0%, #B45309 45%, #78350F 75%, #FBBF24 100%)"
-              : "linear-gradient(135deg, #60A5FA 0%, #1D4ED8 38%, #0F1E4A 72%, #38BDF8 100%)",
-          }}
-        >
-          {/* Obsidian Glass Interior */}
-          <div
-            className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full border border-white/15"
-            style={{
-              background:
-                "radial-gradient(circle at 38% 30%, #1E2433 0%, #11141B 52%, #07090E 100%)",
-            }}
-          >
-            {/* Top-left curved specular glass reflection */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute top-[2px] left-[3px] h-[9px] w-[14px] -rotate-[26deg] rounded-full opacity-55"
-              style={{
-                background:
-                  "linear-gradient(180deg, rgba(255,255,255,0.62) 0%, rgba(255,255,255,0.06) 75%, transparent 100%)",
-              }}
-            />
-
-            {/* 5 Glowing Vertical Cyan-to-Cobalt Equalizer Bars */}
-            <div
-              className="relative z-10 flex items-center justify-center gap-[1.5px]"
-              style={{
-                filter: isPaused
-                  ? "drop-shadow(0 0 3px rgba(245,158,11,0.75))"
-                  : "drop-shadow(0 0 3px rgba(56,189,248,0.9))",
-              }}
-            >
-              {INNER_EQ_BASE.map((base, idx) => {
-                const mod = isSpeaking
-                  ? 0.55 +
-                    0.45 *
-                      Math.abs(Math.sin(phase * 1.8 + idx * 0.95))
-                  : isPaused
-                    ? 0.48
-                    : 0.62 + 0.1 * Math.sin(phase + idx * 0.7);
-                const h = Math.max(3, Math.round(11 * base * mod));
-                return (
-                  <span
-                    key={idx}
-                    className="w-[1.5px] rounded-full transition-[height] duration-75"
-                    style={{
-                      height: `${h}px`,
-                      background: isPaused
-                        ? "linear-gradient(180deg, #FEF3C7 0%, #F59E0B 55%, #D97706 100%)"
-                        : "linear-gradient(180deg, #E0F2FE 0%, #38BDF8 50%, #1D4ED8 100%)",
-                    }}
-                  />
-                );
-              })}
-            </div>
+        <div className="relative flex h-[28px] w-[28px] items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] transition-transform duration-150 hover:scale-[1.06]">
+          <div className="relative z-10 flex items-center justify-center gap-[1.5px]">
+            {INNER_EQ_BASE.map((base, idx) => {
+              const mod = isSpeaking
+                ? 0.55 +
+                  0.45 *
+                    Math.abs(Math.sin(phase * 1.8 + idx * 0.95))
+                : isPaused
+                  ? 0.48
+                  : 0.62 + 0.1 * Math.sin(phase + idx * 0.7);
+              const h = Math.max(3, Math.round(11 * base * mod));
+              return (
+                <span
+                  key={idx}
+                  className="w-[1.5px] transition-[height] duration-75"
+                  style={{
+                    height: `${h}px`,
+                    backgroundColor: isPaused
+                      ? "var(--fg-secondary)"
+                      : isSpeaking
+                        ? "var(--accent)"
+                        : "var(--fg-primary)",
+                  }}
+                />
+              );
+            })}
           </div>
 
-          {/* Vermilion Crash Alert Pulse Dot on Bezel (when idle + unread error) */}
           {speechStatus === "idle" && hasUnreadCrashAlert && (
             <span
               title="New runtime/compiler fault detected — click to open Mentor"
               className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5"
             >
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#E04F33] opacity-75" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full border border-[#16181D] bg-[#E04F33]" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full border border-[var(--bg-canvas)] bg-[var(--accent)]" />
             </span>
           )}
         </div>
       </div>
 
-      {/* Hover / Recovery Quick-Action Pill (Auto-flips left/right so it never clips off-screen) */}
       {(hovered || forceShowActionPill) && !dragging && (
         <div
-          className={`absolute top-1/2 z-50 flex -translate-y-1/2 items-center gap-1.5 rounded-full border bg-[#16181D]/95 px-2.5 py-1 text-white shadow-2xl backdrop-blur-md ${
+          className={`absolute top-1/2 z-50 flex -translate-y-1/2 items-center gap-1.5 rounded-[2px] border bg-[var(--bg-surface)] px-2.5 py-1 text-[var(--fg-primary)] ${
             isError
-              ? "border-[#E04F33]/80"
+              ? "border-[var(--danger)]"
               : speechStatus === "autoplay_blocked"
-                ? "border-[#F59E0B]/80"
-                : "border-[#334155]/80"
+                ? "border-[var(--accent)]"
+                : "border-[var(--border-strong)]"
           } ${isOnRightHalf ? "right-[48px]" : "left-[48px]"}`}
         >
-          <span className="inline-flex items-center gap-1 whitespace-nowrap border-r border-[#334155] pr-2 font-mono text-[10px] font-semibold text-[#CBD5E1]">
-            {isBusy && <Loader2 className="h-3 w-3 animate-spin text-[#38BDF8]" />}
-            {isError && <AlertCircle className="h-3 w-3 text-[#FCA5A5]" />}
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap border-r border-[var(--border)] pr-2 text-xs font-medium text-[var(--fg-secondary)]">
+            {isBusy && <Loader2 className="h-3 w-3 animate-spin text-[var(--accent)]" />}
+            {isError && <AlertCircle className="h-3 w-3 text-[var(--danger)]" />}
             {personaLabel} ·{" "}
             <span
               className={
                 isSpeaking || isBusy
-                  ? "text-[#38BDF8]"
+                  ? "text-[var(--accent)]"
                   : isPaused
-                    ? "text-[#FCD34D]"
+                    ? "text-[var(--fg-primary)]"
                     : isError
-                      ? "text-[#FCA5A5]"
-                      : "text-[#94A3B8]"
+                      ? "text-[var(--danger)]"
+                      : "text-[var(--fg-secondary)]"
               }
             >
               {isError && speechError?.message ? speechError.message : statusWord}
             </span>
             {emotionLabel && (
-              <span className="ml-1 rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-[#E2E8F0]">
+              <span className="ml-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-xs text-[var(--fg-secondary)]">
                 {emotionLabel}
               </span>
             )}
@@ -434,10 +391,10 @@ export function FloatingMentorOrb() {
                 e.stopPropagation();
                 resumeBlockedPlayback();
               }}
-              className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-[#F59E0B] px-2.5 py-1 text-[11px] font-bold text-[#141518] transition-colors hover:bg-[#FBBF24]"
+              className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-[2px] bg-[var(--accent)] px-2.5 py-1 text-xs font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90"
             >
               <Play className="h-3 w-3 fill-current" />
-              Click to Play Mentor Voice
+              Play Voice
             </button>
           )}
           {speechStatus === "error" && (
@@ -449,7 +406,7 @@ export function FloatingMentorOrb() {
                     e.stopPropagation();
                     retrySpeech();
                   }}
-                  className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-[#E04F33] px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:bg-[#C94126]"
+                  className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-[2px] bg-[var(--accent)] px-2.5 py-1 text-xs font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90"
                 >
                   <RotateCcw className="h-3 w-3" />
                   Retry Voice
@@ -462,7 +419,7 @@ export function FloatingMentorOrb() {
                   e.stopPropagation();
                   dismissSpeechError();
                 }}
-                className="inline-flex cursor-pointer items-center rounded-full p-1 text-[#94A3B8] hover:bg-white/10 hover:text-white"
+                className="inline-flex cursor-pointer items-center rounded-[2px] p-1 text-[var(--fg-secondary)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--fg-primary)]"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -476,7 +433,7 @@ export function FloatingMentorOrb() {
                 pauseSpeech();
               }}
               title="Pause Mentor voice"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[#FCD34D] transition-colors hover:bg-white/10"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] px-2 py-1 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:bg-[var(--bg-surface-2)]"
             >
               <Pause className="h-3 w-3" />
               Pause
@@ -490,7 +447,7 @@ export function FloatingMentorOrb() {
                 resumeSpeech();
               }}
               title="Resume Mentor voice"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[#4ADE80] transition-colors hover:bg-white/10"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] px-2 py-1 text-xs font-medium text-[var(--accent)] transition-colors hover:bg-[var(--bg-surface-2)]"
             >
               <Play className="h-3 w-3" />
               Resume
@@ -504,7 +461,7 @@ export function FloatingMentorOrb() {
                 stopSpeech();
               }}
               title="Stop Mentor voice"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold text-[#FCA5A5] transition-colors hover:bg-white/10"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] px-2 py-1 text-xs font-medium text-[var(--danger)] transition-colors hover:bg-[var(--bg-surface-2)]"
             >
               <Square className="h-2.5 w-2.5 fill-current" />
               Stop
@@ -516,7 +473,7 @@ export function FloatingMentorOrb() {
               e.stopPropagation();
               setMentorMinimized(false);
             }}
-            className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-[#1D4ED8] px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:bg-[#1E40AF]"
+            className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-[2px] border border-[var(--border-strong)] bg-[var(--fg-primary)] px-2.5 py-1 text-xs font-medium text-[var(--bg-canvas)] transition-opacity hover:opacity-90"
           >
             <Maximize2 className="h-3 w-3" />
             Open Mentor

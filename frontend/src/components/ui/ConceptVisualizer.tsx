@@ -55,7 +55,7 @@ function parseArrayElements(value: string): string[] | null {
 
 function NullGroundBadge() {
   return (
-    <span className="inline-flex items-center gap-1 rounded border border-[#F43F5E]/50 bg-[#BE123C]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#FECDD3]">
+    <span className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--status-err)]/50 bg-[var(--status-err)]/15 px-1.5 py-0.5 font-mono text-xs uppercase tracking-[0.06em] text-[var(--status-err)]">
       <svg
         width="12"
         height="11"
@@ -149,9 +149,9 @@ export function ConceptVisualizer({
 
   const isDark = variant === "dark";
   const shellClass = isDark
-    ? "rounded-xl border border-[#2A2D36] bg-[#111317] p-3.5 text-white"
-    : "rounded-xl border border-[#E2DFD7] bg-white p-4 text-[#141518]";
-  const subTextClass = isDark ? "text-[#A1A5B0]" : "text-[#52555E]";
+    ? "rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-3.5 text-[var(--text-primary)]"
+    : "rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-4 text-[var(--text-primary)]";
+  const subTextClass = "text-[var(--text-secondary)]";
 
   const steps = traceResult?.steps ?? [];
   const checkpoints = traceResult?.checkpoints ?? [];
@@ -234,10 +234,10 @@ export function ConceptVisualizer({
       const cx2 = goingRight ? x2 - dx : x2 + dx;
 
       const color = target.danger
-        ? "#E04F33"
+        ? "var(--status-err)"
         : target.isHeap
-          ? "#15803D"
-          : "#1D4ED8";
+          ? "var(--status-ok)"
+          : "var(--accent)";
 
       next.push({
         id,
@@ -270,7 +270,7 @@ export function ConceptVisualizer({
     return (
       <div className={shellClass}>
         <div className="flex items-center justify-center gap-2.5 py-8 font-mono text-xs">
-          <Loader2 className="h-4 w-4 animate-spin text-[#3B82F6]" />
+          <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
           <span className={subTextClass}>
             Tracing live {language === "c" ? "C17" : "Python"} stack frames &amp;
             memory addresses...
@@ -286,10 +286,10 @@ export function ConceptVisualizer({
       <div className={shellClass}>
         <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
           <div>
-            <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#3B82F6]">
-              Deterministic Execution Tracer
+            <div className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              — Deterministic Execution Tracer
             </div>
-            <p className={`mt-1 text-xs leading-relaxed ${subTextClass}`}>
+            <p className={`mt-1 text-sm leading-relaxed ${subTextClass}`}>
               Step through live C17 &amp; Python stack frames, addresses, and
               pointer targets from your editor code.
             </p>
@@ -297,7 +297,7 @@ export function ConceptVisualizer({
           <button
             type="button"
             onClick={() => void runCodeTrace(effectiveSlug)}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF]"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--border-strong)] bg-[var(--text-primary)] px-3.5 py-2 font-mono text-[13px] uppercase tracking-[0.08em] text-[var(--bg-canvas)] transition-opacity hover:opacity-90"
           >
             <Activity className="h-3.5 w-3.5" />
             Trace Current Code
@@ -311,9 +311,9 @@ export function ConceptVisualizer({
   if (traceResult.status !== "ok" && steps.length === 0) {
     return (
       <div className={shellClass}>
-        <div className="rounded-lg border border-[#BE123C]/50 bg-[#BE123C]/10 p-3.5">
+        <div className="rounded-[2px] border border-[var(--status-err)]/50 bg-[var(--status-err)]/10 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#BE123C]">
+            <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.06em] text-[var(--status-err)]">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               <span>
                 {traceResult.status === "compile_error"
@@ -323,7 +323,7 @@ export function ConceptVisualizer({
                     : "Runtime Error"}
               </span>
               {traceResult.classified_error_tag && (
-                <span className="rounded-full border border-[#BE123C]/40 bg-[#BE123C]/15 px-2 py-0.5 font-mono text-[10px]">
+                <span className="rounded-[2px] border border-[var(--status-err)]/40 bg-[var(--status-err)]/15 px-2 py-0.5 font-mono text-xs">
                   {traceResult.classified_error_tag}
                 </span>
               )}
@@ -338,7 +338,7 @@ export function ConceptVisualizer({
                     `Help me understand this ${traceResult.status.replace("_", " ")} while tracing my ${language} code.`,
                   )
                 }
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[#16181D] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#272A34] disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-xs uppercase tracking-[0.06em] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] disabled:opacity-50"
               >
                 <MessageSquare className="h-3 w-3" />
                 Ask Mentor →
@@ -346,7 +346,7 @@ export function ConceptVisualizer({
               <button
                 type="button"
                 onClick={() => void runCodeTrace(effectiveSlug)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[#1D4ED8] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#1E40AF]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] bg-[var(--accent)] px-2.5 py-1 font-mono text-xs uppercase tracking-[0.06em] text-[var(--bg-canvas)] transition-opacity hover:opacity-90"
               >
                 <RotateCw className="h-3 w-3" />
                 Re-Trace
@@ -355,7 +355,7 @@ export function ConceptVisualizer({
           </div>
 
           {traceResult.error_message && (
-            <pre className="mt-2.5 max-h-36 overflow-auto rounded-md bg-[#16181D] p-2.5 font-mono text-[11px] leading-relaxed text-[#FECDD3]">
+            <pre className="mt-2.5 max-h-36 overflow-auto rounded-[2px] border border-[var(--accent-border)] bg-[var(--bg-code)] p-3 font-mono text-[13.5px] leading-relaxed text-[var(--fg-code)]">
               {traceResult.error_message}
             </pre>
           )}
@@ -369,14 +369,14 @@ export function ConceptVisualizer({
     return (
       <div className={shellClass}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className={`text-xs ${subTextClass}`}>
+          <p className={`text-sm ${subTextClass}`}>
             No executable statements were reached during tracing. Add statements
             inside your entry code and trace again.
           </p>
           <button
             type="button"
             onClick={() => void runCodeTrace(effectiveSlug)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF]"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--border-strong)] bg-[var(--text-primary)] px-3 py-1.5 font-mono text-xs uppercase tracking-[0.08em] text-[var(--bg-canvas)] transition-opacity hover:opacity-90"
           >
             <RotateCw className="h-3.5 w-3.5" />
             Re-Trace
@@ -392,30 +392,24 @@ export function ConceptVisualizer({
       {/* Header Metadata & Re-Trace Trigger */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="rounded-md bg-[#1D4ED8] px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white">
+          <span className="rounded-[2px] bg-[var(--accent)] px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-[var(--bg-canvas)]">
             Step {safeIndex + 1} / {steps.length}
           </span>
-          <span className="rounded-md border border-[#3B82F6]/40 bg-[#3B82F6]/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#2563EB]">
+          <span className="rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-2 py-0.5 font-mono text-xs text-[var(--text-primary)]">
             Line {activeStep.line}
           </span>
-          <span
-            className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold ${
-              isDark
-                ? "bg-[#272A34] text-[#E2E8F0]"
-                : "border border-[#E2DFD7] bg-[#F7F6F2] text-[#141518]"
-            }`}
-          >
+          <span className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-2 py-0.5 font-mono text-xs text-[var(--text-secondary)]">
             {activeStep.function === "<module>"
               ? "<module>"
               : `${activeStep.function}()`}
           </span>
           {traceResult.truncated && (
-            <span className="rounded-md border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#B45309]">
+            <span className="rounded-[2px] border border-[var(--status-warn)]/40 bg-[var(--status-warn)]/15 px-2 py-0.5 font-mono text-xs text-[var(--status-warn)]">
               Trace capped at {steps.length} steps
             </span>
           )}
           {isStale && (
-            <span className="rounded-md border border-[#E04F33]/40 bg-[#E04F33]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#E04F33]">
+            <span className="rounded-[2px] border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-xs text-[var(--accent)]">
               Code edited
             </span>
           )}
@@ -429,12 +423,10 @@ export function ConceptVisualizer({
                 setPredictModeEnabled(!predictModeEnabled);
                 if (predictModeEnabled) setPendingCheckpointId(null);
               }}
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 font-mono text-[10px] font-bold transition-colors ${
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2 py-1 font-mono text-xs uppercase tracking-[0.08em] transition-colors ${
                 predictModeEnabled
-                  ? "border-[#1D4ED8]/40 bg-[#1D4ED8]/15 text-[#3B82F6]"
-                  : isDark
-                    ? "border-[#2A2D36] bg-[#16181D] text-[#A1A5B0]"
-                    : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E]"
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "border-[var(--border)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
               }`}
             >
               <Brain className="h-3 w-3" />
@@ -447,12 +439,10 @@ export function ConceptVisualizer({
               setPendingCheckpointId(null);
               void runCodeTrace(effectiveSlug);
             }}
-            className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2.5 py-1 font-mono text-xs uppercase tracking-[0.06em] transition-colors ${
               isStale
-                ? "bg-[#E04F33] text-white hover:bg-[#C94126]"
-                : isDark
-                  ? "bg-[#272A34] text-white hover:bg-[#343846]"
-                  : "border border-[#E2DFD7] bg-[#F7F6F2] text-[#141518] hover:bg-[#ECEAE3]"
+                ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--bg-canvas)] hover:opacity-90"
+                : "border-[var(--border)] bg-[var(--bg-surface-2)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
             }`}
           >
             <RotateCw className="h-3 w-3" />
@@ -468,11 +458,7 @@ export function ConceptVisualizer({
           disabled={safeIndex === 0}
           onClick={() => handleStepTo(safeIndex - 1)}
           aria-label="Previous trace step"
-          className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-            isDark
-              ? "border-[#2A2D36] bg-[#16181D] text-white hover:bg-[#272A34]"
-              : "border-[#E2DFD7] bg-[#F7F6F2] text-[#141518] hover:bg-[#ECEAE3]"
-          }`}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-2.5 py-1 font-mono text-xs uppercase tracking-[0.06em] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] disabled:cursor-not-allowed disabled:opacity-40"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
           Prev
@@ -485,7 +471,7 @@ export function ConceptVisualizer({
           max={Math.max(0, steps.length - 1)}
           value={safeIndex}
           onChange={(e) => handleStepTo(Number(e.target.value))}
-          className="h-1.5 flex-1 cursor-pointer accent-[#1D4ED8]"
+          className="h-1 flex-1 cursor-pointer accent-[var(--accent)]"
         />
 
         <button
@@ -493,7 +479,7 @@ export function ConceptVisualizer({
           disabled={safeIndex >= steps.length - 1}
           onClick={() => handleStepTo(safeIndex + 1)}
           aria-label="Next trace step"
-          className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#141518] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#2A2D36] disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--text-primary)] px-2.5 py-1 font-mono text-xs uppercase tracking-[0.06em] text-[var(--bg-canvas)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           Next
           <ChevronRight className="h-3.5 w-3.5" />
@@ -502,9 +488,9 @@ export function ConceptVisualizer({
 
       {/* Predict-Before-Step Comprehension Checkpoint Card */}
       {activeCheckpoint && (
-        <div className="mt-3 rounded-lg border border-[#3B82F6]/60 bg-[#1D4ED8]/10 p-3 text-xs">
+        <div className="mt-3 rounded-[2px] border border-[var(--accent)]/50 bg-[var(--accent-soft)] p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#3B82F6]">
+            <div className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.1em] text-[var(--accent)]">
               <Brain className="h-3.5 w-3.5" />
               Predict Before Stepping · Line {activeCheckpoint.next_line}
             </div>
@@ -519,14 +505,16 @@ export function ConceptVisualizer({
                   setPendingCheckpointId(null);
                   setActiveTraceStepIndex(safeIndex + 1);
                 }}
-                className="cursor-pointer font-mono text-[10px] font-semibold text-[#64748B] hover:underline"
+                className="cursor-pointer font-mono text-xs uppercase tracking-[0.06em] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline"
               >
                 Skip Prediction
               </button>
             )}
           </div>
 
-          <p className="mt-1.5 font-medium">{activeCheckpoint.prompt}</p>
+          <p className="mt-1.5 font-medium text-[var(--text-primary)]">
+            {activeCheckpoint.prompt}
+          </p>
 
           <div className="mt-2.5 grid grid-cols-2 gap-2">
             {activeCheckpoint.options.map((opt) => {
@@ -534,16 +522,15 @@ export function ConceptVisualizer({
                 answeredCheckpoints[activeCheckpoint.checkpoint_id];
               const isSelected = answered?.selected === opt;
               const isCorrectOpt = answered?.expected === opt;
-              let btnStyle = isDark
-                ? "border-[#2A2D36] bg-[#16181D] text-white hover:border-[#3B82F6]"
-                : "border-[#E2DFD7] bg-white text-[#141518] hover:border-[#1D4ED8]";
+              let btnStyle =
+                "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]";
               if (answered) {
                 if (isCorrectOpt) {
                   btnStyle =
-                    "border-[#15803D] bg-[#15803D]/20 text-[#15803D] font-bold";
+                    "border-[var(--status-ok)] bg-[var(--status-ok)]/15 text-[var(--status-ok)] font-semibold";
                 } else if (isSelected && !answered.correct) {
                   btnStyle =
-                    "border-[#E04F33] bg-[#E04F33]/20 text-[#E04F33] font-bold";
+                    "border-[var(--status-err)] bg-[var(--status-err)]/15 text-[var(--status-err)] font-semibold";
                 }
               }
               return (
@@ -558,7 +545,7 @@ export function ConceptVisualizer({
                       opt,
                     )
                   }
-                  className={`cursor-pointer truncate rounded-lg border px-2.5 py-1.5 text-left font-mono text-[11px] transition-colors disabled:cursor-default ${btnStyle}`}
+                  className={`cursor-pointer truncate rounded-[2px] border px-2.5 py-1.5 text-left font-mono text-[13px] transition-colors disabled:cursor-default ${btnStyle}`}
                 >
                   {opt}
                 </button>
@@ -567,15 +554,15 @@ export function ConceptVisualizer({
           </div>
 
           {answeredCheckpoints[activeCheckpoint.checkpoint_id] && (
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#3B82F6]/25 pt-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold">
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-2">
+              <div className="flex items-center gap-1.5 font-mono text-[13px]">
                 {answeredCheckpoints[activeCheckpoint.checkpoint_id].correct ? (
-                  <span className="inline-flex items-center gap-1 text-[#15803D]">
+                  <span className="inline-flex items-center gap-1 text-[var(--status-ok)]">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    Correct — +TRN Comprehension Verified
+                    Correct — Comprehension Verified
                   </span>
                 ) : (
-                  <span className="text-[#E04F33]">
+                  <span className="text-[var(--status-err)]">
                     Expected{" "}
                     <code className="font-mono">
                       {
@@ -592,7 +579,7 @@ export function ConceptVisualizer({
                   setPendingCheckpointId(null);
                   setActiveTraceStepIndex(safeIndex + 1);
                 }}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[#1D4ED8] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#1E40AF]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] bg-[var(--accent)] px-2.5 py-1 font-mono text-xs uppercase tracking-[0.06em] text-[var(--bg-canvas)] hover:opacity-90"
               >
                 Reveal Step →
               </button>
@@ -603,7 +590,7 @@ export function ConceptVisualizer({
 
       {/* Heap Fault & Memory Leak Summary Banners */}
       {traceResult.heap_error && (
-        <div className="mt-3 flex items-center gap-2 rounded-lg border border-[#E04F33]/60 bg-[#E04F33]/15 px-3 py-2 text-xs font-semibold text-[#E04F33]">
+        <div className="mt-3 flex items-center gap-2 rounded-[2px] border border-[var(--status-err)]/60 bg-[var(--status-err)]/15 px-3 py-2 text-xs text-[var(--status-err)]">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>
             Heap Fault Detected:{" "}
@@ -613,7 +600,7 @@ export function ConceptVisualizer({
       )}
 
       {isFinalStep && (traceResult.leaked_bytes ?? 0) > 0 && (
-        <div className="mt-2.5 flex items-center justify-between rounded-lg border border-[#E04F33]/50 bg-[#E04F33]/15 px-3 py-2 font-mono text-[11px] font-bold text-[#E04F33]">
+        <div className="mt-2.5 flex items-center justify-between rounded-[2px] border border-[var(--status-err)]/50 bg-[var(--status-err)]/15 px-3 py-2 font-mono text-[13px] text-[var(--status-err)]">
           <span>
             Memory Leak: {traceResult.leaked_bytes} bytes unfreed at program
             exit
@@ -625,9 +612,9 @@ export function ConceptVisualizer({
       {(traceResult.status === "runtime_error" ||
         traceResult.status === "timeout") &&
         lastStep && (
-          <div className="mt-3 rounded-lg border border-[#BE123C]/50 bg-[#BE123C]/10 p-3 text-xs">
+          <div className="mt-3 rounded-[2px] border border-[var(--status-err)]/50 bg-[var(--status-err)]/10 p-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-semibold text-[#BE123C]">
+              <div className="flex items-center gap-1.5 font-mono text-xs text-[var(--status-err)]">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 <span>
                   {traceResult.status === "timeout"
@@ -647,14 +634,14 @@ export function ConceptVisualizer({
                     `My ${language} code crashed after Line ${lastStep.line} (${traceResult.classified_error_tag ?? "runtime_error"}). Help me inspect the variable/pointer state right before the crash.`,
                   )
                 }
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[#BE123C] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#9F1239] disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] bg-[var(--status-err)] px-2.5 py-1 font-mono text-xs uppercase tracking-[0.06em] text-[var(--bg-canvas)] transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 Ask Mentor about crash
                 <ArrowRight className="h-3 w-3" />
               </button>
             </div>
             {traceResult.error_message && (
-              <p className="mt-1.5 font-mono text-[11px] text-[#BE123C]">
+              <p className="mt-1.5 font-mono text-[13px] text-[var(--status-err)]">
                 {traceResult.error_message}
               </p>
             )}
@@ -679,7 +666,7 @@ export function ConceptVisualizer({
           >
             <defs>
               <marker
-                id="codemon-arrow-cobalt"
+                id="codemon-arrow-stack"
                 viewBox="0 0 8 8"
                 refX="6"
                 refY="4"
@@ -687,10 +674,10 @@ export function ConceptVisualizer({
                 markerHeight="5.5"
                 orient="auto-start-reverse"
               >
-                <path d="M 0 1 L 7 4 L 0 7 z" fill="#1D4ED8" />
+                <path d="M 0 1 L 7 4 L 0 7 z" fill="var(--accent)" />
               </marker>
               <marker
-                id="codemon-arrow-emerald"
+                id="codemon-arrow-heap"
                 viewBox="0 0 8 8"
                 refX="6"
                 refY="4"
@@ -698,10 +685,10 @@ export function ConceptVisualizer({
                 markerHeight="5.5"
                 orient="auto-start-reverse"
               >
-                <path d="M 0 1 L 7 4 L 0 7 z" fill="#15803D" />
+                <path d="M 0 1 L 7 4 L 0 7 z" fill="var(--status-ok)" />
               </marker>
               <marker
-                id="codemon-arrow-vermilion"
+                id="codemon-arrow-danger"
                 viewBox="0 0 8 8"
                 refX="6"
                 refY="4"
@@ -709,16 +696,16 @@ export function ConceptVisualizer({
                 markerHeight="5.5"
                 orient="auto-start-reverse"
               >
-                <path d="M 0 1 L 7 4 L 0 7 z" fill="#E04F33" />
+                <path d="M 0 1 L 7 4 L 0 7 z" fill="var(--status-err)" />
               </marker>
             </defs>
             {pointerArrows.map((arrow) => {
               const markerId =
-                arrow.color === "#E04F33"
-                  ? "url(#codemon-arrow-vermilion)"
-                  : arrow.color === "#15803D"
-                    ? "url(#codemon-arrow-emerald)"
-                    : "url(#codemon-arrow-cobalt)";
+                arrow.color === "var(--status-err)"
+                  ? "url(#codemon-arrow-danger)"
+                  : arrow.color === "var(--status-ok)"
+                    ? "url(#codemon-arrow-heap)"
+                    : "url(#codemon-arrow-stack)";
               return (
                 <g key={arrow.id}>
                   <path
@@ -752,32 +739,28 @@ export function ConceptVisualizer({
             return (
               <div
                 key={`${frame.function}-${fIdx}`}
-                className={`rounded-lg border p-2.5 ${
-                  isDark
-                    ? "border-[#2A2D36] bg-[#16181D]/70"
-                    : "border-[#E2DFD7] bg-[#F7F6F2]"
-                }`}
+                className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-2.5"
               >
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold">
+                  <div className="flex items-center gap-1.5 font-mono text-xs font-medium text-[var(--fg-primary)]">
                     <span>
                       {frame.function === "<module>"
                         ? "<module>"
                         : `${frame.function}()`}
                     </span>
-                    <span className="text-[10px] font-normal text-[#64748B]">
+                    <span className="text-xs font-normal text-[var(--fg-secondary)]">
                       frame #{fIdx}
                     </span>
                   </div>
                   {isTopFrame && (
-                    <span className="rounded bg-[#1D4ED8]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#3B82F6]">
-                      ACTIVE
+                    <span className="rounded-[2px] border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-medium text-[var(--accent)]">
+                      Active
                     </span>
                   )}
                 </div>
 
                 {frame.variables.length === 0 ? (
-                  <div className="font-mono text-[11px] text-[#64748B]">
+                  <div className="text-xs text-[var(--fg-secondary)]">
                     No tracked locals initialized in this frame yet.
                   </div>
                 ) : (
@@ -816,34 +799,34 @@ export function ConceptVisualizer({
                             }
                           }}
                           onMouseLeave={() => setHoveredPointerTarget(null)}
-                          className={`rounded-lg border bg-[#16181D] px-2.5 py-2 font-mono text-white transition-all ${
+                          className={`rounded-[2px] border bg-[var(--bg-canvas)] px-2.5 py-2 font-mono text-[var(--text-primary)] transition-colors ${
                             isTargetHighlighted
-                              ? "border-[#38BDF8] ring-2 ring-[#38BDF8]/60"
+                              ? "border-[var(--accent)] ring-1 ring-[var(--accent)]"
                               : v.changed
-                                ? "border-[#E04F33] ring-1 ring-[#E04F33]/50"
-                                : "border-[#2A2D36]"
+                                ? "border-[var(--accent)]/70"
+                                : "border-[var(--border)]"
                           } ${arrayEls ? "sm:col-span-2" : ""}`}
                         >
                           <div className="flex items-center justify-between gap-1.5">
                             <div className="flex min-w-0 items-center gap-1.5">
-                              <span className="truncate text-xs font-bold text-white">
+                              <span className="truncate text-xs font-medium text-[var(--text-primary)]">
                                 {v.name}
                               </span>
-                              <span className="shrink-0 rounded bg-[#272A34] px-1.5 py-0.5 text-[10px] text-[#A1A5B0]">
+                              <span className="shrink-0 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-xs text-[var(--fg-secondary)]">
                                 {v.type_name}
                               </span>
                             </div>
 
                             <div className="flex shrink-0 items-center gap-1.5">
                               {v.changed && (
-                                <span className="rounded bg-[#E04F33]/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#FCA5A5]">
+                                <span className="rounded-[2px] bg-[var(--accent-soft)] px-1.5 py-0.5 text-xs font-medium text-[var(--accent)]">
                                   changed
                                 </span>
                               )}
                               {!isUnsupported && v.address && (
                                 <span
                                   title={v.address}
-                                  className="text-[10px] text-[#94A3B8]"
+                                  className="text-xs text-[var(--fg-secondary)]"
                                 >
                                   {shortHex(v.address)}
                                 </span>
@@ -853,7 +836,7 @@ export function ConceptVisualizer({
 
                           {isUnsupported ? (
                             <div className="mt-1.5">
-                              <span className="inline-flex items-center rounded-md border border-[#334155] bg-[#1E293B]/70 px-2 py-0.5 text-[10px] font-medium text-[#94A3B8]">
+                              <span className="inline-flex items-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-xs text-[var(--text-muted)]">
                                 not visualized yet
                               </span>
                             </div>
@@ -862,15 +845,15 @@ export function ConceptVisualizer({
                               {arrayEls.map((elVal, idx) => (
                                 <div
                                   key={idx}
-                                  className="flex min-w-[44px] flex-col items-center rounded border border-[#2A2D36] bg-[#0C0E14] px-1.5 py-1"
+                                  className="flex min-w-[44px] flex-col items-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-code)] px-2 py-1 text-[var(--fg-code)]"
                                 >
-                                  <span className="text-[9px] text-[#60A5FA]">
+                                  <span className="text-xs text-[var(--accent)]">
                                     [{idx}]
                                   </span>
-                                  <span className="text-xs font-bold text-white">
+                                  <span className="text-xs font-medium text-[var(--fg-code)]">
                                     {elVal}
                                   </span>
-                                  <span className="text-[8.5px] text-[#64748B]">
+                                  <span className="text-xs text-[var(--fg-code-muted)]">
                                     +{idx * 4}
                                   </span>
                                 </div>
@@ -878,7 +861,7 @@ export function ConceptVisualizer({
                             </div>
                           ) : (
                             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5">
-                              <span className="break-all text-xs font-semibold text-[#F8FAFC]">
+                              <span className="break-all text-[13px] font-medium text-[var(--text-primary)]">
                                 {v.value}
                               </span>
 
@@ -900,7 +883,7 @@ export function ConceptVisualizer({
                                       }
                                     }}
                                     title={v.points_to}
-                                    className="inline-flex items-center rounded border border-[#38BDF8]/40 bg-[#1D4ED8]/30 px-1.5 py-0.5 text-[10px] font-semibold text-[#BAE6FD]"
+                                    className="inline-flex items-center rounded-[2px] border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-1.5 py-0.5 text-xs text-[var(--accent)]"
                                   >
                                     →{" "}
                                     {targetName
@@ -912,7 +895,7 @@ export function ConceptVisualizer({
                           )}
 
                           {v.fields && v.fields.length > 0 && (
-                            <div className="mt-2 space-y-1 border-t border-[#2A2D36] pt-1.5">
+                            <div className="mt-2 space-y-1 border-t border-[var(--border)] pt-1.5">
                               {v.fields.map((fld) => (
                                 <div
                                   key={fld.name}
@@ -927,13 +910,13 @@ export function ConceptVisualizer({
                                   onMouseLeave={() =>
                                     setHoveredPointerTarget(null)
                                   }
-                                  className="flex items-center justify-between gap-1.5 text-[10px]"
+                                  className="flex items-center justify-between gap-1.5 text-xs"
                                 >
-                                  <span className="text-[#94A3B8]">
+                                  <span className="text-[var(--text-muted)]">
                                     .{fld.name}
                                   </span>
                                   <div className="flex items-center gap-1">
-                                    <span className="text-[#E2E8F0]">
+                                    <span className="text-[var(--text-primary)]">
                                       {fld.value}
                                     </span>
                                     {fld.points_to !== null &&
@@ -958,7 +941,7 @@ export function ConceptVisualizer({
                                               );
                                             }
                                           }}
-                                          className="rounded bg-[#1D4ED8]/30 px-1 py-0.5 text-[9px] font-bold text-[#BAE6FD]"
+                                          className="rounded-[2px] border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-1 py-0.5 text-xs text-[var(--accent)]"
                                         >
                                           → {shortHex(fld.points_to)}
                                         </span>
@@ -980,14 +963,8 @@ export function ConceptVisualizer({
 
         {/* Right Column: Heap Memory Arena (malloc / calloc) */}
         {heapBlocks.length > 0 && (
-          <div
-            className={`rounded-lg border p-2.5 ${
-              isDark
-                ? "border-[#2A2D36] bg-[#16181D]/70"
-                : "border-[#E2DFD7] bg-[#F7F6F2]"
-            }`}
-          >
-            <div className="mb-2 flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#15803D]">
+          <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-2.5">
+            <div className="mb-2 flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.12em] text-[var(--status-ok)]">
               <HardDrive className="h-3.5 w-3.5" />
               Heap Allocations (malloc / calloc)
             </div>
@@ -1008,52 +985,52 @@ export function ConceptVisualizer({
                         targetAnchorsRef.current.delete(blk.address);
                       }
                     }}
-                    className={`rounded-lg border bg-[#16181D] px-2.5 py-2 font-mono text-white transition-all ${
+                    className={`rounded-[2px] border bg-[var(--bg-canvas)] px-2.5 py-2 font-mono text-[var(--text-primary)] transition-colors ${
                       isHighlighted
-                        ? "border-[#38BDF8] ring-2 ring-[#38BDF8]/60"
+                        ? "border-[var(--accent)] ring-1 ring-[var(--accent)]"
                         : blk.leaked
-                          ? "border-[#E04F33] ring-1 ring-[#E04F33]/40"
+                          ? "border-[var(--status-err)]"
                           : blk.freed
-                            ? "border-[#2A2D36] opacity-65"
-                            : "border-[#2A2D36]"
+                            ? "border-[var(--border)] opacity-60"
+                            : "border-[var(--border)]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5">
                         <span
                           title={blk.address}
-                          className="text-xs font-bold text-[#86EFAC]"
+                          className="text-xs font-medium text-[var(--status-ok)]"
                         >
                           {shortHex(blk.address)}
                         </span>
                         {blk.type_label && (
-                          <span className="rounded bg-[#272A34] px-1.5 py-0.5 text-[10px] text-[#E2E8F0]">
+                          <span className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-xs text-[var(--text-secondary)]">
                             {blk.type_label}
                           </span>
                         )}
                       </div>
                       {blk.leaked ? (
-                        <span className="rounded border border-[#E04F33]/60 bg-[#E04F33]/25 px-1.5 py-0.5 text-[9px] font-bold text-[#FCA5A5]">
+                        <span className="rounded-[2px] border border-[var(--status-err)]/60 bg-[var(--status-err)]/15 px-1.5 py-0.5 text-xs uppercase tracking-[0.06em] text-[var(--status-err)]">
                           LEAKED · {blk.size_bytes}B UNFREED
                         </span>
                       ) : blk.freed ? (
-                        <span className="rounded bg-[#334155] px-1.5 py-0.5 text-[9px] font-semibold text-[#CBD5E1]">
+                        <span className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-xs text-[var(--text-muted)]">
                           FREED L{blk.freed_line ?? "?"}
                         </span>
                       ) : (
-                        <span className="rounded bg-[#15803D]/25 px-1.5 py-0.5 text-[9px] font-bold text-[#86EFAC]">
+                        <span className="rounded-[2px] border border-[var(--status-ok)]/40 bg-[var(--status-ok)]/15 px-1.5 py-0.5 text-xs uppercase tracking-[0.06em] text-[var(--status-ok)]">
                           LIVE
                         </span>
                       )}
                     </div>
 
-                    <div className="mt-1 flex items-center justify-between text-[10px] text-[#94A3B8]">
+                    <div className="mt-1 flex items-center justify-between text-xs text-[var(--text-muted)]">
                       <span>{blk.size_bytes} B</span>
                       <span>alloc Line {blk.alloc_line}</span>
                     </div>
 
                     {blk.fields.length > 0 ? (
-                      <div className="mt-1.5 space-y-1 border-t border-[#2A2D36] pt-1.5">
+                      <div className="mt-1.5 space-y-1 border-t border-[var(--border)] pt-1.5">
                         {blk.fields.map((fld) => (
                           <div
                             key={fld.name}
@@ -1063,11 +1040,11 @@ export function ConceptVisualizer({
                               }
                             }}
                             onMouseLeave={() => setHoveredPointerTarget(null)}
-                            className="flex items-center justify-between gap-1.5 text-[10px]"
+                            className="flex items-center justify-between gap-1.5 text-xs"
                           >
-                            <span className="text-[#94A3B8]">.{fld.name}</span>
+                            <span className="text-[var(--text-muted)]">.{fld.name}</span>
                             <div className="flex items-center gap-1">
-                              <span className="text-[#F8FAFC]">
+                              <span className="text-[var(--text-primary)]">
                                 {fld.value}
                               </span>
                               {fld.points_to !== null &&
@@ -1087,7 +1064,7 @@ export function ConceptVisualizer({
                                         sourceAnchorsRef.current.delete(srcId);
                                       }
                                     }}
-                                    className="rounded bg-[#15803D]/30 px-1 py-0.5 text-[9px] font-bold text-[#86EFAC]"
+                                    className="rounded-[2px] border border-[var(--status-ok)]/40 bg-[var(--status-ok)]/15 px-1 py-0.5 text-xs text-[var(--status-ok)]"
                                   >
                                     → {shortHex(fld.points_to)}
                                   </span>
@@ -1098,7 +1075,7 @@ export function ConceptVisualizer({
                       </div>
                     ) : (
                       blk.preview && (
-                        <div className="mt-1.5 truncate text-[11px] text-[#E2E8F0]">
+                        <div className="mt-1.5 truncate text-[13px] text-[var(--text-secondary)]">
                           {blk.preview}
                         </div>
                       )
@@ -1113,12 +1090,12 @@ export function ConceptVisualizer({
 
       {/* Stdout at Step */}
       {activeStep.stdout.length > 0 && (
-        <div className="mt-3 rounded-lg border border-[#2A2D36] bg-[#16181D] px-3 py-2">
-          <div className="mb-1 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#A1A5B0]">
-            <Terminal className="h-3 w-3 text-[#22C55E]" />
+        <div className="mt-3 rounded-[2px] border border-[var(--border)] bg-[var(--bg-code)] px-3 py-2 text-[var(--fg-code)]">
+          <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[var(--fg-code-muted)]">
+            <Terminal className="h-3.5 w-3.5 text-[var(--accent)]" />
             Stdout at Step {safeIndex + 1}
           </div>
-          <pre className="max-h-20 overflow-auto font-mono text-xs text-[#DCFCE7]">
+          <pre className="max-h-20 overflow-auto font-mono text-[13.5px] text-[var(--fg-code)]">
             {activeStep.stdout}
           </pre>
         </div>

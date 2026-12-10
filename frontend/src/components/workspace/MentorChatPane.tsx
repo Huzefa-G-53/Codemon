@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   AlertCircle,
+  BookOpen,
   Bot,
   Check,
   ChevronDown,
@@ -14,6 +14,7 @@ import {
   ChevronsRight,
   Code2,
   Cpu,
+  Lightbulb,
   Loader2,
   MessageSquareText,
   Minimize2,
@@ -28,6 +29,8 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
+import { Button, Chip } from "@/components/ui/ds";
+import { Modal } from "@/components/ui/Modal";
 import { ConceptVisualizer } from "@/components/ui/ConceptVisualizer";
 import { LessonBeatDeck } from "@/components/workspace/LessonBeatDeck";
 import { resolveConceptDoubt } from "@/lib/api";
@@ -36,7 +39,6 @@ import {
   PERSONA_META,
   type ConceptType,
   type Language,
-  type MentorMode,
   type MentorPersonaId,
   type WorkspaceStage,
 } from "@/types/workspace";
@@ -64,15 +66,27 @@ const STRATEGY_PILL_LABELS: Record<string, string> = {
 };
 
 const TEACH_QUICK_PROMPTS = [
-  "Teach me this topic step by step",
   "Compare the key approaches",
   "Walk through common pitfalls",
+  "Show a minimal worked example",
 ];
 
-const COACH_QUICK_PROMPTS = [
-  "Explain my error",
-  "Socratic hint",
-  "Trace example",
+const HINT_LADDER = [
+  {
+    level: 1,
+    label: "1. Concept Nudge",
+    prompt: "Socratic hint",
+  },
+  {
+    level: 2,
+    label: "2. Trace Example",
+    prompt: "Trace example",
+  },
+  {
+    level: 3,
+    label: "3. Diagnose Error",
+    prompt: "Explain my error",
+  },
 ];
 
 interface MessageSegment {
@@ -87,7 +101,13 @@ interface MessageSegment {
 function normalizeFenceLang(raw: string): Language | undefined {
   const lower = raw.trim().toLowerCase();
   if (lower === "c" || lower === "c17") return "c";
-  if (lower === "cpp" || lower === "c++" || lower === "cxx" || lower === "cpp20") return "cpp";
+  if (
+    lower === "cpp" ||
+    lower === "c++" ||
+    lower === "cxx" ||
+    lower === "cpp20"
+  )
+    return "cpp";
   if (lower === "java" || lower === "java17") return "java";
   if (lower === "python" || lower === "py") return "python";
   return undefined;
@@ -159,47 +179,53 @@ function renderRichMessage(
       return (
         <div
           key={idx}
-          className="space-y-2 break-words text-[14.5px] leading-[1.65] text-[#141518]"
+          className="space-y-2 break-words text-[15px] leading-[1.7] text-[var(--text-primary)]"
         >
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
               h1: ({ children }) => (
-                <h1 className="mt-3 mb-1 text-base font-extrabold tracking-tight text-[#141518]">
+                <h1 className="mt-3 mb-1 text-base font-bold tracking-tight text-[var(--text-primary)]">
                   {children}
                 </h1>
               ),
               h2: ({ children }) => (
-                <h2 className="mt-3 mb-1 text-sm font-bold tracking-tight text-[#141518]">
+                <h2 className="mt-3 mb-1 text-[15px] font-bold tracking-tight text-[var(--text-primary)]">
                   {children}
                 </h2>
               ),
               h3: ({ children }) => (
-                <h3 className="mt-3 mb-1 text-[13.5px] font-bold text-[#141518]">
+                <h3 className="mt-3 mb-1 text-sm font-semibold text-[var(--text-primary)]">
                   {children}
                 </h3>
               ),
               h4: ({ children }) => (
-                <h4 className="mt-2 mb-0.5 text-xs font-bold uppercase tracking-wider text-[#52555E]">
+                <h4 className="mt-2 mb-0.5 text-[13px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   {children}
                 </h4>
               ),
               p: ({ children }) => (
-                <p className="leading-[1.65] text-[#141518]">{children}</p>
+                <p className="leading-[1.65] text-[var(--text-secondary)]">
+                  {children}
+                </p>
               ),
               strong: ({ children }) => (
-                <strong className="font-bold text-[#141518]">{children}</strong>
+                <strong className="font-semibold text-[var(--text-primary)]">
+                  {children}
+                </strong>
               ),
               em: ({ children }) => (
-                <em className="italic text-[#52555E]">{children}</em>
+                <em className="italic text-[var(--text-secondary)]">
+                  {children}
+                </em>
               ),
               ul: ({ children }) => (
-                <ul className="my-1.5 ml-5 list-disc space-y-1 text-[#141518]">
+                <ul className="my-1.5 ml-5 list-disc space-y-1 text-[var(--text-secondary)]">
                   {children}
                 </ul>
               ),
               ol: ({ children }) => (
-                <ol className="my-1.5 ml-5 list-decimal space-y-1 text-[#141518]">
+                <ol className="my-1.5 ml-5 list-decimal space-y-1 text-[var(--text-secondary)]">
                   {children}
                 </ol>
               ),
@@ -207,35 +233,37 @@ function renderRichMessage(
                 <li className="leading-[1.6]">{children}</li>
               ),
               code: ({ children }) => (
-                <code className="rounded bg-[#F1EFEA] px-1.5 py-0.5 font-mono text-[13px] text-[#E04F33]">
+                <code className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[13.5px] text-[var(--accent)]">
                   {children}
                 </code>
               ),
-              hr: () => <hr className="my-3 border-[#E2DFD7]" />,
+              hr: () => (
+                <hr className="my-3 border-[var(--border)]" />
+              ),
               blockquote: ({ children }) => (
-                <blockquote className="my-2 border-l-2 border-[#1D4ED8] bg-[#EEF3FE]/50 py-1 pl-3 text-[#52555E]">
+                <blockquote className="my-2 border-l-2 border-[var(--accent)] bg-[var(--accent-soft)] py-1 pl-3 text-[var(--text-secondary)]">
                   {children}
                 </blockquote>
               ),
               table: ({ children }) => (
-                <div className="my-3 overflow-x-auto rounded-lg border border-[#E2DFD7]">
-                  <table className="w-full border-collapse text-left text-xs">
+                <div className="my-3 overflow-x-auto rounded-[2px] border border-[var(--border)]">
+                  <table className="w-full border-collapse text-left text-[13.5px]">
                     {children}
                   </table>
                 </div>
               ),
               thead: ({ children }) => (
-                <thead className="bg-[#F7F6F2] font-semibold text-[#141518]">
+                <thead className="bg-[var(--bg-surface-2)] font-mono text-[13px] uppercase tracking-[0.06em] text-[var(--text-primary)]">
                   {children}
                 </thead>
               ),
               th: ({ children }) => (
-                <th className="border-b border-[#E2DFD7] px-3 py-2 font-semibold">
+                <th className="border-b border-[var(--border)] px-3 py-2 font-medium">
                   {children}
                 </th>
               ),
               td: ({ children }) => (
-                <td className="border-t border-[#E2DFD7] px-3 py-2 text-[#141518]">
+                <td className="border-t border-[var(--border)] px-3 py-2 text-[var(--text-secondary)]">
                   {children}
                 </td>
               ),
@@ -250,24 +278,24 @@ function renderRichMessage(
     return (
       <div
         key={idx}
-        className="my-4 overflow-hidden rounded-lg border border-[#2A2D36] bg-[#16181D]"
+        className="my-3.5 overflow-hidden rounded-[2px] border border-[var(--border)] bg-[var(--bg-code)] text-[var(--fg-code)]"
       >
-        <div className="flex items-center justify-between border-b border-[#2A2D36] bg-[#111317] px-3 py-1.5 text-[11px]">
-          <span className="font-mono uppercase tracking-wider text-[#A1A5B0]">
+        <div className="flex items-center justify-between border-b border-white/15 px-3 py-1.5 text-xs">
+          <span className="font-mono uppercase tracking-[0.08em] text-[var(--fg-code-muted)]">
             {seg.langLabel}
           </span>
           {seg.closed && (
             <button
               type="button"
               onClick={() => onOpenInEditor(seg.code ?? "", seg.normalizedLang)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded bg-[#272A34] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-[#343846]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-medium text-[var(--fg-code)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
             >
               <Code2 className="h-3 w-3" />
               Open in editor ↗
             </button>
           )}
         </div>
-        <pre className="overflow-x-auto p-3 font-mono text-[12.5px] leading-relaxed text-white">
+        <pre className="overflow-x-auto p-3 font-mono text-sm leading-relaxed text-[var(--fg-code)]">
           {seg.code}
         </pre>
       </div>
@@ -285,11 +313,15 @@ export function MentorChatPane({
   onToggleCollapse,
 }: MentorChatPaneProps) {
   const [input, setInput] = useState("");
+  const [hintStep, setHintStep] = useState(0);
   const [resolvedDoubtId, setResolvedDoubtId] = useState<string | null>(null);
   const [isResolvingDoubt, setIsResolvingDoubt] = useState(false);
   const [doubtError, setDoubtError] = useState<string | null>(null);
   const [personaMenuOpen, setPersonaMenuOpen] = useState(false);
-  const [openScriptIds, setOpenScriptIds] = useState<Record<string, boolean>>({});
+  const [briefModalOpen, setBriefModalOpen] = useState(false);
+  const [openScriptIds, setOpenScriptIds] = useState<Record<string, boolean>>(
+    {},
+  );
   const personaMenuRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const searchParams = useSearchParams();
@@ -342,13 +374,11 @@ export function MentorChatPane({
   const stopSpeech = useWorkspaceStore((s) => s.stopSpeech);
 
   const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
-  const activeMode: MentorMode = stage === "learn" ? "teach" : "coach";
   const isColdStart = (cognitiveState?.valid_attempts_count ?? 0) === 0;
   const latestAssistantMsgId =
     [...messages].reverse().find((m) => m.role === "assistant" && !m.isNotice)
       ?.id ?? null;
 
-  // Smart auto-scroll: only follow bottom if learner hasn't scrolled up to read
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -398,16 +428,16 @@ export function MentorChatPane({
         onClick={() => setPersonaMenuOpen((prev) => !prev)}
         aria-expanded={personaMenuOpen}
         aria-label="Select AI Mentor persona"
-        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E2DFD7] bg-[#F7F6F2] px-2.5 py-0.5 text-[11px] font-semibold text-[#141518] transition-colors hover:border-[#C7D7FE] hover:bg-[#EEF3FE] hover:text-[#1D4ED8]"
+        className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-2.5 py-1 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--accent)]"
       >
         <span>{activePersonaMeta.label}</span>
-        <ChevronDown className="h-3 w-3 opacity-70" />
+        <ChevronDown className="h-3 w-3 text-[var(--fg-secondary)]" />
       </button>
 
       {personaMenuOpen && (
-        <div className="absolute top-full left-0 z-50 mt-1.5 w-64 rounded-2xl border border-[#E2DFD7] bg-white p-1.5 shadow-xl">
-          <div className="px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#5F626B]">
-            MENTOR VOICE
+        <div className="absolute top-full left-0 z-50 mt-1.5 w-64 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1.5">
+          <div className="px-2.5 py-1 text-xs font-medium text-[var(--fg-secondary)]">
+            Mentor Voice
           </div>
           {PERSONA_LIST.map((p) => {
             const isSelected = p.id === activePersona;
@@ -419,16 +449,17 @@ export function MentorChatPane({
                   setMentorPersona(p.id as MentorPersonaId);
                   setPersonaMenuOpen(false);
                 }}
-                className={`flex w-full cursor-pointer flex-col items-start rounded-xl px-2.5 py-2 text-left transition-colors ${isSelected
-                  ? "bg-[#EEF3FE] text-[#1D4ED8]"
-                  : "text-[#141518] hover:bg-[#F7F6F2]"
-                  }`}
+                className={`flex w-full cursor-pointer flex-col items-start rounded-[2px] px-2.5 py-2 text-left transition-colors ${
+                  isSelected
+                    ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                    : "text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]"
+                }`}
               >
-                <div className="flex w-full items-center justify-between gap-2 text-xs font-bold">
+                <div className="flex w-full items-center justify-between gap-2 text-xs font-medium">
                   <span>{p.label}</span>
                   {isSelected && <Check className="h-3.5 w-3.5 shrink-0" />}
                 </div>
-                <span className="mt-0.5 text-[11px] leading-snug text-[#52555E]">
+                <span className="mt-0.5 text-[13px] leading-snug text-[var(--text-secondary)]">
                   {p.tagline}
                 </span>
               </button>
@@ -465,68 +496,61 @@ export function MentorChatPane({
   };
 
   const activeDoubtBanner = showActiveDoubtBanner ? (
-    <div className="rounded-2xl border border-[#C7D7FE] border-b-2 border-b-[#93C5FD] bg-[#EEF3FE] p-4 text-xs text-[#141518]">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-wider text-[#1D4ED8]">
-          <MessageSquareText className="h-3.5 w-3.5" />
-          Active Doubt Focus
-        </div>
+    <div className="rounded-[2px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-4 text-xs text-[var(--fg-primary)]">
+      <div className="flex items-center gap-2 text-xs font-medium text-[var(--accent)]">
+        <MessageSquareText className="h-3.5 w-3.5" />
+        Active Doubt Focus
       </div>
-      <p className="mt-1.5 text-sm font-semibold leading-snug text-[#141518]">
+      <p className="mt-1.5 text-sm font-medium leading-snug">
         {doubtSummary}
       </p>
       {doubtError && (
-        <p className="mt-1.5 text-xs font-medium text-[#BE123C]">
+        <p className="mt-1.5 text-xs font-medium text-[var(--danger)]">
           {doubtError}
         </p>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
+        <Button
+          size="sm"
+          variant="secondary"
           disabled={isStreamingChat}
           onClick={() =>
             void handleSend(
               `Please explain and help me resolve this conceptual doubt step by step: "${doubtSummary}"`,
             )
           }
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border-b-2 border-[#1E40AF] bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white transition-all hover:bg-[#1E40AF] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50"
+          iconLeft={<Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />}
         >
-          <Sparkles className="h-3.5 w-3.5" />
-          Explain &amp; Clear Doubt
-        </button>
-        <button
-          type="button"
-          disabled={isResolvingDoubt}
+          Explain &amp; Clear
+        </Button>
+        <Button
+          size="sm"
+          variant="primary"
+          loading={isResolvingDoubt}
           onClick={() => void handleResolveDoubt()}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border-b-2 border-[#0E5A2B] bg-[#15803D] px-3 py-1.5 text-xs font-semibold text-white transition-all hover:bg-[#116932] active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-50"
+          iconLeft={<Check className="h-3.5 w-3.5" />}
         >
-          {isResolvingDoubt ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Check className="h-3.5 w-3.5" />
-          )}
-          Mark Resolved ✓
-        </button>
+          Mark Resolved
+        </Button>
       </div>
     </div>
   ) : null;
 
-  // Collapsed Coach Rail in Practice Mode
   if (stage === "practice" && isCollapsed) {
     return (
-      <section className="flex h-full w-full flex-col items-center border-l border-[#E2DFD7] bg-white py-3">
+      <section className="flex h-full w-full flex-col items-center border-l border-[var(--border)] bg-[var(--bg-surface)] py-3">
         <button
           type="button"
           onClick={onToggleCollapse}
           title="Expand Socratic AI Coach"
-          className="flex cursor-pointer flex-col items-center gap-3 rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] p-1.5 text-[#15803D] transition-colors hover:bg-[#ECFDF3]"
+          className="flex cursor-pointer flex-col items-center gap-3 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-1.5 text-[var(--accent)] transition-colors hover:border-[var(--accent)]"
         >
           <ChevronsLeft className="h-4 w-4" />
           <span
-            className="font-mono text-[11px] font-bold uppercase tracking-widest"
+            className="text-xs font-medium"
             style={{ writingMode: "vertical-rl" }}
           >
-            Coach Mode
+            Coach
           </span>
         </button>
       </section>
@@ -537,20 +561,17 @@ export function MentorChatPane({
     (m) => m.mode === "teach" && !m.isNotice,
   );
 
-  // STAGE 1: LEARN MODE — Adaptive AI Mentor + Inline Collapsible Memory Trace
+  // STAGE 1: LEARN MODE
   if (stage === "learn") {
     return (
-      <section className="flex h-full flex-col overflow-hidden bg-[#F7F6F2]">
-        {/* Panel Header Bar (Single canonical Memory Trace toggle) */}
-        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#E2DFD7] bg-white px-5">
-          <div className="flex items-center gap-2.5">
-            <Bot className="h-4 w-4 text-[#1D4ED8]" />
-            <span className="text-xs font-bold text-[#141518]">
-              Adaptive AI Mentor
+      <section className="flex h-full flex-col overflow-hidden bg-[var(--bg-canvas)]">
+        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-surface)] px-4">
+          <div className="flex items-center gap-2">
+            <Bot className="h-4 w-4 text-[var(--accent)]" />
+            <span className="text-xs font-medium text-[var(--fg-primary)]">
+              Adaptive Mentor
             </span>
-            <span className="rounded-full border border-[#C7D7FE] bg-[#EEF3FE] px-2.5 py-0.5 text-xs font-semibold text-[#1D4ED8]">
-              Teach Mode
-            </span>
+            <Chip tone="accent">Teach</Chip>
             {personaSelectorPill}
           </div>
 
@@ -564,10 +585,11 @@ export function MentorChatPane({
                   : "Auto-Speak Off (click to enable)"
               }
               aria-label="Toggle Mentor auto-speak"
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition-colors ${isVoiceAutoSpeak
-                ? "border-[#C7D7FE] bg-[#EEF3FE] text-[#1D4ED8]"
-                : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E]"
-                }`}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2 py-1.5 text-xs transition-colors ${
+                isVoiceAutoSpeak
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "border-[var(--border)] bg-[var(--bg-surface-2)] text-[var(--fg-secondary)]"
+              }`}
             >
               {isVoiceAutoSpeak ? (
                 <Volume2 className="h-3.5 w-3.5" />
@@ -578,21 +600,21 @@ export function MentorChatPane({
 
             {(speechStatus === "fetching_script" ||
               speechStatus === "synthesizing") && (
-                <span className="inline-flex items-center gap-1 rounded-lg border border-[#C7D7FE] bg-[#EEF3FE] px-2 py-1.5 font-mono text-[11px] font-semibold text-[#1D4ED8]">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  {speechStatus === "fetching_script"
-                    ? "Preparing script..."
-                    : "Buffering voice..."}
-                </span>
-              )}
+              <Chip tone="accent">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                {speechStatus === "fetching_script"
+                  ? "Scripting..."
+                  : "Buffering..."}
+              </Chip>
+            )}
             {speechStatus === "autoplay_blocked" && (
               <button
                 type="button"
                 onClick={resumeBlockedPlayback}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#F59E0B] bg-[#FEF3C7] px-2.5 py-1.5 text-xs font-bold text-[#92400E] hover:bg-[#FDE68A]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent)]"
               >
                 <Play className="h-3 w-3 fill-current" />
-                Click to Play Mentor Voice
+                Play Voice
               </button>
             )}
             {speechStatus === "speaking" && (
@@ -600,7 +622,7 @@ export function MentorChatPane({
                 type="button"
                 onClick={pauseSpeech}
                 title="Pause Mentor voice"
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#FDE68A] bg-[#FEF7EC] px-2 py-1.5 text-xs font-semibold text-[#B45309] hover:bg-[#FEF3C7]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-2 py-1 text-xs font-medium text-[var(--fg-primary)]"
               >
                 <Pause className="h-3 w-3" />
                 Pause
@@ -611,7 +633,7 @@ export function MentorChatPane({
                 type="button"
                 onClick={resumeSpeech}
                 title="Resume Mentor voice"
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-1.5 text-xs font-semibold text-[#15803D] hover:bg-[#DCFCE7]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--accent)] bg-[var(--accent-soft)] px-2 py-1 text-xs font-medium text-[var(--accent)]"
               >
                 <Play className="h-3 w-3" />
                 Resume
@@ -622,52 +644,62 @@ export function MentorChatPane({
                 type="button"
                 onClick={stopSpeech}
                 title="Stop Mentor voice"
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-2 py-1.5 text-xs font-semibold text-[#BE123C] hover:bg-[#FFE4E6]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--danger-border)] bg-[var(--danger-soft)] px-2 py-1 text-xs font-medium text-[var(--danger)]"
               >
                 <Square className="h-2.5 w-2.5 fill-current" />
                 Stop
               </button>
             )}
             {speechStatus === "error" && speechError && (
-              <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-2 py-1 text-[11px] font-medium text-[#BE123C]">
+              <div className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--danger-border)] bg-[var(--danger-soft)] px-2 py-1 text-xs text-[var(--danger)]">
                 <AlertCircle className="h-3 w-3 shrink-0" />
-                <span className="max-w-[180px] truncate" title={speechError.message}>
+                <span className="max-w-[140px] truncate" title={speechError.message}>
                   {speechError.message}
                 </span>
                 {pendingReplayScript && (
                   <button
                     type="button"
                     onClick={retrySpeech}
-                    className="inline-flex cursor-pointer items-center gap-0.5 rounded bg-[#BE123C] px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-[#9F1239]"
+                    className="inline-flex cursor-pointer items-center gap-0.5 rounded-[2px] bg-[var(--danger)] px-1.5 py-0.5 text-xs font-medium text-[var(--bg-canvas)]"
                   >
                     <RotateCcw className="h-2.5 w-2.5" />
-                    Retry Voice
+                    Retry
                   </button>
                 )}
                 <button
                   type="button"
                   aria-label="Dismiss voice error"
                   onClick={dismissSpeechError}
-                  className="cursor-pointer rounded p-0.5 text-[#BE123C] hover:bg-[#FFE4E6]"
+                  className="cursor-pointer p-0.5"
                 >
                   <X className="h-3 w-3" />
                 </button>
               </div>
             )}
 
+            {conceptData && (
+              <button
+                type="button"
+                onClick={() => setBriefModalOpen(true)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--border-strong)]"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">Brief</span>
+              </button>
+            )}
+
             <button
               type="button"
               aria-expanded={isTraceOpen}
               onClick={toggleTrace}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all ${isTraceOpen
-                ? "border-[#1D4ED8] bg-[#1D4ED8] text-white"
-                : "border-[#C7D7FE] bg-[#EEF3FE] text-[#1D4ED8] hover:bg-[#E0EAFF]"
-                }`}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                isTraceOpen
+                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
+                  : "border-[var(--border-strong)] bg-[var(--bg-surface-2)] text-[var(--fg-primary)] hover:border-[var(--accent)]"
+              }`}
             >
               <Cpu className="h-3.5 w-3.5" />
-              <span className="hidden xl:inline">
-                {isTraceOpen ? "Hide Trace" : "Memory Trace"}
-              </span>
+              <span className="hidden xl:inline">Memory Trace</span>
             </button>
 
             <button
@@ -675,106 +707,105 @@ export function MentorChatPane({
               onClick={() => setMentorMinimized(true)}
               title="Minimize Mentor to Floating Orb (keeps voice active)"
               aria-label="Minimize Mentor to Orb"
-              className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] p-1.5 text-[#52555E] transition-colors hover:border-[#C7D7FE] hover:bg-[#EEF3FE] hover:text-[#1D4ED8]"
+              className="inline-flex cursor-pointer items-center justify-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-1.5 text-[var(--fg-secondary)] transition-colors hover:text-[var(--fg-primary)]"
             >
               <Minimize2 className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Inline Collapsible Memory Trace Panel (Never covers lesson prose) */}
-        <AnimatePresence initial={false}>
-          {isTraceOpen && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="shrink-0 overflow-hidden border-b border-[#C7D7FE] bg-[#EEF3FE]/50"
-            >
-              <div className="px-5 py-4">
-                <div className="mb-2.5 flex items-center justify-between">
-                  <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#1D4ED8]">
-                    Live Execution Memory Trace
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setTraceOpen(false)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1 text-xs font-semibold text-[#141518] transition-colors hover:bg-[#F1EFEA]"
-                  >
-                    Close
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <ConceptVisualizer
-                  conceptType={conceptData?.concept_type ?? "foundational_logic"}
-                  slug={conceptData?.slug}
-                />
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <Modal
+          open={isTraceOpen}
+          onClose={() => setTraceOpen(false)}
+          title="Live Execution Memory Trace"
+          subtitle={conceptData?.title}
+          maxWidthClass="max-w-4xl"
+        >
+          <ConceptVisualizer
+            conceptType={conceptData?.concept_type ?? "foundational_logic"}
+            slug={conceptData?.slug}
+          />
+        </Modal>
 
-        {/* Scrollable Adaptive AI Mentor Feed */}
+        <Modal
+          open={briefModalOpen && Boolean(conceptData)}
+          onClose={() => setBriefModalOpen(false)}
+          title={conceptData?.title ?? "Chapter Brief"}
+          subtitle={
+            conceptData
+              ? `${CONCEPT_TYPE_LABELS[conceptData.concept_type] ?? conceptData.concept_type} · Tier ${conceptData.difficulty_tier}`
+              : undefined
+          }
+          maxWidthClass="max-w-2xl"
+        >
+          {conceptData && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <Chip tone="neutral">
+                  {CONCEPT_TYPE_LABELS[conceptData.concept_type] ??
+                    conceptData.concept_type}
+                </Chip>
+                <Chip tone="neutral">Tier {conceptData.difficulty_tier}</Chip>
+                {isColdStart && <Chip tone="accent">Fresh Chapter</Chip>}
+              </div>
+              <p className="text-sm leading-relaxed text-[var(--fg-secondary)]">
+                {conceptData.overview_md || conceptData.description}
+              </p>
+            </div>
+          )}
+        </Modal>
+
         <div
           ref={scrollRef}
           aria-live="polite"
-          className="flex-1 overflow-y-auto px-6 py-6"
+          className="flex-1 overflow-y-auto px-5 py-6"
         >
           <div className="mx-auto max-w-[64ch] space-y-5">
             {activeDoubtBanner}
-            {conceptData && (
-              <div className="rounded-2xl border border-[#E2DFD7] border-b-2 border-b-[#D4CFC4] bg-white p-6">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center rounded-full border border-[#E2DFD7] bg-[#F1EFEA] px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#52555E]">
-                    {CONCEPT_TYPE_LABELS[conceptData.concept_type] ??
-                      conceptData.concept_type}
-                  </span>
-                  <span className="inline-flex items-center rounded-full border border-[#E2DFD7] bg-[#F7F6F2] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#52555E]">
-                    Tier {conceptData.difficulty_tier}
-                  </span>
-                  {isColdStart && (
-                    <span className="inline-flex items-center rounded-full border border-[#C7D7FE] bg-[#EEF3FE] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#1D4ED8]">
-                      Fresh Chapter · Cold Start
-                    </span>
-                  )}
+            {conceptData && !hasTeachMessages && !isStreamingChat && (
+              <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-6">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-base font-medium tracking-[-0.02em] text-[var(--fg-primary)]">
+                    {conceptData.title}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setBriefModalOpen(true)}
+                    className="cursor-pointer text-xs font-medium text-[var(--fg-secondary)] underline-offset-4 hover:text-[var(--fg-primary)] hover:underline"
+                  >
+                    Read Brief →
+                  </button>
                 </div>
-
-                <h2 className="mt-3 text-lg font-extrabold tracking-tight text-[#141518]">
-                  Chapter Brief
-                </h2>
-                <p className="mt-2 text-[14.5px] leading-[1.65] text-[#27272A]">
+                <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-[var(--fg-secondary)]">
                   {conceptData.overview_md || conceptData.description}
                 </p>
 
-                {!hasTeachMessages && !isStreamingChat && (
-                  <div className="mt-5 border-t border-[#E2DFD7] pt-5">
-                    <button
-                      type="button"
-                      disabled={isStreamingChat}
-                      onClick={() =>
-                        void handleSend("Teach me this topic step by step")
-                      }
-                      className="inline-flex cursor-pointer items-center gap-2 rounded-lg border-b-2 border-[#A8321B] bg-[#E04F33] px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#C94126]"
-                    >
-                      <Sparkles className="h-4 w-4" />
-                      Teach me this topic step by step
-                    </button>
+                <div className="mt-5 border-t border-[var(--border)] pt-5">
+                  <Button
+                    variant="primary"
+                    size="md"
+                    disabled={isStreamingChat}
+                    onClick={() =>
+                      void handleSend("Teach me this topic step by step")
+                    }
+                    iconLeft={<Sparkles className="h-4 w-4" />}
+                  >
+                    Teach me this topic step by step
+                  </Button>
 
-                    <div className="mt-3.5 flex flex-wrap gap-2">
-                      {TEACH_QUICK_PROMPTS.map((q) => (
-                        <button
-                          key={q}
-                          type="button"
-                          onClick={() => void handleSend(q)}
-                          className="cursor-pointer rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-1.5 text-xs font-semibold text-[#141518] transition-colors hover:border-[#C7D7FE] hover:bg-[#EEF3FE] hover:text-[#1D4ED8]"
-                        >
-                          {q}
-                        </button>
-                      ))}
-                    </div>
+                  <div className="mt-3.5 flex flex-wrap gap-2">
+                    {TEACH_QUICK_PROMPTS.map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => void handleSend(q)}
+                        className="cursor-pointer rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-3 py-1.5 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--border-strong)]"
+                      >
+                        {q}
+                      </button>
+                    ))}
                   </div>
-                )}
+                </div>
               </div>
             )}
 
@@ -783,7 +814,7 @@ export function MentorChatPane({
                 return (
                   <div
                     key={msg.id}
-                    className="rounded-lg border border-[#E2DFD7] bg-[#F1EFEA] px-3.5 py-2 text-center text-xs text-[#52555E]"
+                    className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-3.5 py-2 text-center text-xs text-[var(--fg-secondary)]"
                   >
                     {msg.content}
                   </div>
@@ -793,7 +824,7 @@ export function MentorChatPane({
               if (msg.role === "user") {
                 return (
                   <div key={msg.id} className="flex justify-end">
-                    <div className="max-w-[82%] rounded-xl border border-[#C7D7FE] bg-[#EEF3FE] px-4 py-2.5 text-[14px] font-medium text-[#141518]">
+                    <div className="max-w-[82%] rounded-[2px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-2.5 text-sm font-medium text-[var(--fg-primary)]">
                       {msg.content}
                     </div>
                   </div>
@@ -808,22 +839,23 @@ export function MentorChatPane({
                 activeSpeechMessageId === msg.id && speechStatus !== "idle";
               const speechScript = speechScriptsByMessageId[msg.id];
               const isScriptOpen = Boolean(openScriptIds[msg.id]);
+
               return (
                 <article
                   key={msg.id}
-                  className="rounded-2xl border border-[#E2DFD7] bg-white p-6 shadow-[0_1px_2px_rgba(20,21,24,0.03)]"
+                  className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-5 sm:p-6"
                 >
-                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <div className="mb-3 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       {msg.persona_used && PERSONA_META[msg.persona_used] && (
-                        <span className="rounded-full border border-[#C7D7FE] bg-[#EEF3FE] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#1D4ED8]">
+                        <Chip tone="accent">
                           {PERSONA_META[msg.persona_used].label}
-                        </span>
+                        </Chip>
                       )}
                       {strategyLabel && (
-                        <span className="rounded-full border border-[#E2DFD7] bg-[#F7F6F2] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#52555E]">
+                        <Chip tone="neutral">
                           {strategyLabel}
-                        </span>
+                        </Chip>
                       )}
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -836,11 +868,11 @@ export function MentorChatPane({
                               [msg.id]: !prev[msg.id],
                             }))
                           }
-                          title="Inspect generated TTS speech_script"
-                          className={`inline-flex cursor-pointer items-center rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${isScriptOpen
-                            ? "border-[#1D4ED8] bg-[#EEF3FE] text-[#1D4ED8]"
-                            : "border-[#E2DFD7] bg-[#F7F6F2] text-[#717580] hover:border-[#C7D7FE] hover:text-[#1D4ED8]"
-                            }`}
+                          className={`inline-flex cursor-pointer items-center rounded-[2px] border px-2 py-0.5 text-xs font-medium transition-colors ${
+                            isScriptOpen
+                              ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                              : "border-[var(--border)] bg-[var(--bg-surface-2)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                          }`}
                         >
                           Script
                         </button>
@@ -852,10 +884,11 @@ export function MentorChatPane({
                             ? stopSpeech()
                             : speakMessage(msg.id, msg.content)
                         }
-                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${isThisSpeaking
-                          ? "border-[#1D4ED8] bg-[#EEF3FE] text-[#1D4ED8]"
-                          : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E] hover:border-[#C7D7FE] hover:text-[#1D4ED8]"
-                          }`}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2.5 py-0.5 text-xs font-medium transition-colors ${
+                          isThisSpeaking
+                            ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                            : "border-[var(--border)] bg-[var(--bg-surface-2)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                        }`}
                       >
                         {isThisSpeaking ? (
                           <>
@@ -871,14 +904,16 @@ export function MentorChatPane({
                       </button>
                     </div>
                   </div>
+
                   {isScriptOpen && speechScript && (
-                    <div className="mb-3 rounded-lg border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2 font-mono text-[11px] leading-relaxed text-[#52555E]">
-                      <div className="mb-1 text-[9px] font-bold uppercase tracking-wider text-[#717580]">
-                        Speech Script (Debug)
+                    <div className="mb-3 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-3 py-2 text-sm leading-relaxed text-[var(--fg-secondary)]">
+                      <div className="mb-1 text-xs font-medium text-[var(--fg-primary)]">
+                        Speech Script
                       </div>
                       <p className="whitespace-pre-wrap">{speechScript}</p>
                     </div>
                   )}
+
                   {msg.lessonPlan ? (
                     <LessonBeatDeck
                       message={msg}
@@ -888,17 +923,22 @@ export function MentorChatPane({
                   ) : (
                     renderRichMessage(msg.content, loadExampleIntoEditor)
                   )}
+
                   {msg.leak_guard_triggered && (
-                    <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#FDE68A] bg-[#FEF7EC] px-2.5 py-1 font-mono text-[10px] font-bold text-[#B45309]">
-                      <ShieldCheck className="h-3 w-3" />
-                      Solution Guardrail Active — Guided Scaffolding Enforced
+                    <div className="mt-3">
+                      <Chip tone="accent">
+                        <ShieldCheck className="h-3 w-3" />
+                        Solution Guardrail Active
+                      </Chip>
                     </div>
                   )}
+
                   {!isStreamingChat &&
                     msg.id === latestAssistantMsgId &&
                     speechDirectionByMessageId[msg.id]?.await_student_response &&
-                    (speechDirectionByMessageId[msg.id]?.suggested_replies?.length ?? 0) > 0 && (
-                      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#ECE9E2] pt-3">
+                    (speechDirectionByMessageId[msg.id]?.suggested_replies
+                      ?.length ?? 0) > 0 && (
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-3">
                         {speechDirectionByMessageId[msg.id].suggested_replies
                           .slice(0, 3)
                           .map((reply) => (
@@ -906,7 +946,7 @@ export function MentorChatPane({
                               key={reply}
                               type="button"
                               onClick={() => void handleSend(reply)}
-                              className="cursor-pointer rounded-full border border-[#C7D7FE] bg-[#F7FAFF] px-3 py-1 text-[11px] font-semibold text-[#1D4ED8] transition-colors hover:border-[#1D4ED8] hover:bg-[#EEF3FE]"
+                              className="cursor-pointer rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-3 py-1 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
                             >
                               {reply}
                             </button>
@@ -918,12 +958,12 @@ export function MentorChatPane({
             })}
 
             {isStreamingChat && (
-              <article className="rounded-2xl border border-[#E2DFD7] bg-white p-6 shadow-[0_1px_2px_rgba(20,21,24,0.03)]">
+              <article className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-6">
                 {streamingBuffer ? (
                   renderRichMessage(streamingBuffer, loadExampleIntoEditor)
                 ) : (
-                  <div className="flex items-center gap-2 text-xs font-medium text-[#52555E]">
-                    <Loader2 className="h-4 w-4 animate-spin text-[#1D4ED8]" />
+                  <div className="flex items-center gap-2 text-xs font-medium text-[var(--fg-secondary)]">
+                    <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
                     Preparing personalized lesson...
                   </div>
                 )}
@@ -932,9 +972,8 @@ export function MentorChatPane({
           </div>
         </div>
 
-        {/* Sticky Bottom Composer */}
-        <div className="shrink-0 border-t border-[#E2DFD7] bg-white px-6 py-3.5">
-          <div className="mx-auto flex max-w-[64ch] flex-wrap items-center gap-2">
+        <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg-surface)] px-5 py-3">
+          <div className="mx-auto flex max-w-[64ch] items-center gap-2">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -947,20 +986,18 @@ export function MentorChatPane({
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Ask a conceptual question or answer the check-in..."
-                className="flex-1 rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-4 py-2.5 text-sm text-[#141518] placeholder:text-[#5C5F69] focus:border-[#1D4ED8] focus:outline-none"
+                className="h-10 flex-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
               />
-              <button
+              <Button
                 type="submit"
+                variant="primary"
+                size="md"
+                loading={isStreamingChat}
                 disabled={isStreamingChat || !input.trim()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-b-2 border-[#1E40AF] bg-[#1D4ED8] px-4 py-2.5 text-xs font-semibold text-white transition-all hover:bg-[#1E40AF] active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-50"
+                iconLeft={<Send className="h-3.5 w-3.5" />}
               >
-                {isStreamingChat ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Send className="h-3.5 w-3.5" />
-                )}
                 Send
-              </button>
+              </Button>
             </form>
           </div>
         </div>
@@ -968,14 +1005,12 @@ export function MentorChatPane({
     );
   }
 
-  // STAGE 2: PRACTICE MODE — Socratic AI Coach
+  // STAGE 2: PRACTICE MODE — Socratic AI Coach + Hint Ladder
   return (
-    <section className="flex h-full flex-col overflow-hidden border-l border-[#E2DFD7] bg-white">
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#E2DFD7] px-3.5">
+    <section className="flex h-full flex-col overflow-hidden bg-[var(--bg-surface)]">
+      <div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--border)] px-3.5">
         <div className="flex items-center gap-1.5">
-          <span className="rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
-            Coach
-          </span>
+          <Chip tone="accent">Coach</Chip>
           {personaSelectorPill}
         </div>
 
@@ -985,10 +1020,11 @@ export function MentorChatPane({
             onClick={() => setVoiceAutoSpeak(!isVoiceAutoSpeak)}
             title={isVoiceAutoSpeak ? "Auto-Speak On" : "Auto-Speak Off"}
             aria-label="Toggle Coach auto-speak"
-            className={`cursor-pointer rounded-md border p-1 transition-colors ${isVoiceAutoSpeak
-              ? "border-[#BBF7D0] bg-[#ECFDF3] text-[#15803D]"
-              : "border-[#E2DFD7] bg-[#F7F6F2] text-[#52555E]"
-              }`}
+            className={`cursor-pointer rounded-[2px] border p-1 transition-colors ${
+              isVoiceAutoSpeak
+                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                : "border-[var(--border)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]"
+            }`}
           >
             {isVoiceAutoSpeak ? (
               <Volume2 className="h-3.5 w-3.5" />
@@ -996,29 +1032,21 @@ export function MentorChatPane({
               <VolumeX className="h-3.5 w-3.5" />
             )}
           </button>
+
           {(speechStatus === "fetching_script" ||
             speechStatus === "synthesizing") && (
-              <span
-                title={
-                  speechStatus === "fetching_script"
-                    ? "Preparing script..."
-                    : "Buffering voice..."
-                }
-                className="inline-flex items-center gap-1 rounded-md border border-[#C7D7FE] bg-[#EEF3FE] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#1D4ED8]"
-              >
-                <Loader2 className="h-3 w-3 animate-spin" />
-                {speechStatus === "fetching_script" ? "Script..." : "Buffering..."}
-              </span>
-            )}
+            <Chip tone="accent">
+              <Loader2 className="h-3 w-3 animate-spin" />
+            </Chip>
+          )}
           {speechStatus === "autoplay_blocked" && (
             <button
               type="button"
               onClick={resumeBlockedPlayback}
-              title="Click to Play Mentor Voice"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#F59E0B] bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-medium text-[var(--accent)]"
             >
               <Play className="h-3 w-3 fill-current" />
-              Play Voice
+              Play
             </button>
           )}
           {speechStatus === "speaking" && (
@@ -1026,7 +1054,7 @@ export function MentorChatPane({
               type="button"
               onClick={pauseSpeech}
               title="Pause voice"
-              className="cursor-pointer rounded-md border border-[#FDE68A] bg-[#FEF7EC] p-1 text-[#B45309]"
+              className="cursor-pointer rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] p-1 text-[var(--fg-primary)]"
             >
               <Pause className="h-3.5 w-3.5" />
             </button>
@@ -1036,7 +1064,7 @@ export function MentorChatPane({
               type="button"
               onClick={resumeSpeech}
               title="Resume voice"
-              className="cursor-pointer rounded-md border border-[#BBF7D0] bg-[#ECFDF3] p-1 text-[#15803D]"
+              className="cursor-pointer rounded-[2px] border border-[var(--accent)] bg-[var(--accent-soft)] p-1 text-[var(--accent)]"
             >
               <Play className="h-3.5 w-3.5" />
             </button>
@@ -1046,19 +1074,18 @@ export function MentorChatPane({
               type="button"
               onClick={stopSpeech}
               title="Stop voice"
-              className="cursor-pointer rounded-md border border-[#FECDD3] bg-[#FFF1F2] p-1 text-[#BE123C]"
+              className="cursor-pointer rounded-[2px] border border-[var(--danger-border)] bg-[var(--danger-soft)] p-1 text-[var(--danger)]"
             >
               <Square className="h-3 w-3 fill-current" />
             </button>
           )}
           {speechStatus === "error" && speechError && (
-            <div className="inline-flex items-center gap-1 rounded-md border border-[#FECDD3] bg-[#FFF1F2] px-1.5 py-0.5 text-[10px] font-semibold text-[#BE123C]">
+            <div className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--danger-border)] bg-[var(--danger-soft)] px-1.5 py-0.5 text-xs text-[var(--danger)]">
               <AlertCircle className="h-3 w-3 shrink-0" />
               {pendingReplayScript && (
                 <button
                   type="button"
                   onClick={retrySpeech}
-                  title={speechError.message}
                   className="cursor-pointer underline"
                 >
                   Retry
@@ -1074,12 +1101,13 @@ export function MentorChatPane({
               </button>
             </div>
           )}
+
           <button
             type="button"
             onClick={() => setMentorMinimized(true)}
             title="Minimize Coach to Floating Orb"
             aria-label="Minimize Coach to Orb"
-            className="cursor-pointer rounded-md border border-[#E2DFD7] bg-[#F7F6F2] p-1 text-[#52555E] transition-colors hover:bg-[#EEF3FE] hover:text-[#1D4ED8]"
+            className="cursor-pointer rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <Minimize2 className="h-3.5 w-3.5" />
           </button>
@@ -1088,7 +1116,7 @@ export function MentorChatPane({
               type="button"
               onClick={onToggleCollapse}
               title="Collapse Coach panel"
-              className="cursor-pointer rounded-md border border-[#E2DFD7] bg-[#F7F6F2] p-1 text-[#52555E] transition-colors hover:bg-[#F1EFEA] hover:text-[#141518]"
+              className="cursor-pointer rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               <ChevronsRight className="h-4 w-4" />
             </button>
@@ -1096,18 +1124,46 @@ export function MentorChatPane({
         </div>
       </div>
 
-      <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2">
-        {COACH_QUICK_PROMPTS.map((q) => (
-          <button
-            key={q}
-            type="button"
-            disabled={isStreamingChat}
-            onClick={() => void handleSend(q)}
-            className="cursor-pointer rounded-lg border border-[#E2DFD7] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#141518] transition-colors hover:border-[#BBF7D0] hover:bg-[#ECFDF3] hover:text-[#15803D] disabled:opacity-50"
-          >
-            {q}
-          </button>
-        ))}
+      {/* Hint Ladder */}
+      <div className="shrink-0 border-b border-[var(--border)] bg-[var(--bg-canvas)]/45 px-3 py-3">
+        <div className="mb-2 flex items-center justify-between text-xs font-medium text-[var(--fg-secondary)]">
+          <span className="inline-flex items-center gap-1">
+            <Lightbulb className="h-3.5 w-3.5 text-[var(--accent)]" />
+            Hint Ladder
+          </span>
+          <span className="tabular-nums">{hintStep}/3</span>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          {HINT_LADDER.map((step) => {
+            const reached = hintStep >= step.level;
+            return (
+              <button
+                key={step.level}
+                type="button"
+                disabled={isStreamingChat}
+                onClick={() => {
+                  setHintStep((prev) => Math.max(prev, step.level));
+                  void handleSend(step.prompt);
+                }}
+                title={step.label}
+                className="group flex flex-1 cursor-pointer flex-col items-center gap-1 disabled:opacity-50"
+              >
+                <span
+                  className={`flex h-7 w-full items-center justify-center rounded-[2px] border text-xs font-medium tabular-nums transition-colors ${
+                    reached
+                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
+                      : "border-[var(--border-strong)] bg-[var(--bg-surface-2)] text-[var(--fg-secondary)] group-hover:border-[var(--accent)] group-hover:text-[var(--accent)]"
+                  }`}
+                >
+                  0{step.level}
+                </span>
+                <span className="truncate text-xs text-[var(--fg-secondary)] group-hover:text-[var(--fg-primary)]">
+                  {step.label.replace(/^\d+\.\s*/, "")}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div
@@ -1117,9 +1173,9 @@ export function MentorChatPane({
       >
         {activeDoubtBanner}
         {messages.length === 0 && !isStreamingChat && (
-          <div className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] p-3.5 text-xs leading-relaxed text-[#52555E]">
-            Coach Mode is active. Run your code or ask for a Socratic hint — I
-            will guide your debugging without spoiling the solution.
+          <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-3.5 text-sm leading-relaxed text-[var(--fg-secondary)]">
+            Coach Mode is active. Run your code or step through the Hint Ladder
+            above — I will guide your debugging without spoiling the solution.
           </div>
         )}
 
@@ -1128,7 +1184,7 @@ export function MentorChatPane({
             return (
               <div
                 key={msg.id}
-                className="rounded-lg border border-[#E2DFD7] bg-[#F1EFEA] px-3 py-1.5 text-center text-[11px] text-[#52555E]"
+                className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-3 py-1.5 text-center text-xs text-[var(--fg-secondary)]"
               >
                 {msg.content}
               </div>
@@ -1138,7 +1194,7 @@ export function MentorChatPane({
           if (msg.role === "user") {
             return (
               <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[88%] rounded-xl border border-[#BBF7D0] bg-[#ECFDF3] px-3 py-2 text-xs font-medium text-[#141518]">
+                <div className="max-w-[88%] rounded-[2px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-sm font-medium text-[var(--fg-primary)]">
                   {msg.content}
                 </div>
               </div>
@@ -1153,22 +1209,23 @@ export function MentorChatPane({
             activeSpeechMessageId === msg.id && speechStatus !== "idle";
           const speechScript = speechScriptsByMessageId[msg.id];
           const isScriptOpen = Boolean(openScriptIds[msg.id]);
+
           return (
             <div
               key={msg.id}
-              className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] p-3.5 text-xs"
+              className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-3.5 text-sm"
             >
               <div className="mb-2 flex items-center justify-between gap-1.5">
                 <div className="flex flex-wrap items-center gap-1">
                   {msg.persona_used && PERSONA_META[msg.persona_used] && (
-                    <span className="rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#15803D]">
+                    <Chip tone="accent">
                       {PERSONA_META[msg.persona_used].label}
-                    </span>
+                    </Chip>
                   )}
                   {strategyLabel && (
-                    <span className="rounded-full border border-[#E2DFD7] bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-[#52555E]">
+                    <Chip tone="neutral">
                       {strategyLabel}
-                    </span>
+                    </Chip>
                   )}
                 </div>
                 <div className="flex items-center gap-1">
@@ -1181,11 +1238,11 @@ export function MentorChatPane({
                           [msg.id]: !prev[msg.id],
                         }))
                       }
-                      title="Inspect generated TTS speech_script"
-                      className={`inline-flex cursor-pointer items-center rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${isScriptOpen
-                        ? "border-[#15803D] bg-[#ECFDF3] text-[#15803D]"
-                        : "border-[#E2DFD7] bg-white text-[#717580] hover:border-[#BBF7D0] hover:text-[#15803D]"
-                        }`}
+                      className={`cursor-pointer rounded-[2px] border px-2 py-0.5 text-xs font-medium ${
+                        isScriptOpen
+                          ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                          : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--fg-secondary)]"
+                      }`}
                     >
                       Script
                     </button>
@@ -1197,10 +1254,11 @@ export function MentorChatPane({
                         ? stopSpeech()
                         : speakMessage(msg.id, msg.content)
                     }
-                    className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${isThisSpeaking
-                      ? "border-[#15803D] bg-[#ECFDF3] text-[#15803D]"
-                      : "border-[#E2DFD7] bg-white text-[#52555E] hover:border-[#BBF7D0] hover:text-[#15803D]"
-                      }`}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2 py-0.5 text-xs font-medium ${
+                      isThisSpeaking
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                        : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--fg-secondary)]"
+                    }`}
                   >
                     {isThisSpeaking ? (
                       <>
@@ -1216,26 +1274,30 @@ export function MentorChatPane({
                   </button>
                 </div>
               </div>
+
               {isScriptOpen && speechScript && (
-                <div className="mb-2.5 rounded-lg border border-[#E2DFD7] bg-white px-2.5 py-2 font-mono text-[10px] leading-relaxed text-[#52555E]">
-                  <div className="mb-1 text-[9px] font-bold uppercase tracking-wider text-[#717580]">
-                    Speech Script (Debug)
-                  </div>
+                <div className="mb-2.5 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs leading-relaxed text-[var(--fg-secondary)]">
                   <p className="whitespace-pre-wrap">{speechScript}</p>
                 </div>
               )}
+
               {renderRichMessage(msg.content, loadExampleIntoEditor)}
+
               {msg.leak_guard_triggered && (
-                <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-[#C7D7FE] bg-[#EEF3FE] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#1D4ED8]">
-                  <ShieldCheck className="h-3 w-3" />
-                  Solution Guardrail Active — Guided Scaffolding Enforced
+                <div className="mt-2.5">
+                  <Chip tone="accent">
+                    <ShieldCheck className="h-3 w-3" />
+                    Guardrail Active
+                  </Chip>
                 </div>
               )}
+
               {!isStreamingChat &&
                 msg.id === latestAssistantMsgId &&
                 speechDirectionByMessageId[msg.id]?.await_student_response &&
-                (speechDirectionByMessageId[msg.id]?.suggested_replies?.length ?? 0) > 0 && (
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#E2DFD7] pt-2.5">
+                (speechDirectionByMessageId[msg.id]?.suggested_replies
+                  ?.length ?? 0) > 0 && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-2.5">
                     {speechDirectionByMessageId[msg.id].suggested_replies
                       .slice(0, 3)
                       .map((reply) => (
@@ -1243,7 +1305,7 @@ export function MentorChatPane({
                           key={reply}
                           type="button"
                           onClick={() => void handleSend(reply)}
-                          className="cursor-pointer rounded-full border border-[#BBF7D0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#15803D] transition-colors hover:border-[#15803D] hover:bg-[#ECFDF3]"
+                          className="cursor-pointer rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--fg-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
                         >
                           {reply}
                         </button>
@@ -1255,12 +1317,12 @@ export function MentorChatPane({
         })}
 
         {isStreamingChat && (
-          <div className="rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] p-3.5 text-xs">
+          <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-3.5 text-xs">
             {streamingBuffer ? (
               renderRichMessage(streamingBuffer, loadExampleIntoEditor)
             ) : (
-              <div className="flex items-center gap-2 text-[#52555E]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#15803D]" />
+              <div className="flex items-center gap-2 text-xs font-medium text-[var(--fg-secondary)]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
                 Thinking...
               </div>
             )}
@@ -1273,7 +1335,7 @@ export function MentorChatPane({
           e.preventDefault();
           void handleSend();
         }}
-        className="shrink-0 border-t border-[#E2DFD7] bg-white p-3"
+        className="shrink-0 border-t border-[var(--border)] bg-[var(--bg-surface)] p-3"
       >
         <div className="flex items-center gap-1.5">
           <input
@@ -1281,20 +1343,17 @@ export function MentorChatPane({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask for a hint..."
-            className="flex-1 rounded-xl border border-[#E2DFD7] bg-[#F7F6F2] px-3 py-2 text-xs text-[#141518] placeholder:text-[#5C5F69] focus:border-[#15803D] focus:outline-none"
+            className="h-9 flex-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
           />
-          <button
+          <Button
             type="submit"
+            variant="primary"
+            size="sm"
+            loading={isStreamingChat}
             disabled={isStreamingChat || !input.trim()}
-            className="inline-flex cursor-pointer items-center justify-center rounded-xl border-b-2 border-[#0E5A2B] bg-[#15803D] px-3 py-2 text-xs font-semibold text-white transition-all hover:bg-[#116932] active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="Send message"
-          >
-            {isStreamingChat ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Send className="h-3.5 w-3.5" />
-            )}
-          </button>
+            iconLeft={<Send className="h-3.5 w-3.5" />}
+          />
         </div>
       </form>
     </section>

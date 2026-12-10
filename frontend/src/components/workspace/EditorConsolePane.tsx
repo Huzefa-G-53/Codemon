@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   Cpu,
+  HardDrive,
   Loader2,
   Lock,
   MessageSquare,
@@ -16,6 +17,9 @@ import {
   XCircle,
 } from "lucide-react";
 import { ConceptVisualizer } from "@/components/ui/ConceptVisualizer";
+import { Button, ProgressBar, StatusPill, type SemanticTone } from "@/components/ui/ds";
+import { ensureCodemonMonacoThemes, getCodemonMonacoTheme } from "@/lib/monacoTheme";
+import { useThemeStore } from "@/store/useThemeStore";
 import { getActiveCodeKey, useWorkspaceStore } from "@/store/useWorkspaceStore";
 import {
   ALL_LANGUAGES,
@@ -33,6 +37,25 @@ const MONACO_LANGUAGE_MAP: Record<Language, string> = {
 };
 
 type ConsoleTab = "results" | "stdin";
+type SandboxUiState =
+  | "idle"
+  | "queued"
+  | "running"
+  | "passed"
+  | "failed"
+  | "timeout";
+
+const SANDBOX_BADGE: Record<
+  SandboxUiState,
+  { label: string; tone: SemanticTone; pulse: boolean }
+> = {
+  idle: { label: "IDLE", tone: "neutral", pulse: false },
+  queued: { label: "QUEUED", tone: "amber", pulse: true },
+  running: { label: "RUNNING", tone: "accent", pulse: true },
+  passed: { label: "PASSED", tone: "green", pulse: false },
+  failed: { label: "FAILED", tone: "red", pulse: false },
+  timeout: { label: "TIMEOUT", tone: "amber", pulse: false },
+};
 
 const ERROR_TAG_LABELS: Record<ErrorTag, string> = {
   syntax_error: "Syntax / Parse Error",
@@ -53,7 +76,9 @@ interface ParsedDiagnostic {
   severity: "error" | "warning";
 }
 
-function parseCodeDiagnostics(sources: Array<string | null | undefined>): ParsedDiagnostic[] {
+function parseCodeDiagnostics(
+  sources: Array<string | null | undefined>,
+): ParsedDiagnostic[] {
   const seen = new Set<string>();
   const out: ParsedDiagnostic[] = [];
   const push = (d: ParsedDiagnostic) => {
@@ -67,11 +92,14 @@ function parseCodeDiagnostics(sources: Array<string | null | undefined>): Parsed
   for (const raw of sources) {
     if (!raw) continue;
     const lines = raw.split(/\r?\n/);
-    const lastNonEmpty = [...lines].reverse().find((l) => l.trim().length > 0)?.trim() ?? "Runtime error";
+    const lastNonEmpty =
+      [...lines].reverse().find((l) => l.trim().length > 0)?.trim() ??
+      "Runtime error";
 
     for (const lineText of lines) {
-      // GCC / G++: main.c:12:5: error: ... or main.cpp:12:5: error: ...
-      const gcc = lineText.match(/[^\s:]+\.(?:c|cpp):(\d+)(?::(\d+))?:\s*(error|warning):\s*(.+)$/i);
+      const gcc = lineText.match(
+        /[^\s:]+\.(?:c|cpp):(\d+)(?::(\d+))?:\s*(error|warning):\s*(.+)$/i,
+      );
       if (gcc) {
         push({
           line: Number(gcc[1]),
@@ -81,8 +109,9 @@ function parseCodeDiagnostics(sources: Array<string | null | undefined>): Parsed
         });
         continue;
       }
-      // javac: Main.java:12: error: ...
-      const javac = lineText.match(/[^\s:]+\.java:(\d+):\s*(error|warning):\s*(.+)$/i);
+      const javac = lineText.match(
+        /[^\s:]+\.java:(\d+):\s*(error|warning):\s*(.+)$/i,
+      );
       if (javac) {
         push({
           line: Number(javac[1]),
@@ -92,18 +121,25 @@ function parseCodeDiagnostics(sources: Array<string | null | undefined>): Parsed
         });
         continue;
       }
-      // ASan / UBSan stack frame: #0 0x... in main ... main.c:18 / main.cpp:18
-      const asan = lineText.match(/#\d+\s+.*[^\s:]+\.(?:c|cpp):(\d+)(?::(\d+))?/);
+      const asan = lineText.match(
+        /#\d+\s+.*[^\s:]+\.(?:c|cpp):(\d+)(?::(\d+))?/,
+      );
       if (asan) {
         push({
           line: Number(asan[1]),
           column: asan[2] ? Number(asan[2]) : 1,
           severity: "error",
-          message: lines.find((l) => /ERROR:\s*(AddressSanitizer|UndefinedBehaviorSanitizer)/i.test(l))?.trim() ?? lastNonEmpty,
+          message:
+            lines
+              .find((l) =>
+                /ERROR:\s*(AddressSanitizer|UndefinedBehaviorSanitizer)/i.test(
+                  l,
+                ),
+              )
+              ?.trim() ?? lastNonEmpty,
         });
         continue;
       }
-      // Python traceback: File "main.py", line 7
       const py = lineText.match(/File\s+"[^"]*\.py",\s+line\s+(\d+)/i);
       if (py) {
         push({
@@ -119,7 +155,14 @@ function parseCodeDiagnostics(sources: Array<string | null | undefined>): Parsed
 }
 
 export function EditorConsolePane() {
+  const theme = useThemeStore((s) => s.theme);
   const [activeTab, setActiveTab] = useState<ConsoleTab>("results");
+  const [editorPct, setEditorPct] = useState(66);
+  const [runPhaseTick, setRunPhaseTick] = useState(0);
+  const [expandedCaseIdx, setExpandedCaseIdx] = useState<number | null>(null);
+
+  const paneRef = useRef<HTMLElement | null>(null);
+  const draggingRef = useRef(false);
 
   const conceptSlug = useWorkspaceStore((s) => s.conceptSlug);
   const conceptData = useWorkspaceStore((s) => s.conceptData);
@@ -182,7 +225,41 @@ export function EditorConsolePane() {
     ? optionFeedbackByQuestion[activeQuestionId] ?? null
     : null;
 
-  // Keyboard shortcuts 1–4 for MCQ / Predict option selection when not typing in an input
+  useEffect(() => {
+    if (!isRunning && !isSubmitting) return;
+    const t0 = window.setTimeout(() => setRunPhaseTick(1), 0);
+    const t1 = window.setTimeout(() => setRunPhaseTick(2), 260);
+    const t2 = window.setTimeout(() => setRunPhaseTick(3), 750);
+    return () => {
+      window.clearTimeout(t0);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [isRunning, isSubmitting]);
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (!draggingRef.current || !paneRef.current) return;
+      const rect = paneRef.current.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const pct = ((e.clientY - rect.top) / rect.height) * 100;
+      setEditorPct(Math.max(30, Math.min(78, pct)));
+    };
+    const onUp = () => {
+      if (draggingRef.current) {
+        draggingRef.current = false;
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, []);
+
   useEffect(() => {
     if (!isOptionQuestion) return;
     const optionCount = activeQuestion?.options?.length ?? 0;
@@ -208,6 +285,7 @@ export function EditorConsolePane() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOptionQuestion, activeQuestion?.options?.length, setSelectedOptionIndex]);
+
   const supportedLanguages: Language[] =
     activeQuestion?.supported_languages ?? ALL_LANGUAGES;
   const showPracticeTrace = stage === "practice" && isTraceOpen;
@@ -273,7 +351,6 @@ export function EditorConsolePane() {
     currentCode,
   ]);
 
-  // Inline Monaco Compiler, ASan & Crash Gutter Markers
   useEffect(() => {
     const editor = editorRef.current;
     const monaco = monacoRef.current;
@@ -302,7 +379,10 @@ export function EditorConsolePane() {
       .map((d) => ({
         startLineNumber: d.line,
         endLineNumber: d.line,
-        startColumn: Math.max(1, Math.min(d.column, model.getLineMaxColumn(d.line))),
+        startColumn: Math.max(
+          1,
+          Math.min(d.column, model.getLineMaxColumn(d.line)),
+        ),
         endColumn: model.getLineMaxColumn(d.line),
         message: d.message,
         severity:
@@ -314,29 +394,36 @@ export function EditorConsolePane() {
     monaco.editor.setModelMarkers(model, "codemon-diagnostics", markers);
   }, [editorReady, lastExecution, traceResult]);
 
-const handleEditorMount: OnMount = (editor, monaco) => {
-  editorRef.current = editor;
-  monacoRef.current = monaco;
-  setEditorReady(true);
+  useEffect(() => {
+    if (!editorReady || !monacoRef.current) return;
+    monacoRef.current.editor.setTheme(getCodemonMonacoTheme(theme));
+  }, [editorReady, theme]);
 
-  editor.addAction({
-    id: "codemon-run-code",
-    label: "Run Code",
-    keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
-    run: () => {
-      void useWorkspaceStore.getState().runScratchpad();
-    },
-  });
-  editor.addAction({
-    id: "codemon-trace-code",
-    label: "Trace Execution",
-    keybindings: [
-      monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.Enter,
-    ],
-    run: () => {
-      void useWorkspaceStore.getState().runCodeTrace();
-    },
-  });
+  const handleEditorMount: OnMount = (editor, monaco) => {
+    editorRef.current = editor;
+    monacoRef.current = monaco;
+    ensureCodemonMonacoThemes(monaco);
+    monaco.editor.setTheme(getCodemonMonacoTheme(theme));
+    setEditorReady(true);
+
+    editor.addAction({
+      id: "codemon-run-code",
+      label: "Run Code",
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
+      run: () => {
+        void useWorkspaceStore.getState().runScratchpad();
+      },
+    });
+    editor.addAction({
+      id: "codemon-trace-code",
+      label: "Trace Execution",
+      keybindings: [
+        monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.Enter,
+      ],
+      run: () => {
+        void useWorkspaceStore.getState().runCodeTrace();
+      },
+    });
     editor.addAction({
       id: "codemon-submit-solution",
       label: "Submit Solution",
@@ -353,7 +440,6 @@ const handleEditorMount: OnMount = (editor, monaco) => {
 
     editor.onDidChangeModelContent((e) => {
       if (e.isFlush) return;
-      // Clear diagnostics on any line the learner actively edits
       const model = editor.getModel();
       if (model) {
         const existing = monaco.editor.getModelMarkers({
@@ -363,7 +449,11 @@ const handleEditorMount: OnMount = (editor, monaco) => {
         if (existing.length > 0) {
           const editedLines = new Set<number>();
           for (const ch of e.changes) {
-            for (let ln = ch.range.startLineNumber; ln <= ch.range.endLineNumber; ln++) {
+            for (
+              let ln = ch.range.startLineNumber;
+              ln <= ch.range.endLineNumber;
+              ln++
+            ) {
               editedLines.add(ln);
             }
           }
@@ -401,791 +491,817 @@ const handleEditorMount: OnMount = (editor, monaco) => {
     });
   };
 
-const errorTag = lastEvaluation?.classified_error_tag ?? null;
+  const errorTag = lastEvaluation?.classified_error_tag ?? null;
 
-if (isOptionQuestion && activeQuestion) {
-  const options = activeQuestion.options ?? [];
-  const letters = ["A", "B", "C", "D"];
-  const primaryLang = activeQuestion.supported_languages.includes("cpp")
-    ? "cpp"
-    : (activeQuestion.supported_languages[0] ?? "cpp");
-  const snippetCode =
-    activeQuestion.starter_code_json?.[primaryLang] ??
-    Object.values(activeQuestion.starter_code_json ?? {})[0] ??
-    "";
-  const snippetLines = snippetCode ? snippetCode.replace(/\n$/, "").split("\n") : [];
-  const effectiveMastery =
-    cognitiveState?.effective_mastery ?? cognitiveState?.p_mastery ?? 0.25;
-  const masteryPct = Math.round(effectiveMastery * 100);
+  const sandboxState: SandboxUiState =
+    isRunning || isSubmitting
+      ? runPhaseTick <= 1
+        ? "queued"
+        : "running"
+      : !lastExecution
+        ? "idle"
+        : lastExecution.timed_out
+          ? "timeout"
+          : lastExecution.passed
+            ? "passed"
+            : "failed";
+  const sandboxSpec = SANDBOX_BADGE[sandboxState];
+
+  if (isOptionQuestion && activeQuestion) {
+    const options = activeQuestion.options ?? [];
+    const letters = ["A", "B", "C", "D"];
+    const primaryLang = activeQuestion.supported_languages.includes("cpp")
+      ? "cpp"
+      : (activeQuestion.supported_languages[0] ?? "cpp");
+    const snippetCode =
+      activeQuestion.starter_code_json?.[primaryLang] ??
+      Object.values(activeQuestion.starter_code_json ?? {})[0] ??
+      "";
+    const snippetLines = snippetCode
+      ? snippetCode.replace(/\n$/, "").split("\n")
+      : [];
+    const effectiveMastery =
+      cognitiveState?.effective_mastery ?? cognitiveState?.p_mastery ?? 0.25;
+    const masteryPct = Math.round(effectiveMastery * 100);
+
+    return (
+      <section className="flex h-full flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg-primary)]">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-surface)] px-5 py-3">
+          <div className="flex items-center gap-3">
+            <span className="border border-[var(--border-strong)] px-2 py-0.5 text-xs font-medium text-[var(--accent)]">
+              {activeQuestionType === "predict" ? "Predict Output" : "MCQ"}
+            </span>
+            <h2 className="text-sm font-medium text-[var(--fg-primary)]">
+              {activeQuestion.title}
+            </h2>
+          </div>
+          <span className="text-xs font-medium text-[var(--fg-secondary)]">
+            Keys 1–4
+          </span>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 py-6">
+          <div className="mx-auto max-w-2xl space-y-5">
+            {activeQuestionType === "predict" && snippetLines.length > 0 && (
+              <div className="border border-[var(--border)] bg-[var(--bg-code)] text-[var(--fg-code)]">
+                <div className="flex items-center justify-between border-b border-white/10 px-4 py-2 text-xs font-medium">
+                  <span>Program Output</span>
+                  <span className="text-white/60">
+                    {LANGUAGE_LABELS[primaryLang]} · Read-only
+                  </span>
+                </div>
+                <pre className="overflow-x-auto p-4 font-mono text-sm leading-6">
+                  {snippetLines.map((lineText, idx) => (
+                    <div key={idx} className="flex gap-4">
+                      <span className="w-6 shrink-0 select-none text-right tabular-nums text-white/30">
+                        {idx + 1}
+                      </span>
+                      <span className="whitespace-pre">{lineText}</span>
+                    </div>
+                  ))}
+                </pre>
+              </div>
+            )}
+
+            <div
+              role="radiogroup"
+              aria-label="Answer choices"
+              className="divide-y divide-[var(--border)] border-y border-[var(--border)]"
+            >
+              {options.map((opt, idx) => {
+                const isSelected = selectedOptionIndex === idx;
+                const isCorrectOption =
+                  optionFeedback !== null &&
+                  optionFeedback.correctIndex === idx;
+                const isWrongSelection =
+                  optionFeedback !== null &&
+                  optionFeedback.selectedIndex === idx &&
+                  !optionFeedback.passed;
+
+                let rowClasses =
+                  "bg-[var(--bg-canvas)] text-[var(--fg-primary)] hover:bg-[var(--bg-surface)]";
+                let badgeClasses =
+                  "border-[var(--border)] text-[var(--fg-muted)]";
+
+                if (isCorrectOption) {
+                  rowClasses = "bg-[var(--accent-soft)] text-[var(--fg-primary)]";
+                  badgeClasses =
+                    "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]";
+                } else if (isWrongSelection) {
+                  rowClasses = "bg-[var(--danger-soft)] text-[var(--fg-primary)]";
+                  badgeClasses =
+                    "border-[var(--danger)] bg-[var(--danger)] text-[var(--accent-fg)]";
+                } else if (isSelected) {
+                  rowClasses = "bg-[var(--bg-elevated)] text-[var(--fg-primary)]";
+                  badgeClasses =
+                    "border-[var(--fg-primary)] bg-[var(--fg-primary)] text-[var(--bg-canvas)]";
+                }
+
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => setSelectedOptionIndex(idx)}
+                    className={`flex w-full cursor-pointer items-center gap-4 px-4 py-4 text-left transition-colors ${rowClasses}`}
+                  >
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center border text-xs font-medium tabular-nums ${badgeClasses}`}
+                    >
+                      {letters[idx] ?? idx + 1}
+                    </span>
+                    <span className="flex-1 text-sm font-medium leading-snug">
+                      {opt}
+                    </span>
+                    {isCorrectOption && (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent)]" strokeWidth={1.5} />
+                    )}
+                    {isWrongSelection && (
+                      <XCircle className="h-4 w-4 shrink-0 text-[var(--danger)]" strokeWidth={1.5} />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <Button
+                variant="primary"
+                size="md"
+                loading={isSubmitting}
+                disabled={selectedOptionIndex === null || isSubmitting}
+                onClick={() => void submitOptionAnswer()}
+              >
+                {activeQuestionType === "predict"
+                  ? "Submit Prediction"
+                  : "Submit Answer"}
+              </Button>
+            </div>
+
+            {optionFeedback && (
+              <div
+                className={`border p-4 ${
+                  optionFeedback.passed
+                    ? "border-[var(--accent-border)] bg-[var(--accent-soft)]"
+                    : "border-[var(--danger-border)] bg-[var(--danger-soft)]"
+                }`}
+              >
+                <div className="flex items-center gap-2 text-xs font-medium">
+                  {optionFeedback.passed ? (
+                    <span className="text-[var(--fg-primary)]">
+                      Verified — Option {letters[optionFeedback.correctIndex]}
+                    </span>
+                  ) : (
+                    <span className="text-[var(--danger)]">
+                      Incorrect — Correct Option {letters[optionFeedback.correctIndex]}
+                    </span>
+                  )}
+                </div>
+
+                {optionFeedback.explanation && (
+                  <p className="mt-2 text-sm leading-relaxed text-[var(--fg-secondary)]">
+                    {optionFeedback.explanation}
+                  </p>
+                )}
+
+                <div className="mt-4 border-t border-[var(--border)] pt-3">
+                  <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-[var(--fg-secondary)]">
+                    <span>Updated BKT Mastery</span>
+                    <span className="tabular-nums text-[var(--fg-primary)]">
+                      {masteryPct}% / 80%
+                    </span>
+                  </div>
+                  <ProgressBar value={masteryPct} tone="accent" />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const resolvedEditorPct = showPracticeTrace
+    ? Math.min(editorPct, 54)
+    : editorPct;
 
   return (
-    <section className="flex h-full flex-col overflow-hidden bg-[#F7F6F2] text-[#141518]">
-      {/* Header Bar */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E2DFD7] bg-white px-5 py-3">
-        <div className="flex items-center gap-2">
-          <span
-            className={`rounded px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${
-              activeQuestionType === "predict"
-                ? "bg-[#FEF7EC] text-[#B45309]"
-                : "bg-[#EEF2FF] text-[#4F46E5]"
-            }`}
-          >
-            {activeQuestionType === "predict" ? "PREDICT OUTPUT" : "MCQ"}
-          </span>
-          <h2 className="text-sm font-bold text-[#141518]">
-            {activeQuestion.title}
-          </h2>
+    <section
+      ref={paneRef}
+      className="flex h-full flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg-primary)]"
+    >
+      {/* Editor Language & Sandbox Status Toolbar */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5">
+        <div
+          role="group"
+          aria-label="Editor language selector"
+          className="inline-flex items-center border border-[var(--border)] bg-[var(--bg-canvas)]"
+        >
+          {ALL_LANGUAGES.map((lang) => {
+            const supported =
+              stage === "learn" || supportedLanguages.includes(lang);
+            const isSelected = language === lang;
+            return (
+              <button
+                key={lang}
+                type="button"
+                disabled={!supported}
+                onClick={() => setLanguage(lang)}
+                className={`px-2.5 py-1 text-xs font-medium transition-colors ${
+                  isSelected
+                    ? "bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
+                    : supported
+                      ? "cursor-pointer text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                      : "cursor-not-allowed text-[var(--fg-muted)] line-through opacity-45"
+                }`}
+              >
+                {LANGUAGE_LABELS[lang]}
+              </button>
+            );
+          })}
         </div>
-        <span className="font-mono text-[11px] text-[#52555E]">
-          Keys <kbd className="rounded border border-[#D4CFC4] bg-[#F7F6F2] px-1">1</kbd>–
-          <kbd className="rounded border border-[#D4CFC4] bg-[#F7F6F2] px-1">4</kbd> to select
-        </span>
+
+        <div className="flex items-center gap-3">
+          <StatusPill tone={sandboxSpec.tone} pulse={sandboxSpec.pulse}>
+            {sandboxSpec.label}
+          </StatusPill>
+          <span className="hidden text-xs font-medium text-[var(--fg-secondary)] sm:inline">
+            {stage === "learn" ? "Scratchpad" : "Practice"} ·{" "}
+            {LANGUAGE_LABELS[language]}
+          </span>
+        </div>
       </div>
 
-      {/* Main Scrollable Card Body */}
-      <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="mx-auto max-w-2xl space-y-5">
-          {/* Read-only Carbon Syntax Block for Predict questions */}
-          {activeQuestionType === "predict" && snippetLines.length > 0 && (
-            <div className="overflow-hidden rounded-xl border border-[#2A2D36] bg-[#14161B] shadow-sm">
-              <div className="flex items-center justify-between border-b border-[#2A2D36] px-4 py-2">
-                <span className="text-xs font-semibold text-[#F7F6F2]">
-                  What does this program output?
-                </span>
-                <span className="rounded bg-[#232630] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#A1A5B0]">
-                  {LANGUAGE_LABELS[primaryLang]} · Read-only
-                </span>
-              </div>
-              <pre className="overflow-x-auto p-4 font-mono text-[13px] leading-6 text-[#F7F6F2]">
-                {snippetLines.map((lineText, idx) => (
-                  <div key={idx} className="flex gap-4">
-                    <span className="w-6 shrink-0 select-none text-right text-[#64748B] tabular-nums">
-                      {idx + 1}
-                    </span>
-                    <span className="whitespace-pre">{lineText}</span>
-                  </div>
-                ))}
-              </pre>
-            </div>
-          )}
+      {/* Top Monaco Editor */}
+      <div
+        style={{ height: `${resolvedEditorPct}%` }}
+        className="relative min-h-[160px] w-full shrink-0"
+      >
+        <Editor
+          height="100%"
+          theme={getCodemonMonacoTheme(theme)}
+          language={MONACO_LANGUAGE_MAP[language]}
+          value={currentCode}
+          onChange={(val) => updateCode(val ?? "")}
+          onMount={handleEditorMount}
+          options={{
+            lineNumbers: "on",
+            minimap: { enabled: false },
+            fontSize: 14.5,
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+            automaticLayout: true,
+            scrollBeyondLastLine: false,
+            tabSize: language === "python" ? 4 : 2,
+            padding: { top: 14 },
+          }}
+        />
+      </div>
 
-          {/* 4 Option Cards (A, B, C, D) */}
-          <div role="radiogroup" aria-label="Answer choices" className="space-y-2.5">
-            {options.map((opt, idx) => {
-              const isSelected = selectedOptionIndex === idx;
-              const isCorrectOption =
-                optionFeedback !== null && optionFeedback.correctIndex === idx;
-              const isWrongSelection =
-                optionFeedback !== null &&
-                optionFeedback.selectedIndex === idx &&
-                !optionFeedback.passed;
+      {/* Hairline Draggable Vertical Split Handle */}
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize editor and console panes"
+        onPointerDown={() => {
+          draggingRef.current = true;
+          document.body.style.cursor = "row-resize";
+          document.body.style.userSelect = "none";
+        }}
+        onDoubleClick={() => setEditorPct(66)}
+        title="Drag to resize · Double-click to reset"
+        className="group flex h-[6px] shrink-0 cursor-row-resize items-center justify-center bg-[var(--bg-canvas)]"
+      >
+        <span className="h-[1px] w-full bg-[var(--border)] transition-colors group-hover:bg-[var(--accent)]" />
+      </div>
 
-              let cardClasses =
-                "border-[#E2DFD7] bg-white text-[#141518] hover:border-[#141518]/40";
-              let badgeClasses = "bg-[#F1EFEA] text-[#52555E]";
-
-              if (isCorrectOption) {
-                cardClasses =
-                  "border-[#15803D] bg-[#ECFDF3] text-[#14532D] ring-1 ring-[#15803D]/30";
-                badgeClasses = "bg-[#15803D] text-white";
-              } else if (isWrongSelection) {
-                cardClasses =
-                  "border-[#E04F33] bg-[#FFF1EE] text-[#9A2E1A] ring-1 ring-[#E04F33]/30";
-                badgeClasses = "bg-[#E04F33] text-white";
-              } else if (isSelected) {
-                cardClasses =
-                  "border-[#4F46E5] bg-[#EEF2FF] text-[#141518] ring-1 ring-[#4F46E5]/30";
-                badgeClasses = "bg-[#4F46E5] text-white";
-              }
-
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  onClick={() => setSelectedOptionIndex(idx)}
-                  className={`flex w-full cursor-pointer items-center gap-3.5 rounded-xl border px-4 py-3.5 text-left transition-all ${cardClasses}`}
-                >
-                  <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold ${badgeClasses}`}
-                  >
-                    {letters[idx] ?? idx + 1}
-                  </span>
-                  <span className="flex-1 text-sm font-medium leading-snug">
-                    {opt}
-                  </span>
-                  {isCorrectOption && (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" />
-                  )}
-                  {isWrongSelection && (
-                    <XCircle className="h-4 w-4 shrink-0 text-[#E04F33]" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Submit Action */}
-          <div className="flex items-center justify-between gap-3 pt-1">
+      {/* Bottom Execution & Trace Console */}
+      <div
+        aria-live="polite"
+        className="flex min-h-[150px] flex-1 flex-col overflow-hidden bg-[var(--bg-surface)]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-1.5">
+          <div className="flex items-center gap-1 text-xs font-medium">
             <button
               type="button"
-              disabled={selectedOptionIndex === null || isSubmitting}
-              onClick={() => void submitOptionAnswer()}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#15803D] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#116932] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Grading...
-                </>
-              ) : activeQuestionType === "predict" ? (
-                "Submit Prediction"
-              ) : (
-                "Submit Answer"
-              )}
-            </button>
-          </div>
-
-          {/* Post-Submission Feedback + Explanation + BKT Mastery Bar */}
-          {optionFeedback && (
-            <div
-              className={`rounded-xl border p-4 ${
-                optionFeedback.passed
-                  ? "border-[#BBF7D0] bg-[#ECFDF3]"
-                  : "border-[#F8C9BE] bg-[#FFF1EE]"
+              onClick={() => {
+                if (stage === "practice") setTraceOpen(false);
+                setActiveTab("results");
+              }}
+              className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 transition-colors ${
+                !showPracticeTrace && activeTab === "results"
+                  ? "bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
+                  : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
               }`}
             >
-              <div className="flex items-center gap-2 text-xs font-bold">
-                {optionFeedback.passed ? (
-                  <>
-                    <CheckCircle2 className="h-4 w-4 text-[#15803D]" />
-                    <span className="text-[#15803D]">
-                      Correct — Option {letters[optionFeedback.correctIndex]}
+              <Terminal className="h-3 w-3" strokeWidth={1.5} />
+              Output
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (stage === "practice") setTraceOpen(false);
+                setActiveTab("stdin");
+              }}
+              className={`cursor-pointer px-2.5 py-1 transition-colors ${
+                !showPracticeTrace && activeTab === "stdin"
+                  ? "bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
+                  : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+              }`}
+            >
+              Stdin
+            </button>
+            {stage === "practice" && (
+              <button
+                type="button"
+                onClick={() => setTraceOpen(!isTraceOpen)}
+                className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 transition-colors ${
+                  showPracticeTrace
+                    ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                    : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                }`}
+              >
+                <Cpu className="h-3 w-3" strokeWidth={1.5} />
+                Trace
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            {lastExecution && !showPracticeTrace && (
+              <div className="hidden items-center gap-3 text-xs tabular-nums text-[var(--fg-secondary)] sm:flex">
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="h-3 w-3" strokeWidth={1.5} />
+                  {lastExecution.runtime_ms}ms
+                </span>
+                {activeQuestion && (
+                  <span className="inline-flex items-center gap-1">
+                    <HardDrive className="h-3 w-3" strokeWidth={1.5} />
+                    {activeQuestion.memory_limit_mb}MB
+                  </span>
+                )}
+                <span>exit {lastExecution.exit_code}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={traceLoading || isRunning || isSubmitting}
+              onClick={() => void runCodeTrace(conceptSlug)}
+              title="Step through execution memory trace (⌘⌥↵)"
+              className="inline-flex cursor-pointer items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {traceLoading ? (
+                <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} />
+              ) : (
+                <Activity className="h-3 w-3" strokeWidth={1.5} />
+              )}
+              Trace
+            </button>
+
+            {showPracticeTrace && (
+              <button
+                type="button"
+                onClick={() => setTraceOpen(false)}
+                aria-label="Close memory trace"
+                className="inline-flex cursor-pointer items-center p-1 text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3.5">
+          {showPracticeTrace ? (
+            <ConceptVisualizer slug={conceptSlug} variant={theme} />
+          ) : activeTab === "stdin" ? (
+            <div className="flex h-full flex-col gap-1.5">
+              <label
+                htmlFor="custom-stdin-input"
+                className="text-xs font-medium text-[var(--fg-secondary)]"
+              >
+                Provided to <code className="text-[var(--fg-primary)]">stdin</code> on Run.
+              </label>
+              <textarea
+                id="custom-stdin-input"
+                value={customStdin}
+                onChange={(e) => setCustomStdin(e.target.value)}
+                placeholder="Enter custom test input here..."
+                className="flex-1 resize-none border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-3 font-mono text-sm text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)] focus:outline-none"
+              />
+            </div>
+          ) : isRunning || isSubmitting ? (
+            <div className="space-y-1.5 border border-[var(--border)] bg-[var(--bg-canvas)] p-3.5 text-sm">
+              <div className="flex items-center gap-2 font-medium text-[var(--accent)]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
+                <span>
+                  [sandbox] {isSubmitting ? "grading submission" : "executing"}...
+                </span>
+              </div>
+              <div className="text-[var(--fg-secondary)]">
+                &gt; provisioning isolated container (--network=none)
+              </div>
+              {runPhaseTick >= 2 && (
+                <div className="text-[var(--fg-secondary)]">
+                  &gt; compiling {LANGUAGE_LABELS[language]} source...
+                </div>
+              )}
+              {runPhaseTick >= 3 && (
+                <div className="text-[var(--fg-secondary)]">
+                  &gt; evaluating test matrix...
+                </div>
+              )}
+            </div>
+          ) : !lastExecution ? (
+            <div className="flex h-full items-center justify-center text-sm font-medium text-[var(--fg-secondary)]">
+              {stage === "learn" ? (
+                <span>Scratchpad ready — press ⌘↵ to execute.</span>
+              ) : (
+                <span>Press ⌘↵ to Run or ⌘⇧↵ to Submit.</span>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {/* Execution Verdict Banner */}
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 border px-3.5 py-2.5 text-sm ${
+                  lastExecution.passed
+                    ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--fg-primary)]"
+                    : "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)]"
+                }`}
+              >
+                <div className="flex items-center gap-2 font-medium">
+                  {lastExecution.passed ? (
+                    <CheckCircle2 className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.5} />
+                  ) : (
+                    <XCircle className="h-4 w-4" strokeWidth={1.5} />
+                  )}
+                  <span>
+                    {lastExecution.phase === "compile"
+                      ? "Compilation Failed"
+                      : lastExecution.timed_out
+                        ? "Time Limit Exceeded"
+                        : lastExecution.passed
+                          ? "Passed"
+                          : "Failed"}
+                  </span>
+                  {lastExecution.output_truncated && (
+                    <span className="border border-[var(--border-strong)] px-1.5 py-0.5 text-xs">
+                      64KB cap
                     </span>
-                  </>
-                ) : (
-                  <>
-                    <XCircle className="h-4 w-4 text-[#E04F33]" />
-                    <span className="text-[#E04F33]">
-                      Not quite — Correct answer is Option{" "}
-                      {letters[optionFeedback.correctIndex]}
+                  )}
+                </div>
+
+                {!lastExecution.passed && errorTag && (
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1 border border-[var(--danger-border)] px-2 py-0.5 text-xs text-[var(--danger)]">
+                      <AlertCircle className="h-3 w-3" strokeWidth={1.5} />
+                      {ERROR_TAG_LABELS[errorTag] ?? errorTag}
                     </span>
-                  </>
+                    {stage === "practice" && (
+                      <button
+                        type="button"
+                        onClick={() => void sendMentorMessage("Explain my error")}
+                        className="inline-flex cursor-pointer items-center gap-1 border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--fg-primary)] hover:border-[var(--accent)]"
+                      >
+                        <MessageSquare className="h-3 w-3" strokeWidth={1.5} />
+                        Ask Coach
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 
-              {optionFeedback.explanation && (
-                <p className="mt-2 text-sm leading-relaxed text-[#27272A]">
-                  {optionFeedback.explanation}
-                </p>
+              {/* Suspected Pitfall */}
+              {!lastExecution.passed && lastExecution.suspected_pitfall && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--fg-primary)]">
+                  <span className="truncate">
+                    Trap: {lastExecution.suspected_pitfall.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const trap = lastExecution.suspected_pitfall!;
+                      void sendMentorMessage(
+                        `My submission may have hit a known pitfall: "${trap.label}".${
+                          trap.diagnostic_hint ? ` (${trap.diagnostic_hint})` : ""
+                        } Help me check if this is what went wrong without giving away the fix.`,
+                      );
+                    }}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 border border-[var(--border-strong)] px-2.5 py-1 text-xs font-medium text-[var(--fg-primary)] hover:border-[var(--accent)]"
+                  >
+                    Discuss Trap
+                  </button>
+                </div>
               )}
 
-              <div className="mt-4 border-t border-black/10 pt-3">
-                <div className="flex items-center justify-between font-mono text-[11px] text-[#52555E]">
-                  <span>Updated BKT Mastery</span>
-                  <strong className="text-[#141518] tabular-nums">
-                    {masteryPct}% / 80%
-                  </strong>
+              {/* Defend Your Solution */}
+              {lastExecution.passed &&
+                lastExecution.defense_challenge &&
+                (() => {
+                  const dc = lastExecution.defense_challenge!;
+                  const defenseResult =
+                    defenseResultsByToken[dc.defense_token] ?? null;
+                  return (
+                    <div className="border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-3.5 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-medium text-[var(--accent)]">
+                          Defend Your Solution
+                        </span>
+                        <span className="text-xs text-[var(--fg-secondary)]">
+                          {defenseResult
+                            ? defenseResult.defended
+                              ? "Verified · Transfer credit unlocked"
+                              : "Prediction mismatch"
+                            : "Trace verification"}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-sm text-[var(--fg-secondary)]">
+                        {dc.prompt}
+                      </p>
+                      <div className="mt-2 border border-[var(--border)] bg-[var(--bg-surface)] p-2">
+                        <div className="text-xs font-medium text-[var(--fg-secondary)]">
+                          Fresh Input
+                        </div>
+                        <pre className="mt-1 max-h-20 overflow-auto whitespace-pre-wrap font-mono text-[13.5px] tabular-nums text-[var(--fg-primary)]">
+                          {dc.stdin || "(empty)"}
+                        </pre>
+                      </div>
+
+                      {!defenseResult ? (
+                        <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-end">
+                          <textarea
+                            rows={2}
+                            value={defenseInput}
+                            onChange={(e) => setDefenseInput(e.target.value)}
+                            placeholder="Type exact stdout..."
+                            className="flex-1 resize-none border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2 font-mono text-sm text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)] focus:outline-none"
+                          />
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            loading={defenseSubmitting}
+                            disabled={defenseSubmitting || !defenseInput.trim()}
+                            onClick={async () => {
+                              await submitDefensePrediction(
+                                dc.defense_token,
+                                defenseInput,
+                              );
+                              setDefenseInput("");
+                            }}
+                          >
+                            Verify Output
+                          </Button>
+                        </div>
+                      ) : (
+                        <div
+                          className={`mt-2.5 border px-3 py-2 text-xs ${
+                            defenseResult.defended
+                              ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--fg-primary)]"
+                              : "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)]"
+                          }`}
+                        >
+                          <div>
+                            {defenseResult.defended
+                              ? `Verified (+${Math.round(defenseResult.mastery_delta * 100)}% BKT confidence).`
+                              : "Prediction did not match output."}
+                          </div>
+                          <div className="mt-1 font-mono">
+                            Expected: {defenseResult.expected_output || "(empty)"}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+              {/* Minimal Counterexample */}
+              {!lastExecution.passed &&
+                lastExecution.minimal_counterexample && (
+                  <div className="border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[var(--accent)]">
+                        Minimal Failing Input
+                      </span>
+                      <span className="text-xs text-[var(--fg-secondary)]">
+                        {lastExecution.minimal_counterexample.input_size_label}
+                      </span>
+                    </div>
+
+                    <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <div className="border border-[var(--border)] bg-[var(--bg-surface)] p-2">
+                        <div className="text-xs font-medium text-[var(--fg-secondary)]">
+                          Input
+                        </div>
+                        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-[13.5px] text-[var(--fg-primary)]">
+                          {lastExecution.minimal_counterexample.stdin || "(empty)"}
+                        </pre>
+                      </div>
+                      <div className="border border-[var(--danger-border)] bg-[var(--bg-surface)] p-2">
+                        <div className="text-xs font-medium text-[var(--danger)]">
+                          Actual
+                        </div>
+                        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-[13.5px] text-[var(--danger)]">
+                          {lastExecution.minimal_counterexample.actual_output ||
+                            "(empty)"}
+                        </pre>
+                      </div>
+                      <div className="border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2">
+                        <div className="text-xs font-medium text-[var(--fg-primary)]">
+                          Expected
+                        </div>
+                        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-[13.5px] text-[var(--fg-primary)]">
+                          {lastExecution.minimal_counterexample.expected_output ||
+                            "(empty)"}
+                        </pre>
+                      </div>
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        disabled={traceLoading || isRunning || isSubmitting}
+                        onClick={() =>
+                          void inspectCounterexampleInVisualizer(
+                            lastExecution.minimal_counterexample!.stdin,
+                          )
+                        }
+                      >
+                        Inspect Trace
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          const ce = lastExecution.minimal_counterexample!;
+                          void sendMentorMessage(
+                            `My ${language} solution failed on the minimal counterexample (${ce.input_size_label}):\nInput:\n${ce.stdin}\nYour Output:\n${ce.actual_output}\nExpected Output:\n${ce.expected_output}\nHelp me see why my logic disagrees without giving away the full code.`,
+                          );
+                        }}
+                      >
+                        Ask Coach
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+              {/* Large paste warning */}
+              {lastExecution.passed && lastEvaluation?.is_suspicious_paste && (
+                <div className="border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--fg-secondary)]">
+                  Large paste burst detected: BKT gain weighted at 0.20× and
+                  transfer credit withheld.
                 </div>
-                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-black/10">
+              )}
+
+              {/* Test Cases */}
+              {lastExecution.test_results.length > 0 && (
+                <div className="space-y-2.5">
                   <div
-                    className="h-full rounded-full bg-[#15803D] transition-all duration-300"
-                    style={{ width: `${Math.min(100, Math.max(0, masteryPct))}%` }}
-                  />
+                    role="tablist"
+                    aria-label="Test case results"
+                    className="flex flex-wrap items-center gap-1.5"
+                  >
+                    {lastExecution.test_results.map((tc) => {
+                      const isExpanded = expandedCaseIdx === tc.index;
+                      return (
+                        <button
+                          key={tc.index}
+                          type="button"
+                          role="tab"
+                          aria-selected={isExpanded}
+                          onClick={() =>
+                            setExpandedCaseIdx(isExpanded ? null : tc.index)
+                          }
+                          className={`inline-flex cursor-pointer items-center gap-2 border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
+                            tc.passed
+                              ? isExpanded
+                                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--fg-primary)]"
+                                : "border-[var(--border-strong)] text-[var(--fg-primary)] hover:border-[var(--accent)]"
+                              : isExpanded
+                                ? "border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)]"
+                                : "border-[var(--danger-border)] text-[var(--danger)]"
+                          }`}
+                        >
+                          {tc.is_hidden && <Lock className="h-3 w-3" strokeWidth={1.5} />}
+                          <span>#{tc.index + 1}</span>
+                          <span className="text-[var(--fg-secondary)]">
+                            {tc.runtime_ms}ms
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {(() => {
+                    const activeTc =
+                      lastExecution.test_results.find(
+                        (tc) => tc.index === expandedCaseIdx,
+                      ) ??
+                      lastExecution.test_results.find((tc) => !tc.passed) ??
+                      null;
+                    if (!activeTc) return null;
+                    return (
+                      <div className="border border-[var(--border)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs">
+                        <div className="flex items-center justify-between gap-2 font-medium">
+                          <span className="text-[var(--fg-primary)]">
+                            {activeTc.is_hidden
+                              ? `Hidden Case #${activeTc.index + 1}`
+                              : `Case #${activeTc.index + 1}`}
+                          </span>
+                          <span className="tabular-nums text-[var(--fg-secondary)]">
+                            {activeTc.passed ? "PASS" : "FAIL"} · {activeTc.runtime_ms}ms
+                          </span>
+                        </div>
+                        {!activeTc.is_hidden && !activeTc.passed && (
+                          <div className="mt-2 space-y-1 border-t border-[var(--border)] pt-2 font-mono text-[13.5px]">
+                            {activeTc.expected_stdout !== null && (
+                              <div className="text-[var(--fg-secondary)]">
+                                Expected:{" "}
+                                <span className="text-[var(--fg-primary)]">
+                                  {JSON.stringify(activeTc.expected_stdout)}
+                                </span>
+                              </div>
+                            )}
+                            {activeTc.actual_stdout !== null && (
+                              <div className="text-[var(--fg-secondary)]">
+                                Actual:{" "}
+                                <span className="text-[var(--danger)]">
+                                  {JSON.stringify(activeTc.actual_stdout)}
+                                </span>
+                              </div>
+                            )}
+                            {activeTc.stderr && (
+                              <pre className="mt-1 overflow-x-auto bg-[var(--bg-surface)] p-2 text-[var(--danger)]">
+                                {activeTc.stderr}
+                              </pre>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
-              </div>
+              )}
+
+              {/* Sanitizer Alert */}
+              {lastExecution.sanitizer_triggered && (
+                <div className="border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2.5 text-xs text-[var(--danger)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">
+                      {language === "cpp" ? "C++20" : "C17"} Sanitizer Alert
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void sendMentorMessage(
+                          lastExecution.sanitizer_summary
+                            ? `Help me diagnose this memory/UB sanitizer fault without giving away the answer: ${lastExecution.sanitizer_summary}`
+                            : "Help me diagnose this memory/UB sanitizer fault without giving away the answer.",
+                        )
+                      }
+                      className="cursor-pointer border border-[var(--danger-border)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--fg-primary)]"
+                    >
+                      Ask Coach
+                    </button>
+                  </div>
+                  {lastExecution.sanitizer_summary && (
+                    <p className="mt-1.5 font-mono text-[13.5px] leading-relaxed text-[var(--fg-secondary)]">
+                      {lastExecution.sanitizer_summary}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {lastExecution.stdout && (
+                <div>
+                  <div className="mb-1 text-xs font-medium text-[var(--fg-secondary)]">
+                    stdout
+                  </div>
+                  <pre className="overflow-x-auto border border-[var(--border)] bg-[var(--bg-canvas)] p-2.5 font-mono text-[13.5px] text-[var(--fg-primary)]">
+                    {lastExecution.stdout}
+                  </pre>
+                </div>
+              )}
+
+              {lastExecution.stderr && (
+                <div>
+                  <div className="mb-1 text-xs font-medium text-[var(--danger)]">
+                    stderr
+                  </div>
+                  <pre className="overflow-x-auto border border-[var(--danger-border)] bg-[var(--danger-soft)] p-2.5 font-mono text-[13.5px] text-[var(--danger)]">
+                    {lastExecution.stderr}
+                  </pre>
+                </div>
+              )}
             </div>
           )}
         </div>
       </div>
     </section>
   );
-}
-
-return (
-  <section className="flex h-full flex-col overflow-hidden bg-[#16181D]">
-    {/* Editor Language Toolbar */}
-    <div className="flex items-center justify-between gap-2 border-b border-[#2A2D36] bg-[#12141A] px-3 py-1.5">
-      <div
-        role="group"
-        aria-label="Editor language selector"
-        className="inline-flex items-center rounded-lg border border-[#2A2D36] bg-[#16181D] p-0.5"
-      >
-        {ALL_LANGUAGES.map((lang) => {
-          const supported =
-            stage === "learn" || supportedLanguages.includes(lang);
-          const isSelected = language === lang;
-          return (
-            <button
-              key={lang}
-              type="button"
-              disabled={!supported}
-              onClick={() => setLanguage(lang)}
-              title={
-                supported
-                  ? `Switch editor to ${LANGUAGE_LABELS[lang]}`
-                  : `${LANGUAGE_LABELS[lang]} is not available for this question`
-              }
-              className={`rounded-md px-2.5 py-0.5 font-mono text-[11px] font-semibold transition-colors ${
-                isSelected
-                  ? "bg-[#E04F33] text-white shadow-xs"
-                  : supported
-                    ? "cursor-pointer text-[#A1A5B0] hover:bg-[#232630] hover:text-white"
-                    : "cursor-not-allowed text-[#525663] line-through opacity-55"
-              }`}
-            >
-              {LANGUAGE_LABELS[lang]}
-            </button>
-          );
-        })}
-      </div>
-      <span className="hidden font-mono text-[10px] uppercase tracking-wider text-[#7A7F8D] sm:inline">
-        {stage === "learn" ? "Scratchpad" : "Practice"} · {LANGUAGE_LABELS[language]}
-      </span>
-    </div>
-
-    {/* Top Carbon Syntax Island Monaco Editor */}
-    <div
-      className={`relative min-h-[200px] w-full border-b border-[#2A2D36] transition-all ${showPracticeTrace ? "h-[52%]" : "h-[68%]"
-        }`}
-    >
-      <Editor
-        height="100%"
-        theme="vs-dark"
-        language={MONACO_LANGUAGE_MAP[language]}
-        value={currentCode}
-        onChange={(val) => updateCode(val ?? "")}
-        onMount={handleEditorMount}
-        options={{
-          lineNumbers: "on",
-          minimap: { enabled: false },
-          fontSize: 14,
-          automaticLayout: true,
-          scrollBeyondLastLine: false,
-          tabSize: language === "python" ? 4 : 2,
-          padding: { top: 12 },
-        }}
-      />
-    </div>
-
-    {/* Bottom Tabbed Execution & Trace Console */}
-    <div
-      aria-live="polite"
-      className={`flex min-h-[160px] flex-col overflow-hidden bg-[#16181D] transition-all ${showPracticeTrace ? "h-[48%]" : "h-[32%]"
-        }`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2D36] px-3 py-1.5">
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => {
-              if (stage === "practice") setTraceOpen(false);
-              setActiveTab("results");
-            }}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${!showPracticeTrace && activeTab === "results"
-              ? "bg-[#272A34] text-white"
-              : "text-[#A1A5B0] hover:text-white"
-              }`}
-          >
-            <Terminal className="h-3.5 w-3.5" />
-            Results &amp; Output
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (stage === "practice") setTraceOpen(false);
-              setActiveTab("stdin");
-            }}
-            className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${!showPracticeTrace && activeTab === "stdin"
-              ? "bg-[#272A34] text-white"
-              : "text-[#A1A5B0] hover:text-white"
-              }`}
-          >
-            Custom Stdin
-          </button>
-          {stage === "practice" && (
-            <button
-              type="button"
-              onClick={() => setTraceOpen(!isTraceOpen)}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${showPracticeTrace
-                ? "bg-[#1D4ED8] text-white"
-                : "text-[#A1A5B0] hover:text-white"
-                }`}
-            >
-              <Cpu className="h-3.5 w-3.5" />
-              Memory Trace
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          {lastExecution && !showPracticeTrace && (
-            <div className="hidden items-center gap-2 font-mono text-[11px] tabular-nums text-[#A1A5B0] sm:flex">
-              <span className="inline-flex items-center gap-1">
-                <Clock className="h-3 w-3" />
-                {lastExecution.runtime_ms}ms
-              </span>
-              <span>exit {lastExecution.exit_code}</span>
-            </div>
-          )}
-
-          <button
-            type="button"
-            disabled={traceLoading || isRunning || isSubmitting}
-            onClick={() => void runCodeTrace(conceptSlug)}
-            title="Step through execution memory trace (Ctrl/Cmd + Alt + Enter)"
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#1D4ED8] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {traceLoading ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : (
-              <Activity className="h-3 w-3" />
-            )}
-            Trace
-          </button>
-
-          {showPracticeTrace && (
-            <button
-              type="button"
-              onClick={() => setTraceOpen(false)}
-              aria-label="Close memory trace"
-              className="inline-flex cursor-pointer items-center rounded-md p-1 text-[#A1A5B0] transition-colors hover:bg-[#272A34] hover:text-white"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-3.5">
-        {showPracticeTrace ? (
-          <ConceptVisualizer slug={conceptSlug} variant="dark" />
-        ) : activeTab === "stdin" ? (
-          <div className="flex h-full flex-col gap-1.5">
-            <label
-              htmlFor="custom-stdin-input"
-              className="text-[11px] text-[#A1A5B0]"
-            >
-              Provided to <code className="font-mono text-white">stdin</code>{" "}
-              when clicking <strong>Run</strong>.
-            </label>
-            <textarea
-              id="custom-stdin-input"
-              value={customStdin}
-              onChange={(e) => setCustomStdin(e.target.value)}
-              placeholder="Enter custom test input here..."
-              className="flex-1 resize-none rounded-lg border border-[#2A2D36] bg-[#111317] p-2.5 font-mono text-xs text-white placeholder:text-[#646770] focus:border-[#E04F33] focus:outline-none"
-            />
-          </div>
-        ) : isRunning || isSubmitting ? (
-          <div className="flex h-full items-center justify-center font-mono text-xs text-[#A1A5B0]">
-            {isSubmitting
-              ? "Running server-side grading suite in isolated sandbox..."
-              : "Running code in isolated sandbox..."}
-          </div>
-        ) : !lastExecution ? (
-          <div className="flex h-full items-center justify-center text-xs text-[#A1A5B0]">
-            {stage === "learn" ? (
-              <>
-                Scratchpad IDE ready — press{" "}
-                <kbd className="mx-1 rounded bg-[#272A34] px-1.5 py-0.5 font-mono text-[11px] text-white">
-                  Ctrl+Enter
-                </kbd>{" "}
-                or click <strong className="mx-1 text-white">Run</strong>.
-              </>
-            ) : (
-              <>
-                Press{" "}
-                <kbd className="mx-1 rounded bg-[#272A34] px-1.5 py-0.5 font-mono text-[11px] text-white">
-                  Ctrl+Enter
-                </kbd>{" "}
-                to Run or{" "}
-                <strong className="mx-1 text-[#BBF7D0]">Submit</strong> to
-                grade.
-              </>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {/* Summary Banner */}
-            <div
-              className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${lastExecution.passed
-                ? "border-[#15803D]/60 bg-[#15803D]/15 text-[#BBF7D0]"
-                : "border-[#BE123C]/60 bg-[#BE123C]/15 text-[#FECDD3]"
-                }`}
-            >
-              <div className="flex items-center gap-2 font-semibold">
-                {lastExecution.passed ? (
-                  <CheckCircle2 className="h-4 w-4 text-[#BBF7D0]" />
-                ) : (
-                  <XCircle className="h-4 w-4 text-[#FECDD3]" />
-                )}
-                <span>
-                  {lastExecution.phase === "compile"
-                    ? "Compilation Failed"
-                    : lastExecution.timed_out
-                      ? "Time Limit Exceeded"
-                      : lastExecution.passed
-                        ? "All Test Cases Passed"
-                        : "Test Cases Failed"}
-                </span>
-                {lastExecution.output_truncated && (
-                  <span className="rounded-full border border-[#FDE68A]/40 bg-[#B45309]/25 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#FDE68A]">
-                    Output capped at 64 KB — check for infinite print loops
-                  </span>
-                )}
-              </div>
-
-              {!lastExecution.passed && errorTag && (
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A]/40 bg-[#B45309]/25 px-2.5 py-0.5 font-mono text-[11px] text-[#FDE68A]">
-                    <AlertCircle className="h-3 w-3" />
-                    {ERROR_TAG_LABELS[errorTag] ?? errorTag}
-                  </span>
-                  {stage === "practice" && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void sendMentorMessage("Explain my error")
-                      }
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[#272A34] px-2 py-0.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#343846]"
-                    >
-                      <MessageSquare className="h-3 w-3" />
-                      Ask Coach →
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {!lastExecution.passed && lastExecution.suspected_pitfall && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#F59E0B]/40 bg-[#B45309]/15 px-3 py-2 text-xs text-[#FDE68A]">
-                <div className="flex items-center gap-2 min-w-0">
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#FBBF24]" />
-                  <span className="truncate">
-                    <strong className="font-semibold text-[#FCD34D]">
-                      Likely trap:
-                    </strong>{" "}
-                    {lastExecution.suspected_pitfall.label}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const trap = lastExecution.suspected_pitfall!;
-                    void sendMentorMessage(
-                      `My submission may have hit a known pitfall: "${trap.label}".${
-                        trap.diagnostic_hint ? ` (${trap.diagnostic_hint})` : ""
-                      } Help me check if this is what went wrong in my code without giving away the fix.`,
-                    );
-                  }}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#F59E0B]/45 bg-[#272A34] px-2.5 py-1 text-[11px] font-semibold text-[#FDE68A] transition-colors hover:bg-[#343846]"
-                >
-                  <MessageSquare className="h-3 w-3" />
-                  Discuss Trap with Mentor →
-                </button>
-              </div>
-            )}
-
-            {lastExecution.passed &&
-              lastExecution.defense_challenge &&
-              (() => {
-                const dc = lastExecution.defense_challenge!;
-                const defenseResult =
-                  defenseResultsByToken[dc.defense_token] ?? null;
-                return (
-                  <div className="rounded-lg border border-[#38BDF8]/45 bg-[#0F1A2B] p-3 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-[#7DD3FC]">
-                        Defend Your Solution
-                      </span>
-                      <span className="font-mono text-[10px] text-[#94A3B8]">
-                        {defenseResult
-                          ? defenseResult.defended
-                            ? "Comprehension verified · Transfer credit unlocked"
-                            : "Prediction mismatch"
-                          : "Confirm you can trace your own code"}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[11px] text-[#CBD5E1]">
-                      {dc.prompt}
-                    </p>
-                    <div className="mt-2 rounded-md border border-[#2A2D36] bg-[#111317] p-2">
-                      <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#94A3B8]">
-                        Fresh Input (stdin)
-                      </div>
-                      <pre className="mt-1 max-h-20 overflow-auto font-mono text-[11px] tabular-nums text-white whitespace-pre-wrap">
-                        {dc.stdin || "(empty)"}
-                      </pre>
-                    </div>
-
-                    {!defenseResult ? (
-                      <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-end">
-                        <textarea
-                          rows={2}
-                          value={defenseInput}
-                          onChange={(e) => setDefenseInput(e.target.value)}
-                          placeholder="Type exact stdout..."
-                          className="flex-1 resize-none rounded-md border border-[#2A2D36] bg-[#111317] p-2 font-mono text-xs text-white placeholder:text-[#64748B] focus:border-[#38BDF8] focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          disabled={
-                            defenseSubmitting || !defenseInput.trim()
-                          }
-                          onClick={async () => {
-                            await submitDefensePrediction(
-                              dc.defense_token,
-                              defenseInput,
-                            );
-                            setDefenseInput("");
-                          }}
-                          className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-[#0284C7] px-3.5 py-2 text-[11px] font-bold text-white transition-colors hover:bg-[#0369A1] disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {defenseSubmitting ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : null}
-                          Verify Output →
-                        </button>
-                      </div>
-                    ) : (
-                      <div
-                        className={`mt-2.5 rounded-md border px-3 py-2 text-[11px] ${
-                          defenseResult.defended
-                            ? "border-[#15803D]/60 bg-[#15803D]/20 text-[#BBF7D0]"
-                            : "border-[#BE123C]/50 bg-[#BE123C]/15 text-[#FECDD3]"
-                        }`}
-                      >
-                        <div className="font-semibold">
-                          {defenseResult.defended
-                            ? `Verified! Transfer mastery credit unlocked (+${Math.round(defenseResult.mastery_delta * 100)}% BKT confidence).`
-                            : "Not quite — your prediction didn't match your code's output."}
-                        </div>
-                        <div className="mt-1 font-mono text-[11px] text-[#E2E8F0]">
-                          Expected Output:{" "}
-                          <span className="text-[#BBF7D0]">
-                            {defenseResult.expected_output || "(empty)"}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-            {!lastExecution.passed && lastExecution.minimal_counterexample && (
-              <div className="rounded-lg border border-[#F59E0B]/50 bg-[#1C160E] p-3 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-[#FCD34D]">
-                      Minimal Failing Input (&ldquo;Break My Code&rdquo;)
-                    </span>
-                    <span className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#FDE68A]">
-                      Smallest failing case ·{" "}
-                      {lastExecution.minimal_counterexample.input_size_label}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  <div className="rounded-md border border-[#2A2D36] bg-[#111317] p-2">
-                    <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#94A3B8]">
-                      Input (stdin)
-                    </div>
-                    <pre className="mt-1 max-h-24 overflow-auto font-mono text-[11px] tabular-nums text-white whitespace-pre-wrap">
-                      {lastExecution.minimal_counterexample.stdin || "(empty)"}
-                    </pre>
-                  </div>
-                  <div className="rounded-md border border-[#BE123C]/40 bg-[#111317] p-2">
-                    <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FECDD3]">
-                      Your Output
-                    </div>
-                    <pre className="mt-1 max-h-24 overflow-auto font-mono text-[11px] tabular-nums text-[#FECDD3] whitespace-pre-wrap">
-                      {lastExecution.minimal_counterexample.actual_output ||
-                        "(empty)"}
-                    </pre>
-                  </div>
-                  <div className="rounded-md border border-[#15803D]/40 bg-[#111317] p-2">
-                    <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#BBF7D0]">
-                      Expected Output
-                    </div>
-                    <pre className="mt-1 max-h-24 overflow-auto font-mono text-[11px] tabular-nums text-[#BBF7D0] whitespace-pre-wrap">
-                      {lastExecution.minimal_counterexample.expected_output ||
-                        "(empty)"}
-                    </pre>
-                  </div>
-                </div>
-
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={traceLoading || isRunning || isSubmitting}
-                    onClick={() =>
-                      void inspectCounterexampleInVisualizer(
-                        lastExecution.minimal_counterexample!.stdin,
-                      )
-                    }
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#1D4ED8] px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Activity className="h-3.5 w-3.5" />
-                    Inspect This Input in 2D Visualizer →
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const ce = lastExecution.minimal_counterexample!;
-                      void sendMentorMessage(
-                        `My ${language} solution failed on the minimal counterexample (${ce.input_size_label}):\nInput:\n${ce.stdin}\nYour Output:\n${ce.actual_output}\nExpected Output:\n${ce.expected_output}\nHelp me see why my logic disagrees on this small input without giving away the full code.`,
-                      );
-                    }}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#F59E0B]/45 bg-[#272A34] px-3 py-1.5 text-[11px] font-semibold text-[#FDE68A] transition-colors hover:bg-[#343846]"
-                  >
-                    <MessageSquare className="h-3.5 w-3.5" />
-                    Ask Mentor Why This Fails →
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {lastExecution.passed && lastEvaluation?.is_suspicious_paste && (
-              <div className="flex items-start gap-2 rounded-lg border border-[#FDE68A]/40 bg-[#B45309]/20 px-3 py-2 text-xs text-[#FDE68A]">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FBBF24]" />
-                <div>
-                  <span className="font-semibold">
-                    Large paste burst detected:
-                  </span>{" "}
-                  BKT mastery gain weighted at{" "}
-                  <span className="font-mono font-semibold">0.20×</span> and{" "}
-                  <span className="font-mono font-semibold">Q3/Q4</span>{" "}
-                  transfer credit withheld. Type your solution directly or
-                  solve a transfer problem to earn full credit.
-                </div>
-              </div>
-            )}
-
-            {/* Per-Test-Case Results */}
-            {lastExecution.test_results.length > 0 && (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {lastExecution.test_results.map((tc) => (
-                  <div
-                    key={tc.index}
-                    className="rounded-lg border border-[#2A2D36] bg-[#111317] p-2.5 text-xs"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-medium text-white">
-                        {tc.is_hidden ? (
-                          <span className="inline-flex items-center gap-1 text-[#A1A5B0]">
-                            <Lock className="h-3 w-3" />
-                            Hidden Test Case #{tc.index + 1}
-                          </span>
-                        ) : (
-                          `Test Case #${tc.index + 1}`
-                        )}
-                      </span>
-                      <span
-                        className={`font-mono text-[11px] font-semibold tabular-nums ${tc.passed ? "text-[#BBF7D0]" : "text-[#FECDD3]"
-                          }`}
-                      >
-                        {tc.passed ? "PASS" : "FAIL"} · {tc.runtime_ms}ms
-                      </span>
-                    </div>
-
-                    {!tc.is_hidden && !tc.passed && (
-                      <div className="mt-2 space-y-1 font-mono text-[11px]">
-                        {tc.expected_stdout !== null && (
-                          <div className="text-[#A1A5B0]">
-                            Expected:{" "}
-                            <span className="text-[#BBF7D0]">
-                              {JSON.stringify(tc.expected_stdout)}
-                            </span>
-                          </div>
-                        )}
-                        {tc.actual_stdout !== null && (
-                          <div className="text-[#A1A5B0]">
-                            Actual:{" "}
-                            <span className="text-[#FECDD3]">
-                              {JSON.stringify(tc.actual_stdout)}
-                            </span>
-                          </div>
-                        )}
-                        {tc.stderr && (
-                          <pre className="mt-1 overflow-x-auto rounded bg-[#16181D] p-1.5 text-[#FECDD3]">
-                            {tc.stderr}
-                          </pre>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {lastExecution.sanitizer_triggered && (
-              <div className="rounded-lg border border-[#E04F33]/70 bg-[#E04F33]/15 px-3 py-2.5 text-xs text-[#FEE2E2]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 font-semibold text-[#FCA5A5]">
-                    <AlertCircle className="h-4 w-4 shrink-0 text-[#E04F33]" />
-                    <span>
-                      {language === "cpp"
-                        ? "C++20 Memory / UB Sanitizer Alert"
-                        : "C17 Memory / UB Sanitizer Alert"}
-                    </span>
-                    {errorTag && (
-                      <span className="rounded-full border border-[#E04F33]/50 bg-[#E04F33]/25 px-2 py-0.5 font-mono text-[10px] text-[#FFE4DF]">
-                        {ERROR_TAG_LABELS[errorTag] ?? errorTag}
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void sendMentorMessage(
-                        lastExecution.sanitizer_summary
-                          ? `Help me diagnose this C17 sanitizer fault without giving away the answer: ${lastExecution.sanitizer_summary}`
-                          : "Help me diagnose this C17 memory/UB sanitizer fault without giving away the answer.",
-                      )
-                    }
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#E04F33]/60 bg-[#E04F33] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#C94127]"
-                  >
-                    <MessageSquare className="h-3 w-3" />
-                    Ask Socratic Coach about this memory fault →
-                  </button>
-                </div>
-                {lastExecution.sanitizer_summary && (
-                  <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-[#FFE4DF]">
-                    {lastExecution.sanitizer_summary}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* Stdout & Stderr */}
-            {lastExecution.stdout && (
-              <div>
-                <div className="mb-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#A1A5B0]">
-                  stdout
-                </div>
-                <pre className="overflow-x-auto rounded-lg border border-[#2A2D36] bg-[#111317] p-2.5 font-mono text-xs text-white">
-                  {lastExecution.stdout}
-                </pre>
-              </div>
-            )}
-
-            {lastExecution.stderr && (
-              <div>
-                <div className="mb-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FECDD3]">
-                  stderr
-                </div>
-                <pre className="overflow-x-auto rounded-lg border border-[#BE123C]/40 bg-[#BE123C]/10 p-2.5 font-mono text-xs text-[#FECDD3]">
-                  {lastExecution.stderr}
-                </pre>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  </section>
-);
 }
