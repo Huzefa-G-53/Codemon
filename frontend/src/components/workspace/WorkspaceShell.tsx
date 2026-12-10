@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { AlertTriangle, ArrowRight, Loader2, Lock, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Loader2, Lock, RotateCcw, X } from "lucide-react";
 import { FifaConceptCard } from "@/components/arena/FifaConceptCard";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { Button } from "@/components/ui/Button";
@@ -47,8 +47,32 @@ export function WorkspaceShell({
   const isMentorMinimized = useWorkspaceStore((s) => s.isMentorMinimized);
   const lastEvaluation = useWorkspaceStore((s) => s.lastEvaluation);
   const lastExecution = useWorkspaceStore((s) => s.lastExecution);
+  const conceptData = useWorkspaceStore((s) => s.conceptData);
+  const messages = useWorkspaceStore((s) => s.messages);
+  const sendMentorMessage = useWorkspaceStore((s) => s.sendMentorMessage);
+  const runScratchpad = useWorkspaceStore((s) => s.runScratchpad);
   const clearErrorBanner = useWorkspaceStore((s) => s.clearErrorBanner);
   const dismissCardEvolution = useWorkspaceStore((s) => s.dismissCardEvolution);
+
+  const handleRetryError = () => {
+    const msg = errorBanner ?? "";
+    clearErrorBanner();
+    if (msg.startsWith("Mentor chat error:")) {
+      const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
+      void sendMentorMessage(
+        lastUserMsg?.content ?? "Teach me this topic step by step",
+      );
+      return;
+    }
+    if (!conceptData && slug) {
+      void initWorkspace(slug, {
+        stage: initialStage,
+        questionId: initialQuestionId,
+      });
+      return;
+    }
+    void runScratchpad();
+  };
 
   const [isCoachCollapsed, setIsCoachCollapsed] = useState(false);
   const [isFocusMode, setIsFocusMode] = useState(false);
@@ -165,45 +189,65 @@ export function WorkspaceShell({
         onToggleFocusMode={() => setIsFocusMode((prev) => !prev)}
       />
 
-      {errorBanner && (
-        <div
-          role="alert"
-          className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--danger-border)] bg-[var(--danger-soft)] px-4 py-2 font-mono text-xs text-[var(--danger)]"
-        >
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-            <span>{errorBanner}</span>
-          </div>
-          <button
-            type="button"
-            onClick={clearErrorBanner}
-            className="cursor-pointer border border-[var(--danger-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[13px]"
-            aria-label="Dismiss error"
+      {/* Dismissible floating error toast (never pushes layout down) */}
+      <AnimatePresence>
+        {errorBanner && (
+          <motion.div
+            role="alert"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            transition={{ duration: 0.18 }}
+            className="fixed right-6 bottom-6 z-50 flex w-[calc(100vw-3rem)] max-w-md items-center justify-between gap-3 rounded-[8px] bg-[var(--bg-elevated)] px-4 py-3 text-[13px] text-[var(--fg-primary)] shadow-2xl ring-1 ring-[var(--border-strong)]"
           >
-            <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-          </button>
-        </div>
-      )}
+            <div className="flex min-w-0 items-center gap-2.5">
+              <AlertTriangle
+                className="h-4 w-4 shrink-0 text-[var(--danger)]"
+                strokeWidth={1.6}
+              />
+              <span className="truncate text-[var(--fg-primary)]">{errorBanner}</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleRetryError}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--fg-primary)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              >
+                <RotateCcw className="h-3 w-3" strokeWidth={1.6} />
+                Retry
+              </button>
+              <button
+                type="button"
+                onClick={clearErrorBanner}
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--fg-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                aria-label="Dismiss error"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.6} />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* Responsive Mobile Tab Switcher (<1024px) */}
+      {/* Responsive Mobile/Tablet Tab Switcher (<1024px) */}
       {!isLoadingConcept && (
-        <div className="flex shrink-0 items-center justify-center border-b border-[var(--border)] bg-[var(--bg-surface)] px-4 py-1.5 lg:hidden">
+        <div className="flex shrink-0 items-center justify-center border-b border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-2 lg:hidden">
           {stage === "learn" ? (
-            <div className="flex border border-[var(--border)] text-xs font-medium">
+            <div className="flex rounded-[8px] bg-[var(--bg-surface)] p-1 text-[13px] font-medium">
               {(
                 [
                   { id: "mentor" as const, label: "Mentor" },
-                  { id: "code" as const, label: "Scratchpad" },
+                  { id: "code" as const, label: "Code" },
                 ] as const
               ).map((t) => (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => setMobileLearnPane(t.id)}
-                  className={`cursor-pointer px-4 py-1.5 ${
+                  className={`cursor-pointer rounded-[6px] px-4 py-1 transition-colors ${
                     mobileLearnPane === t.id
-                      ? "bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
-                      : "text-[var(--fg-secondary)]"
+                      ? "bg-[var(--bg-elevated)] text-[var(--fg-primary)]"
+                      : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
                   }`}
                 >
                   {t.label}
@@ -211,7 +255,7 @@ export function WorkspaceShell({
               ))}
             </div>
           ) : (
-            <div className="flex border border-[var(--border)] text-xs font-medium">
+            <div className="flex rounded-[8px] bg-[var(--bg-surface)] p-1 text-[13px] font-medium">
               {(
                 [
                   { id: "problem" as const, label: "Problem" },
@@ -223,10 +267,10 @@ export function WorkspaceShell({
                   key={t.id}
                   type="button"
                   onClick={() => setMobilePracticePane(t.id)}
-                  className={`cursor-pointer px-4 py-1.5 ${
+                  className={`cursor-pointer rounded-[6px] px-4 py-1 transition-colors ${
                     mobilePracticePane === t.id
-                      ? "bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
-                      : "text-[var(--fg-secondary)]"
+                      ? "bg-[var(--bg-elevated)] text-[var(--fg-primary)]"
+                      : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
                   }`}
                 >
                   {t.label}

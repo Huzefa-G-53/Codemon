@@ -266,6 +266,23 @@ async def create_or_get_match_debrief(
     )
 
 
+def _get_dsa_problem_or_error(slug: str):
+    """Fetch a DSA problem by slug, raising HTTP 503 if the bank is missing or 404 if unknown."""
+    try:
+        problem = get_dsa_problem(slug)
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+    if problem is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"DSA problem '{slug}' not found",
+        )
+    return problem
+
+
 @arena_router.get("/dsa/problems", response_model=ArenaDsaProblemsListResponse)
 async def list_arena_dsa_problems(
     difficulty: str = Query(default="all"),
@@ -281,15 +298,21 @@ async def list_arena_dsa_problems(
     """List paginated curated LeetCode DSA problems joined with the learner's Arena DSA history."""
     uid = user_id or (current_user.id if current_user is not None else None)
     stats_map = await fetch_user_dsa_attempt_stats(db, uid)
-    data = query_dsa_problems_page(
-        difficulty=difficulty,
-        tag=tag,
-        search=search,
-        status_filter=status_filter,
-        page=page,
-        page_size=page_size,
-        user_attempt_stats=stats_map,
-    )
+    try:
+        data = query_dsa_problems_page(
+            difficulty=difficulty,
+            tag=tag,
+            search=search,
+            status_filter=status_filter,
+            page=page,
+            page_size=page_size,
+            user_attempt_stats=stats_map,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
     return ArenaDsaProblemsListResponse(
         total=data["total"],
         page=data["page"],
@@ -310,12 +333,7 @@ async def get_arena_dsa_problem_detail(
     current_user: User | None = Depends(get_current_user),
 ) -> ArenaDsaProblemDetailResponse:
     """Return problem description, C++17 default starter, Python starter, and sample cases."""
-    problem = get_dsa_problem(slug)
-    if problem is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"DSA problem '{slug}' not found",
-        )
+    problem = _get_dsa_problem_or_error(slug)
     uid = user_id or (current_user.id if current_user is not None else None)
     stats_map = await fetch_user_dsa_attempt_stats(db, uid)
     st = stats_map.get(slug, {})
@@ -350,12 +368,7 @@ async def run_arena_dsa_problem(
     payload: ArenaDsaRunRequest,
 ) -> ArenaDsaRunResponse:
     """Run user C++17 (default) or Python solution against sample/custom cases without changing Elo."""
-    problem = get_dsa_problem(slug)
-    if problem is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"DSA problem '{slug}' not found",
-        )
+    problem = _get_dsa_problem_or_error(slug)
     custom = (
         [{"input": c.input} for c in payload.custom_cases]
         if payload.custom_cases
@@ -395,11 +408,17 @@ async def submit_arena_dsa_problem(
 ) -> ArenaDsaSubmitResponse:
     """Grade full suite in C++17/Python and update Concept Cards, Elo, AttemptLog, and Cognitive Profile."""
     uid = _resolve_user_id(payload.user_id, current_user)
-    result = await grade_and_record_dsa_submission(
-        db,
-        user_id=uid,
-        slug=slug,
-        language=payload.language,
-        code=payload.code,
-    )
+    try:
+        result = await grade_and_record_dsa_submission(
+            db,
+            user_id=uid,
+            slug=slug,
+            language=payload.language,
+            code=payload.code,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
     return ArenaDsaSubmitResponse(**result)

@@ -6,18 +6,16 @@ import {
   Activity,
   AlertCircle,
   CheckCircle2,
-  Clock,
   Cpu,
-  HardDrive,
   Loader2,
   Lock,
   MessageSquare,
+  Play,
   Terminal,
   X,
-  XCircle,
 } from "lucide-react";
 import { ConceptVisualizer } from "@/components/ui/ConceptVisualizer";
-import { Button, ProgressBar, StatusPill, type SemanticTone } from "@/components/ui/ds";
+import { Button, ProgressBar } from "@/components/ui/ds";
 import { ensureCodemonMonacoThemes, getCodemonMonacoTheme } from "@/lib/monacoTheme";
 import { useThemeStore } from "@/store/useThemeStore";
 import { getActiveCodeKey, useWorkspaceStore } from "@/store/useWorkspaceStore";
@@ -37,25 +35,6 @@ const MONACO_LANGUAGE_MAP: Record<Language, string> = {
 };
 
 type ConsoleTab = "results" | "stdin";
-type SandboxUiState =
-  | "idle"
-  | "queued"
-  | "running"
-  | "passed"
-  | "failed"
-  | "timeout";
-
-const SANDBOX_BADGE: Record<
-  SandboxUiState,
-  { label: string; tone: SemanticTone; pulse: boolean }
-> = {
-  idle: { label: "IDLE", tone: "neutral", pulse: false },
-  queued: { label: "QUEUED", tone: "amber", pulse: true },
-  running: { label: "RUNNING", tone: "accent", pulse: true },
-  passed: { label: "PASSED", tone: "green", pulse: false },
-  failed: { label: "FAILED", tone: "red", pulse: false },
-  timeout: { label: "TIMEOUT", tone: "amber", pulse: false },
-};
 
 const ERROR_TAG_LABELS: Record<ErrorTag, string> = {
   syntax_error: "Syntax / Parse Error",
@@ -157,7 +136,7 @@ function parseCodeDiagnostics(
 export function EditorConsolePane() {
   const theme = useThemeStore((s) => s.theme);
   const [activeTab, setActiveTab] = useState<ConsoleTab>("results");
-  const [editorPct, setEditorPct] = useState(66);
+  const [editorPct, setEditorPct] = useState(56);
   const [runPhaseTick, setRunPhaseTick] = useState(0);
   const [expandedCaseIdx, setExpandedCaseIdx] = useState<number | null>(null);
 
@@ -493,19 +472,15 @@ export function EditorConsolePane() {
 
   const errorTag = lastEvaluation?.classified_error_tag ?? null;
 
-  const sandboxState: SandboxUiState =
-    isRunning || isSubmitting
-      ? runPhaseTick <= 1
-        ? "queued"
-        : "running"
-      : !lastExecution
-        ? "idle"
-        : lastExecution.timed_out
-          ? "timeout"
-          : lastExecution.passed
-            ? "passed"
-            : "failed";
-  const sandboxSpec = SANDBOX_BADGE[sandboxState];
+  const executionStatusLabel = lastExecution
+    ? lastExecution.phase === "compile"
+      ? "Compilation failed"
+      : lastExecution.timed_out
+        ? "Timed out"
+        : lastExecution.passed
+          ? "Passed"
+          : "Failed"
+    : null;
 
   if (isOptionQuestion && activeQuestion) {
     const options = activeQuestion.options ?? [];
@@ -618,7 +593,7 @@ export function EditorConsolePane() {
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent)]" strokeWidth={1.5} />
                     )}
                     {isWrongSelection && (
-                      <XCircle className="h-4 w-4 shrink-0 text-[var(--danger)]" strokeWidth={1.5} />
+                      <AlertCircle className="h-4 w-4 shrink-0 text-[var(--danger)]" strokeWidth={1.5} />
                     )}
                   </button>
                 );
@@ -691,12 +666,12 @@ export function EditorConsolePane() {
       ref={paneRef}
       className="flex h-full flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg-primary)]"
     >
-      {/* Editor Language & Sandbox Status Toolbar */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5">
+      {/* Editor Language Selector Header (shown once here) */}
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2">
         <div
           role="group"
           aria-label="Editor language selector"
-          className="inline-flex items-center border border-[var(--border)] bg-[var(--bg-canvas)]"
+          className="inline-flex items-center rounded-[6px] bg-[var(--bg-canvas)] p-0.5"
         >
           {ALL_LANGUAGES.map((lang) => {
             const supported =
@@ -708,9 +683,9 @@ export function EditorConsolePane() {
                 type="button"
                 disabled={!supported}
                 onClick={() => setLanguage(lang)}
-                className={`px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`rounded-[4px] px-2.5 py-1 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                   isSelected
-                    ? "bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
+                    ? "bg-[var(--bg-elevated)] text-[var(--fg-primary)]"
                     : supported
                       ? "cursor-pointer text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
                       : "cursor-not-allowed text-[var(--fg-muted)] line-through opacity-45"
@@ -722,15 +697,18 @@ export function EditorConsolePane() {
           })}
         </div>
 
-        <div className="flex items-center gap-3">
-          <StatusPill tone={sandboxSpec.tone} pulse={sandboxSpec.pulse}>
-            {sandboxSpec.label}
-          </StatusPill>
-          <span className="hidden text-xs font-medium text-[var(--fg-secondary)] sm:inline">
-            {stage === "learn" ? "Scratchpad" : "Practice"} ·{" "}
-            {LANGUAGE_LABELS[language]}
-          </span>
-        </div>
+        {stage === "practice" && (
+          <button
+            type="button"
+            disabled={isRunning || isSubmitting}
+            onClick={() => void useWorkspaceStore.getState().runScratchpad()}
+            title="Run code (⌘↵)"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-3 py-1 text-[12px] font-medium text-[var(--fg-primary)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Play className="h-3 w-3" strokeWidth={1.6} />
+            {isRunning ? "Running…" : "Run"}
+          </button>
+        )}
       </div>
 
       {/* Top Monaco Editor */}
@@ -748,8 +726,8 @@ export function EditorConsolePane() {
           options={{
             lineNumbers: "on",
             minimap: { enabled: false },
-            fontSize: 14.5,
-            fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+            fontSize: 14,
+            fontFamily: "var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace",
             automaticLayout: true,
             scrollBeyondLastLine: false,
             tabSize: language === "python" ? 4 : 2,
@@ -758,7 +736,7 @@ export function EditorConsolePane() {
         />
       </div>
 
-      {/* Hairline Draggable Vertical Split Handle */}
+      {/* Draggable Vertical Split Handle */}
       <div
         role="separator"
         aria-orientation="horizontal"
@@ -768,9 +746,9 @@ export function EditorConsolePane() {
           document.body.style.cursor = "row-resize";
           document.body.style.userSelect = "none";
         }}
-        onDoubleClick={() => setEditorPct(66)}
+        onDoubleClick={() => setEditorPct(56)}
         title="Drag to resize · Double-click to reset"
-        className="group flex h-[6px] shrink-0 cursor-row-resize items-center justify-center bg-[var(--bg-canvas)]"
+        className="group flex h-2.5 shrink-0 cursor-row-resize items-center justify-center bg-[var(--bg-canvas)]"
       >
         <span className="h-[1px] w-full bg-[var(--border)] transition-colors group-hover:bg-[var(--accent)]" />
       </div>
@@ -778,68 +756,89 @@ export function EditorConsolePane() {
       {/* Bottom Execution & Trace Console */}
       <div
         aria-live="polite"
-        className="flex min-h-[150px] flex-1 flex-col overflow-hidden bg-[var(--bg-surface)]"
+        className="flex min-h-[180px] flex-1 flex-col overflow-hidden bg-[var(--bg-surface)]"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-1.5">
-          <div className="flex items-center gap-1 text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => {
-                if (stage === "practice") setTraceOpen(false);
-                setActiveTab("results");
-              }}
-              className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 transition-colors ${
-                !showPracticeTrace && activeTab === "results"
-                  ? "bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
-                  : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
-              }`}
-            >
-              <Terminal className="h-3 w-3" strokeWidth={1.5} />
-              Output
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (stage === "practice") setTraceOpen(false);
-                setActiveTab("stdin");
-              }}
-              className={`cursor-pointer px-2.5 py-1 transition-colors ${
-                !showPracticeTrace && activeTab === "stdin"
-                  ? "bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
-                  : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
-              }`}
-            >
-              Stdin
-            </button>
-            {stage === "practice" && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-2">
+          <div className="flex items-center gap-2 text-[12px] font-medium">
+            <div className="flex items-center rounded-[6px] bg-[var(--bg-canvas)] p-0.5">
               <button
                 type="button"
-                onClick={() => setTraceOpen(!isTraceOpen)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 transition-colors ${
-                  showPracticeTrace
-                    ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                onClick={() => {
+                  if (stage === "practice") setTraceOpen(false);
+                  setActiveTab("results");
+                }}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[4px] px-2.5 py-1 transition-colors ${
+                  !showPracticeTrace && activeTab === "results"
+                    ? "bg-[var(--bg-elevated)] text-[var(--fg-primary)]"
                     : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
                 }`}
               >
-                <Cpu className="h-3 w-3" strokeWidth={1.5} />
-                Trace
+                <Terminal className="h-3 w-3" strokeWidth={1.6} />
+                Output
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (stage === "practice") setTraceOpen(false);
+                  setActiveTab("stdin");
+                }}
+                className={`cursor-pointer rounded-[4px] px-2.5 py-1 transition-colors ${
+                  !showPracticeTrace && activeTab === "stdin"
+                    ? "bg-[var(--bg-elevated)] text-[var(--fg-primary)]"
+                    : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                }`}
+              >
+                Stdin
+              </button>
+              {stage === "practice" && (
+                <button
+                  type="button"
+                  onClick={() => setTraceOpen(!isTraceOpen)}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[4px] px-2.5 py-1 transition-colors ${
+                    showPracticeTrace
+                      ? "bg-[var(--bg-elevated)] text-[var(--fg-primary)]"
+                      : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                  }`}
+                >
+                  <Cpu className="h-3 w-3" strokeWidth={1.6} />
+                  Trace
+                </button>
+              )}
+            </div>
+
+            {/* Single status indicator ("Passed" shown ONLY here in green) */}
+            {executionStatusLabel && !isRunning && !isSubmitting && !showPracticeTrace && (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium ${
+                  lastExecution?.passed
+                    ? "bg-[var(--success-soft)] text-[var(--success)]"
+                    : "bg-[var(--danger-soft)] text-[var(--danger)]"
+                }`}
+              >
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{
+                    backgroundColor: lastExecution?.passed
+                      ? "var(--success)"
+                      : "var(--danger)",
+                  }}
+                />
+                {executionStatusLabel}
+              </span>
             )}
           </div>
 
           <div className="flex items-center gap-3">
             {lastExecution && !showPracticeTrace && (
-              <div className="hidden items-center gap-3 text-xs tabular-nums text-[var(--fg-secondary)] sm:flex">
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3 w-3" strokeWidth={1.5} />
-                  {lastExecution.runtime_ms}ms
-                </span>
+              <div className="hidden items-center gap-2 font-mono text-[12px] tabular-nums text-[var(--fg-muted)] sm:flex">
+                <span>{lastExecution.runtime_ms}ms</span>
                 {activeQuestion && (
-                  <span className="inline-flex items-center gap-1">
-                    <HardDrive className="h-3 w-3" strokeWidth={1.5} />
-                    {activeQuestion.memory_limit_mb}MB
-                  </span>
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{activeQuestion.memory_limit_mb}MB</span>
+                  </>
                 )}
+                <span aria-hidden="true">·</span>
                 <span>exit {lastExecution.exit_code}</span>
               </div>
             )}
@@ -849,12 +848,12 @@ export function EditorConsolePane() {
               disabled={traceLoading || isRunning || isSubmitting}
               onClick={() => void runCodeTrace(conceptSlug)}
               title="Step through execution memory trace (⌘⌥↵)"
-              className="inline-flex cursor-pointer items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 text-[12px] font-medium text-[var(--fg-primary)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
             >
               {traceLoading ? (
-                <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} />
+                <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.6} />
               ) : (
-                <Activity className="h-3 w-3" strokeWidth={1.5} />
+                <Activity className="h-3 w-3" strokeWidth={1.6} />
               )}
               Trace
             </button>
@@ -864,119 +863,95 @@ export function EditorConsolePane() {
                 type="button"
                 onClick={() => setTraceOpen(false)}
                 aria-label="Close memory trace"
-                className="inline-flex cursor-pointer items-center p-1 text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
+                className="inline-flex cursor-pointer items-center rounded-[4px] p-1 text-[var(--fg-muted)] hover:text-[var(--fg-primary)]"
               >
-                <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <X className="h-3.5 w-3.5" strokeWidth={1.6} />
               </button>
             )}
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3.5">
+        <div className="flex-1 overflow-y-auto p-4">
           {showPracticeTrace ? (
             <ConceptVisualizer slug={conceptSlug} variant={theme} />
           ) : activeTab === "stdin" ? (
-            <div className="flex h-full flex-col gap-1.5">
+            <div className="flex h-full flex-col gap-2">
               <label
                 htmlFor="custom-stdin-input"
-                className="text-xs font-medium text-[var(--fg-secondary)]"
+                className="text-[12px] font-medium text-[var(--fg-secondary)]"
               >
-                Provided to <code className="text-[var(--fg-primary)]">stdin</code> on Run.
+                Provided to <code className="text-[var(--fg-primary)]">stdin</code> on run.
               </label>
               <textarea
                 id="custom-stdin-input"
                 value={customStdin}
                 onChange={(e) => setCustomStdin(e.target.value)}
                 placeholder="Enter custom test input here..."
-                className="flex-1 resize-none border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-3 font-mono text-sm text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)] focus:outline-none"
+                className="flex-1 resize-none rounded-[6px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-3 font-mono text-[14px] text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)] focus:outline-none"
               />
             </div>
           ) : isRunning || isSubmitting ? (
-            <div className="space-y-1.5 border border-[var(--border)] bg-[var(--bg-canvas)] p-3.5 text-sm">
-              <div className="flex items-center gap-2 font-medium text-[var(--accent)]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
+            <div className="space-y-1.5 rounded-[6px] bg-[var(--bg-canvas)] p-4 text-[13px]">
+              <div className="flex items-center gap-2 font-medium text-[var(--fg-primary)]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" strokeWidth={1.6} />
                 <span>
-                  [sandbox] {isSubmitting ? "grading submission" : "executing"}...
+                  {isSubmitting ? "Grading submission…" : "Executing in sandbox…"}
                 </span>
               </div>
-              <div className="text-[var(--fg-secondary)]">
-                &gt; provisioning isolated container (--network=none)
-              </div>
               {runPhaseTick >= 2 && (
-                <div className="text-[var(--fg-secondary)]">
-                  &gt; compiling {LANGUAGE_LABELS[language]} source...
+                <div className="font-mono text-[12px] text-[var(--fg-muted)]">
+                  Compiling {LANGUAGE_LABELS[language]} source
                 </div>
               )}
               {runPhaseTick >= 3 && (
-                <div className="text-[var(--fg-secondary)]">
-                  &gt; evaluating test matrix...
+                <div className="font-mono text-[12px] text-[var(--fg-muted)]">
+                  Evaluating test matrix
                 </div>
               )}
             </div>
           ) : !lastExecution ? (
-            <div className="flex h-full items-center justify-center text-sm font-medium text-[var(--fg-secondary)]">
+            <div className="flex h-full items-center justify-center text-[13px] text-[var(--fg-muted)]">
               {stage === "learn" ? (
-                <span>Scratchpad ready — press ⌘↵ to execute.</span>
+                <span>Press ⌘↵ to run your code.</span>
               ) : (
                 <span>Press ⌘↵ to Run or ⌘⇧↵ to Submit.</span>
               )}
             </div>
           ) : (
-            <div className="space-y-3">
-              {/* Execution Verdict Banner */}
-              <div
-                className={`flex flex-wrap items-center justify-between gap-2 border px-3.5 py-2.5 text-sm ${
-                  lastExecution.passed
-                    ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--fg-primary)]"
-                    : "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)]"
-                }`}
-              >
-                <div className="flex items-center gap-2 font-medium">
-                  {lastExecution.passed ? (
-                    <CheckCircle2 className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.5} />
-                  ) : (
-                    <XCircle className="h-4 w-4" strokeWidth={1.5} />
-                  )}
-                  <span>
-                    {lastExecution.phase === "compile"
-                      ? "Compilation Failed"
-                      : lastExecution.timed_out
-                        ? "Time Limit Exceeded"
-                        : lastExecution.passed
-                          ? "Passed"
-                          : "Failed"}
-                  </span>
-                  {lastExecution.output_truncated && (
-                    <span className="border border-[var(--border-strong)] px-1.5 py-0.5 text-xs">
-                      64KB cap
+            <div className="space-y-4">
+              {/* Error diagnosis bar (only shown on failure; Passed lives solely in header) */}
+              {!lastExecution.passed && (errorTag || stage === "practice") && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px]">
+                  <div className="flex items-center gap-2 text-[var(--danger)]">
+                    <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.6} />
+                    <span className="font-medium">
+                      {errorTag
+                        ? (ERROR_TAG_LABELS[errorTag] ?? errorTag)
+                        : executionStatusLabel}
                     </span>
-                  )}
-                </div>
-
-                {!lastExecution.passed && errorTag && (
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1 border border-[var(--danger-border)] px-2 py-0.5 text-xs text-[var(--danger)]">
-                      <AlertCircle className="h-3 w-3" strokeWidth={1.5} />
-                      {ERROR_TAG_LABELS[errorTag] ?? errorTag}
-                    </span>
-                    {stage === "practice" && (
-                      <button
-                        type="button"
-                        onClick={() => void sendMentorMessage("Explain my error")}
-                        className="inline-flex cursor-pointer items-center gap-1 border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--fg-primary)] hover:border-[var(--accent)]"
-                      >
-                        <MessageSquare className="h-3 w-3" strokeWidth={1.5} />
-                        Ask Coach
-                      </button>
+                    {lastExecution.output_truncated && (
+                      <span className="rounded-full bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[12px] text-[var(--fg-muted)]">
+                        64KB cap
+                      </span>
                     )}
                   </div>
-                )}
-              </div>
+                  {stage === "practice" && (
+                    <button
+                      type="button"
+                      onClick={() => void sendMentorMessage("Explain my error")}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] bg-[var(--bg-canvas)] px-2.5 py-1 text-[12px] font-medium text-[var(--fg-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+                    >
+                      <MessageSquare className="h-3 w-3" strokeWidth={1.6} />
+                      Ask coach
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Suspected Pitfall */}
               {!lastExecution.passed && lastExecution.suspected_pitfall && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--fg-primary)]">
-                  <span className="truncate">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[12px] text-[var(--fg-primary)]">
+                  <span className="truncate text-[var(--fg-secondary)]">
                     Trap: {lastExecution.suspected_pitfall.label}
                   </span>
                   <button
@@ -989,9 +964,9 @@ export function EditorConsolePane() {
                         } Help me check if this is what went wrong without giving away the fix.`,
                       );
                     }}
-                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 border border-[var(--border-strong)] px-2.5 py-1 text-xs font-medium text-[var(--fg-primary)] hover:border-[var(--accent)]"
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 text-[12px] font-medium text-[var(--fg-primary)] transition-colors hover:bg-[var(--bg-hover)]"
                   >
-                    Discuss Trap
+                    Discuss trap
                   </button>
                 </div>
               )}
@@ -1004,12 +979,12 @@ export function EditorConsolePane() {
                   const defenseResult =
                     defenseResultsByToken[dc.defense_token] ?? null;
                   return (
-                    <div className="border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-3.5 text-sm">
+                    <div className="rounded-[6px] bg-[var(--bg-canvas)] p-4 text-[14px]">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-medium text-[var(--accent)]">
-                          Defend Your Solution
+                        <span className="font-medium text-[var(--fg-primary)]">
+                          Defend your solution
                         </span>
-                        <span className="text-xs text-[var(--fg-secondary)]">
+                        <span className="text-[12px] text-[var(--fg-muted)]">
                           {defenseResult
                             ? defenseResult.defended
                               ? "Verified · Transfer credit unlocked"
@@ -1017,26 +992,26 @@ export function EditorConsolePane() {
                             : "Trace verification"}
                         </span>
                       </div>
-                      <p className="mt-1.5 text-sm text-[var(--fg-secondary)]">
+                      <p className="mt-1.5 text-[14px] text-[var(--fg-secondary)]">
                         {dc.prompt}
                       </p>
-                      <div className="mt-2 border border-[var(--border)] bg-[var(--bg-surface)] p-2">
-                        <div className="text-xs font-medium text-[var(--fg-secondary)]">
-                          Fresh Input
+                      <div className="mt-3 rounded-[6px] bg-[var(--bg-surface)] p-3">
+                        <div className="text-[12px] text-[var(--fg-muted)]">
+                          Fresh input
                         </div>
-                        <pre className="mt-1 max-h-20 overflow-auto whitespace-pre-wrap font-mono text-[13.5px] tabular-nums text-[var(--fg-primary)]">
+                        <pre className="mt-1 max-h-20 overflow-auto whitespace-pre-wrap font-mono text-[13px] tabular-nums text-[var(--fg-primary)]">
                           {dc.stdin || "(empty)"}
                         </pre>
                       </div>
 
                       {!defenseResult ? (
-                        <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-end">
+                        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
                           <textarea
                             rows={2}
                             value={defenseInput}
                             onChange={(e) => setDefenseInput(e.target.value)}
                             placeholder="Type exact stdout..."
-                            className="flex-1 resize-none border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2 font-mono text-sm text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)] focus:outline-none"
+                            className="flex-1 resize-none rounded-[6px] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2.5 font-mono text-[13px] text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)] focus:outline-none"
                           />
                           <Button
                             type="button"
@@ -1052,15 +1027,15 @@ export function EditorConsolePane() {
                               setDefenseInput("");
                             }}
                           >
-                            Verify Output
+                            Verify output
                           </Button>
                         </div>
                       ) : (
                         <div
-                          className={`mt-2.5 border px-3 py-2 text-xs ${
+                          className={`mt-3 rounded-[6px] px-3 py-2 text-[12px] ${
                             defenseResult.defended
-                              ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--fg-primary)]"
-                              : "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)]"
+                              ? "bg-[var(--success-soft)] text-[var(--success)]"
+                              : "bg-[var(--danger-soft)] text-[var(--danger)]"
                           }`}
                         >
                           <div>
@@ -1080,46 +1055,46 @@ export function EditorConsolePane() {
               {/* Minimal Counterexample */}
               {!lastExecution.passed &&
                 lastExecution.minimal_counterexample && (
-                  <div className="border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-3 text-xs">
+                  <div className="rounded-[6px] bg-[var(--bg-canvas)] p-4 text-[12px]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-[var(--accent)]">
-                        Minimal Failing Input
+                      <span className="text-[13px] font-medium text-[var(--fg-primary)]">
+                        Minimal failing input
                       </span>
-                      <span className="text-xs text-[var(--fg-secondary)]">
+                      <span className="text-[12px] text-[var(--fg-muted)]">
                         {lastExecution.minimal_counterexample.input_size_label}
                       </span>
                     </div>
 
-                    <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                      <div className="border border-[var(--border)] bg-[var(--bg-surface)] p-2">
-                        <div className="text-xs font-medium text-[var(--fg-secondary)]">
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className="rounded-[6px] bg-[var(--bg-surface)] p-2.5">
+                        <div className="text-[12px] text-[var(--fg-muted)]">
                           Input
                         </div>
-                        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-[13.5px] text-[var(--fg-primary)]">
+                        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-[13px] text-[var(--fg-primary)]">
                           {lastExecution.minimal_counterexample.stdin || "(empty)"}
                         </pre>
                       </div>
-                      <div className="border border-[var(--danger-border)] bg-[var(--bg-surface)] p-2">
-                        <div className="text-xs font-medium text-[var(--danger)]">
+                      <div className="rounded-[6px] bg-[var(--danger-soft)] p-2.5">
+                        <div className="text-[12px] font-medium text-[var(--danger)]">
                           Actual
                         </div>
-                        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-[13.5px] text-[var(--danger)]">
+                        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-[13px] text-[var(--danger)]">
                           {lastExecution.minimal_counterexample.actual_output ||
                             "(empty)"}
                         </pre>
                       </div>
-                      <div className="border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2">
-                        <div className="text-xs font-medium text-[var(--fg-primary)]">
+                      <div className="rounded-[6px] bg-[var(--bg-surface)] p-2.5">
+                        <div className="text-[12px] text-[var(--fg-muted)]">
                           Expected
                         </div>
-                        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-[13.5px] text-[var(--fg-primary)]">
+                        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-[13px] text-[var(--fg-primary)]">
                           {lastExecution.minimal_counterexample.expected_output ||
                             "(empty)"}
                         </pre>
                       </div>
                     </div>
 
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
                       <Button
                         type="button"
                         variant="primary"
@@ -1131,7 +1106,7 @@ export function EditorConsolePane() {
                           )
                         }
                       >
-                        Inspect Trace
+                        Inspect trace
                       </Button>
                       <Button
                         type="button"
@@ -1144,7 +1119,7 @@ export function EditorConsolePane() {
                           );
                         }}
                       >
-                        Ask Coach
+                        Ask coach
                       </Button>
                     </div>
                   </div>
@@ -1152,7 +1127,7 @@ export function EditorConsolePane() {
 
               {/* Large paste warning */}
               {lastExecution.passed && lastEvaluation?.is_suspicious_paste && (
-                <div className="border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--fg-secondary)]">
+                <div className="rounded-[6px] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[12px] text-[var(--fg-secondary)]">
                   Large paste burst detected: BKT gain weighted at 0.20× and
                   transfer credit withheld.
                 </div>
@@ -1160,11 +1135,11 @@ export function EditorConsolePane() {
 
               {/* Test Cases */}
               {lastExecution.test_results.length > 0 && (
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   <div
                     role="tablist"
                     aria-label="Test case results"
-                    className="flex flex-wrap items-center gap-1.5"
+                    className="flex flex-wrap items-center gap-2"
                   >
                     {lastExecution.test_results.map((tc) => {
                       const isExpanded = expandedCaseIdx === tc.index;
@@ -1177,19 +1152,19 @@ export function EditorConsolePane() {
                           onClick={() =>
                             setExpandedCaseIdx(isExpanded ? null : tc.index)
                           }
-                          className={`inline-flex cursor-pointer items-center gap-2 border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
+                          className={`inline-flex cursor-pointer items-center gap-2 rounded-[6px] px-2.5 py-1 text-[12px] font-medium tabular-nums transition-colors ${
                             tc.passed
                               ? isExpanded
-                                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--fg-primary)]"
-                                : "border-[var(--border-strong)] text-[var(--fg-primary)] hover:border-[var(--accent)]"
+                                ? "bg-[var(--success-soft)] text-[var(--success)] ring-1 ring-[var(--success-border)]"
+                                : "bg-[var(--bg-canvas)] text-[var(--success)] hover:bg-[var(--bg-elevated)]"
                               : isExpanded
-                                ? "border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)]"
-                                : "border-[var(--danger-border)] text-[var(--danger)]"
+                                ? "bg-[var(--danger-soft)] text-[var(--danger)] ring-1 ring-[var(--danger-border)]"
+                                : "bg-[var(--danger-soft)] text-[var(--danger)]"
                           }`}
                         >
-                          {tc.is_hidden && <Lock className="h-3 w-3" strokeWidth={1.5} />}
-                          <span>#{tc.index + 1}</span>
-                          <span className="text-[var(--fg-secondary)]">
+                          {tc.is_hidden && <Lock className="h-3 w-3" strokeWidth={1.6} />}
+                          <span className="font-mono">#{tc.index + 1}</span>
+                          <span className="font-mono text-[var(--fg-muted)]">
                             {tc.runtime_ms}ms
                           </span>
                         </button>
@@ -1206,21 +1181,25 @@ export function EditorConsolePane() {
                       null;
                     if (!activeTc) return null;
                     return (
-                      <div className="border border-[var(--border)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs">
+                      <div className="rounded-[6px] bg-[var(--bg-canvas)] px-4 py-3 text-[12px]">
                         <div className="flex items-center justify-between gap-2 font-medium">
                           <span className="text-[var(--fg-primary)]">
                             {activeTc.is_hidden
-                              ? `Hidden Case #${activeTc.index + 1}`
+                              ? `Hidden case #${activeTc.index + 1}`
                               : `Case #${activeTc.index + 1}`}
                           </span>
-                          <span className="tabular-nums text-[var(--fg-secondary)]">
-                            {activeTc.passed ? "PASS" : "FAIL"} · {activeTc.runtime_ms}ms
+                          <span
+                            className={`font-mono tabular-nums ${
+                              activeTc.passed ? "text-[var(--success)]" : "text-[var(--danger)]"
+                            }`}
+                          >
+                            {activeTc.passed ? "Passed" : "Failed"} · {activeTc.runtime_ms}ms
                           </span>
                         </div>
                         {!activeTc.is_hidden && !activeTc.passed && (
-                          <div className="mt-2 space-y-1 border-t border-[var(--border)] pt-2 font-mono text-[13.5px]">
+                          <div className="mt-2.5 space-y-1.5 border-t border-[var(--border)] pt-2.5 font-mono text-[13px]">
                             {activeTc.expected_stdout !== null && (
-                              <div className="text-[var(--fg-secondary)]">
+                              <div className="text-[var(--fg-muted)]">
                                 Expected:{" "}
                                 <span className="text-[var(--fg-primary)]">
                                   {JSON.stringify(activeTc.expected_stdout)}
@@ -1228,7 +1207,7 @@ export function EditorConsolePane() {
                               </div>
                             )}
                             {activeTc.actual_stdout !== null && (
-                              <div className="text-[var(--fg-secondary)]">
+                              <div className="text-[var(--fg-muted)]">
                                 Actual:{" "}
                                 <span className="text-[var(--danger)]">
                                   {JSON.stringify(activeTc.actual_stdout)}
@@ -1236,7 +1215,7 @@ export function EditorConsolePane() {
                               </div>
                             )}
                             {activeTc.stderr && (
-                              <pre className="mt-1 overflow-x-auto bg-[var(--bg-surface)] p-2 text-[var(--danger)]">
+                              <pre className="mt-1 overflow-x-auto rounded-[4px] bg-[var(--bg-surface)] p-2 text-[var(--danger)]">
                                 {activeTc.stderr}
                               </pre>
                             )}
@@ -1250,10 +1229,10 @@ export function EditorConsolePane() {
 
               {/* Sanitizer Alert */}
               {lastExecution.sanitizer_triggered && (
-                <div className="border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2.5 text-xs text-[var(--danger)]">
+                <div className="rounded-[6px] bg-[var(--danger-soft)] px-3.5 py-2.5 text-[12px] text-[var(--danger)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium">
-                      {language === "cpp" ? "C++20" : "C17"} Sanitizer Alert
+                      {language === "cpp" ? "C++20" : "C17"} sanitizer alert
                     </span>
                     <button
                       type="button"
@@ -1264,13 +1243,13 @@ export function EditorConsolePane() {
                             : "Help me diagnose this memory/UB sanitizer fault without giving away the answer.",
                         )
                       }
-                      className="cursor-pointer border border-[var(--danger-border)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--fg-primary)]"
+                      className="cursor-pointer rounded-[6px] bg-[var(--bg-canvas)] px-2.5 py-1 text-[12px] font-medium text-[var(--fg-primary)]"
                     >
-                      Ask Coach
+                      Ask coach
                     </button>
                   </div>
                   {lastExecution.sanitizer_summary && (
-                    <p className="mt-1.5 font-mono text-[13.5px] leading-relaxed text-[var(--fg-secondary)]">
+                    <p className="mt-1.5 font-mono text-[13px] leading-relaxed text-[var(--fg-secondary)]">
                       {lastExecution.sanitizer_summary}
                     </p>
                   )}
@@ -1279,10 +1258,10 @@ export function EditorConsolePane() {
 
               {lastExecution.stdout && (
                 <div>
-                  <div className="mb-1 text-xs font-medium text-[var(--fg-secondary)]">
+                  <div className="mb-1.5 text-[12px] text-[var(--fg-muted)]">
                     stdout
                   </div>
-                  <pre className="overflow-x-auto border border-[var(--border)] bg-[var(--bg-canvas)] p-2.5 font-mono text-[13.5px] text-[var(--fg-primary)]">
+                  <pre className="overflow-x-auto rounded-[6px] bg-[var(--bg-canvas)] p-3 font-mono text-[13px] text-[var(--fg-primary)]">
                     {lastExecution.stdout}
                   </pre>
                 </div>
@@ -1290,10 +1269,10 @@ export function EditorConsolePane() {
 
               {lastExecution.stderr && (
                 <div>
-                  <div className="mb-1 text-xs font-medium text-[var(--danger)]">
+                  <div className="mb-1.5 text-[12px] text-[var(--danger)]">
                     stderr
                   </div>
-                  <pre className="overflow-x-auto border border-[var(--danger-border)] bg-[var(--danger-soft)] p-2.5 font-mono text-[13.5px] text-[var(--danger)]">
+                  <pre className="overflow-x-auto rounded-[6px] bg-[var(--danger-soft)] p-3 font-mono text-[13px] text-[var(--danger)]">
                     {lastExecution.stderr}
                   </pre>
                 </div>

@@ -15,21 +15,17 @@ interface CardStatGrowthBarsProps {
 
 const STAT_ROWS: Array<{
   key: keyof CardFourStats;
-  code: string;
   label: string;
 }> = [
-  { key: "logic", code: "LOG", label: "Logic" },
-  { key: "efficiency", code: "EFF", label: "Efficiency" },
-  { key: "memory", code: "MEM", label: "Memory" },
-  { key: "debugging", code: "DBG", label: "Debugging" },
+  { key: "logic", label: "Logic" },
+  { key: "efficiency", label: "Efficiency" },
+  { key: "memory", label: "Memory" },
+  { key: "debugging", label: "Debugging" },
 ];
 
 export function CardStatGrowthBars({
   baseStats,
   effectiveStats,
-  league = "unranked",
-  nextLeague,
-  nextLeagueRequirements,
   arenaWins = 0,
   arenaLosses = 0,
   compact = false,
@@ -37,71 +33,44 @@ export function CardStatGrowthBars({
   const effective = effectiveStats ?? baseStats;
   if (!effective) return null;
   const base = baseStats ?? effective;
-
-  const isBotCappedTier = league === "silver";
+  const totalMatches = arenaWins + arenaLosses;
 
   return (
-    <div className={compact ? "space-y-1.5" : "space-y-2.5"}>
-      {STAT_ROWS.map(({ key, code, label }) => {
+    <div className={compact ? "space-y-2" : "space-y-3"}>
+      {STAT_ROWS.map(({ key, label }) => {
         const effVal = Math.min(99, Math.max(0, effective[key] ?? 0));
         const baseVal = Math.min(effVal, Math.max(0, base[key] ?? effVal));
         const bonusVal = Math.max(0, effVal - baseVal);
 
         return (
           <div key={key} className="space-y-1">
-            <div className="flex items-center justify-between text-xs font-medium">
-              <span className="text-[var(--fg-secondary)]">
-                <span className="mr-1.5 text-[var(--fg-muted)]">{code}</span>
-                {label}
-              </span>
-              <span className="tabular-nums text-[var(--fg-primary)]">
+            <div className="flex items-center justify-between text-[12px]">
+              <span className="text-[var(--fg-secondary)]">{label}</span>
+              <span className="font-mono tabular-nums text-[var(--fg-primary)]">
                 {effVal}
                 {bonusVal > 0 && (
-                  <span className="ml-1 text-xs text-[var(--accent)]">
+                  <span className="ml-1.5 text-[var(--fg-muted)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
                     +{bonusVal}
                   </span>
                 )}
               </span>
             </div>
-            <div className="flex h-[3px] w-full overflow-hidden bg-[var(--bg-surface-2)]">
+            <div className="h-[3px] w-full overflow-hidden rounded-full bg-[var(--bg-canvas)]">
               <div
-                className="h-full bg-[var(--fg-primary)] transition-all duration-300"
-                style={{ width: `${baseVal}%` }}
+                className="h-full rounded-full bg-[var(--fg-secondary)] transition-all duration-300"
+                style={{ width: `${effVal}%` }}
               />
-              {bonusVal > 0 && (
-                <div
-                  className="h-full bg-[var(--accent)] transition-all duration-300"
-                  style={{ width: `${bonusVal}%` }}
-                />
-              )}
             </div>
           </div>
         );
       })}
 
-      {!compact && (
-        <div className="space-y-1.5 border-t border-[var(--border)] pt-2">
-          <div className="flex items-center justify-between text-xs text-[var(--fg-secondary)]">
-            <span>Record</span>
-            <span className="font-medium tabular-nums text-[var(--fg-primary)]">
-              {arenaWins}W — {arenaLosses}L
-            </span>
-          </div>
-
-          {nextLeague && nextLeagueRequirements && (
-            <p className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-2.5 py-1.5 text-xs leading-snug text-[var(--fg-secondary)]">
-              <span className="mr-1 font-medium text-[var(--accent)]">
-                Next ({nextLeague}):
-              </span>
-              {nextLeagueRequirements}
-            </p>
-          )}
-
-          {isBotCappedTier && (
-            <p className="rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-2.5 py-1.5 text-xs text-[var(--fg-secondary)]">
-              PvP Ranked wins required to break Silver &amp; unlock Gold.
-            </p>
-          )}
+      {!compact && totalMatches > 0 && (
+        <div className="pt-2 text-[12px] text-[var(--fg-muted)]">
+          <span className="font-mono tabular-nums">
+            {arenaWins}W – {arenaLosses}L
+          </span>{" "}
+          in arena duels
         </div>
       )}
     </div>

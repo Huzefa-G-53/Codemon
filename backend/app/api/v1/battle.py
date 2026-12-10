@@ -511,7 +511,9 @@ async def _build_player_deck(
                 if bkt_row
                 else 0
             )
-            base_s = compute_base_four_stats(node.concept_type, node.difficulty_tier)
+            base_s = compute_base_four_stats(
+                node.concept_type, node.difficulty_tier, slug=node.slug
+            )
             eff_s = compute_effective_stats(
                 base_s,
                 lg,
@@ -586,7 +588,9 @@ async def _build_guest_deck(db: AsyncSession) -> list[BattleCardDTO]:
         _, is_sealed = compute_card_power(p_mastery, valid_attempts)
         fifa = compute_fifa_card_stats(p_mastery, valid_attempts, None)
         attack_power = compute_base_attack(0, fifa)
-        base_s = compute_base_four_stats(concept.concept_type, concept.difficulty_tier)
+        base_s = compute_base_four_stats(
+            concept.concept_type, concept.difficulty_tier, slug=concept.slug
+        )
         eff_s = compute_effective_stats(base_s, "bronze")
         next_lg, next_req = compute_next_league_info("bronze")
         deck.append(

@@ -70,15 +70,15 @@ export function Modal({
               ease: MOTION_EASINGS.expoOut,
             }}
             onClick={(e) => e.stopPropagation()}
-            className={`flex max-h-[86vh] w-full flex-col overflow-hidden rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--fg-primary)] ${maxWidthClass}`}
+            className={`flex max-h-[88vh] w-full flex-col overflow-hidden rounded-[8px] bg-[var(--bg-canvas)] text-[var(--fg-primary)] shadow-2xl ${maxWidthClass}`}
           >
-            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--border)] px-6 py-4">
+            <div className="flex shrink-0 items-start justify-between gap-4 px-6 pt-6 pb-4">
               <div>
-                <h2 className="text-lg font-medium tracking-[-0.02em] text-[var(--fg-primary)]">
+                <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-[var(--fg-primary)]">
                   {title}
                 </h2>
                 {subtitle && (
-                  <p className="mt-1 text-sm text-[var(--fg-secondary)]">
+                  <p className="mt-1 text-[14px] text-[var(--fg-secondary)]">
                     {subtitle}
                   </p>
                 )}
@@ -87,12 +87,12 @@ export function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label={`Close ${title}`}
-                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--fg-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
+                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[6px] bg-[var(--bg-surface)] text-[var(--fg-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--fg-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-6">
               {children}
             </div>
           </motion.div>

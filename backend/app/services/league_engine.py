@@ -79,10 +79,22 @@ def primary_stat_for_concept_type(concept_type: str) -> StatName:
     return _CONCEPT_TYPE_PRIMARY_STAT.get(concept_type, "debugging")
 
 
+_SLUG_STAT_OFFSETS: dict[str, tuple[int, int, int, int]] = {
+    "variables-control-flow": (4, 2, -2, 0),
+    "functions-call-stack": (-2, 5, 3, 4),
+    "arrays-memory-layout": (1, 3, 4, -2),
+    "recursion-base-cases": (3, 4, -1, 2),
+    "pointers-references": (2, -1, 5, 4),
+    "singly-linked-lists": (0, 2, 5, 3),
+}
+
+
 def compute_base_four_stats(
-    concept_type: ConceptType | str, difficulty_tier: int
+    concept_type: ConceptType | str,
+    difficulty_tier: int,
+    slug: str | None = None,
 ) -> CardFourStats:
-    """Deterministic base stats per concept anchored by tier and concept archetype."""
+    """Deterministic base stats per concept anchored by tier, archetype, and concept slug."""
     tier_base = 64 + max(0, min(5, int(difficulty_tier)) - 1) * 4
     logic = tier_base
     efficiency = tier_base
@@ -101,6 +113,12 @@ def compute_base_four_stats(
         memory += 4
         efficiency += 4
         debugging += 4
+    if slug:
+        d_log, d_eff, d_mem, d_dbg = _SLUG_STAT_OFFSETS.get(slug, (0, 0, 0, 0))
+        logic += d_log
+        efficiency += d_eff
+        memory += d_mem
+        debugging += d_dbg
     return CardFourStats(
         logic=logic,
         efficiency=efficiency,

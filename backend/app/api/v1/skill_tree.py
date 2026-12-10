@@ -118,7 +118,9 @@ async def get_skill_tree(
     node_dtos: list[SkillTreeNodeDTO] = []
     for n in computed_nodes:
         lg = normalize_league(n.card_league)
-        base_s = compute_base_four_stats(n.concept_type, n.difficulty_tier)
+        base_s = compute_base_four_stats(
+            n.concept_type, n.difficulty_tier, slug=n.slug
+        )
         eff_s = compute_effective_stats(
             base_s,
             lg,

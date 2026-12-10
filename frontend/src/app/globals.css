@@ -3,48 +3,48 @@
 :root,
 [data-theme="dark"],
 .band-dark {
-  /* Monochrome depth hierarchy + single accent */
-  --bg-canvas: #0d0d0c;
-  --bg-surface: #151513;
-  --bg-elevated: #1e1e1b;
-  --bg-hover: #262622;
-  --bg-subtle: #181816;
-  --bg-code: #0a0a09;
+  /* Neutral dark grays: surface-1 / surface-2 grouping */
+  --bg-canvas: #0e0e10;
+  --bg-surface: #161618;
+  --bg-elevated: #1e1e21;
+  --bg-hover: #26262a;
+  --bg-subtle: #18181b;
+  --bg-code: #0a0a0c;
 
-  /* High-contrast readable ink hierarchy */
-  --fg-primary: #f5f4f0;
-  --fg-secondary: #d4d2ca;
-  --fg-muted: #b0aea5;
-  --fg-code: #f5f4f0;
-  --fg-code-muted: #c8c6be;
+  /* Off-white primary text + two levels of muted text */
+  --fg-primary: #f2f2ee;
+  --fg-secondary: #a8a8a2;
+  --fg-muted: #70706b;
+  --fg-code: #f2f2ee;
+  --fg-code-muted: #a8a8a2;
 
-  /* Hairline borders */
-  --border: rgba(245, 244, 240, 0.16);
-  --border-strong: rgba(245, 244, 240, 0.32);
-  --border-subtle: rgba(245, 244, 240, 0.09);
-  --border-code: rgba(245, 244, 240, 0.16);
+  /* Borders reserved for inputs, focus, and subtle dividers */
+  --border: rgba(242, 242, 238, 0.08);
+  --border-strong: rgba(242, 242, 238, 0.18);
+  --border-subtle: rgba(242, 242, 238, 0.05);
+  --border-code: rgba(242, 242, 238, 0.12);
 
-  /* Single restraint accent — Signal Vermilion */
-  --accent: #e24d28;
-  --accent-hover: #c9401d;
-  --accent-fg: #f5f4f0;
-  --accent-ink: #f5f4ee;
-  --accent-soft: rgba(226, 77, 40, 0.12);
-  --accent-border: rgba(226, 77, 40, 0.48);
-  --accent-shimmer: rgba(226, 77, 40, 0.05);
+  /* Orange accent — ONLY for single primary action & positive progress */
+  --accent: #e25822;
+  --accent-hover: #c94a18;
+  --accent-fg: #f8f7f4;
+  --accent-ink: #f8f7f4;
+  --accent-soft: rgba(226, 88, 34, 0.12);
+  --accent-border: rgba(226, 88, 34, 0.38);
+  --accent-shimmer: rgba(226, 88, 34, 0.05);
 
-  /* Status tokens strictly collapsed to monochrome + single accent */
-  --success: var(--fg-primary);
-  --success-soft: rgba(245, 244, 240, 0.08);
-  --success-border: rgba(245, 244, 240, 0.28);
+  /* Separate muted green for "passed" and red for damage/errors */
+  --success: #4e9f6e;
+  --success-soft: rgba(78, 159, 110, 0.14);
+  --success-border: rgba(78, 159, 110, 0.30);
 
-  --danger: var(--accent);
-  --danger-soft: var(--accent-soft);
-  --danger-border: var(--accent-border);
+  --danger: #d9534f;
+  --danger-soft: rgba(217, 83, 79, 0.14);
+  --danger-border: rgba(217, 83, 79, 0.30);
 
-  --warning: var(--fg-secondary);
-  --warning-soft: rgba(245, 244, 240, 0.07);
-  --warning-border: rgba(245, 244, 240, 0.24);
+  --warning: #c99a49;
+  --warning-soft: rgba(201, 154, 73, 0.14);
+  --warning-border: rgba(201, 154, 73, 0.28);
 
   --status-ok: var(--success);
   --status-warn: var(--warning);
@@ -69,7 +69,7 @@
   --amber-soft: var(--warning-soft);
   --amber-border: var(--warning-border);
   --blue: var(--fg-primary);
-  --blue-soft: rgba(245, 244, 240, 0.06);
+  --blue-soft: rgba(242, 242, 238, 0.06);
   --blue-border: var(--border-strong);
 
   color-scheme: dark;
@@ -78,42 +78,42 @@
 [data-theme="light"],
 .band-light {
   --bg-canvas: #f7f6f2;
-  --bg-surface: #eeede7;
-  --bg-elevated: #e3e1d9;
-  --bg-hover: #d7d4cb;
+  --bg-surface: #eeece6;
+  --bg-elevated: #e4e1d8;
+  --bg-hover: #dad6cc;
   --bg-subtle: #f1f0ea;
-  --bg-code: #121211;
+  --bg-code: #121214;
 
-  --fg-primary: #111110;
-  --fg-secondary: #353431;
-  --fg-muted: #52504b;
-  --fg-code: #f5f4f0;
-  --fg-code-muted: #c8c6be;
+  --fg-primary: #141413;
+  --fg-secondary: #4d4c48;
+  --fg-muted: #787670;
+  --fg-code: #f2f2ee;
+  --fg-code-muted: #a8a8a2;
 
-  --border: rgba(17, 17, 16, 0.15);
-  --border-strong: rgba(17, 17, 16, 0.30);
-  --border-subtle: rgba(17, 17, 16, 0.08);
-  --border-code: rgba(17, 17, 16, 0.18);
+  --border: rgba(20, 20, 19, 0.08);
+  --border-strong: rgba(20, 20, 19, 0.22);
+  --border-subtle: rgba(20, 20, 19, 0.05);
+  --border-code: rgba(20, 20, 19, 0.16);
 
-  --accent: #c93e1b;
-  --accent-hover: #b03314;
+  --accent: #cc4716;
+  --accent-hover: #b33c10;
   --accent-fg: #f7f6f2;
   --accent-ink: #f7f6f2;
-  --accent-soft: rgba(201, 62, 27, 0.09);
-  --accent-border: rgba(201, 62, 27, 0.42);
-  --accent-shimmer: rgba(201, 62, 27, 0.05);
+  --accent-soft: rgba(204, 71, 22, 0.10);
+  --accent-border: rgba(204, 71, 22, 0.36);
+  --accent-shimmer: rgba(204, 71, 22, 0.05);
 
-  --success: var(--fg-primary);
-  --success-soft: rgba(17, 17, 16, 0.07);
-  --success-border: rgba(17, 17, 16, 0.25);
+  --success: #1f7a4c;
+  --success-soft: rgba(31, 122, 76, 0.10);
+  --success-border: rgba(31, 122, 76, 0.28);
 
-  --danger: var(--accent);
-  --danger-soft: var(--accent-soft);
-  --danger-border: var(--accent-border);
+  --danger: #c53030;
+  --danger-soft: rgba(197, 48, 48, 0.10);
+  --danger-border: rgba(197, 48, 48, 0.28);
 
-  --warning: var(--fg-secondary);
-  --warning-soft: rgba(17, 17, 16, 0.06);
-  --warning-border: rgba(17, 17, 16, 0.22);
+  --warning: #a16207;
+  --warning-soft: rgba(161, 98, 7, 0.10);
+  --warning-border: rgba(161, 98, 7, 0.24);
 
   --status-ok: var(--success);
   --status-warn: var(--warning);
@@ -137,7 +137,7 @@
   --amber-soft: var(--warning-soft);
   --amber-border: var(--warning-border);
   --blue: var(--fg-primary);
-  --blue-soft: rgba(17, 17, 16, 0.06);
+  --blue-soft: rgba(20, 20, 19, 0.06);
   --blue-border: var(--border-strong);
 
   color-scheme: light;
@@ -150,9 +150,21 @@
   --ease-editorial: var(--ease-expo-out);
 
   --radius-none: 0px;
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 4px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+
+  /* 8px Spacing Scale & 12 / 14 / 16 / 20 / 32 Type Scale */
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-6: 48px;
+  --type-12: 0.75rem;
+  --type-14: 0.875rem;
+  --type-16: 1rem;
+  --type-20: 1.25rem;
+  --type-32: 2rem;
 
   /* Fluid Type Scale */
   --text-hero-xl: clamp(3rem, 11.5vw, 10.5rem);
@@ -160,13 +172,13 @@
   --text-h1: clamp(2.1rem, 4.4vw, 3.8rem);
   --text-h2: clamp(1.65rem, 3.2vw, 2.75rem);
   --text-h3: clamp(1.2rem, 1.9vw, 1.65rem);
-  --text-body: clamp(1rem, 1vw, 1.0625rem);
-  --text-label: 13px;
+  --text-body: 0.875rem;
+  --text-label: 12px;
 
-  /* 12-Column Grid — Novapharm-calibrated breathing room */
+  /* 12-Column Grid */
   --gutter: clamp(20px, 4vw, 60px);
-  --grid-gap: clamp(20px, 2.4vw, 32px);
-  --section-space: clamp(96px, 11vw, 176px);
+  --grid-gap: 24px;
+  --section-space: 48px;
   --max-content: 1440px;
 }
 
@@ -179,11 +191,11 @@
 @theme inline {
   --color-background: var(--bg-canvas);
   --color-foreground: var(--fg-primary);
-  --text-xs: 0.8125rem;
-  --text-xs--line-height: 1.2rem;
-  --font-sans: var(--font-schibsted), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-display: var(--font-schibsted), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.4;
+  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 ::selection {

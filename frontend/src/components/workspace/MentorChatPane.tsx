@@ -7,7 +7,6 @@ import remarkGfm from "remark-gfm";
 import {
   AlertCircle,
   BookOpen,
-  Bot,
   Check,
   ChevronDown,
   ChevronsLeft,
@@ -18,6 +17,7 @@ import {
   Loader2,
   MessageSquareText,
   Minimize2,
+  MoreVertical,
   Pause,
   Play,
   RotateCcw,
@@ -318,11 +318,13 @@ export function MentorChatPane({
   const [isResolvingDoubt, setIsResolvingDoubt] = useState(false);
   const [doubtError, setDoubtError] = useState<string | null>(null);
   const [personaMenuOpen, setPersonaMenuOpen] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [briefModalOpen, setBriefModalOpen] = useState(false);
   const [openScriptIds, setOpenScriptIds] = useState<Record<string, boolean>>(
     {},
   );
   const personaMenuRef = useRef<HTMLDivElement | null>(null);
+  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const searchParams = useSearchParams();
 
@@ -398,7 +400,7 @@ export function MentorChatPane({
   }, [isTraceOpen, setTraceOpen]);
 
   useEffect(() => {
-    if (!personaMenuOpen) return;
+    if (!personaMenuOpen && !toolsMenuOpen) return;
     const onMouseDown = (e: MouseEvent) => {
       if (
         personaMenuRef.current &&
@@ -406,9 +408,18 @@ export function MentorChatPane({
       ) {
         setPersonaMenuOpen(false);
       }
+      if (
+        toolsMenuRef.current &&
+        !toolsMenuRef.current.contains(e.target as Node)
+      ) {
+        setToolsMenuOpen(false);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPersonaMenuOpen(false);
+      if (e.key === "Escape") {
+        setPersonaMenuOpen(false);
+        setToolsMenuOpen(false);
+      }
     };
     window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("keydown", onKeyDown);
@@ -416,7 +427,7 @@ export function MentorChatPane({
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [personaMenuOpen]);
+  }, [personaMenuOpen, toolsMenuOpen]);
 
   const activePersonaMeta =
     PERSONA_META[activePersona] ?? PERSONA_META.study_buddy;
@@ -428,16 +439,16 @@ export function MentorChatPane({
         onClick={() => setPersonaMenuOpen((prev) => !prev)}
         aria-expanded={personaMenuOpen}
         aria-label="Select AI Mentor persona"
-        className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-2.5 py-1 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--accent)]"
+        className="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 text-[12px] font-medium text-[var(--fg-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--fg-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
       >
         <span>{activePersonaMeta.label}</span>
-        <ChevronDown className="h-3 w-3 text-[var(--fg-secondary)]" />
+        <ChevronDown className="h-3 w-3 text-[var(--fg-muted)]" />
       </button>
 
       {personaMenuOpen && (
-        <div className="absolute top-full left-0 z-50 mt-1.5 w-64 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1.5">
-          <div className="px-2.5 py-1 text-xs font-medium text-[var(--fg-secondary)]">
-            Mentor Voice
+        <div className="absolute top-full left-0 z-50 mt-1.5 w-64 rounded-[8px] bg-[var(--bg-surface)] p-1.5 shadow-2xl ring-1 ring-[var(--border-strong)]">
+          <div className="px-2.5 py-1 text-[12px] font-medium text-[var(--fg-muted)]">
+            Mentor voice
           </div>
           {PERSONA_LIST.map((p) => {
             const isSelected = p.id === activePersona;
@@ -565,13 +576,11 @@ export function MentorChatPane({
   if (stage === "learn") {
     return (
       <section className="flex h-full flex-col overflow-hidden bg-[var(--bg-canvas)]">
-        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-surface)] px-4">
-          <div className="flex items-center gap-2">
-            <Bot className="h-4 w-4 text-[var(--accent)]" />
-            <span className="text-xs font-medium text-[var(--fg-primary)]">
-              Adaptive Mentor
+        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-surface)] px-5">
+          <div className="flex items-center gap-2.5">
+            <span className="text-[14px] font-medium text-[var(--fg-primary)]">
+              Mentor
             </span>
-            <Chip tone="accent">Teach</Chip>
             {personaSelectorPill}
           </div>
 
@@ -581,40 +590,38 @@ export function MentorChatPane({
               onClick={() => setVoiceAutoSpeak(!isVoiceAutoSpeak)}
               title={
                 isVoiceAutoSpeak
-                  ? "Auto-Speak On (click to mute)"
-                  : "Auto-Speak Off (click to enable)"
+                  ? "Auto-speak on (click to mute)"
+                  : "Auto-speak off (click to enable)"
               }
               aria-label="Toggle Mentor auto-speak"
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2 py-1.5 text-xs transition-colors ${
+              className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                 isVoiceAutoSpeak
-                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                  : "border-[var(--border)] bg-[var(--bg-surface-2)] text-[var(--fg-secondary)]"
+                  ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "text-[var(--fg-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--fg-primary)]"
               }`}
             >
               {isVoiceAutoSpeak ? (
-                <Volume2 className="h-3.5 w-3.5" />
+                <Volume2 className="h-4 w-4" strokeWidth={1.6} />
               ) : (
-                <VolumeX className="h-3.5 w-3.5" />
+                <VolumeX className="h-4 w-4" strokeWidth={1.6} />
               )}
             </button>
 
             {(speechStatus === "fetching_script" ||
               speechStatus === "synthesizing") && (
-              <Chip tone="accent">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-elevated)] px-2.5 py-1 text-[12px] text-[var(--fg-secondary)]">
                 <Loader2 className="h-3 w-3 animate-spin" />
-                {speechStatus === "fetching_script"
-                  ? "Scripting..."
-                  : "Buffering..."}
-              </Chip>
+                {speechStatus === "fetching_script" ? "Scripting…" : "Buffering…"}
+              </span>
             )}
             {speechStatus === "autoplay_blocked" && (
               <button
                 type="button"
                 onClick={resumeBlockedPlayback}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent)]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 text-[12px] font-medium text-[var(--fg-primary)] hover:bg-[var(--bg-hover)]"
               >
                 <Play className="h-3 w-3 fill-current" />
-                Play Voice
+                Play voice
               </button>
             )}
             {speechStatus === "speaking" && (
@@ -622,7 +629,7 @@ export function MentorChatPane({
                 type="button"
                 onClick={pauseSpeech}
                 title="Pause Mentor voice"
-                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-2 py-1 text-xs font-medium text-[var(--fg-primary)]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 text-[12px] font-medium text-[var(--fg-primary)] hover:bg-[var(--bg-hover)]"
               >
                 <Pause className="h-3 w-3" />
                 Pause
@@ -633,7 +640,7 @@ export function MentorChatPane({
                 type="button"
                 onClick={resumeSpeech}
                 title="Resume Mentor voice"
-                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--accent)] bg-[var(--accent-soft)] px-2 py-1 text-xs font-medium text-[var(--accent)]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-1 text-[12px] font-medium text-[var(--fg-primary)] hover:bg-[var(--bg-hover)]"
               >
                 <Play className="h-3 w-3" />
                 Resume
@@ -644,23 +651,23 @@ export function MentorChatPane({
                 type="button"
                 onClick={stopSpeech}
                 title="Stop Mentor voice"
-                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--danger-border)] bg-[var(--danger-soft)] px-2 py-1 text-xs font-medium text-[var(--danger)]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--danger-soft)] px-2.5 py-1 text-[12px] font-medium text-[var(--danger)]"
               >
                 <Square className="h-2.5 w-2.5 fill-current" />
                 Stop
               </button>
             )}
             {speechStatus === "error" && speechError && (
-              <div className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--danger-border)] bg-[var(--danger-soft)] px-2 py-1 text-xs text-[var(--danger)]">
+              <div className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--danger-soft)] px-2.5 py-1 text-[12px] text-[var(--danger)]">
                 <AlertCircle className="h-3 w-3 shrink-0" />
-                <span className="max-w-[140px] truncate" title={speechError.message}>
+                <span className="max-w-[120px] truncate" title={speechError.message}>
                   {speechError.message}
                 </span>
                 {pendingReplayScript && (
                   <button
                     type="button"
                     onClick={retrySpeech}
-                    className="inline-flex cursor-pointer items-center gap-0.5 rounded-[2px] bg-[var(--danger)] px-1.5 py-0.5 text-xs font-medium text-[var(--bg-canvas)]"
+                    className="inline-flex cursor-pointer items-center gap-0.5 rounded-[4px] bg-[var(--danger)] px-1.5 py-0.5 text-[12px] font-medium text-[var(--accent-fg)]"
                   >
                     <RotateCcw className="h-2.5 w-2.5" />
                     Retry
@@ -677,39 +684,69 @@ export function MentorChatPane({
               </div>
             )}
 
-            {conceptData && (
+            {/* Brief & Memory Trace collapsed into an icon menu */}
+            <div ref={toolsMenuRef} className="relative">
               <button
                 type="button"
-                onClick={() => setBriefModalOpen(true)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--border-strong)]"
+                aria-expanded={toolsMenuOpen}
+                aria-haspopup="menu"
+                aria-label="Brief and memory trace menu"
+                title="Brief & Memory Trace"
+                onClick={() => setToolsMenuOpen((prev) => !prev)}
+                className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                  toolsMenuOpen || isTraceOpen || briefModalOpen
+                    ? "bg-[var(--bg-elevated)] text-[var(--fg-primary)]"
+                    : "text-[var(--fg-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--fg-primary)]"
+                }`}
               >
-                <BookOpen className="h-3.5 w-3.5" />
-                <span className="hidden lg:inline">Brief</span>
+                <MoreVertical className="h-4 w-4" strokeWidth={1.6} />
               </button>
-            )}
 
-            <button
-              type="button"
-              aria-expanded={isTraceOpen}
-              onClick={toggleTrace}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                isTraceOpen
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
-                  : "border-[var(--border-strong)] bg-[var(--bg-surface-2)] text-[var(--fg-primary)] hover:border-[var(--accent)]"
-              }`}
-            >
-              <Cpu className="h-3.5 w-3.5" />
-              <span className="hidden xl:inline">Memory Trace</span>
-            </button>
+              {toolsMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute top-full right-0 z-50 mt-1.5 w-48 rounded-[8px] bg-[var(--bg-surface)] p-1.5 text-[13px] text-[var(--fg-primary)] shadow-2xl ring-1 ring-[var(--border-strong)]"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={!conceptData}
+                    onClick={() => {
+                      setBriefModalOpen(true);
+                      setToolsMenuOpen(false);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-[6px] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <BookOpen className="h-4 w-4 text-[var(--fg-secondary)]" strokeWidth={1.6} />
+                    Chapter brief
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      toggleTrace();
+                      setToolsMenuOpen(false);
+                    }}
+                    className="flex w-full cursor-pointer items-center justify-between rounded-[6px] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-elevated)]"
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <Cpu className="h-4 w-4 text-[var(--fg-secondary)]" strokeWidth={1.6} />
+                      Memory trace
+                    </span>
+                    {isTraceOpen && <Check className="h-3.5 w-3.5 text-[var(--accent)]" />}
+                  </button>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
               onClick={() => setMentorMinimized(true)}
-              title="Minimize Mentor to Floating Orb (keeps voice active)"
+              title="Minimize Mentor to Floating Orb"
               aria-label="Minimize Mentor to Orb"
-              className="inline-flex cursor-pointer items-center justify-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] p-1.5 text-[var(--fg-secondary)] transition-colors hover:text-[var(--fg-primary)]"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] text-[var(--fg-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--fg-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             >
-              <Minimize2 className="h-3.5 w-3.5" />
+              <Minimize2 className="h-4 w-4" strokeWidth={1.6} />
             </button>
           </div>
         </div>
@@ -758,53 +795,33 @@ export function MentorChatPane({
         <div
           ref={scrollRef}
           aria-live="polite"
-          className="flex-1 overflow-y-auto px-5 py-6"
+          className="flex flex-1 flex-col overflow-y-auto px-6 py-6"
         >
-          <div className="mx-auto max-w-[64ch] space-y-5">
+          <div className="mx-auto flex w-full max-w-[64ch] flex-1 flex-col space-y-5">
             {activeDoubtBanner}
-            {conceptData && !hasTeachMessages && !isStreamingChat && (
-              <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-6">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-base font-medium tracking-[-0.02em] text-[var(--fg-primary)]">
-                    {conceptData.title}
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => setBriefModalOpen(true)}
-                    className="cursor-pointer text-xs font-medium text-[var(--fg-secondary)] underline-offset-4 hover:text-[var(--fg-primary)] hover:underline"
-                  >
-                    Read Brief →
-                  </button>
-                </div>
-                <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-[var(--fg-secondary)]">
-                  {conceptData.overview_md || conceptData.description}
+            {!hasTeachMessages && !isStreamingChat && (
+              <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
+                <h2 className="text-[20px] font-medium tracking-[-0.02em] text-[var(--fg-primary)]">
+                  {conceptData
+                    ? `Explore ${conceptData.title}`
+                    : "Ready to explore this chapter"}
+                </h2>
+                <p className="mt-2 max-w-[42ch] text-[14px] leading-relaxed text-[var(--fg-secondary)]">
+                  Ask a conceptual question, trace memory step by step, or start with a prompt below.
                 </p>
 
-                <div className="mt-5 border-t border-[var(--border)] pt-5">
-                  <Button
-                    variant="primary"
-                    size="md"
-                    disabled={isStreamingChat}
-                    onClick={() =>
-                      void handleSend("Teach me this topic step by step")
-                    }
-                    iconLeft={<Sparkles className="h-4 w-4" />}
-                  >
-                    Teach me this topic step by step
-                  </Button>
-
-                  <div className="mt-3.5 flex flex-wrap gap-2">
-                    {TEACH_QUICK_PROMPTS.map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        onClick={() => void handleSend(q)}
-                        className="cursor-pointer rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-3 py-1.5 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--border-strong)]"
-                      >
-                        {q}
-                      </button>
-                    ))}
-                  </div>
+                <div className="mt-6 flex flex-wrap justify-center gap-2">
+                  {TEACH_QUICK_PROMPTS.map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      disabled={isStreamingChat}
+                      onClick={() => void handleSend(q)}
+                      className="cursor-pointer rounded-full bg-[var(--bg-surface)] px-4 py-2 text-[13px] font-medium text-[var(--fg-primary)] transition-colors hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {q}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
@@ -814,7 +831,7 @@ export function MentorChatPane({
                 return (
                   <div
                     key={msg.id}
-                    className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-3.5 py-2 text-center text-xs text-[var(--fg-secondary)]"
+                    className="rounded-[6px] bg-[var(--bg-surface)] px-3.5 py-2 text-center text-[12px] text-[var(--fg-muted)]"
                   >
                     {msg.content}
                   </div>
@@ -824,7 +841,7 @@ export function MentorChatPane({
               if (msg.role === "user") {
                 return (
                   <div key={msg.id} className="flex justify-end">
-                    <div className="max-w-[82%] rounded-[2px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-2.5 text-sm font-medium text-[var(--fg-primary)]">
+                    <div className="max-w-[82%] rounded-[8px] bg-[var(--bg-elevated)] px-4 py-2.5 text-[14px] font-medium text-[var(--fg-primary)]">
                       {msg.content}
                     </div>
                   </div>
@@ -843,19 +860,19 @@ export function MentorChatPane({
               return (
                 <article
                   key={msg.id}
-                  className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-5 sm:p-6"
+                  className="rounded-[8px] bg-[var(--bg-surface)] p-6"
                 >
                   <div className="mb-3 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       {msg.persona_used && PERSONA_META[msg.persona_used] && (
-                        <Chip tone="accent">
+                        <span className="rounded-full bg-[var(--bg-elevated)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--fg-secondary)]">
                           {PERSONA_META[msg.persona_used].label}
-                        </Chip>
+                        </span>
                       )}
                       {strategyLabel && (
-                        <Chip tone="neutral">
+                        <span className="rounded-full bg-[var(--bg-elevated)] px-2.5 py-0.5 text-[12px] text-[var(--fg-muted)]">
                           {strategyLabel}
-                        </Chip>
+                        </span>
                       )}
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -868,10 +885,10 @@ export function MentorChatPane({
                               [msg.id]: !prev[msg.id],
                             }))
                           }
-                          className={`inline-flex cursor-pointer items-center rounded-[2px] border px-2 py-0.5 text-xs font-medium transition-colors ${
+                          className={`inline-flex cursor-pointer items-center rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-colors ${
                             isScriptOpen
-                              ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                              : "border-[var(--border)] bg-[var(--bg-surface-2)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                              ? "bg-[var(--bg-hover)] text-[var(--fg-primary)]"
+                              : "bg-[var(--bg-elevated)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
                           }`}
                         >
                           Script
@@ -884,10 +901,10 @@ export function MentorChatPane({
                             ? stopSpeech()
                             : speakMessage(msg.id, msg.content)
                         }
-                        className={`inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2.5 py-0.5 text-xs font-medium transition-colors ${
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-colors ${
                           isThisSpeaking
-                            ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                            : "border-[var(--border)] bg-[var(--bg-surface-2)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                            ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                            : "bg-[var(--bg-elevated)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
                         }`}
                       >
                         {isThisSpeaking ? (
@@ -938,7 +955,7 @@ export function MentorChatPane({
                     speechDirectionByMessageId[msg.id]?.await_student_response &&
                     (speechDirectionByMessageId[msg.id]?.suggested_replies
                       ?.length ?? 0) > 0 && (
-                      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-3">
+                      <div className="mt-4 flex flex-wrap items-center gap-2 pt-3">
                         {speechDirectionByMessageId[msg.id].suggested_replies
                           .slice(0, 3)
                           .map((reply) => (
@@ -946,7 +963,7 @@ export function MentorChatPane({
                               key={reply}
                               type="button"
                               onClick={() => void handleSend(reply)}
-                              className="cursor-pointer rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-3 py-1 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                              className="cursor-pointer rounded-full bg-[var(--bg-elevated)] px-3 py-1 text-[12px] font-medium text-[var(--fg-primary)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                             >
                               {reply}
                             </button>
@@ -958,7 +975,7 @@ export function MentorChatPane({
             })}
 
             {isStreamingChat && (
-              <article className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-6">
+              <article className="rounded-[8px] bg-[var(--bg-surface)] p-6">
                 {streamingBuffer ? (
                   renderRichMessage(streamingBuffer, loadExampleIntoEditor)
                 ) : (
@@ -972,32 +989,30 @@ export function MentorChatPane({
           </div>
         </div>
 
-        <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg-surface)] px-5 py-3">
+        <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg-canvas)] px-6 py-3.5">
           <div className="mx-auto flex max-w-[64ch] items-center gap-2">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 void handleSend();
               }}
-              className="flex flex-1 items-center gap-2"
+              className="flex flex-1 items-center gap-2.5"
             >
               <input
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask a conceptual question or answer the check-in..."
-                className="h-10 flex-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface-2)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                placeholder="Ask a question or paste a snippet..."
+                className="h-10 flex-1 rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-[14px] text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)] focus:outline-none"
               />
-              <Button
+              <button
                 type="submit"
-                variant="primary"
-                size="md"
-                loading={isStreamingChat}
                 disabled={isStreamingChat || !input.trim()}
-                iconLeft={<Send className="h-3.5 w-3.5" />}
+                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-[8px] bg-[var(--accent)] px-4 text-[14px] font-medium text-[var(--accent-fg)] transition-colors hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
               >
-                Send
-              </Button>
+                <Send className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <span>Send</span>
+              </button>
             </form>
           </div>
         </div>

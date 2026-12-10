@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { motion } from "motion/react";
 import {
   ArrowLeft,
-  ChevronDown,
+  Check,
   GitBranch,
   Maximize2,
   Minimize2,
   Moon,
+  MoreHorizontal,
   Play,
   PlaySquare,
   RotateCcw,
@@ -17,20 +17,11 @@ import {
   Sun,
   Swords,
 } from "lucide-react";
-import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
-import { Button, Chip, MasteryGateMeter } from "@/components/ui/ds";
+import { Chip, MasteryGateMeter } from "@/components/ui/ds";
 import { useThemeStore } from "@/store/useThemeStore";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
-import {
-  MOTION_DURATIONS,
-  MOTION_EASINGS,
-  MOTION_SPRINGS,
-} from "@/components/motion/tokens";
-import type {
-  Language,
-  PedagogyStrategy,
-  WorkspaceStage,
-} from "@/types/workspace";
+import { MOTION_DURATIONS, MOTION_EASINGS } from "@/components/motion/tokens";
+import type { PedagogyStrategy, WorkspaceStage } from "@/types/workspace";
 
 const PEDAGOGY_LABELS: Record<PedagogyStrategy, string> = {
   analogy_first: "Analogy First",
@@ -38,24 +29,33 @@ const PEDAGOGY_LABELS: Record<PedagogyStrategy, string> = {
   socratic_hint: "Socratic Hint",
 };
 
-const LANGUAGE_LABELS: Record<Language, string> = {
-  c: "C17",
-  cpp: "C++20",
-  java: "Java",
-  python: "Python",
-};
+function ProgressRing({ percent }: { percent: number }) {
+  const clamped = Math.max(0, Math.min(100, percent));
+  const radius = 9;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (clamped / 100) * circumference;
 
-function StrokedCheck() {
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-      <motion.path
-        d="M2.5 7.5L5.5 10.5L11.5 3.5"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="square"
-        initial={{ pathLength: 0 }}
-        animate={{ pathLength: 1 }}
-        transition={{ duration: 0.32, ease: MOTION_EASINGS.expoOut }}
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" className="-rotate-90">
+      <circle
+        cx="11"
+        cy="11"
+        r={radius}
+        fill="none"
+        stroke="var(--bg-elevated)"
+        strokeWidth="2.25"
+      />
+      <circle
+        cx="11"
+        cy="11"
+        r={radius}
+        fill="none"
+        stroke="var(--accent)"
+        strokeWidth="2.25"
+        strokeLinecap="round"
+        strokeDasharray={circumference}
+        strokeDashoffset={offset}
+        style={{ transition: "stroke-dashoffset 300ms ease" }}
       />
     </svg>
   );
@@ -69,8 +69,10 @@ export function WorkspaceHeader({
   onToggleFocusMode?: () => void;
 } = {}) {
   const [showTelemetry, setShowTelemetry] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const telemetryRef = useRef<HTMLDivElement | null>(null);
+  const moreRef = useRef<HTMLDivElement | null>(null);
 
   const theme = useThemeStore((s) => s.theme);
   const toggleTheme = useThemeStore((s) => s.toggleTheme);
@@ -80,30 +82,18 @@ export function WorkspaceHeader({
   const stageByConcept = useWorkspaceStore((s) => s.stageByConcept);
   const activeQuestionId = useWorkspaceStore((s) => s.activeQuestionId);
   const solvedQuestionIds = useWorkspaceStore((s) => s.solvedQuestionIds);
-  const language = useWorkspaceStore((s) => s.language);
   const cognitiveState = useWorkspaceStore((s) => s.cognitiveState);
   const isVideoPipOpen = useWorkspaceStore((s) => s.isVideoPipOpen);
   const isRunning = useWorkspaceStore((s) => s.isRunning);
   const isSubmitting = useWorkspaceStore((s) => s.isSubmitting);
-  const lastExecution = useWorkspaceStore((s) => s.lastExecution);
 
   const setStage = useWorkspaceStore((s) => s.setStage);
-  const setLanguage = useWorkspaceStore((s) => s.setLanguage);
   const toggleVideoPip = useWorkspaceStore((s) => s.toggleVideoPip);
   const resetStarterCode = useWorkspaceStore((s) => s.resetStarterCode);
   const runScratchpad = useWorkspaceStore((s) => s.runScratchpad);
   const submitSolution = useWorkspaceStore((s) => s.submitSolution);
 
   const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
-  const activeQuestion = conceptData?.questions.find(
-    (q) => q.id === activeQuestionId,
-  );
-  const supportedLanguages = activeQuestion?.supported_languages ?? [
-    "cpp",
-    "c",
-    "python",
-    "java",
-  ];
   const effectiveMastery =
     cognitiveState?.effective_mastery ?? cognitiveState?.p_mastery ?? 0.25;
   const masteryPct = Math.round(effectiveMastery * 100);
@@ -113,16 +103,20 @@ export function WorkspaceHeader({
   const needsCalibration = Boolean(cognitiveState?.needs_calibration);
 
   useEffect(() => {
-    if (!showTelemetry) return;
+    if (!showTelemetry && !showMoreMenu) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowTelemetry(false);
+      if (e.key === "Escape") {
+        setShowTelemetry(false);
+        setShowMoreMenu(false);
+      }
     };
     const onMouseDown = (e: MouseEvent) => {
-      if (
-        telemetryRef.current &&
-        !telemetryRef.current.contains(e.target as Node)
-      ) {
+      const target = e.target as Node;
+      if (telemetryRef.current && !telemetryRef.current.contains(target)) {
         setShowTelemetry(false);
+      }
+      if (moreRef.current && !moreRef.current.contains(target)) {
+        setShowMoreMenu(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -131,7 +125,7 @@ export function WorkspaceHeader({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("mousedown", onMouseDown);
     };
-  }, [showTelemetry]);
+  }, [showTelemetry, showMoreMenu]);
 
   useEffect(() => {
     if (!confirmReset) return;
@@ -146,56 +140,40 @@ export function WorkspaceHeader({
     }
     resetStarterCode();
     setConfirmReset(false);
+    setShowMoreMenu(false);
   };
 
-  const runBusy = isRunning || isSubmitting;
-  const runFailed = Boolean(!runBusy && lastExecution && !lastExecution.passed);
-  const runPassed = Boolean(!runBusy && lastExecution?.passed);
-
   return (
-    <header className="relative flex h-13 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-canvas)] px-3 sm:px-5">
-      {/* Left: Studio + Skill Tree + Concept Title + Tier */}
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="relative flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[var(--border)] bg-[var(--bg-canvas)] px-4 sm:px-6">
+      {/* Left Zone: Back + Breadcrumb Title */}
+      <div className="flex min-w-0 items-center gap-2.5">
         <Link
           href="/studio"
-          className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-[var(--fg-secondary)] transition-colors hover:text-[var(--fg-primary)]"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-[6px] px-2 py-1 text-[14px] text-[var(--fg-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--fg-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
         >
-          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.6} />
           <span className="hidden sm:inline">Studio</span>
         </Link>
 
-        <Link
-          href="/skill-tree"
-          title="Skill Tree"
-          className="hidden shrink-0 items-center gap-1.5 text-xs font-medium text-[var(--fg-secondary)] transition-colors hover:text-[var(--fg-primary)] xl:inline-flex"
-        >
-          <GitBranch className="h-3.5 w-3.5" strokeWidth={1.5} />
-          Tree
-        </Link>
+        <span aria-hidden="true" className="text-[var(--fg-muted)]">
+          /
+        </span>
 
-        <span className="h-4 w-[1px] shrink-0 bg-[var(--border)]" />
-
-        <h1 className="max-w-[140px] truncate text-sm font-medium tracking-[-0.02em] text-[var(--fg-primary)] sm:max-w-[240px]">
-          {conceptData?.title ?? "Loading chapter..."}
+        <h1 className="max-w-[160px] truncate text-[14px] font-medium text-[var(--fg-primary)] sm:max-w-[280px]">
+          {conceptData?.title ?? "Loading chapter…"}
         </h1>
-
-        {conceptData && (
-          <span className="hidden shrink-0 border border-[var(--border)] px-1.5 py-0.5 text-xs font-medium text-[var(--fg-secondary)] sm:inline">
-            T{conceptData.difficulty_tier}
-          </span>
-        )}
       </div>
 
-      {/* Center: Stage Switcher with sliding hairline indicator */}
+      {/* Center Zone: Learn / Practice Segmented Control */}
       <div
         role="tablist"
-        aria-label="Workspace stage"
-        className="flex items-center border border-[var(--border)] bg-[var(--bg-surface)]"
+        aria-label="Workspace mode"
+        className="flex items-center rounded-[8px] bg-[var(--bg-surface)] p-1"
       >
         {(
           [
-            { id: "learn" as const, label: "01 Learn" },
-            { id: "practice" as const, label: "02 Practice" },
+            { id: "learn" as const, label: "Learn" },
+            { id: "practice" as const, label: "Practice" },
           ] as const
         ).map((tab) => {
           const active = stage === tab.id;
@@ -206,51 +184,40 @@ export function WorkspaceHeader({
               role="tab"
               aria-selected={active}
               onClick={() => setStage(tab.id)}
-              className={`relative cursor-pointer px-3.5 py-1.5 text-xs font-medium transition-colors ${
+              className={`cursor-pointer rounded-[6px] px-3.5 py-1 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                 active
-                  ? "text-[var(--fg-primary)]"
+                  ? "bg-[var(--bg-elevated)] text-[var(--fg-primary)]"
                   : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
               }`}
             >
-              <span>{tab.label}</span>
-              {active && (
-                <motion.span
-                  layoutId="workspace-stage-line"
-                  transition={MOTION_SPRINGS.interactive}
-                  className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--accent)]"
-                />
-              )}
+              {tab.label}
             </button>
           );
         })}
       </div>
 
-      {/* Right: Telemetry Popover + Language + Theme + Video + Action State Machine */}
-      <div className="flex shrink-0 items-center gap-2">
-        <div ref={telemetryRef} className="relative hidden md:block">
+      {/* Right Zone: Progress Ring + More Overflow Menu + ONE Action/Status Pill */}
+      <div className="flex shrink-0 items-center gap-2.5">
+        {/* Progress Ring (72%) */}
+        <div ref={telemetryRef} className="relative">
           <button
             type="button"
             aria-expanded={showTelemetry}
+            aria-label={`Chapter mastery ${masteryPct}%`}
             onClick={() => setShowTelemetry((prev) => !prev)}
-            className="flex h-8 cursor-pointer items-center gap-2 border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium tabular-nums text-[var(--fg-primary)] transition-colors hover:border-[var(--border-strong)]"
+            className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-full bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium text-[var(--fg-primary)] transition-colors hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           >
-            <div className="h-[2px] w-10 bg-[var(--border)]">
-              <div
-                className="h-full bg-[var(--accent)] transition-all duration-300"
-                style={{ width: `${Math.max(4, masteryPct)}%` }}
-              />
-            </div>
-            <AnimatedNumber value={masteryPct} suffix="%" triggerOnView={false} />
-            <ChevronDown className="h-3 w-3 text-[var(--fg-secondary)]" strokeWidth={1.5} />
+            <ProgressRing percent={masteryPct} />
+            <span className="font-mono tabular-nums">{masteryPct}%</span>
           </button>
 
           {showTelemetry && (
-            <div className="absolute top-full right-0 z-40 mt-2 w-72 border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-4 text-xs text-[var(--fg-primary)]">
+            <div className="absolute top-full right-0 z-40 mt-2 w-72 rounded-[8px] bg-[var(--bg-surface)] p-4 text-[12px] text-[var(--fg-primary)] shadow-2xl ring-1 ring-[var(--border-strong)]">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[var(--fg-secondary)]">
-                  Chapter Telemetry
+                <span className="font-medium text-[var(--fg-secondary)]">
+                  Chapter progress
                 </span>
-                {needsCalibration && <Chip tone="accent">Needs Calibration</Chip>}
+                {needsCalibration && <Chip tone="accent">Needs calibration</Chip>}
               </div>
 
               <div className="mt-3">
@@ -265,13 +232,13 @@ export function WorkspaceHeader({
               <div className="mt-3 space-y-2 border-t border-[var(--border)] pt-3 text-[var(--fg-secondary)]">
                 <div className="flex items-center justify-between">
                   <span>Pedagogy</span>
-                  <span className="text-xs font-medium text-[var(--fg-primary)]">
+                  <span className="font-medium text-[var(--fg-primary)]">
                     {PEDAGOGY_LABELS[pedagogy]}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>Last Fault</span>
-                  <span className="text-xs font-medium text-[var(--danger)]">
+                  <span>Last fault</span>
+                  <span className="font-mono text-[var(--danger)]">
                     {cognitiveState?.last_error_tag ?? "none"}
                   </span>
                 </div>
@@ -280,197 +247,145 @@ export function WorkspaceHeader({
           )}
         </div>
 
-        {/* Language Switcher */}
-        <div className="hidden border border-[var(--border)] bg-[var(--bg-surface)] lg:flex">
-          {(["cpp", "c", "python", "java"] as Language[]).map((lang) => {
-            const supported =
-              stage === "learn" || supportedLanguages.includes(lang);
-            const isSelected = language === lang;
-            return (
-              <button
-                key={lang}
-                type="button"
-                disabled={!supported}
-                onClick={() => setLanguage(lang)}
-                className={
-                  isSelected
-                    ? "bg-[var(--fg-primary)] px-2.5 py-1 text-xs font-medium text-[var(--bg-canvas)]"
-                    : supported
-                      ? "cursor-pointer px-2.5 py-1 text-xs font-medium text-[var(--fg-secondary)] transition-colors hover:text-[var(--fg-primary)]"
-                      : "cursor-not-allowed px-2.5 py-1 text-xs text-[var(--fg-muted)] line-through opacity-65"
-                }
-              >
-                {LANGUAGE_LABELS[lang]}
-              </button>
-            );
-          })}
-        </div>
-
-        <Link
-          href="/arena"
-          className="hidden h-8 items-center gap-1.5 border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--fg-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)] xl:inline-flex"
-        >
-          <Swords className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.5} />
-          Arena
-        </Link>
-
-        <button
-          type="button"
-          onClick={toggleVideoPip}
-          className={`inline-flex h-8 cursor-pointer items-center gap-1.5 border px-2.5 text-xs font-medium transition-colors ${
-            isVideoPipOpen
-              ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
-              : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
-          }`}
-        >
-          <PlaySquare className="h-3.5 w-3.5" strokeWidth={1.5} />
-          <span className="hidden sm:inline">Video</span>
-        </button>
-
-        {onToggleFocusMode && (
+        {/* More Overflow Menu (Video, Focus, Theme, Tree) */}
+        <div ref={moreRef} className="relative">
           <button
             type="button"
-            onClick={onToggleFocusMode}
-            aria-pressed={isFocusMode}
-            title={isFocusMode ? "Exit Focus Mode" : "Focus Mode (Editor only)"}
-            className={`inline-flex h-8 cursor-pointer items-center gap-1.5 border px-2.5 text-xs font-medium transition-colors ${
-              isFocusMode
-                ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
-            }`}
+            aria-expanded={showMoreMenu}
+            aria-haspopup="menu"
+            aria-label="More workspace options"
+            onClick={() => setShowMoreMenu((prev) => !prev)}
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] bg-[var(--bg-surface)] px-2.5 text-[13px] font-medium text-[var(--fg-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--fg-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           >
-            {isFocusMode ? (
-              <Minimize2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-            ) : (
-              <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-            )}
-            <span className="hidden md:inline">
-              {isFocusMode ? "Exit" : "Focus"}
-            </span>
+            <MoreHorizontal className="h-4 w-4" strokeWidth={1.6} />
+            <span className="hidden sm:inline">More</span>
           </button>
-        )}
 
-        <button
-          type="button"
-          onClick={(e) => toggleTheme({ clientX: e.clientX, clientY: e.clientY })}
-          aria-label="Toggle theme"
-          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--fg-secondary)] transition-colors hover:text-[var(--fg-primary)]"
-        >
-          {theme === "dark" ? (
-            <Sun className="h-3.5 w-3.5" strokeWidth={1.5} />
-          ) : (
-            <Moon className="h-3.5 w-3.5" strokeWidth={1.5} />
+          {showMoreMenu && (
+            <div
+              role="menu"
+              className="absolute top-full right-0 z-40 mt-2 w-52 rounded-[8px] bg-[var(--bg-surface)] p-1.5 text-[13px] text-[var(--fg-primary)] shadow-2xl ring-1 ring-[var(--border-strong)]"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  toggleVideoPip();
+                  setShowMoreMenu(false);
+                }}
+                className="flex w-full cursor-pointer items-center justify-between rounded-[6px] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-elevated)]"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <PlaySquare className="h-4 w-4 text-[var(--fg-secondary)]" strokeWidth={1.6} />
+                  Video
+                </span>
+                {isVideoPipOpen && <Check className="h-3.5 w-3.5 text-[var(--accent)]" />}
+              </button>
+
+              {onToggleFocusMode && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onToggleFocusMode();
+                    setShowMoreMenu(false);
+                  }}
+                  className="flex w-full cursor-pointer items-center justify-between rounded-[6px] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-elevated)]"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    {isFocusMode ? (
+                      <Minimize2 className="h-4 w-4 text-[var(--fg-secondary)]" strokeWidth={1.6} />
+                    ) : (
+                      <Maximize2 className="h-4 w-4 text-[var(--fg-secondary)]" strokeWidth={1.6} />
+                    )}
+                    {isFocusMode ? "Exit focus" : "Focus mode"}
+                  </span>
+                  {isFocusMode && <Check className="h-3.5 w-3.5 text-[var(--accent)]" />}
+                </button>
+              )}
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={(e) => {
+                  toggleTheme({ clientX: e.clientX, clientY: e.clientY });
+                  setShowMoreMenu(false);
+                }}
+                className="flex w-full cursor-pointer items-center justify-between rounded-[6px] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-elevated)]"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  {theme === "dark" ? (
+                    <Sun className="h-4 w-4 text-[var(--fg-secondary)]" strokeWidth={1.6} />
+                  ) : (
+                    <Moon className="h-4 w-4 text-[var(--fg-secondary)]" strokeWidth={1.6} />
+                  )}
+                  {theme === "dark" ? "Light theme" : "Dark theme"}
+                </span>
+              </button>
+
+              <Link
+                href="/skill-tree"
+                role="menuitem"
+                onClick={() => setShowMoreMenu(false)}
+                className="flex w-full items-center gap-2.5 rounded-[6px] px-3 py-2 transition-colors hover:bg-[var(--bg-elevated)]"
+              >
+                <GitBranch className="h-4 w-4 text-[var(--fg-secondary)]" strokeWidth={1.6} />
+                Skill tree
+              </Link>
+
+              <Link
+                href="/arena"
+                role="menuitem"
+                onClick={() => setShowMoreMenu(false)}
+                className="flex w-full items-center gap-2.5 rounded-[6px] px-3 py-2 transition-colors hover:bg-[var(--bg-elevated)]"
+              >
+                <Swords className="h-4 w-4 text-[var(--fg-secondary)]" strokeWidth={1.6} />
+                Arena
+              </Link>
+
+              {stage === "practice" && (
+                <>
+                  <div className="my-1 border-t border-[var(--border)]" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleResetClick}
+                    className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[6px] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-elevated)] ${
+                      confirmReset ? "text-[var(--danger)]" : "text-[var(--fg-secondary)]"
+                    }`}
+                  >
+                    <RotateCcw className="h-4 w-4" strokeWidth={1.6} />
+                    {confirmReset ? "Confirm reset" : "Reset code"}
+                  </button>
+                </>
+              )}
+            </div>
           )}
-        </button>
+        </div>
 
-        {/* Compact Run / Submit State Machine */}
+        {/* ONE primary action pill */}
         {stage === "learn" ? (
-          <motion.button
+          <button
             type="button"
             disabled={isRunning}
             onClick={() => void runScratchpad()}
-            animate={runFailed ? { x: [0, -3, 3, -2, 0] } : { x: 0 }}
-            transition={{ duration: 0.24 }}
-            title="Run scratchpad (⌘↵)"
-            className={`relative inline-flex h-8 cursor-pointer items-center gap-1.5 overflow-hidden border px-3.5 text-xs font-medium transition-colors disabled:opacity-55 ${
-              runPassed
-                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--fg-primary)]"
-                : runFailed
-                  ? "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)]"
-                  : "border-[var(--fg-primary)] bg-[var(--fg-primary)] text-[var(--bg-canvas)] hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
-            }`}
+            title="Run code (⌘↵)"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[13px] font-medium text-[var(--accent-fg)] transition-colors hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-55"
           >
-            {isRunning ? (
-              <span>Running</span>
-            ) : runPassed ? (
-              <>
-                <StrokedCheck />
-                <span>Passed</span>
-              </>
-            ) : runFailed ? (
-              <span>Failed · Run</span>
-            ) : (
-              <>
-                <Play className="h-3 w-3" strokeWidth={1.5} />
-                <span>Run</span>
-              </>
-            )}
-            {isRunning && (
-              <motion.span
-                aria-hidden="true"
-                className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--accent)]"
-                initial={{ x: "-100%" }}
-                animate={{ x: "100%" }}
-                transition={{ duration: 0.9, repeat: Infinity, ease: "linear" }}
-              />
-            )}
-          </motion.button>
+            <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.6} />
+            <span>{isRunning ? "Running…" : "Run"}</span>
+          </button>
         ) : (
-          <>
-            <Button
-              variant={confirmReset ? "danger" : "ghost"}
-              size="sm"
-              onClick={handleResetClick}
-              className="h-8"
-              title="Reset starter code"
-              iconLeft={<RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />}
-            >
-              {confirmReset ? "Confirm" : "Reset"}
-            </Button>
-
-            <Button
-              variant="secondary"
-              size="sm"
-              className="h-8"
-              disabled={isRunning || isSubmitting}
-              onClick={() => void runScratchpad()}
-              title="Run code (⌘↵)"
-              iconLeft={<Play className="h-3 w-3" strokeWidth={1.5} />}
-            >
-              {isRunning ? "Running" : "Run"}
-            </Button>
-
-            <motion.button
-              type="button"
-              disabled={isRunning || isSubmitting}
-              onClick={() => void submitSolution()}
-              animate={runFailed ? { x: [0, -3, 3, -2, 0] } : { x: 0 }}
-              transition={{ duration: 0.24 }}
-              title="Submit solution (⌘⇧↵)"
-              className={`relative inline-flex h-8 cursor-pointer items-center gap-1.5 overflow-hidden border px-3.5 text-xs font-medium transition-colors disabled:opacity-55 ${
-                runPassed
-                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--fg-primary)]"
-                  : runFailed
-                    ? "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)]"
-                    : "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]"
-              }`}
-            >
-              {isSubmitting ? (
-                <span>Grading</span>
-              ) : runPassed ? (
-                <>
-                  <StrokedCheck />
-                  <span>Passed</span>
-                </>
-              ) : runFailed ? (
-                <span>Retry</span>
-              ) : (
-                <>
-                  <Send className="h-3 w-3" strokeWidth={1.5} />
-                  <span>Submit</span>
-                </>
-              )}
-              {(isRunning || isSubmitting) && (
-                <motion.span
-                  aria-hidden="true"
-                  className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--fg-primary)]"
-                  initial={{ x: "-100%" }}
-                  animate={{ x: "100%" }}
-                  transition={{ duration: 0.9, repeat: Infinity, ease: "linear" }}
-                />
-              )}
-            </motion.button>
-          </>
+          <button
+            type="button"
+            disabled={isRunning || isSubmitting}
+            onClick={() => void submitSolution()}
+            title="Submit solution (⌘⇧↵)"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[13px] font-medium text-[var(--accent-fg)] transition-colors hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-55"
+          >
+            <Send className="h-3.5 w-3.5" strokeWidth={1.6} />
+            <span>{isSubmitting ? "Grading…" : "Submit"}</span>
+          </button>
         )}
       </div>
 
@@ -490,7 +405,7 @@ export function WorkspaceHeader({
                   style={{
                     width: solved || active ? "100%" : "0%",
                     backgroundColor: solved
-                      ? "var(--fg-primary)"
+                      ? "var(--success)"
                       : active
                         ? "var(--accent)"
                         : "transparent",

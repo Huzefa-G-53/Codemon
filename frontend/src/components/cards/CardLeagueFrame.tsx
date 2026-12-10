@@ -8,70 +8,46 @@ import type { CardLeague } from "@/types/battle";
 export interface LeagueTheme {
   label: string;
   shortLabel: string;
-  border: string;
-  bg: string;
+  surface: string;
   badgeBg: string;
   badgeText: string;
-  badgeBorder: string;
-  glow: string;
-  accentHex: string;
 }
 
 export const LEAGUE_THEMES: Record<CardLeague, LeagueTheme> = {
   unranked: {
     label: "Unranked",
     shortLabel: "Locked",
-    border: "border-[var(--border)]",
-    bg: "bg-[var(--bg-surface)]",
-    badgeBg: "bg-[var(--bg-surface-2)]",
-    badgeText: "text-[var(--fg-secondary)]",
-    badgeBorder: "border-[var(--border)]",
-    glow: "",
-    accentHex: "var(--border-strong)",
+    surface: "bg-[var(--bg-surface)]",
+    badgeBg: "bg-[var(--bg-elevated)]",
+    badgeText: "text-[var(--fg-muted)]",
   },
   bronze: {
     label: "Bronze",
     shortLabel: "Bronze",
-    border: "border-[var(--border-strong)]",
-    bg: "bg-[var(--bg-surface)]",
-    badgeBg: "bg-[var(--bg-surface-2)]",
-    badgeText: "text-[var(--fg-primary)]",
-    badgeBorder: "border-[var(--border-strong)]",
-    glow: "",
-    accentHex: "var(--fg-muted)",
+    surface: "bg-[var(--bg-surface)]",
+    badgeBg: "bg-[var(--bg-elevated)]",
+    badgeText: "text-[var(--fg-secondary)]",
   },
   silver: {
     label: "Silver",
     shortLabel: "Silver",
-    border: "border-[var(--border-strong)]",
-    bg: "bg-[var(--bg-surface)]",
-    badgeBg: "bg-[var(--bg-surface-2)]",
+    surface: "bg-[var(--bg-surface)]",
+    badgeBg: "bg-[var(--bg-elevated)]",
     badgeText: "text-[var(--fg-primary)]",
-    badgeBorder: "border-[var(--border-strong)]",
-    glow: "",
-    accentHex: "var(--fg-secondary)",
   },
   gold: {
     label: "Gold",
     shortLabel: "Gold",
-    border: "border-[var(--border-strong)]",
-    bg: "bg-[var(--bg-surface)]",
+    surface: "bg-[var(--bg-surface)]",
     badgeBg: "bg-[var(--bg-elevated)]",
     badgeText: "text-[var(--fg-primary)]",
-    badgeBorder: "border-[var(--border-strong)]",
-    glow: "",
-    accentHex: "var(--fg-primary)",
   },
   diamond: {
     label: "Diamond",
     shortLabel: "Diamond",
-    border: "border-[var(--accent)]",
-    bg: "bg-[var(--bg-surface)]",
+    surface: "bg-[var(--bg-surface)]",
     badgeBg: "bg-[var(--accent-soft)]",
-    badgeText: "text-[var(--accent)]",
-    badgeBorder: "border-[var(--accent-border)]",
-    glow: "",
-    accentHex: "var(--accent)",
+    badgeText: "text-[var(--fg-primary)]",
   },
 };
 
@@ -98,9 +74,9 @@ export function LeagueBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-[2px] border px-2 py-0.5 text-xs font-medium ${t.badgeBg} ${t.badgeText} ${t.badgeBorder} ${className}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium ${t.badgeBg} ${t.badgeText} ${className}`}
     >
-      <Icon className={compact ? "h-2.5 w-2.5" : "h-3 w-3"} />
+      <Icon className={compact ? "h-3 w-3" : "h-3.5 w-3.5"} strokeWidth={1.6} />
       {t.label}
     </span>
   );
@@ -123,14 +99,11 @@ export function CardLeagueFrame({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-[2px] border p-4 transition-colors ${theme.border} ${theme.bg} ${className}`}
+      className={`group relative rounded-[8px] p-6 transition-colors ${theme.surface} ${
+        locked ? "opacity-65 hover:opacity-95" : "hover:bg-[var(--bg-elevated)]"
+      } ${className}`}
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute top-0 left-0 right-0 h-[1.5px]"
-        style={{ backgroundColor: theme.accentHex, opacity: locked ? 0.35 : 0.9 }}
-      />
-      <div className="relative z-10">{children}</div>
+      {children}
     </div>
   );
 }

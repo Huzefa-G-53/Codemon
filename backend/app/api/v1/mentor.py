@@ -1459,6 +1459,7 @@ async def mentor_chat(
             completed = True
             yield "data: [DONE]\n\n"
         except Exception as exc:
+            logger.warning("Mentor chat stream error (%s): %s", type(exc).__name__, exc)
             yield f"event: error\ndata: {json.dumps({'detail': str(exc)})}\n\n"
             return
         finally:

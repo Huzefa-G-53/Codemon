@@ -2078,29 +2078,25 @@ export default function BossArenaPage() {
                   )}
 
                 {pvpRoom.round_phase === "PICK" && pvpMySeatObj && (
-                  <div>
-                    <div className="mb-3 font-mono text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  <div className="space-y-4">
+                    <div className="text-[14px] font-medium text-[var(--fg-secondary)]">
                       {pvpMySeatObj.picked_slug
-                        ? "Card locked — waiting for opponent pick..."
-                        : "— Pick a Concept Card for this Round"}
+                        ? "Card locked — waiting for opponent pick"
+                        : "Pick a concept card for this round"}
                     </div>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="flex flex-nowrap gap-6 overflow-x-auto pb-2 snap-x snap-mandatory">
                       {pvpMySeatObj.deck.map((card) => (
-                        <FifaConceptCard
-                          key={card.slug}
-                          card={card}
-                          compact
-                          selected={pvpMySeatObj.picked_slug === card.slug}
-                          disabled={
-                            busyAction || Boolean(pvpMySeatObj.picked_slug)
-                          }
-                          actionLabel={
-                            pvpMySeatObj.picked_slug === card.slug
-                              ? "Locked In"
-                              : "Play Card"
-                          }
-                          onSelect={(c) => void handlePlayPvpCard(c)}
-                        />
+                        <div key={card.slug} className="min-w-[240px] flex-1 snap-start">
+                          <FifaConceptCard
+                            card={card}
+                            compact
+                            selected={pvpMySeatObj.picked_slug === card.slug}
+                            disabled={
+                              busyAction || Boolean(pvpMySeatObj.picked_slug)
+                            }
+                            onSelect={(c) => void handlePlayPvpCard(c)}
+                          />
+                        </div>
                       ))}
                     </div>
                   </div>
@@ -2196,180 +2192,182 @@ export default function BossArenaPage() {
           </motion.section>
         ) : battle ? (
           /* STAGE 2A: ACTIVE BOSS DUEL TABLE */
-          <section className="space-y-6">
+          <section className="space-y-12">
             <CountdownOverlay
               triggerKey={battle.battle_id}
               subtitle={`${battle.boss.name} · Elo ${battle.boss.boss_elo}`}
             />
 
-            {/* Boss & Player Combatant Altars */}
-            <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-12">
-              <motion.div
-                key={`player-${battle.turn}-${battle.player_hp}`}
-                animate={
-                  lastTurn && lastTurn.damage_to_player > 0
-                    ? { x: [0, -5, 5, -3, 3, 0] }
-                    : { x: 0 }
-                }
-                transition={{ duration: 0.28 }}
-                className="relative rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-5 md:col-span-5"
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--status-ok)]">
-                      — Challenger
-                    </div>
-                    <div className="mt-1 font-display text-lg font-medium text-[var(--text-primary)]">
-                      @{lobby?.username ?? "player"} · <span className="font-mono text-xs text-[var(--text-muted)]">Elo {lobby?.elo_rating ?? "—"}</span>
-                    </div>
-                  </div>
-                  <span className="font-mono text-sm tabular-nums text-[var(--text-primary)]">
-                    <AnimatedNumber value={battle.player_hp} /> /{" "}
-                    {battle.player_max_hp} HP
-                  </span>
-                </div>
-                <div className="mt-3 h-[4px] w-full overflow-hidden bg-[var(--bg-canvas)]">
-                  <motion.div
-                    className="h-full transition-colors duration-300"
-                    style={{
-                      backgroundColor:
-                        battle.player_hp > 40 ? "var(--status-ok)" : "var(--status-warn)",
-                    }}
-                    animate={{
-                      width: `${Math.max(0, (battle.player_hp / battle.player_max_hp) * 100)}%`,
-                    }}
-                    transition={{ duration: 0.35 }}
-                  />
-                </div>
-                {lastTurn && lastTurn.damage_to_player > 0 && (
-                  <motion.span
-                    key={`p-dmg-${battle.turn}`}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: -4 }}
-                    className="absolute -top-3 right-4 rounded-[2px] bg-[var(--status-err)] px-2 py-0.5 font-mono text-[13px] font-medium text-[var(--bg-canvas)]"
-                  >
-                    -{lastTurn.damage_to_player} HIT
-                  </motion.span>
-                )}
-              </motion.div>
-
-              {/* Center Clash Zone */}
-              <div className="flex flex-col items-center justify-center gap-2 text-center md:col-span-2">
-                <div className="rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1 font-mono text-[13px] uppercase tracking-[0.1em] text-[var(--accent)]">
-                  TURN {battle.turn}
-                </div>
-                <ArenaGeometry
-                  seed={battle.boss.slug}
-                  variant="boss"
-                  active
-                  className="h-14 w-14 text-[var(--text-primary)]"
-                />
-                <button
-                  type="button"
-                  onClick={handleResetArena}
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2.5 py-1 font-mono text-xs uppercase transition-colors ${
-                    confirmForfeit
-                      ? "border-[var(--status-err)] bg-[var(--status-err)] text-[var(--bg-canvas)]"
-                      : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  }`}
+            {/* Hero Battlefield: Challenger vs Boss */}
+            <div className="rounded-[8px] bg-[var(--bg-surface)] p-6">
+              <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-12">
+                {/* Challenger */}
+                <motion.div
+                  key={`player-${battle.turn}-${battle.player_hp}`}
+                  animate={
+                    lastTurn && lastTurn.damage_to_player > 0
+                      ? { x: [0, -5, 5, -3, 3, 0] }
+                      : { x: 0 }
+                  }
+                  transition={{ duration: 0.28 }}
+                  className="relative rounded-[8px] bg-[var(--bg-elevated)] p-6 md:col-span-5"
                 >
-                  <Flag className="h-3 w-3" />
-                  {confirmForfeit ? "Confirm?" : "Forfeit"}
-                </button>
-              </div>
-
-              {/* Boss Altar */}
-              <motion.div
-                key={`boss-${battle.turn}-${battle.boss.hp}`}
-                animate={
-                  lastTurn && lastTurn.damage_to_boss > 0
-                    ? { x: [0, 5, -5, 3, -3, 0] }
-                    : { x: 0 }
-                }
-                transition={{ duration: 0.28 }}
-                className="relative rounded-[2px] border border-[var(--accent)]/50 bg-[var(--bg-surface)] p-5 md:col-span-5"
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--accent)]">
-                      — Boss Altar · Elo {battle.boss.boss_elo}
-                    </div>
-                    <div className="mt-1 font-display text-lg font-medium text-[var(--text-primary)]">
-                      {battle.boss.name}
+                  <div className="flex items-baseline justify-between gap-3">
+                    <div>
+                      <span className="text-[12px] text-[var(--fg-muted)]">
+                        Challenger
+                      </span>
+                      <div className="mt-1 flex items-baseline gap-2.5">
+                        <span className="text-[20px] font-semibold tracking-[-0.02em] text-[var(--fg-primary)]">
+                          @{lobby?.username ?? "player"}
+                        </span>
+                        <span className="font-mono text-[14px] tabular-nums text-[var(--fg-secondary)]">
+                          {lobby?.elo_rating ?? "—"} Elo
+                        </span>
+                      </div>
                     </div>
                   </div>
-                  <span className="font-mono text-sm tabular-nums text-[var(--text-primary)]">
-                    <AnimatedNumber value={battle.boss.hp} /> /{" "}
-                    {battle.boss.max_hp} HP
-                  </span>
-                </div>
-                <div className="mt-3 h-[4px] w-full overflow-hidden bg-[var(--bg-canvas)]">
-                  <motion.div
-                    className="h-full bg-[var(--accent)]"
-                    animate={{
-                      width: `${Math.max(0, (battle.boss.hp / battle.boss.max_hp) * 100)}%`,
-                    }}
-                    transition={{ duration: 0.35 }}
-                  />
-                </div>
-                {lastTurn && lastTurn.damage_to_boss > 0 && (
-                  <motion.span
-                    key={`b-dmg-${battle.turn}`}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: -4 }}
-                    className="absolute -top-3 right-4 rounded-[2px] bg-[var(--accent)] px-2 py-0.5 font-mono text-[13px] font-medium text-[var(--bg-canvas)]"
+
+                  <div className="mt-5 flex items-center gap-3">
+                    <div className="h-5 flex-1 overflow-hidden rounded-[6px] bg-[var(--bg-canvas)]">
+                      <motion.div
+                        className="h-full rounded-[6px] transition-colors duration-300"
+                        style={{
+                          backgroundColor:
+                            battle.player_hp > 40 ? "var(--success)" : "var(--danger)",
+                        }}
+                        animate={{
+                          width: `${Math.max(0, (battle.player_hp / battle.player_max_hp) * 100)}%`,
+                        }}
+                        transition={{ duration: 0.35 }}
+                      />
+                    </div>
+                    <span className="shrink-0 font-mono text-[14px] font-medium tabular-nums text-[var(--fg-primary)]">
+                      <AnimatedNumber value={battle.player_hp} /> / {battle.player_max_hp}
+                    </span>
+                  </div>
+
+                  {lastTurn && lastTurn.damage_to_player > 0 && (
+                    <motion.span
+                      key={`p-dmg-${battle.turn}`}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: -4 }}
+                      className="absolute -top-3 right-4 rounded-[4px] bg-[var(--danger)] px-2.5 py-0.5 font-mono text-[12px] font-medium text-[var(--accent-fg)]"
+                    >
+                      -{lastTurn.damage_to_player} HP
+                    </motion.span>
+                  )}
+                </motion.div>
+
+                {/* Center Turn & Quiet Forfeit */}
+                <div className="flex flex-col items-center justify-center gap-2 text-center md:col-span-2">
+                  <div className="font-mono text-[14px] font-medium tabular-nums text-[var(--fg-primary)]">
+                    Turn {battle.turn}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResetArena}
+                    className={`cursor-pointer rounded-[4px] px-2.5 py-1 text-[12px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                      confirmForfeit
+                        ? "bg-[var(--danger-soft)] font-medium text-[var(--danger)]"
+                        : "text-[var(--fg-muted)] hover:text-[var(--danger)]"
+                    }`}
                   >
-                    -{lastTurn.damage_to_boss}
-                    {lastTurn.speed_bonus > 0 ? " CRIT" : " DMG"}
-                  </motion.span>
-                )}
-              </motion.div>
+                    {confirmForfeit ? "Confirm forfeit?" : "Forfeit"}
+                  </button>
+                </div>
+
+                {/* Boss with Distinct Sigil Area */}
+                <motion.div
+                  key={`boss-${battle.turn}-${battle.boss.hp}`}
+                  animate={
+                    lastTurn && lastTurn.damage_to_boss > 0
+                      ? { x: [0, 5, -5, 3, -3, 0] }
+                      : { x: 0 }
+                  }
+                  transition={{ duration: 0.28 }}
+                  className="relative rounded-[8px] bg-[var(--bg-elevated)] p-6 md:col-span-5"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-canvas)]">
+                      <ArenaGeometry
+                        seed={battle.boss.slug}
+                        variant="boss"
+                        active
+                        className="h-14 w-14 text-[var(--fg-secondary)]"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <span className="text-[12px] text-[var(--fg-muted)]">
+                        Boss
+                      </span>
+                      <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                        <span className="truncate text-[20px] font-semibold tracking-[-0.02em] text-[var(--fg-primary)]">
+                          {battle.boss.name}
+                        </span>
+                        <span className="font-mono text-[14px] tabular-nums text-[var(--fg-secondary)]">
+                          {battle.boss.boss_elo} Elo
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex items-center gap-3">
+                    <div className="h-5 flex-1 overflow-hidden rounded-[6px] bg-[var(--bg-canvas)]">
+                      <motion.div
+                        className="h-full rounded-[6px] bg-[var(--danger)]"
+                        animate={{
+                          width: `${Math.max(0, (battle.boss.hp / battle.boss.max_hp) * 100)}%`,
+                        }}
+                        transition={{ duration: 0.35 }}
+                      />
+                    </div>
+                    <span className="shrink-0 font-mono text-[14px] font-medium tabular-nums text-[var(--fg-primary)]">
+                      <AnimatedNumber value={battle.boss.hp} /> / {battle.boss.max_hp}
+                    </span>
+                  </div>
+
+                  {lastTurn && lastTurn.damage_to_boss > 0 && (
+                    <motion.span
+                      key={`b-dmg-${battle.turn}`}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: -4 }}
+                      className="absolute -top-3 right-4 rounded-[4px] bg-[var(--danger)] px-2.5 py-0.5 font-mono text-[12px] font-medium text-[var(--accent-fg)]"
+                    >
+                      -{lastTurn.damage_to_boss}
+                      {lastTurn.speed_bonus > 0 ? " crit" : " dmg"}
+                    </motion.span>
+                  )}
+                </motion.div>
+              </div>
             </div>
-
-            {/* Resume Minimized Challenge Banner */}
-            {activeChallenge && !challengeModalOpen && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-[var(--status-warn)]/50 bg-[var(--bg-surface)] px-5 py-3.5">
-                <span className="font-mono text-xs text-[var(--status-warn)]">
-                  Code-patch in progress for {activeCardTitle}.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setChallengeModalOpen(true)}
-                  className="cursor-pointer rounded-[2px] bg-[var(--accent)] px-4 py-2 font-mono text-xs uppercase text-[var(--bg-canvas)]"
-                >
-                  Resume Patch
-                </button>
-              </div>
-            )}
 
             {/* Last Turn Combat Telemetry */}
             {lastTurn && (
-              <div
-                className={`rounded-[2px] border px-5 py-4 text-xs ${
-                  lastTurn.passed
-                    ? "border-[var(--status-ok)]/50 bg-[var(--status-ok)]/10 text-[var(--text-primary)]"
-                    : "border-[var(--status-err)]/50 bg-[var(--status-err)]/10 text-[var(--text-primary)]"
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-xs uppercase tracking-[0.06em]">
+              <div className="rounded-[8px] bg-[var(--bg-surface)] p-6 text-[14px]">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span
+                    className={`font-medium ${
+                      lastTurn.passed ? "text-[var(--success)]" : "text-[var(--danger)]"
+                    }`}
+                  >
                     {lastTurn.passed
-                      ? `Patch Verified · Dealt ${lastTurn.damage_to_boss} DMG`
+                      ? `Patch passed · Dealt ${lastTurn.damage_to_boss} damage`
                       : lastTurn.timed_out
-                        ? `Time Expired · Took ${lastTurn.damage_to_player} DMG`
-                        : `Patch Failed · Counterattacked for ${lastTurn.damage_to_player} DMG`}
+                        ? `Time expired · Took ${lastTurn.damage_to_player} damage`
+                        : `Patch failed · Took ${lastTurn.damage_to_player} damage`}
                   </span>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     {lastTurn.classified_error_tag && (
-                      <span className="rounded-[2px] border border-[var(--status-err)]/50 bg-[var(--status-err)]/15 px-2.5 py-0.5 font-mono text-xs text-[var(--status-err)]">
+                      <span className="rounded-full bg-[var(--danger-soft)] px-2.5 py-0.5 font-mono text-[12px] text-[var(--danger)]">
                         {lastTurn.classified_error_tag}
                       </span>
                     )}
                     {lastTurn.modifiers_triggered?.map((mod) => (
                       <span
                         key={mod}
-                        className={`rounded-[2px] border px-2.5 py-0.5 font-mono text-xs ${modifierPillClass(mod)}`}
+                        className="rounded-full bg-[var(--bg-elevated)] px-2.5 py-0.5 text-[12px] text-[var(--fg-secondary)]"
                       >
                         {mod}
                       </span>
@@ -2377,10 +2375,12 @@ export default function BossArenaPage() {
                   </div>
                 </div>
 
-                <p className="mt-1.5 text-sm text-[var(--text-secondary)]">{lastTurn.explanation}</p>
+                <p className="mt-2 text-[14px] text-[var(--fg-secondary)]">
+                  {lastTurn.explanation}
+                </p>
 
                 {!lastTurn.passed && lastTurn.feedback && (
-                  <pre className="mt-2.5 max-h-28 overflow-auto rounded-[2px] border border-[var(--status-err)]/40 bg-[var(--bg-canvas)] p-2.5 font-mono text-[13.5px] leading-relaxed text-[var(--status-err)]">
+                  <pre className="mt-3 max-h-28 overflow-auto rounded-[6px] bg-[var(--bg-canvas)] p-3 font-mono text-[13px] leading-relaxed text-[var(--danger)]">
                     {lastTurn.feedback}
                   </pre>
                 )}
@@ -2389,33 +2389,62 @@ export default function BossArenaPage() {
                   <div className="mt-3">
                     <Link
                       href={lastTurn.remediation_workspace_url}
-                      className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--status-warn)]/50 bg-[var(--status-warn)]/12 px-3 py-1.5 font-mono text-xs text-[var(--status-warn)]"
+                      className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--fg-primary)] underline-offset-4 hover:underline"
                     >
-                      Practice This Bug in Workspace →
+                      Practice this bug in workspace →
                     </Link>
                   </div>
                 )}
               </div>
             )}
 
-            {/* Playable Card Hand */}
-            <div className="pt-2">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                  — Playable Concept Hand · Draw a Card to Patch &amp; Strike
-                </span>
-                <span className="font-mono text-xs text-[var(--text-muted)]">
+            {/* Hand Area (Slim Inline Resume Bar + Single Horizontal Row) */}
+            <div className="space-y-4">
+              {activeChallenge && !challengeModalOpen && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] bg-[var(--bg-surface)] px-4 py-2.5">
+                  <div className="flex items-center gap-2.5 text-[14px] text-[var(--fg-secondary)]">
+                    <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                    <span>
+                      Code patch in progress ·{" "}
+                      <span className="font-medium text-[var(--fg-primary)]">
+                        {activeCardTitle}
+                      </span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setChallengeModalOpen(true)}
+                    className="cursor-pointer rounded-[6px] bg-[var(--accent)] px-4 py-1.5 text-[14px] font-medium text-[var(--accent-fg)] transition-colors hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                  >
+                    Resume
+                  </button>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-[16px] font-medium text-[var(--fg-primary)]">
+                  Your hand
+                </h2>
+                <span
+                  title={
+                    effectiveUntimed
+                      ? "No turn clock in untimed study mode"
+                      : "Fix the bug before the 45s timer runs out; fast fixes trigger a 1.35x Speed Crit"
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface)] px-3 py-1 text-[12px] text-[var(--fg-secondary)]"
+                >
+                  <Clock className="h-3.5 w-3.5 text-[var(--fg-muted)]" />
                   {effectiveUntimed
-                    ? "Untimed Study Pace"
-                    : "45s Live Patch · Fast Fix = 1.35x Speed Crit"}
+                    ? "Untimed pace"
+                    : "45s timer · Fast fix = 1.35x crit"}
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="flex flex-nowrap gap-6 overflow-x-auto pb-2 snap-x snap-mandatory">
                 {battle.deck.map((card) => (
                   <div
                     key={card.slug}
-                    className="transition-transform duration-200 hover:-translate-y-1"
+                    className="min-w-[230px] flex-1 snap-start transition-transform duration-150 hover:-translate-y-1"
                   >
                     <FifaConceptCard
                       card={card}
@@ -2425,7 +2454,6 @@ export default function BossArenaPage() {
                         battle.boss.specialty,
                       )}
                       disabled={busyAction}
-                      actionLabel="Draw & Patch"
                       onSelect={(c) => void handleDrawCard(c)}
                     />
                   </div>
@@ -2435,41 +2463,43 @@ export default function BossArenaPage() {
 
             {/* Compact Battle Log */}
             {turnLog.length > 0 && (
-              <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
-                <div className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                  — Battle Log
-                </div>
-                <div className="mt-2.5 space-y-2">
+              <div className="rounded-[8px] bg-[var(--bg-surface)] p-6">
+                <h3 className="text-[14px] font-medium text-[var(--fg-secondary)]">
+                  Battle log
+                </h3>
+                <div className="mt-4 space-y-2">
                   {turnLog.map((entry) => (
                     <div
                       key={`${entry.turn}-${entry.cardTitle}`}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[13px]"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] bg-[var(--bg-elevated)] px-4 py-2.5 text-[14px]"
                     >
-                      <div className="flex items-center gap-2">
-                        <span className="text-[var(--text-muted)]">T{entry.turn}</span>
-                        <span className="text-[var(--text-primary)]">
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono text-[12px] tabular-nums text-[var(--fg-muted)]">
+                          T{entry.turn}
+                        </span>
+                        <span className="font-medium text-[var(--fg-primary)]">
                           {entry.cardTitle}
                         </span>
                         <span
-                          className={
-                            entry.passed ? "text-[var(--status-ok)]" : "text-[var(--status-err)]"
-                          }
+                          className={`font-mono text-[12px] tabular-nums ${
+                            entry.passed ? "text-[var(--success)]" : "text-[var(--danger)]"
+                          }`}
                         >
                           {entry.passed
-                            ? `-${entry.damageToBoss} Boss HP`
-                            : `-${entry.damageToPlayer} Self HP`}
+                            ? `-${entry.damageToBoss} boss HP`
+                            : `-${entry.damageToPlayer} self HP`}
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {entry.errorTag && (
-                          <span className="rounded-[2px] bg-[var(--status-err)]/15 px-1.5 py-0.5 text-xs text-[var(--status-err)]">
+                          <span className="rounded-full bg-[var(--danger-soft)] px-2.5 py-0.5 font-mono text-[12px] text-[var(--danger)]">
                             {entry.errorTag}
                           </span>
                         )}
                         {entry.modifiers.map((mod) => (
                           <span
                             key={mod}
-                            className={`rounded-[2px] border px-2 py-0.5 text-xs ${modifierPillClass(mod)}`}
+                            className="rounded-full bg-[var(--bg-surface)] px-2.5 py-0.5 text-[12px] text-[var(--fg-secondary)]"
                           >
                             {mod}
                           </span>

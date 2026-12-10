@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Schibsted_Grotesk } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { ThemeProvider } from "@/components/ui/ThemeProvider";
 import { ToastViewport } from "@/components/ui/Toast";
@@ -10,10 +10,17 @@ import { Preloader } from "@/components/motion/Preloader";
 import { RouteTransition } from "@/components/motion/RouteTransition";
 import "./globals.css";
 
-const schibstedGrotesk = Schibsted_Grotesk({
-  variable: "--font-schibsted",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
   display: "swap",
 });
 
@@ -33,7 +40,7 @@ export default function RootLayout({
       lang="en"
       data-theme="dark"
       suppressHydrationWarning
-      className={schibstedGrotesk.variable}
+      className={`${inter.variable} ${jetbrainsMono.variable}`}
     >
       <body className="antialiased">
         <ThemeProvider>
