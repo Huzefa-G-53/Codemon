@@ -401,23 +401,68 @@ async def run_workspace_scratchpad(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_authenticated_user),
 ) -> PublicExecutionResponse:
-    """Run arbitrary scratchpad code against custom stdin without affecting BKT state."""
+    """Run workspace code in ungraded free-run mode or evaluate visible test cases."""
     resolved_user_id = resolve_authorized_user_id(current_user, payload.user_id)
     if payload.concept_slug:
         await verify_concept_unlocked(
             db, user_id=resolved_user_id, concept_slug=payload.concept_slug
         )
+
+    normalized_mode = (payload.mode or "").strip().lower()
+    has_expected_output = payload.expected_output is not None and payload.expected_output != ""
+    if payload.execution_mode == "free_run":
+        is_free_run = True
+    elif normalized_mode in {"teach", "learn", "learning"} and payload.execution_mode != "evaluate":
+        is_free_run = True
+    elif payload.question_id is None and not has_expected_output:
+        is_free_run = True
+    else:
+        is_free_run = False
+
+    eval_test_cases: list[TestCaseSpec] = []
+    if not is_free_run:
+        if payload.expected_output is not None:
+            eval_test_cases = [
+                TestCaseSpec(
+                    stdin=payload.custom_stdin,
+                    expected_stdout=payload.expected_output,
+                    is_hidden=False,
+                )
+            ]
+        elif payload.question_id and not payload.custom_stdin:
+            question = (
+                await db.execute(
+                    select(Question).where(Question.id == payload.question_id)
+                )
+            ).scalar_one_or_none()
+            if question is not None:
+                variant_cases = get_question_variant_test_cases(
+                    question.id, payload.language
+                )
+                raw_cases = (
+                    variant_cases
+                    if variant_cases is not None
+                    else [
+                        TestCaseSpec(
+                            stdin=str(tc.get("stdin", "")),
+                            expected_stdout=str(tc.get("expected_stdout", "")),
+                            is_hidden=bool(tc.get("is_hidden", False)),
+                        )
+                        for tc in (question.test_cases_json or [])
+                    ]
+                )
+                eval_test_cases = [tc for tc in raw_cases if not tc.is_hidden]
+        if not eval_test_cases:
+            # Custom practice stdin with no expected output falls back to clean free-run
+            is_free_run = True
+
     try:
         execution = await execute_code(
             language=payload.language,
             source_code=payload.source_code,
-            test_cases=[
-                TestCaseSpec(
-                    stdin=payload.custom_stdin,
-                    expected_stdout="",
-                    is_hidden=False,
-                )
-            ],
+            test_cases=eval_test_cases,
+            free_run=is_free_run,
+            custom_stdin=payload.custom_stdin,
         )
     except SandboxInfraError as exc:
         raise HTTPException(
@@ -425,25 +470,25 @@ async def run_workspace_scratchpad(
             detail="Code execution sandbox unavailable",
         ) from exc
 
-    run_passed = execution.exit_code == 0 and not execution.timed_out
-    run_error_tag = classify_error(
-        language=payload.language,
-        phase=execution.phase,
-        exit_code=execution.exit_code,
-        stderr=execution.stderr,
-        passed=run_passed,
-        timed_out=execution.timed_out,
-    )
-    await _record_process_event(
-        db,
-        user_id=resolved_user_id,
-        concept_slug=payload.concept_slug,
-        question_id=payload.question_id,
-        event_type="run",
-        passed=run_passed,
-        error_tag=run_error_tag,
-        source_code=payload.source_code,
-    )
+    if not is_free_run:
+        run_error_tag = classify_error(
+            language=payload.language,
+            phase=execution.phase,
+            exit_code=execution.exit_code,
+            stderr=execution.stderr,
+            passed=execution.passed,
+            timed_out=execution.timed_out,
+        )
+        await _record_process_event(
+            db,
+            user_id=resolved_user_id,
+            concept_slug=payload.concept_slug,
+            question_id=payload.question_id,
+            event_type="run",
+            passed=execution.passed,
+            error_tag=run_error_tag,
+            source_code=payload.source_code,
+        )
 
     return PublicExecutionResponse.from_execution_result(execution)
 

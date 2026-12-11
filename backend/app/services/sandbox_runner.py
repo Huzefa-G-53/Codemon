@@ -160,12 +160,41 @@ def _aggregate_run_results(
     )
 
 
+def _build_free_run_result(run: dict[str, object]) -> ExecutionResult:
+    """Build an ExecutionResult for ungraded playground execution with zero test cases."""
+    stdout = str(run.get("stdout", ""))
+    stderr = str(run.get("stderr", ""))
+    exit_code = int(run.get("exit_code", 1))
+    timed_out = bool(run.get("timed_out", False))
+    output_truncated = bool(run.get("output_truncated", False))
+    runtime_ms = int(run.get("runtime_ms", 0))
+    san_tag, san_summary = detect_sanitizer_fault(stderr)
+    passed = not timed_out and san_tag is None and exit_code == 0
+    return ExecutionResult(
+        phase="run",
+        exit_code=exit_code,
+        stdout=stdout,
+        stderr=stderr,
+        timed_out=timed_out,
+        runtime_ms=runtime_ms,
+        passed=passed,
+        test_results=[],
+        sanitizer_triggered=san_tag is not None,
+        sanitizer_summary=san_summary,
+        output_truncated=output_truncated,
+        execution_mode="free_run",
+    )
+
+
 def _execute_mock(
     source_code: str,
     test_cases: list[TestCaseSpec],
     time_limit_ms: int,
+    *,
+    free_run: bool = False,
 ) -> ExecutionResult:
     """Deterministic offline sandbox simulator for unit tests."""
+    mode: Literal["free_run", "evaluate"] = "free_run" if free_run else "evaluate"
     if "__MOCK_INFRA_ERROR__" in source_code:
         raise SandboxInfraError("Mock Docker daemon unavailable")
 
@@ -179,6 +208,7 @@ def _execute_mock(
             runtime_ms=15,
             passed=False,
             test_results=[],
+            execution_mode=mode,
         )
 
     if "__MOCK_TIMEOUT__" in source_code:
@@ -191,6 +221,7 @@ def _execute_mock(
             runtime_ms=time_limit_ms,
             passed=False,
             test_results=[],
+            execution_mode=mode,
         )
 
     if "__MOCK_SEGFAULT__" in source_code:
@@ -203,6 +234,32 @@ def _execute_mock(
             runtime_ms=12,
             passed=False,
             test_results=[],
+            execution_mode=mode,
+        )
+
+    if free_run:
+        if "__MOCK_RUNTIME_ERROR__" in source_code:
+            return ExecutionResult(
+                phase="run",
+                exit_code=1,
+                stdout="",
+                stderr="Mock runtime error",
+                timed_out=False,
+                runtime_ms=8,
+                passed=False,
+                test_results=[],
+                execution_mode="free_run",
+            )
+        return ExecutionResult(
+            phase="run",
+            exit_code=0,
+            stdout="Hi\n" if "__MOCK_PRINT_HI__" in source_code else "",
+            stderr="",
+            timed_out=False,
+            runtime_ms=5,
+            passed=True,
+            test_results=[],
+            execution_mode="free_run",
         )
 
     is_pass = "__MOCK_PASS__" in source_code
@@ -500,8 +557,17 @@ async def _execute_docker_async(
     time_limit_ms: int,
     memory_limit_mb: int,
     sanitize: bool = True,
+    *,
+    free_run: bool = False,
+    custom_stdin: str = "",
 ) -> ExecutionResult:
     """Execute user code in hardened ephemeral Docker containers with zero test files on disk."""
+    mode: Literal["free_run", "evaluate"] = "free_run" if free_run else "evaluate"
+    run_specs = (
+        [TestCaseSpec(stdin=custom_stdin, expected_stdout="", is_hidden=False)]
+        if free_run
+        else test_cases
+    )
     filename_map: dict[Language, str] = {
         "c": "main.c",
         "cpp": "main.cpp",
@@ -555,7 +621,7 @@ async def _execute_docker_async(
         host_dir = tmp_path.as_posix()
 
         raw_runs: list[dict[str, object]] = []
-        for tc in test_cases:
+        for tc in run_specs:
             container_name = f"codemon_sbx_{uuid4().hex[:12]}"
             entrypoint = (
                 ["/bin/sh", "-c", compiled_shell]
@@ -604,6 +670,8 @@ async def _execute_docker_async(
                         test_cases=test_cases,
                         time_limit_ms=time_limit_ms,
                         sanitize=sanitize,
+                        free_run=free_run,
+                        custom_stdin=custom_stdin,
                     )
                 return ExecutionResult(
                     phase="compile",
@@ -615,6 +683,7 @@ async def _execute_docker_async(
                     passed=False,
                     test_results=[],
                     output_truncated=truncated,
+                    execution_mode=mode,
                 )
 
             if exit_code == 137 and not timed_out and not truncated:
@@ -631,7 +700,11 @@ async def _execute_docker_async(
                 }
             )
 
-        return _aggregate_run_results(test_cases, raw_runs)
+        return (
+            _build_free_run_result(raw_runs[0])
+            if free_run and raw_runs
+            else _aggregate_run_results(test_cases, raw_runs)
+        )
 
 
 async def _execute_local_async(
@@ -640,8 +713,17 @@ async def _execute_local_async(
     test_cases: list[TestCaseSpec],
     time_limit_ms: int = 2000,
     sanitize: bool = True,
+    *,
+    free_run: bool = False,
+    custom_stdin: str = "",
 ) -> ExecutionResult:
     """Run code locally via bounded async subprocesses (stdin-only, zero test files on disk)."""
+    mode: Literal["free_run", "evaluate"] = "free_run" if free_run else "evaluate"
+    run_specs = (
+        [TestCaseSpec(stdin=custom_stdin, expected_stdout="", is_hidden=False)]
+        if free_run
+        else test_cases
+    )
     time_limit_sec = max(0.5, time_limit_ms / 1000.0)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         tmp_path = Path(tmpdir)
@@ -695,6 +777,7 @@ async def _execute_local_async(
                         runtime_ms=c_ms,
                         passed=False,
                         test_results=[],
+                        execution_mode=mode,
                     )
 
             if not compiled:
@@ -722,6 +805,7 @@ async def _execute_local_async(
                         runtime_ms=c_ms,
                         passed=False,
                         test_results=[],
+                        execution_mode=mode,
                     )
         elif language == "java":
             javac_bin = shutil.which("javac")
@@ -746,12 +830,13 @@ async def _execute_local_async(
                     runtime_ms=c_ms,
                     passed=False,
                     test_results=[],
+                    execution_mode=mode,
                 )
         else:
             (tmp_path / "main.py").write_text(source_code, encoding="utf-8", newline="\n")
 
         raw_runs: list[dict[str, object]] = []
-        for tc in test_cases:
+        for tc in run_specs:
             if language in ("c", "cpp") and exe_path is not None:
                 cmd = [str(exe_path)]
             elif language == "java" and java_bin is not None:
@@ -786,7 +871,11 @@ async def _execute_local_async(
                     "runtime_ms": elapsed_ms,
                 }
             )
-        return _aggregate_run_results(test_cases, raw_runs)
+        return (
+            _build_free_run_result(raw_runs[0])
+            if free_run and raw_runs
+            else _aggregate_run_results(test_cases, raw_runs)
+        )
 
 
 async def execute_code(
@@ -796,14 +885,17 @@ async def execute_code(
     time_limit_ms: int = 2000,
     memory_limit_mb: int = 128,
     sanitize: bool = True,
+    free_run: bool = False,
+    custom_stdin: str = "",
 ) -> ExecutionResult:
-    """Execute code against test cases in an isolated Docker sandbox (or mock mode)."""
+    """Execute code against test cases (or as ungraded free_run) in sandbox."""
     async with _SANDBOX_SEMAPHORE:
         if settings.SANDBOX_MODE == "mock":
             return _execute_mock(
                 source_code=source_code,
                 test_cases=test_cases,
                 time_limit_ms=time_limit_ms,
+                free_run=free_run,
             )
         return await _execute_docker_async(
             language=language,
@@ -812,6 +904,8 @@ async def execute_code(
             time_limit_ms=time_limit_ms,
             memory_limit_mb=memory_limit_mb,
             sanitize=sanitize,
+            free_run=free_run,
+            custom_stdin=custom_stdin,
         )
 
 

@@ -102,6 +102,16 @@ class PublicTestCaseResultDTO(BaseModel):
     runtime_ms: int
 
 
+ExecutionVerdict = Literal[
+    "ran",
+    "passed",
+    "failed",
+    "compile_error",
+    "runtime_error",
+    "timeout",
+]
+
+
 class PublicExecutionResponse(BaseModel):
     phase: Phase
     exit_code: int
@@ -110,6 +120,10 @@ class PublicExecutionResponse(BaseModel):
     timed_out: bool
     runtime_ms: int
     passed: bool
+    execution_mode: Literal["free_run", "evaluate"] = "evaluate"
+    status: ExecutionVerdict = "failed"
+    passed_cases: int = 0
+    total_cases: int = 0
     test_results: list[PublicTestCaseResultDTO]
     sanitizer_triggered: bool = False
     sanitizer_summary: str | None = None
@@ -119,45 +133,60 @@ class PublicExecutionResponse(BaseModel):
     def from_execution_result(
         cls, result: ExecutionResult
     ) -> "PublicExecutionResponse":
+        is_free_run = result.execution_mode == "free_run"
         public_results: list[PublicTestCaseResultDTO] = []
         first_failing_hidden = False
         found_first_failure = False
 
-        for tc in result.test_results:
-            if not tc.passed and not found_first_failure:
-                found_first_failure = True
-                first_failing_hidden = tc.is_hidden
+        if not is_free_run:
+            for tc in result.test_results:
+                if not tc.passed and not found_first_failure:
+                    found_first_failure = True
+                    first_failing_hidden = tc.is_hidden
 
-            if tc.is_hidden:
-                public_results.append(
-                    PublicTestCaseResultDTO(
-                        index=tc.index,
-                        passed=tc.passed,
-                        is_hidden=True,
-                        actual_stdout=None,
-                        expected_stdout=None,
-                        stderr=None,
-                        runtime_ms=tc.runtime_ms,
+                if tc.is_hidden:
+                    public_results.append(
+                        PublicTestCaseResultDTO(
+                            index=tc.index,
+                            passed=tc.passed,
+                            is_hidden=True,
+                            actual_stdout=None,
+                            expected_stdout=None,
+                            stderr=None,
+                            runtime_ms=tc.runtime_ms,
+                        )
                     )
-                )
-            else:
-                public_results.append(
-                    PublicTestCaseResultDTO(
-                        index=tc.index,
-                        passed=tc.passed,
-                        is_hidden=False,
-                        actual_stdout=tc.actual_stdout,
-                        expected_stdout=tc.expected_stdout,
-                        stderr=tc.stderr,
-                        runtime_ms=tc.runtime_ms,
+                else:
+                    public_results.append(
+                        PublicTestCaseResultDTO(
+                            index=tc.index,
+                            passed=tc.passed,
+                            is_hidden=False,
+                            actual_stdout=tc.actual_stdout,
+                            expected_stdout=tc.expected_stdout,
+                            stderr=tc.stderr,
+                            runtime_ms=tc.runtime_ms,
+                        )
                     )
-                )
 
         top_stdout = result.stdout
         top_stderr = result.stderr
-        if not result.passed and first_failing_hidden:
+        if not is_free_run and not result.passed and first_failing_hidden:
             top_stdout = ""
             top_stderr = "Hidden test case failed"
+
+        total_cases = 0 if is_free_run else len(public_results)
+        passed_cases = (
+            0 if is_free_run else sum(1 for tc in public_results if tc.passed)
+        )
+        if result.phase == "compile":
+            verdict: ExecutionVerdict = "compile_error"
+        elif result.timed_out:
+            verdict = "timeout"
+        elif is_free_run:
+            verdict = "ran" if result.passed else "runtime_error"
+        else:
+            verdict = "passed" if result.passed else "failed"
 
         return cls(
             phase=result.phase,
@@ -167,6 +196,10 @@ class PublicExecutionResponse(BaseModel):
             timed_out=result.timed_out,
             runtime_ms=result.runtime_ms,
             passed=result.passed,
+            execution_mode=result.execution_mode,
+            status=verdict,
+            passed_cases=passed_cases,
+            total_cases=total_cases,
             test_results=public_results,
             sanitizer_triggered=result.sanitizer_triggered,
             sanitizer_summary=result.sanitizer_summary,
@@ -184,6 +217,9 @@ class WorkspaceRunRequest(BaseModel):
     user_id: UUID | None = None
     concept_slug: str | None = Field(default=None, max_length=100)
     question_id: str | None = Field(default=None, max_length=100)
+    execution_mode: Literal["free_run", "evaluate"] | None = None
+    mode: str | None = Field(default=None, max_length=32)
+    expected_output: str | None = Field(default=None, max_length=10000)
 
 
 class WorkspaceSubmitRequest(BaseModel):

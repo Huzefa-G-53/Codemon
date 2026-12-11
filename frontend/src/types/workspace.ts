@@ -313,6 +313,14 @@ export interface WorkspaceDefendResponse {
   mastery_delta: number;
 }
 
+export type ExecutionVerdict =
+  | "ran"
+  | "passed"
+  | "failed"
+  | "compile_error"
+  | "runtime_error"
+  | "timeout";
+
 export interface PublicExecutionResponse {
   phase: Phase;
   exit_code: number;
@@ -321,6 +329,10 @@ export interface PublicExecutionResponse {
   timed_out: boolean;
   runtime_ms: number;
   passed: boolean;
+  execution_mode?: "free_run" | "evaluate";
+  status?: ExecutionVerdict;
+  passed_cases?: number;
+  total_cases?: number;
   test_results: PublicTestCaseResult[];
   sanitizer_triggered?: boolean;
   sanitizer_summary?: string | null;
@@ -364,6 +376,9 @@ export interface WorkspaceRunRequest {
   user_id?: string | null;
   concept_slug?: string | null;
   question_id?: string | null;
+  execution_mode?: "free_run" | "evaluate" | null;
+  mode?: string | null;
+  expected_output?: string | null;
 }
 
 export interface WorkspaceSubmitRequest {

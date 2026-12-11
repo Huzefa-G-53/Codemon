@@ -151,4 +151,69 @@ describe("useWorkspaceStore mentor offline & retry flow", () => {
     assert.equal(useWorkspaceStore.getState().mentorError, null);
     assert.equal(useWorkspaceStore.getState().lastFailedPrompt, null);
   });
+
+  it("sends execution_mode='free_run' in learn stage and 'evaluate' in practice stage", async () => {
+    const { useWorkspaceStore } = await import("../store/useWorkspaceStore");
+    const requests: Array<Record<string, unknown>> = [];
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.body && typeof init.body === "string") {
+        requests.push(JSON.parse(init.body) as Record<string, unknown>);
+      }
+      return new Response(
+        JSON.stringify({
+          phase: "run",
+          exit_code: 0,
+          stdout: "Hi\n",
+          stderr: "",
+          timed_out: false,
+          runtime_ms: 4,
+          passed: true,
+          execution_mode: "free_run",
+          status: "ran",
+          passed_cases: 0,
+          total_cases: 0,
+          test_results: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    useWorkspaceStore.setState({
+      user: {
+        id: "user-1",
+        username: "huzaifa",
+        email: "huzaifa@codemon.dev",
+        is_guest: false,
+        elo_rating: 1200,
+        streak_days: 1,
+        mentor_persona: "study_buddy",
+      },
+      conceptSlug: "variables-control-flow",
+      stageByConcept: { "variables-control-flow": "learn" },
+      activeQuestionId: "variables-control-flow-q1",
+      language: "python",
+      customStdin: "",
+      isRunning: false,
+      isSubmitting: false,
+      codeByKey: {
+        "learn:variables-control-flow:python": 'print("Hi")',
+        "variables-control-flow-q1:python": "print(input())",
+      },
+    });
+
+    await useWorkspaceStore.getState().runScratchpad();
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].execution_mode, "free_run");
+    assert.equal(requests[0].mode, "teach");
+    assert.equal(requests[0].question_id, null);
+
+    useWorkspaceStore.setState({
+      stageByConcept: { "variables-control-flow": "practice" },
+    });
+    await useWorkspaceStore.getState().runScratchpad();
+    assert.equal(requests.length, 2);
+    assert.equal(requests[1].execution_mode, "evaluate");
+    assert.equal(requests[1].mode, "practice");
+    assert.equal(requests[1].question_id, "variables-control-flow-q1");
+  });
 });

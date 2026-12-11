@@ -472,14 +472,27 @@ export function EditorConsolePane() {
 
   const errorTag = lastEvaluation?.classified_error_tag ?? null;
 
+  const isFreeRun =
+    lastExecution?.execution_mode === "free_run" ||
+    (lastExecution != null &&
+      lastExecution.execution_mode !== "evaluate" &&
+      lastExecution.test_results.length === 0 &&
+      stage === "learn");
+
   const executionStatusLabel = lastExecution
     ? lastExecution.phase === "compile"
-      ? "Compilation failed"
+      ? isFreeRun
+        ? "Compile Error"
+        : "Compilation failed"
       : lastExecution.timed_out
         ? "Timed out"
-        : lastExecution.passed
-          ? "Passed"
-          : "Failed"
+        : isFreeRun
+          ? lastExecution.passed
+            ? "Ran"
+            : "Runtime Error"
+          : lastExecution.passed
+            ? "Passed"
+            : "Failed"
     : null;
 
   if (isOptionQuestion && activeQuestion) {
@@ -1134,7 +1147,7 @@ export function EditorConsolePane() {
               )}
 
               {/* Test Cases */}
-              {lastExecution.test_results.length > 0 && (
+              {!isFreeRun && lastExecution.test_results.length > 0 && (
                 <div className="space-y-3">
                   <div
                     role="tablist"
@@ -1256,15 +1269,26 @@ export function EditorConsolePane() {
                 </div>
               )}
 
-              {lastExecution.stdout && (
+              {isFreeRun && lastExecution.passed && !lastExecution.stdout && !lastExecution.stderr ? (
                 <div>
                   <div className="mb-1.5 text-[12px] text-[var(--fg-muted)]">
                     stdout
                   </div>
-                  <pre className="overflow-x-auto rounded-[6px] bg-[var(--bg-canvas)] p-3 font-mono text-[13px] text-[var(--fg-primary)]">
-                    {lastExecution.stdout}
+                  <pre className="overflow-x-auto rounded-[6px] bg-[var(--bg-canvas)] p-3 font-mono text-[13px] text-[var(--fg-muted)]">
+                    (no output)
                   </pre>
                 </div>
+              ) : (
+                lastExecution.stdout && (
+                  <div>
+                    <div className="mb-1.5 text-[12px] text-[var(--fg-muted)]">
+                      stdout
+                    </div>
+                    <pre className="overflow-x-auto rounded-[6px] bg-[var(--bg-canvas)] p-3 font-mono text-[13px] text-[var(--fg-primary)]">
+                      {lastExecution.stdout}
+                    </pre>
+                  </div>
+                )
               )}
 
               {lastExecution.stderr && (

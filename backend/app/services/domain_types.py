@@ -147,6 +147,7 @@ class ExecutionResult:
     sanitizer_triggered: bool = False
     sanitizer_summary: str | None = None
     output_truncated: bool = False
+    execution_mode: Literal["free_run", "evaluate"] = "evaluate"
 
 
 class SandboxInfraError(Exception):

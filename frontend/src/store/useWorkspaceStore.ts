@@ -2221,6 +2221,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     if (isRunning || isSubmitting || !conceptSlug) return;
 
     const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
+    const isLearnMode = stage === "learn";
     const key = getActiveCodeKey(stage, conceptSlug, activeQuestionId, language);
     const sourceCode = codeByKey[key] ?? "";
     if (!sourceCode.trim()) {
@@ -2236,7 +2237,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         custom_stdin: customStdin,
         user_id: user?.id ?? null,
         concept_slug: conceptSlug,
-        question_id: stage === "practice" ? activeQuestionId || null : null,
+        question_id: isLearnMode ? null : activeQuestionId || null,
+        execution_mode: isLearnMode ? "free_run" : "evaluate",
+        mode: isLearnMode ? "teach" : "practice",
       });
       set((state) => ({
         lastExecution: execution,
