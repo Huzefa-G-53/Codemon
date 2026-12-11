@@ -989,8 +989,9 @@ def _classify_batched_case(
         err_tag = classify_error(
             language=language,
             phase="run",
-            stderr=stderr,
             exit_code=rc,
+            stderr=stderr,
+            passed=False,
             timed_out=False,
         )
         return BatchedCaseOutcome(

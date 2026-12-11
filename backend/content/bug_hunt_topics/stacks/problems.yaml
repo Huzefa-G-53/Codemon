@@ -1,0 +1,254 @@
+# Vendored from codemon-bug-classifier / Codemon bugclf
+# Source commits: codemon-bug-classifier ee44e44, Codemon-experiments 80c905e, Codemon 12c137d (expanded 6-topic mutators)
+
+topic: stacks
+problems:
+  - problem_id: stk_bracket_balance
+    title: Bracket Balance Verifier
+    difficulty_beta: -0.3
+    skill_tags:
+      - code-review
+      - empty-stack-guard
+    statement: |
+      Given a bracket string `s` consisting only of `()[]{}`, print `VALID` if all brackets match in LIFO order, else `INVALID`.
+    stdin_format: |
+      - Line 1: string `s` (`1 <= len(s) <= 200`, characters `()[]{}`)
+    stdout_format: |
+      Print `VALID` or `INVALID`.
+    input_spec:
+      input_kind: string
+      max_stdin_chars: 256
+      constraints:
+        min_length: 1
+        max_length: 200
+        allowed_charset: "()[]{}"
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "({[]})\n"
+        expected_stdout: "VALID\n"
+      - stdin: "([)]\n"
+        expected_stdout: "INVALID\n"
+      - stdin: "((\n"
+        expected_stdout: "INVALID\n"
+    hidden_tests:
+      - stdin: ")\n"
+        expected_stdout: "INVALID\n"
+      - stdin: "())\n"
+        expected_stdout: "INVALID\n"
+      - stdin: "()\n"
+        expected_stdout: "VALID\n"
+      - stdin: "()[]{}\n"
+        expected_stdout: "VALID\n"
+      - stdin: "[{()}]\n"
+        expected_stdout: "VALID\n"
+      - stdin: "({[})\n"
+        expected_stdout: "INVALID\n"
+
+  - problem_id: stk_prev_smaller
+    title: Previous Smaller Element Stack
+    difficulty_beta: 0.4
+    skill_tags:
+      - code-review
+      - lifo-state-matching
+    statement: |
+      Given `N` integers (`1 <= N <= 50`), for each index `i` print the nearest index `j < i` with `a[j] < a[i]`, or `-1` if none exists.
+    stdin_format: |
+      - Line 1: integer `N` (`1 <= N <= 50`)
+      - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+    stdout_format: |
+      Print `N` space-separated indices.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 1
+        max_length: 50
+        min_value: -100000
+        max_value: 100000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "3\n3 1 2\n"
+        expected_stdout: "-1 -1 1\n"
+      - stdin: "4\n4 3 2 1\n"
+        expected_stdout: "-1 -1 -1 -1\n"
+      - stdin: "4\n2 5 3 4\n"
+        expected_stdout: "-1 0 0 2\n"
+    hidden_tests:
+      - stdin: "1\n5\n"
+        expected_stdout: "-1\n"
+      - stdin: "3\n1 2 3\n"
+        expected_stdout: "-1 0 1\n"
+      - stdin: "4\n2 2 2 2\n"
+        expected_stdout: "-1 -1 -1 -1\n"
+      - stdin: "5\n1 3 0 2 5\n"
+        expected_stdout: "-1 0 -1 2 3\n"
+      - stdin: "2\n-5 -10\n"
+        expected_stdout: "-1 -1\n"
+      - stdin: "2\n-10 -5\n"
+        expected_stdout: "-1 0\n"
+
+  - problem_id: stk_next_greater
+    title: Next Greater Element
+    difficulty_beta: 0.3
+    skill_tags:
+      - code-review
+      - lifo-state-matching
+    statement: |
+      Given `N` integers (`1 <= N <= 50`), for each index `i` print the first value `a[j]` with `j > i` and `a[j] > a[i]`, or `-1` if none exists.
+    stdin_format: |
+      - Line 1: integer `N` (`1 <= N <= 50`)
+      - Line 2: `N` space-separated integers (`0 <= a[i] <= 100000`)
+    stdout_format: |
+      Print `N` space-separated integers.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 1
+        max_length: 50
+        min_value: 0
+        max_value: 100000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "4\n2 1 3 4\n"
+        expected_stdout: "3 3 4 -1\n"
+      - stdin: "3\n5 4 3\n"
+        expected_stdout: "-1 -1 -1\n"
+      - stdin: "4\n1 3 2 4\n"
+        expected_stdout: "3 4 4 -1\n"
+    hidden_tests:
+      - stdin: "1\n7\n"
+        expected_stdout: "-1\n"
+      - stdin: "3\n1 2 3\n"
+        expected_stdout: "2 3 -1\n"
+      - stdin: "4\n3 3 3 3\n"
+        expected_stdout: "-1 -1 -1 -1\n"
+      - stdin: "2\n0 100000\n"
+        expected_stdout: "100000 -1\n"
+      - stdin: "5\n4 1 2 2 5\n"
+        expected_stdout: "5 2 5 5 -1\n"
+      - stdin: "2\n10 5\n"
+        expected_stdout: "-1 -1\n"
+
+  - problem_id: stk_remove_dups
+    title: Remove All Adjacent Duplicates
+    difficulty_beta: 0.0
+    skill_tags:
+      - code-review
+      - empty-stack-guard
+    statement: |
+      Given a lowercase string `s` (`1 <= len(s) <= 200`), repeatedly remove pairs of adjacent equal characters using a stack until no adjacent duplicates remain. Print the final string or `EMPTY`.
+    stdin_format: |
+      - Line 1: string `s` (`1 <= len(s) <= 200`, `a-z`)
+    stdout_format: |
+      Print the reduced string, or `EMPTY` if empty.
+    input_spec:
+      input_kind: string
+      max_stdin_chars: 256
+      constraints:
+        min_length: 1
+        max_length: 200
+        allowed_charset: "abcdefghijklmnopqrstuvwxyz"
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "abbaca\n"
+        expected_stdout: "ca\n"
+      - stdin: "azxxzy\n"
+        expected_stdout: "ay\n"
+      - stdin: "abc\n"
+        expected_stdout: "abc\n"
+    hidden_tests:
+      - stdin: "a\n"
+        expected_stdout: "a\n"
+      - stdin: "aa\n"
+        expected_stdout: "EMPTY\n"
+      - stdin: "abba\n"
+        expected_stdout: "EMPTY\n"
+      - stdin: "aaa\n"
+        expected_stdout: "a\n"
+      - stdin: "aabccba\n"
+        expected_stdout: "a\n"
+      - stdin: "abccba\n"
+        expected_stdout: "EMPTY\n"
+
+  - problem_id: stk_min_add_parens
+    title: Minimum Parentheses to Make Valid
+    difficulty_beta: 0.1
+    skill_tags:
+      - code-review
+      - empty-stack-guard
+    statement: |
+      Given a string `s` consisting of `(` and `)` (`1 <= len(s) <= 200`), print the minimum number of parentheses that must be inserted to make `s` balanced.
+    stdin_format: |
+      - Line 1: string `s` (`1 <= len(s) <= 200`, characters `()`)
+    stdout_format: |
+      Print the minimum number of insertions.
+    input_spec:
+      input_kind: string
+      max_stdin_chars: 256
+      constraints:
+        min_length: 1
+        max_length: 200
+        allowed_charset: "()"
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "(()\n"
+        expected_stdout: "1\n"
+      - stdin: "(((\n"
+        expected_stdout: "3\n"
+      - stdin: "()\n"
+        expected_stdout: "0\n"
+    hidden_tests:
+      - stdin: "(\n"
+        expected_stdout: "1\n"
+      - stdin: ")\n"
+        expected_stdout: "1\n"
+      - stdin: "))((\n"
+        expected_stdout: "4\n"
+      - stdin: "()()\n"
+        expected_stdout: "0\n"
+      - stdin: "((())\n"
+        expected_stdout: "1\n"
+      - stdin: "))))\n"
+        expected_stdout: "4\n"
+
+  - problem_id: stk_backspace_len
+    title: Backspace Editor Final Length
+    difficulty_beta: -0.1
+    skill_tags:
+      - code-review
+      - empty-stack-guard
+    statement: |
+      Given a keystroke string `s` (`1 <= len(s) <= 200`) containing lowercase letters `a-c` and `#` (backspace), simulate typing with a stack and print the final text length.
+    stdin_format: |
+      - Line 1: string `s` (`1 <= len(s) <= 200`, characters `abc#`)
+    stdout_format: |
+      Print the integer length of the resulting string.
+    input_spec:
+      input_kind: string
+      max_stdin_chars: 256
+      constraints:
+        min_length: 1
+        max_length: 200
+        allowed_charset: "abc#"
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "ab#c\n"
+        expected_stdout: "2\n"
+      - stdin: "abc##\n"
+        expected_stdout: "1\n"
+      - stdin: "abc\n"
+        expected_stdout: "3\n"
+    hidden_tests:
+      - stdin: "#\n"
+        expected_stdout: "0\n"
+      - stdin: "###\n"
+        expected_stdout: "0\n"
+      - stdin: "a##b\n"
+        expected_stdout: "1\n"
+      - stdin: "ab##\n"
+        expected_stdout: "0\n"
+      - stdin: "a#b#c#\n"
+        expected_stdout: "0\n"
+      - stdin: "##ab#c#\n"
+        expected_stdout: "1\n"

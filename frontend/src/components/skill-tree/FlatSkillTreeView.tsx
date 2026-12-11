@@ -2,7 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Maximize2,
+  Minus,
+  Plus,
+  RotateCcw,
+} from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Label } from "@/components/ui/Label";
 import { Meter } from "@/components/ui/Meter";
@@ -78,9 +87,11 @@ function layoutNodes(nodes: SkillTreeNode[]): {
 export function FlatSkillTreeView({
   initialTree,
   focusedSlug,
+  onClearFocus,
 }: {
   initialTree: SkillTreeResponse;
   focusedSlug?: string | null;
+  onClearFocus?: () => void;
 }) {
   const { prefersReducedMotion } = useMotionPreferences();
   const [refreshedTree, setRefreshedTree] = useState<SkillTreeResponse | null>(null);
@@ -95,12 +106,17 @@ export function FlatSkillTreeView({
   const [testOutSlug, setTestOutSlug] = useState<string | null>(null);
   const [edgesDrawn, setEdgesDrawn] = useState(prefersReducedMotion);
 
-  // Pan, zoom & inertial glide state
+  // Bounded pan, zoom & inertial glide state (all in window CSS-pixel space)
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [windowSize, setWindowSize] = useState({ w: 960, h: 560 });
   const [dragging, setDragging] = useState(false);
 
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
+  const zoomRef = useRef(1);
+  const panRef = useRef({ x: 0, y: 0 });
+  const windowSizeRef = useRef({ w: 960, h: 560 });
+  const hasInitializedViewRef = useRef(false);
   const dragRef = useRef<{
     startX: number;
     startY: number;
@@ -130,6 +146,175 @@ export function FlatSkillTreeView({
     () => layoutNodes(tree.nodes),
     [tree.nodes],
   );
+
+  const clampPan = useCallback(
+    (
+      nextPan: { x: number; y: number },
+      targetZoom: number,
+      winW: number,
+      winH: number,
+    ) => {
+      const gw = width * targetZoom;
+      const gh = height * targetZoom;
+      const pad = 40;
+      const minX = Math.min(pad, winW - gw - pad);
+      const maxX = Math.max(pad, winW - gw - pad);
+      const minY = Math.min(pad, winH - gh - pad);
+      const maxY = Math.max(pad, winH - gh - pad);
+      return {
+        x: Math.min(maxX, Math.max(minX, nextPan.x)),
+        y: Math.min(maxY, Math.max(minY, nextPan.y)),
+      };
+    },
+    [height, width],
+  );
+
+  const computeFitView = useCallback(
+    (winW: number, winH: number) => {
+      const fitZoom = Math.min(
+        1.15,
+        Math.max(0.45, Math.min((winW - 48) / width, (winH - 48) / height)),
+      );
+      const nextZoom = +fitZoom.toFixed(2);
+      const centered = {
+        x: (winW - width * nextZoom) / 2,
+        y: (winH - height * nextZoom) / 2,
+      };
+      return {
+        zoom: nextZoom,
+        pan: clampPan(centered, nextZoom, winW, winH),
+      };
+    },
+    [clampPan, height, width],
+  );
+
+  const stopInertia = useCallback(() => {
+    if (inertiaRafRef.current) {
+      window.cancelAnimationFrame(inertiaRafRef.current);
+      inertiaRafRef.current = 0;
+    }
+  }, []);
+
+  const applyZoomAt = useCallback(
+    (rawNextZoom: number, anchorX: number, anchorY: number) => {
+      const nextZoom = Math.min(2.1, Math.max(0.45, +rawNextZoom.toFixed(2)));
+      const curZoom = zoomRef.current;
+      const curPan = panRef.current;
+      const ratio = nextZoom / curZoom;
+      const rawPan = {
+        x: anchorX - (anchorX - curPan.x) * ratio,
+        y: anchorY - (anchorY - curPan.y) * ratio,
+      };
+      const { w, h } = windowSizeRef.current;
+      const clamped = clampPan(rawPan, nextZoom, w, h);
+      zoomRef.current = nextZoom;
+      panRef.current = clamped;
+      setZoom(nextZoom);
+      setPan(clamped);
+    },
+    [clampPan],
+  );
+
+  const nudgePan = useCallback(
+    (dx: number, dy: number) => {
+      stopInertia();
+      const { w, h } = windowSizeRef.current;
+      const clamped = clampPan(
+        { x: panRef.current.x + dx, y: panRef.current.y + dy },
+        zoomRef.current,
+        w,
+        h,
+      );
+      panRef.current = clamped;
+      setPan(clamped);
+    },
+    [clampPan, stopInertia],
+  );
+
+  const fitToWindow = useCallback(() => {
+    stopInertia();
+    const { w, h } = windowSizeRef.current;
+    const fitted = computeFitView(w, h);
+    zoomRef.current = fitted.zoom;
+    panRef.current = fitted.pan;
+    setZoom(fitted.zoom);
+    setPan(fitted.pan);
+  }, [computeFitView, stopInertia]);
+
+  const resetView = useCallback(() => {
+    stopInertia();
+    const { w, h } = windowSizeRef.current;
+    const nextZoom = 1;
+    const centered = clampPan(
+      { x: (w - width) / 2, y: (h - height) / 2 },
+      nextZoom,
+      w,
+      h,
+    );
+    zoomRef.current = nextZoom;
+    panRef.current = centered;
+    setZoom(nextZoom);
+    setPan(centered);
+  }, [clampPan, height, stopInertia, width]);
+
+  // Measure the bounded window and keep pan/zoom clamped on resize
+  useEffect(() => {
+    if (viewMode !== "graph") return;
+    const el = canvasWrapRef.current;
+    if (!el) return;
+
+    const syncSize = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const nextSize = { w: rect.width, h: rect.height };
+      windowSizeRef.current = nextSize;
+      setWindowSize(nextSize);
+
+      if (!hasInitializedViewRef.current) {
+        hasInitializedViewRef.current = true;
+        const fitted = computeFitView(rect.width, rect.height);
+        zoomRef.current = fitted.zoom;
+        panRef.current = fitted.pan;
+        setZoom(fitted.zoom);
+        setPan(fitted.pan);
+      } else {
+        const clamped = clampPan(
+          panRef.current,
+          zoomRef.current,
+          rect.width,
+          rect.height,
+        );
+        panRef.current = clamped;
+        setPan(clamped);
+      }
+    };
+
+    syncSize();
+    const ro = new ResizeObserver(syncSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [clampPan, computeFitView, viewMode]);
+
+  // Non-passive wheel listener inside the window so zooming never scrolls the page/navbar
+  useEffect(() => {
+    if (viewMode !== "graph") return;
+    const el = canvasWrapRef.current;
+    if (!el) return;
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      stopInertia();
+      const rect = el.getBoundingClientRect();
+      const anchorX = e.clientX - rect.left;
+      const anchorY = e.clientY - rect.top;
+      const nextZoom = zoomRef.current - e.deltaY * 0.0012;
+      applyZoomAt(nextZoom, anchorX, anchorY);
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [applyZoomAt, stopInertia, viewMode]);
 
   const posMap = useMemo(() => {
     const map = new Map<string, PositionedNode>();
@@ -172,11 +357,16 @@ export function FlatSkillTreeView({
     return set;
   }, [hoveredSlug, posMap, tree.edges]);
 
+  const clearSelection = useCallback(() => {
+    setSelectedSlug(null);
+    onClearFocus?.();
+  }, [onClearFocus]);
+
   // Keyboard navigation across nodes
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setSelectedSlug(null);
+        clearSelection();
         return;
       }
       if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
@@ -196,7 +386,7 @@ export function FlatSkillTreeView({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedSlug, tree.nodes]);
+  }, [clearSelection, selectedSlug, tree.nodes]);
 
   const visibleNodes = useMemo(() => {
     if (filter === "all") return positioned;
@@ -212,13 +402,6 @@ export function FlatSkillTreeView({
     } catch {}
   };
 
-  const stopInertia = useCallback(() => {
-    if (inertiaRafRef.current) {
-      window.cancelAnimationFrame(inertiaRafRef.current);
-      inertiaRafRef.current = 0;
-    }
-  }, []);
-
   const startInertia = useCallback(
     (vx0: number, vy0: number) => {
       if (prefersReducedMotion) return;
@@ -232,31 +415,56 @@ export function FlatSkillTreeView({
           inertiaRafRef.current = 0;
           return;
         }
-        setPan((prev) => ({ x: prev.x + vx, y: prev.y + vy }));
+        const prev = panRef.current;
+        const { w, h } = windowSizeRef.current;
+        const clamped = clampPan(
+          { x: prev.x + vx, y: prev.y + vy },
+          zoomRef.current,
+          w,
+          h,
+        );
+        if (clamped.x === prev.x) vx = 0;
+        if (clamped.y === prev.y) vy = 0;
+        panRef.current = clamped;
+        setPan(clamped);
+        if (Math.hypot(vx, vy) < 0.25) {
+          inertiaRafRef.current = 0;
+          return;
+        }
         inertiaRafRef.current = window.requestAnimationFrame(step);
       };
       inertiaRafRef.current = window.requestAnimationFrame(step);
     },
-    [prefersReducedMotion, stopInertia],
+    [clampPan, prefersReducedMotion, stopInertia],
   );
 
-  // Minimap click recenter
+  // Minimap click recenter (clamped inside window)
   const handleMinimapClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    stopInertia();
     const rect = e.currentTarget.getBoundingClientRect();
     const rx = (e.clientX - rect.left) / rect.width;
     const ry = (e.clientY - rect.top) / rect.height;
     const targetSvgX = rx * width;
     const targetSvgY = ry * height;
-    setPan({
-      x: width / 2 - targetSvgX * zoom,
-      y: height / 2 - targetSvgY * zoom,
-    });
+    const { w, h } = windowSizeRef.current;
+    const curZoom = zoomRef.current;
+    const clamped = clampPan(
+      {
+        x: w / 2 - targetSvgX * curZoom,
+        y: h / 2 - targetSvgY * curZoom,
+      },
+      curZoom,
+      w,
+      h,
+    );
+    panRef.current = clamped;
+    setPan(clamped);
   };
 
   return (
-    <div className="flex flex-col">
-      {/* Top precision control bar */}
-      <div className="border-b border-[var(--border)] bg-[var(--bg-canvas)] py-5">
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Fixed Top Precision Control Ribbon */}
+      <div className="shrink-0 border-b border-[var(--border)] bg-[var(--bg-canvas)] py-4">
         <div className="editorial-shell flex flex-wrap items-end justify-between gap-4">
           <div>
             <Label>Curriculum Graph</Label>
@@ -294,11 +502,11 @@ export function FlatSkillTreeView({
               ))}
             </div>
 
-            <div className="flex items-center border border-[var(--border)] text-sm font-medium">
+            <div className="flex items-center overflow-hidden rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] p-0.5 text-sm font-medium">
               <button
                 type="button"
                 onClick={() => setViewMode("graph")}
-                className={`cursor-pointer px-3.5 py-1.5 transition-colors ${
+                className={`cursor-pointer rounded-[5px] px-3.5 py-1 transition-colors ${
                   viewMode === "graph"
                     ? "bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
                     : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
@@ -309,7 +517,7 @@ export function FlatSkillTreeView({
               <button
                 type="button"
                 onClick={() => setViewMode("list")}
-                className={`cursor-pointer px-3.5 py-1.5 transition-colors ${
+                className={`cursor-pointer rounded-[5px] px-3.5 py-1 transition-colors ${
                   viewMode === "list"
                     ? "bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
                     : "text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
@@ -322,69 +530,77 @@ export function FlatSkillTreeView({
         </div>
       </div>
 
-      {/* Main area: Full-bleed Graph + Side Clip-Path Panel OR Accessible List */}
+      {/* Main area: Bounded Graph Window + Side Clip-Path Panel OR Accessible List */}
       {viewMode === "list" ? (
-        <div className="editorial-shell py-10">
-          <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
-            {visibleNodes.map((p, idx) => {
-              const pct = Math.round(p.node.p_mastery * 100);
-              return (
-                <div
-                  key={p.node.slug}
-                  className="editorial-row grid grid-cols-12 items-center gap-3 py-5 text-sm"
-                >
-                  <span className="col-span-1 text-sm font-medium tabular-nums text-[var(--fg-secondary)]">
-                    {String(idx + 1).padStart(2, "0")}
-                  </span>
-                  <div className="col-span-6 sm:col-span-5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedSlug(p.node.slug);
-                        setViewMode("graph");
-                      }}
-                      className="cursor-pointer text-left text-base font-medium text-[var(--fg-primary)] hover:text-[var(--accent)]"
-                    >
-                      {p.node.title}
-                    </button>
-                  </div>
-                  <div className="col-span-2 text-sm font-medium tabular-nums text-[var(--fg-secondary)]">
-                    {pct}%
-                  </div>
-                  <div className="col-span-3 text-right text-sm font-medium text-[var(--fg-secondary)] sm:col-span-4">
-                    {p.node.status !== "LOCKED" ? (
-                      <Link
-                        href={`/workspace/${p.node.slug}`}
-                        className="editorial-link text-[var(--fg-primary)]"
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="editorial-shell py-8">
+            <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
+              {visibleNodes.map((p, idx) => {
+                const pct = Math.round(p.node.p_mastery * 100);
+                return (
+                  <div
+                    key={p.node.slug}
+                    className="editorial-row grid grid-cols-12 items-center gap-3 py-5 text-sm"
+                  >
+                    <span className="col-span-1 text-sm font-medium tabular-nums text-[var(--fg-secondary)]">
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                    <div className="col-span-6 sm:col-span-5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedSlug(p.node.slug);
+                          setViewMode("graph");
+                        }}
+                        className="cursor-pointer text-left text-base font-medium text-[var(--fg-primary)] hover:text-[var(--accent)]"
                       >
-                        Open →
-                      </Link>
-                    ) : (
-                      <span>Locked</span>
-                    )}
+                        {p.node.title}
+                      </button>
+                    </div>
+                    <div className="col-span-2 text-sm font-medium tabular-nums text-[var(--fg-secondary)]">
+                      {pct}%
+                    </div>
+                    <div className="col-span-3 text-right text-sm font-medium text-[var(--fg-secondary)] sm:col-span-4">
+                      {p.node.status !== "LOCKED" ? (
+                        <Link
+                          href={`/workspace/${p.node.slug}`}
+                          className="editorial-link text-[var(--fg-primary)]"
+                        >
+                          Open →
+                        </Link>
+                      ) : (
+                        <span>Locked</span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
       ) : (
-        <div className="relative flex min-h-[calc(100vh-146px)] flex-1 flex-col lg:flex-row">
-          {/* Full-Bleed Hairline SVG Canvas */}
+        <div className="editorial-shell flex min-h-0 flex-1 flex-col gap-4 py-4 lg:flex-row">
+          {/* Bounded Interactive Skill Tree Window */}
           <div
             ref={canvasWrapRef}
             data-cursor="Drag"
-            className="relative flex-1 overflow-hidden bg-[var(--bg-canvas)] select-none touch-none"
-            style={{ minHeight: "66vh", cursor: dragging ? "grabbing" : "grab" }}
+            className="relative min-h-[360px] flex-1 overflow-hidden rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] select-none touch-none"
+            style={{
+              cursor: dragging ? "grabbing" : "grab",
+              backgroundImage:
+                "radial-gradient(circle, var(--border-strong) 1px, transparent 1px)",
+              backgroundSize: "24px 24px",
+            }}
             onPointerDown={(e) => {
-              if ((e.target as HTMLElement).closest("g[data-node], button")) return;
+              if ((e.target as HTMLElement).closest("g[data-node], button, svg[data-minimap]")) return;
               stopInertia();
+              e.currentTarget.setPointerCapture(e.pointerId);
               setDragging(true);
               dragRef.current = {
                 startX: e.clientX,
                 startY: e.clientY,
-                origX: pan.x,
-                origY: pan.y,
+                origX: panRef.current.x,
+                origY: panRef.current.y,
                 lastX: e.clientX,
                 lastY: e.clientY,
                 lastTs: performance.now(),
@@ -404,12 +620,23 @@ export function FlatSkillTreeView({
               dragRef.current.lastY = e.clientY;
               dragRef.current.lastTs = now;
 
-              setPan({
-                x: dragRef.current.origX + (e.clientX - dragRef.current.startX),
-                y: dragRef.current.origY + (e.clientY - dragRef.current.startY),
-              });
+              const { w, h } = windowSizeRef.current;
+              const clamped = clampPan(
+                {
+                  x: dragRef.current.origX + (e.clientX - dragRef.current.startX),
+                  y: dragRef.current.origY + (e.clientY - dragRef.current.startY),
+                },
+                zoomRef.current,
+                w,
+                h,
+              );
+              panRef.current = clamped;
+              setPan(clamped);
             }}
-            onPointerUp={() => {
+            onPointerUp={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
               if (dragRef.current) {
                 const { vx, vy } = dragRef.current;
                 dragRef.current = null;
@@ -419,22 +646,15 @@ export function FlatSkillTreeView({
                 }
               }
             }}
-            onPointerLeave={() => {
+            onPointerCancel={() => {
               if (dragRef.current) {
                 dragRef.current = null;
                 setDragging(false);
               }
             }}
-            onWheel={(e) => {
-              e.preventDefault();
-              stopInertia();
-              setZoom((z) =>
-                Math.min(2.1, Math.max(0.45, +(z - e.deltaY * 0.0009).toFixed(2))),
-              );
-            }}
           >
             {/* Precision state legend */}
-            <div className="pointer-events-none absolute top-4 left-5 z-10 flex items-center gap-5 border border-[var(--border)] bg-[var(--bg-canvas)]/92 px-3.5 py-2 text-[13px] font-medium text-[var(--fg-secondary)]">
+            <div className="pointer-events-none absolute top-3.5 left-4 z-10 flex items-center gap-5 rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[13px] font-medium text-[var(--fg-secondary)]">
               <span className="inline-flex items-center gap-1.5">
                 <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
                   <circle cx="5" cy="5" r="3.8" fill="none" stroke="currentColor" strokeWidth="1" />
@@ -464,14 +684,72 @@ export function FlatSkillTreeView({
               </span>
             </div>
 
+            {/* Pan / Move Directional Controls bottom-left */}
+            <div
+              data-cursor=""
+              aria-label="Skill tree pan controls"
+              className="absolute bottom-4 left-4 z-10 grid grid-cols-3 gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] p-1"
+            >
+              <span />
+              <button
+                type="button"
+                aria-label="Move skill tree up"
+                title="Pan up"
+                onClick={() => nudgePan(0, 140)}
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[5px] border border-[var(--border)] text-[var(--fg-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
+              >
+                <ArrowUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+              <span />
+              <button
+                type="button"
+                aria-label="Move skill tree left"
+                title="Pan left"
+                onClick={() => nudgePan(160, 0)}
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[5px] border border-[var(--border)] text-[var(--fg-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
+                aria-label="Fit skill tree to window"
+                title="Fit to window"
+                onClick={fitToWindow}
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[5px] border border-[var(--border)] text-[var(--accent)] transition-colors hover:border-[var(--accent)]"
+              >
+                <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
+                aria-label="Move skill tree right"
+                title="Pan right"
+                onClick={() => nudgePan(-160, 0)}
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[5px] border border-[var(--border)] text-[var(--fg-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
+              >
+                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+              <span />
+              <button
+                type="button"
+                aria-label="Move skill tree down"
+                title="Pan down"
+                onClick={() => nudgePan(0, -140)}
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[5px] border border-[var(--border)] text-[var(--fg-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
+              >
+                <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+              <span />
+            </div>
+
             {/* Mono text zoom controls + Minimap bottom-right */}
             <div
               data-cursor=""
-              className="absolute right-5 bottom-5 z-10 flex flex-col items-end gap-2.5"
+              className="absolute right-4 bottom-4 z-10 flex flex-col items-end gap-2.5"
             >
               {/* Minimap */}
-              <div className="hidden border border-[var(--border)] bg-[var(--bg-canvas)]/92 p-2 sm:block">
+              <div className="hidden rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] p-2 sm:block">
                 <svg
+                  data-minimap="true"
                   width="144"
                   height="80"
                   viewBox={`0 0 ${width} ${height}`}
@@ -511,27 +789,42 @@ export function FlatSkillTreeView({
                     />
                   ))}
                   {/* Viewport frame */}
-                  <rect
-                    x={Math.max(0, -pan.x / zoom)}
-                    y={Math.max(0, -pan.y / zoom)}
-                    width={width / zoom}
-                    height={height / zoom}
-                    fill="none"
-                    stroke="var(--accent)"
-                    strokeWidth="12"
-                  />
+                  {(() => {
+                    const vx = Math.max(0, -pan.x / zoom);
+                    const vy = Math.max(0, -pan.y / zoom);
+                    const vw = Math.max(20, Math.min(width - vx, windowSize.w / zoom));
+                    const vh = Math.max(20, Math.min(height - vy, windowSize.h / zoom));
+                    return (
+                      <rect
+                        x={vx}
+                        y={vy}
+                        width={vw}
+                        height={vh}
+                        fill="none"
+                        stroke="var(--accent)"
+                        strokeWidth="12"
+                      />
+                    );
+                  })()}
                 </svg>
               </div>
 
-              {/* Clean text zoom buttons */}
-              <div className="flex items-center border border-[var(--border)] bg-[var(--bg-canvas)]/92 text-xs font-medium">
+              {/* Clean zoom & fit controls */}
+              <div className="flex items-center overflow-hidden rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] text-xs font-medium">
                 <button
                   type="button"
                   aria-label="Zoom out"
-                  onClick={() => setZoom((z) => Math.max(0.45, +(z - 0.15).toFixed(2)))}
-                  className="min-h-[36px] min-w-[36px] cursor-pointer px-2.5 text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                  title="Zoom out"
+                  onClick={() =>
+                    applyZoomAt(
+                      zoomRef.current - 0.15,
+                      windowSizeRef.current.w / 2,
+                      windowSizeRef.current.h / 2,
+                    )
+                  }
+                  className="flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center px-2.5 text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
                 >
-                  −
+                  <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
                 <span className="border-x border-[var(--border)] px-3 tabular-nums text-[var(--fg-secondary)]">
                   {Math.round(zoom * 100)}%
@@ -539,36 +832,45 @@ export function FlatSkillTreeView({
                 <button
                   type="button"
                   aria-label="Zoom in"
-                  onClick={() => setZoom((z) => Math.min(2.1, +(z + 0.15).toFixed(2)))}
-                  className="min-h-[36px] min-w-[36px] cursor-pointer px-2.5 text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                  title="Zoom in"
+                  onClick={() =>
+                    applyZoomAt(
+                      zoomRef.current + 0.15,
+                      windowSizeRef.current.w / 2,
+                      windowSizeRef.current.h / 2,
+                    )
+                  }
+                  className="flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center px-2.5 text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
                 >
-                  +
+                  <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    stopInertia();
-                    setZoom(1);
-                    setPan({ x: 0, y: 0 });
-                  }}
+                  onClick={fitToWindow}
+                  title="Fit graph inside window"
                   className="min-h-[36px] cursor-pointer border-l border-[var(--border)] px-3 text-xs text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
                 >
-                  Reset
+                  Fit
+                </button>
+                <button
+                  type="button"
+                  onClick={resetView}
+                  title="Reset zoom to 100%"
+                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 border-l border-[var(--border)] px-3 text-xs text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
+                >
+                  <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
+                  100%
                 </button>
               </div>
             </div>
 
             <svg
-              viewBox={`0 0 ${width} ${height}`}
-              className="h-full w-full"
+              width="100%"
+              height="100%"
+              className="block h-full w-full"
               aria-label="Interactive prerequisite skill tree graph"
             >
-              <g
-                style={{
-                  transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-                  transformOrigin: "0 0",
-                }}
-              >
+              <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
                 {/* Prerequisite hairline edges */}
                 {tree.edges.map((edge, idx) => {
                   const src = idMap.get(edge.source);
@@ -769,7 +1071,8 @@ export function FlatSkillTreeView({
           {/* Clip-path slide-in Detail Panel */}
           <Panel
             open={Boolean(selectedNode)}
-            onClose={() => setSelectedSlug(null)}
+            onClose={clearSelection}
+            className="max-h-[42vh] overflow-y-auto rounded-lg border border-[var(--border-strong)] lg:h-full lg:max-h-none"
             eyebrow={
               selectedNode
                 ? `Tier 0${selectedNode.difficulty_tier} · ${selectedNode.status}`

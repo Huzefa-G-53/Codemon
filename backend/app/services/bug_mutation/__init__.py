@@ -5,6 +5,7 @@
 from app.services.bug_mutation.mutators import (
     ALL_SUBCONCEPTS,
     SUBCONCEPT_METADATA,
+    TOPIC_SUBCONCEPTS,
     MutationCandidate,
     compute_bug_lines,
     generate_mutations,
@@ -29,6 +30,7 @@ __all__ = [
     "SUBCONCEPT_METADATA",
     "STYLES",
     "STYLE_GUIDANCE",
+    "TOPIC_SUBCONCEPTS",
     "TopicProblem",
     "compute_bug_lines",
     "generate_mutations",

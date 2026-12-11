@@ -24,6 +24,7 @@ interface AppNavbarProps {
   eloRating?: number | null;
   streakDays?: number | null;
   transparentOverHero?: boolean;
+  alwaysVisible?: boolean;
 }
 
 const NAV_ITEMS = [
@@ -40,6 +41,7 @@ export function AppNavbar({
   username: usernameProp,
   eloRating: eloRatingProp,
   transparentOverHero = false,
+  alwaysVisible = false,
 }: AppNavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -73,7 +75,9 @@ export function AppNavbar({
     const onScroll = () => {
       const y = window.scrollY;
       setScrolledPastHero(y > 80);
-      if (!mobileMenuOpen) {
+      if (alwaysVisible) {
+        setHidden(false);
+      } else if (!mobileMenuOpen) {
         if (y > 96 && y > lastScrollY.current + 6) {
           setHidden(true);
         } else if (y < lastScrollY.current - 6 || y <= 40) {
@@ -85,7 +89,7 @@ export function AppNavbar({
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, [mobileMenuOpen]);
+  }, [alwaysVisible, mobileMenuOpen]);
 
   // Body scroll lock for full-screen mobile overlay menu
   useEffect(() => {
@@ -151,7 +155,9 @@ export function AppNavbar({
     <>
       <header
         className={`fixed inset-x-0 top-0 z-40 transition-all duration-300 ${
-          hidden && !mobileMenuOpen ? "-translate-y-full" : "translate-y-0"
+          hidden && !alwaysVisible && !mobileMenuOpen
+            ? "-translate-y-full"
+            : "translate-y-0"
         } ${
           isTransparent
             ? "border-b border-transparent bg-transparent"

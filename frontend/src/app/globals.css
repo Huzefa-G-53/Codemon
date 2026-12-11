@@ -46,6 +46,10 @@
   --warning-soft: rgba(201, 154, 73, 0.14);
   --warning-border: rgba(201, 154, 73, 0.28);
 
+  --info: #38bdf8;
+  --info-soft: rgba(56, 189, 248, 0.14);
+  --info-border: rgba(56, 189, 248, 0.36);
+
   --status-ok: var(--success);
   --status-warn: var(--warning);
   --status-err: var(--danger);
@@ -114,6 +118,10 @@
   --warning: #a16207;
   --warning-soft: rgba(161, 98, 7, 0.10);
   --warning-border: rgba(161, 98, 7, 0.24);
+
+  --info: #0369a1;
+  --info-soft: rgba(3, 105, 161, 0.10);
+  --info-border: rgba(3, 105, 161, 0.28);
 
   --status-ok: var(--success);
   --status-warn: var(--warning);
@@ -386,19 +394,19 @@ html.js-motion [data-reveal-init="hidden"] {
 }
 
 .codemon-bughunt-suspect-line {
-  background-color: rgba(245, 158, 11, 0.16);
-  border-left: 3px solid #f59e0b;
+  background-color: var(--warning-soft);
+  border-left: 3px solid var(--warning);
 }
 
 .codemon-bughunt-suspect-glyph {
-  background-color: #f59e0b;
+  background-color: var(--warning);
   border-radius: 9999px;
   margin-left: 4px;
 }
 
 .codemon-bughunt-true-bug-line {
-  background-color: rgba(224, 79, 51, 0.22);
-  border-left: 3px solid #e04f33;
+  background-color: var(--accent-soft);
+  border-left: 3px solid var(--accent);
 }
 
 /* Minimal scrollbar */

@@ -1,0 +1,268 @@
+# Vendored from codemon-bug-classifier / Codemon bugclf
+# Source commits: codemon-bug-classifier ee44e44, Codemon-experiments 80c905e, Codemon 12c137d (expanded 6-topic mutators)
+
+topic: pointers-references
+problems:
+  - problem_id: ptr_abs_val
+    title: Pointer-Bound Absolute Value
+    difficulty_beta: 0.2
+    skill_tags:
+      - code-review
+      - dangling-pointer-guard
+      - memory-safety
+    statement: |
+      Given a single integer `x` (`-100000 <= x <= 100000`), compute and print `|x|` using a pointer/reference to the magnitude value.
+    stdin_format: |
+      - Line 1: single integer `x` (`-100000 <= x <= 100000`)
+    stdout_format: |
+      Print `|x|`.
+    input_spec:
+      input_kind: single_int
+      max_stdin_chars: 32
+      constraints:
+        min_value: -100000
+        max_value: 100000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "5\n"
+        expected_stdout: "5\n"
+      - stdin: "0\n"
+        expected_stdout: "0\n"
+      - stdin: "42\n"
+        expected_stdout: "42\n"
+    hidden_tests:
+      - stdin: "-1\n"
+        expected_stdout: "1\n"
+      - stdin: "-5\n"
+        expected_stdout: "5\n"
+      - stdin: "-100000\n"
+        expected_stdout: "100000\n"
+      - stdin: "100000\n"
+        expected_stdout: "100000\n"
+      - stdin: "-42\n"
+        expected_stdout: "42\n"
+      - stdin: "1\n"
+        expected_stdout: "1\n"
+
+  - problem_id: ptr_swap_min_max
+    title: Swap Min and Max via Pointers
+    difficulty_beta: 0.3
+    skill_tags:
+      - code-review
+      - address-aliasing
+    statement: |
+      Given `N` integers (`1 <= N <= 50`), find the first minimum element and the first maximum element, swap them in-place via pointers, and print the resulting array.
+    stdin_format: |
+      - Line 1: integer `N` (`1 <= N <= 50`)
+      - Line 2: `N` space-separated integers (`-10000 <= a[i] <= 10000`)
+    stdout_format: |
+      Print the `N` space-separated integers after swapping.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 1
+        max_length: 50
+        min_value: -10000
+        max_value: 10000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "4\n3 1 4 2\n"
+        expected_stdout: "3 4 1 2\n"
+      - stdin: "2\n10 5\n"
+        expected_stdout: "5 10\n"
+      - stdin: "3\n2 8 1\n"
+        expected_stdout: "2 1 8\n"
+    hidden_tests:
+      - stdin: "1\n5\n"
+        expected_stdout: "5\n"
+      - stdin: "3\n4 4 4\n"
+        expected_stdout: "4 4 4\n"
+      - stdin: "2\n0 0\n"
+        expected_stdout: "0 0\n"
+      - stdin: "4\n-5 0 -5 10\n"
+        expected_stdout: "10 0 -5 -5\n"
+      - stdin: "3\n1 1 2\n"
+        expected_stdout: "2 1 1\n"
+      - stdin: "5\n-10000 0 10000 5 -5\n"
+        expected_stdout: "10000 0 -10000 5 -5\n"
+
+  - problem_id: ptr_two_sum_sorted
+    title: Sorted Two-Sum via Two Pointers
+    difficulty_beta: 0.0
+    skill_tags:
+      - code-review
+      - pointer-traversal
+    statement: |
+      Given a sorted array of `N` integers (`0 <= N <= 50`) and a target `x`, determine using two pointers whether two distinct indices `i < j` exist with `a[i] + a[j] == x`. Print `YES` or `NO`.
+    stdin_format: |
+      - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-20000 <= x <= 20000`)
+      - Line 2 (present when `N > 0`): `N` sorted integers (`-10000 <= a[i] <= 10000`)
+    stdout_format: |
+      Print `YES` or `NO`.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 0
+        max_length: 50
+        min_value: -10000
+        max_value: 10000
+        sorted: true
+        extra_header_ints: 1
+        extra_min_value: -20000
+        extra_max_value: 20000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "4 9\n2 7 11 15\n"
+        expected_stdout: "YES\n"
+      - stdin: "4 10\n1 2 3 4\n"
+        expected_stdout: "NO\n"
+      - stdin: "5 8\n1 2 4 4 9\n"
+        expected_stdout: "YES\n"
+    hidden_tests:
+      - stdin: "0 0\n"
+        expected_stdout: "NO\n"
+      - stdin: "1 10\n5\n"
+        expected_stdout: "NO\n"
+      - stdin: "2 6\n3 4\n"
+        expected_stdout: "NO\n"
+      - stdin: "2 0\n-5 5\n"
+        expected_stdout: "YES\n"
+      - stdin: "3 4\n2 5 6\n"
+        expected_stdout: "NO\n"
+      - stdin: "4 6\n1 3 3 7\n"
+        expected_stdout: "YES\n"
+
+  - problem_id: ptr_remove_value
+    title: In-Place Compaction via Read/Write Pointers
+    difficulty_beta: 0.1
+    skill_tags:
+      - code-review
+      - pointer-traversal
+    statement: |
+      Given `N` integers (`0 <= N <= 50`) and a value `x`, overwrite elements not equal to `x` at the front of the array using read/write pointers and print the resulting count `k` (and if `k == 0`, print `0`).
+    stdin_format: |
+      - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+      - Line 2 (present when `N > 0`): `N` space-separated integers
+    stdout_format: |
+      Print the new length `k`.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 0
+        max_length: 50
+        min_value: -10000
+        max_value: 10000
+        extra_header_ints: 1
+        extra_min_value: -10000
+        extra_max_value: 10000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "4 3\n3 2 2 3\n"
+        expected_stdout: "2\n"
+      - stdin: "5 5\n1 2 3 4 5\n"
+        expected_stdout: "4\n"
+      - stdin: "3 9\n1 2 3\n"
+        expected_stdout: "3\n"
+    hidden_tests:
+      - stdin: "0 1\n"
+        expected_stdout: "0\n"
+      - stdin: "1 5\n5\n"
+        expected_stdout: "0\n"
+      - stdin: "1 5\n3\n"
+        expected_stdout: "1\n"
+      - stdin: "4 7\n7 7 7 7\n"
+        expected_stdout: "0\n"
+      - stdin: "4 -1\n-1 0 -1 2\n"
+        expected_stdout: "2\n"
+      - stdin: "2 0\n0 1\n"
+        expected_stdout: "1\n"
+
+  - problem_id: ptr_reverse_array
+    title: Two-Pointer In-Place Array Reverse
+    difficulty_beta: -0.2
+    skill_tags:
+      - code-review
+      - pointer-traversal
+    statement: |
+      Given `N` integers (`0 <= N <= 50`), reverse the array in-place using `left` and `right` pointers and print the elements (or `EMPTY` if `N == 0`).
+    stdin_format: |
+      - Line 1: integer `N` (`0 <= N <= 50`)
+      - Line 2 (present when `N > 0`): `N` space-separated integers (`-10000 <= a[i] <= 10000`)
+    stdout_format: |
+      Print the reversed space-separated integers, or `EMPTY`.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 0
+        max_length: 50
+        min_value: -10000
+        max_value: 10000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "3\n1 2 3\n"
+        expected_stdout: "3 2 1\n"
+      - stdin: "5\n10 20 30 40 50\n"
+        expected_stdout: "50 40 30 20 10\n"
+      - stdin: "1\n7\n"
+        expected_stdout: "7\n"
+    hidden_tests:
+      - stdin: "0\n"
+        expected_stdout: "EMPTY\n"
+      - stdin: "2\n4 9\n"
+        expected_stdout: "9 4\n"
+      - stdin: "4\n1 2 3 4\n"
+        expected_stdout: "4 3 2 1\n"
+      - stdin: "2\n-5 -5\n"
+        expected_stdout: "-5 -5\n"
+      - stdin: "6\n1 2 3 4 5 6\n"
+        expected_stdout: "6 5 4 3 2 1\n"
+      - stdin: "4\n0 10 20 30\n"
+        expected_stdout: "30 20 10 0\n"
+
+  - problem_id: ptr_dedup_sorted_len
+    title: Unique Count in Sorted Array via Two Pointers
+    difficulty_beta: 0.1
+    skill_tags:
+      - code-review
+      - pointer-traversal
+    statement: |
+      Given a sorted array of `N` integers (`0 <= N <= 50`), compact unique elements to the front in-place using two pointers and print the count of unique elements.
+    stdin_format: |
+      - Line 1: integer `N` (`0 <= N <= 50`)
+      - Line 2 (present when `N > 0`): `N` sorted integers (`-10000 <= a[i] <= 10000`)
+    stdout_format: |
+      Print the count of unique elements.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 0
+        max_length: 50
+        min_value: -10000
+        max_value: 10000
+        sorted: true
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "4\n1 1 2 3\n"
+        expected_stdout: "3\n"
+      - stdin: "5\n1 2 3 4 5\n"
+        expected_stdout: "5\n"
+      - stdin: "3\n2 2 2\n"
+        expected_stdout: "1\n"
+    hidden_tests:
+      - stdin: "0\n"
+        expected_stdout: "0\n"
+      - stdin: "1\n42\n"
+        expected_stdout: "1\n"
+      - stdin: "2\n5 5\n"
+        expected_stdout: "1\n"
+      - stdin: "2\n5 6\n"
+        expected_stdout: "2\n"
+      - stdin: "6\n-3 -3 -1 0 0 4\n"
+        expected_stdout: "4\n"
+      - stdin: "4\n10 10 10 10\n"
+        expected_stdout: "1\n"

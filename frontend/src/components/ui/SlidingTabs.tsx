@@ -30,7 +30,7 @@ export function SlidingTabs<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`inline-flex items-center rounded-[4px] border border-[#272E42] bg-[#0C0E14] p-0.5 ${className}`}
+      className={`inline-flex h-9 items-center rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] p-0.5 ${className}`}
     >
       {options.map((opt) => {
         const active = opt.value === value;
@@ -50,19 +50,19 @@ export function SlidingTabs<T extends string>({
               onClick={() => {
                 if (!disabled) onChange(opt.value);
               }}
-              className={`relative z-10 rounded-[3px] px-2.5 py-1 font-mono text-[11px] transition-colors ${
+              className={`relative z-10 rounded-[5px] px-3 py-1 text-xs font-medium transition-colors ${
                 disabled
-                  ? "cursor-not-allowed text-[#475569] opacity-60"
+                  ? "cursor-not-allowed text-[var(--fg-muted)] opacity-50"
                   : active
-                    ? "cursor-pointer font-semibold text-[#F8FAFC]"
-                    : "cursor-pointer text-[#94A3B8] hover:text-[#E2E8F0]"
+                    ? "cursor-pointer text-[var(--bg-canvas)]"
+                    : "cursor-pointer text-[var(--fg-secondary)] hover:text-[var(--fg-primary)]"
               }`}
             >
               {active && !disabled && (
                 <motion.span
                   layoutId={layoutId}
                   transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                  className="absolute inset-0 -z-10 rounded-[3px] border border-[#38BDF8]/40 bg-[#1B2436]"
+                  className="absolute inset-0 -z-10 rounded-[5px] bg-[var(--fg-primary)]"
                 />
               )}
               {opt.label}

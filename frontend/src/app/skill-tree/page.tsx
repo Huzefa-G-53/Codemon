@@ -58,19 +58,20 @@ function SkillTreeContent() {
   }, [activeUser?.id]);
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] pt-16 pb-14 text-[var(--fg-primary)] md:pb-0">
+    <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg-primary)]">
       <AppNavbar
         active="skill-tree"
+        alwaysVisible
         onFocusConceptSlug={(slug) => setFocusedSlug(slug)}
       />
 
       {loading ? (
-        <div className="editorial-shell space-y-4 py-12">
+        <div className="editorial-shell flex-1 space-y-4 overflow-y-auto py-12">
           <Skeleton className="h-8 w-56" />
           <Skeleton className="h-[60vh] w-full" />
         </div>
       ) : errorMsg || !tree ? (
-        <div className="editorial-shell py-12">
+        <div className="editorial-shell flex-1 overflow-y-auto py-12">
           <ErrorState
             title="Skill tree unavailable"
             message={errorMsg ?? "Empty curriculum response."}
@@ -78,7 +79,11 @@ function SkillTreeContent() {
           />
         </div>
       ) : (
-        <FlatSkillTreeView initialTree={tree} focusedSlug={focusedSlug} />
+        <FlatSkillTreeView
+          initialTree={tree}
+          focusedSlug={focusedSlug}
+          onClearFocus={() => setFocusedSlug(null)}
+        />
       )}
     </div>
   );

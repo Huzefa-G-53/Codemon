@@ -9,6 +9,7 @@ interface PanelProps {
   onClose: () => void;
   title: string;
   eyebrow?: string;
+  className?: string;
   children: React.ReactNode;
 }
 
@@ -17,6 +18,7 @@ export function Panel({
   onClose,
   title,
   eyebrow,
+  className = "",
   children,
 }: PanelProps) {
   return (
@@ -31,7 +33,7 @@ export function Panel({
             duration: MOTION_DURATIONS.slow,
             ease: MOTION_EASINGS.expoOut,
           }}
-          className="w-full shrink-0 border-t border-[var(--border)] bg-[var(--bg-surface)] p-6 lg:w-[400px] lg:border-t-0 lg:border-l lg:p-8"
+          className={`w-full shrink-0 border-t border-[var(--border)] bg-[var(--bg-surface)] p-6 lg:w-[400px] lg:border-t-0 lg:border-l lg:p-8 ${className}`}
         >
           <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] pb-5">
             <div>

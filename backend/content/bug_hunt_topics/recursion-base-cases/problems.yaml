@@ -1,5 +1,5 @@
 # Vendored from codemon-bug-classifier / Codemon bugclf
-# Source commits: codemon-bug-classifier ee44e44, Codemon-experiments 80c905e, Codemon 12c137d
+# Source commits: codemon-bug-classifier ee44e44, Codemon-experiments 80c905e, Codemon 12c137d (expanded 6-topic mutators)
 
 topic: recursion-base-cases
 problems:

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Loader2, Sparkles } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import type {
   BugHuntLiveStage,
   BugHuntLiveStageEntry,
@@ -16,9 +16,9 @@ const PIPELINE_STEPS: Array<{
   key: BugHuntLiveStage;
   label: string;
 }> = [
-  { key: "writing_code", label: "LLM writing code" },
+  { key: "writing_code", label: "Writing code" },
   { key: "planting_bug", label: "Planting bug" },
-  { key: "verifying", label: "Verifying in sandbox" },
+  { key: "verifying", label: "Verifying" },
   { key: "ready", label: "Ready" },
 ];
 
@@ -54,16 +54,15 @@ export function LiveGenerationCard({
   return (
     <div
       data-testid="live-generation-card"
-      className="rounded-[4px] border border-[#38BDF8]/40 bg-[#141822] px-4 py-3 text-[#F8FAFC]"
+      className="rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3 text-[var(--fg-primary)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[#7DD3FC]">
-          <Sparkles className="h-3.5 w-3.5 text-[#38BDF8]" />
+        <span className="text-xs font-medium text-[var(--fg-primary)]">
           {isFallback
-            ? "Live fallback — loading verified pool challenge"
-            : "Generating live challenge"}
-        </div>
-        <span className="font-mono text-xs tabular-nums text-[#94A3B8]">
+            ? "Loading verified pool challenge"
+            : "Generating challenge"}
+        </span>
+        <span className="font-mono text-xs tabular-nums text-[var(--fg-secondary)]">
           {(elapsedMs / 1000).toFixed(1)}s
         </span>
       </div>
@@ -82,27 +81,25 @@ export function LiveGenerationCard({
           return (
             <div key={step.key} className="flex items-center gap-2">
               {idx > 0 && (
-                <span className="font-mono text-xs text-[#475569]">→</span>
+                <span className="text-xs text-[var(--fg-muted)]">/</span>
               )}
               <span
-                className={`inline-flex items-center gap-1.5 rounded-[3px] border px-2 py-1 font-mono text-[11px] ${
-                  step.key === "ready" && isFallback
-                    ? "border-[#F59E0B]/50 bg-[#F59E0B]/10 text-[#FDE68A]"
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${
+                  active
+                    ? "border-[var(--accent)] bg-[var(--bg-canvas)] text-[var(--accent)]"
                     : completed
-                      ? "border-[#15803D]/60 bg-[#15803D]/15 text-[#86EFAC]"
-                      : active
-                        ? "border-[#38BDF8]/60 bg-[#38BDF8]/15 text-[#BAE6FD]"
-                        : "border-[#272E42] bg-[#0C0E14] text-[#64748B]"
+                      ? "border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--fg-primary)]"
+                      : "border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--fg-muted)]"
                 }`}
               >
                 {completed ? (
-                  <CheckCircle2 className="h-3 w-3 text-[#86EFAC]" />
+                  <Check className="h-3 w-3 text-[var(--fg-primary)]" />
                 ) : active ? (
-                  <Loader2 className="h-3 w-3 animate-spin text-[#38BDF8]" />
+                  <Loader2 className="h-3 w-3 animate-spin text-[var(--accent)]" />
                 ) : null}
                 <span>{displayLabel}</span>
                 {recordedMs !== undefined && (
-                  <span className="text-[10px] tabular-nums opacity-75">
+                  <span className="font-mono text-[11px] tabular-nums text-[var(--fg-secondary)]">
                     {(recordedMs / 1000).toFixed(1)}s
                   </span>
                 )}

@@ -46,6 +46,7 @@ async def _ensure_test_database(test_url: str) -> None:
 
 _TEST_DB_URL = _to_test_db_url(settings.DATABASE_URL, "codemon_test")
 settings.ENV = "test"
+settings.BUG_HUNT_LIVE_ENABLED = False
 settings.DATABASE_URL = _TEST_DB_URL
 core_db.engine = create_async_engine(_TEST_DB_URL, echo=False, pool_pre_ping=True)
 core_db.async_session_factory = async_sessionmaker(

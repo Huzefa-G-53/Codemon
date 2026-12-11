@@ -7,11 +7,10 @@ import remarkGfm from "remark-gfm";
 import {
   AlertTriangle,
   ArrowLeft,
-  Bot,
   Flag,
   Lightbulb,
   Loader2,
-  ShieldAlert,
+  RefreshCw,
 } from "lucide-react";
 import {
   abandonBugHuntAttempt,
@@ -19,7 +18,11 @@ import {
   probeBugHuntAttempt,
   requestBugHuntHint,
 } from "@/lib/api";
-import { ensureCodemonMonacoThemes } from "@/lib/monacoTheme";
+import {
+  ensureCodemonMonacoThemes,
+  getCodemonMonacoTheme,
+} from "@/lib/monacoTheme";
+import { useThemeStore } from "@/store/useThemeStore";
 import type {
   BugClass,
   BugHuntAbandonResponse,
@@ -81,6 +84,7 @@ export function BugHuntBoard({
   liveEnabled = false,
   onChangeSourcePref,
 }: BugHuntBoardProps) {
+  const themeMode = useThemeStore((s) => s.theme);
   const [status, setStatus] = useState(attempt.status);
   const [probesUsed, setProbesUsed] = useState(attempt.probes_used);
   const [probesRemaining, setProbesRemaining] = useState(
@@ -259,65 +263,52 @@ export function BugHuntBoard({
   const hintsRemaining = Math.max(0, attempt.total_hints - hintsUsed);
 
   return (
-    <div className="space-y-4 overflow-x-hidden text-[#F8FAFC]">
-      {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[#272E42] bg-[#141822] px-4 py-3">
+    <div className="space-y-4 overflow-x-hidden text-[var(--fg-primary)]">
+      {/* Aligned Top Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3">
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={onBackToCatalog}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-[#272E42] bg-[#1B2130] px-2.5 py-1 font-mono text-xs text-[#CBD5E1] hover:border-[#E04F33] hover:text-white"
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] px-3 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--border-strong)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Challenges
           </button>
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-[#F59E0B]">
-                {attempt.concept_title}
-              </span>
-              <span className="rounded-[2px] border border-[#272E42] bg-[#0C0E14] px-2 py-0.5 font-mono text-[11px] text-[#94A3B8]">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--fg-secondary)]">
+              <span className="font-medium">{attempt.concept_title}</span>
+              <span>·</span>
+              <span className="font-mono text-[11px]">
                 {LANG_BADGE[attempt.language] ?? attempt.language}
               </span>
-              {(attempt.source === "live" || attempt.generated_live) ? (
-                <span
-                  title={
-                    attempt.llm_model
-                      ? `Generated live by ${attempt.llm_model}${
-                          attempt.generation_ms
-                            ? ` (${(attempt.generation_ms / 1000).toFixed(1)}s)`
-                            : ""
-                        }`
-                      : "Live-generated challenge"
-                  }
-                  className="rounded-[2px] border border-[#38BDF8]/50 bg-[#38BDF8]/15 px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-[#7DD3FC]"
-                >
-                  Live-generated
-                </span>
-              ) : (attempt.source === "pool_fallback" ||
-                  attempt.source === "pool" ||
-                  attempt.generated) && (
-                <span
-                  title={
-                    attempt.source === "pool_fallback"
-                      ? "Served from verified topic pool (live fallback)"
-                      : "Served from verified topic pool"
-                  }
-                  className="rounded-[2px] border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-[#FDE68A]"
-                >
-                  {attempt.source === "pool_fallback"
-                    ? "From pool (fallback)"
-                    : "From pool"}
-                </span>
+              {(attempt.source === "live" || attempt.generated_live) && (
+                <>
+                  <span>·</span>
+                  <span
+                    title={
+                      attempt.llm_model
+                        ? `Generated live by ${attempt.llm_model}${
+                            attempt.generation_ms
+                              ? ` (${(attempt.generation_ms / 1000).toFixed(1)}s)`
+                              : ""
+                          }`
+                        : "Live-generated challenge"
+                    }
+                    className="font-mono text-[11px] text-[var(--fg-muted)]"
+                  >
+                    Live
+                  </span>
+                </>
               )}
             </div>
-            <h2 className="text-base font-semibold tracking-tight text-[#F8FAFC]">
+            <h2 className="text-base font-medium tracking-[-0.015em] text-[var(--fg-primary)]">
               {attempt.title}
             </h2>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {onChangeSourcePref && (
             <BugHuntSourceControl
               value={sourcePref}
@@ -332,24 +323,29 @@ export function BugHuntBoard({
               disabled={busyAction || busyRegenerate || !attempt.has_pool}
               title={
                 attempt.has_pool
-                  ? "Serve a new challenge from this topic pool"
-                  : "No generated pool available for this concept"
+                  ? "Load another challenge from this topic"
+                  : "No pool available for this concept"
               }
               onClick={() => void onRegenerate()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-3 py-1.5 font-mono text-xs text-[#BAE6FD] transition-colors hover:bg-[#38BDF8]/20 disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] px-3 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--border-strong)] disabled:cursor-not-allowed disabled:opacity-45"
             >
-              {busyRegenerate && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              New code ↻
+              {busyRegenerate ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              New
             </button>
           )}
           <button
             type="button"
             disabled={busyAction || finished || hintsRemaining === 0}
+            title="Reveal a hint (-25% score per hint)"
             onClick={() => void handleHint()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-1.5 font-mono text-xs text-[#FDE68A] transition-colors hover:bg-[#F59E0B]/20 disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] px-3 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--border-strong)] disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <Lightbulb className="h-3.5 w-3.5 text-[#F59E0B]" />
-            Hint ({hintsRemaining} left · −25% score)
+            <Lightbulb className="h-3.5 w-3.5 text-[var(--fg-secondary)]" />
+            Hint ({hintsRemaining})
           </button>
 
           {!finished && (
@@ -357,10 +353,10 @@ export function BugHuntBoard({
               type="button"
               disabled={busyAction}
               onClick={() => void handleAbandon()}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border px-3 py-1.5 font-mono text-xs transition-colors ${
+              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors ${
                 confirmAbandon
-                  ? "border-[#EF4444] bg-[#EF4444] text-white"
-                  : "border-[#272E42] bg-[#0C0E14] text-[#94A3B8] hover:border-[#EF4444]/60 hover:text-[#FCA5A5]"
+                  ? "border-[var(--danger)] bg-[var(--danger)] text-[var(--accent-fg)]"
+                  : "border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--fg-secondary)] hover:border-[var(--danger-border)] hover:text-[var(--danger)]"
               }`}
             >
               {busyAction ? (
@@ -381,9 +377,9 @@ export function BugHuntBoard({
       {attempt.fallback_notice && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-[4px] border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-4 py-2 font-mono text-xs text-[#FDE68A]"
+          className="flex items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs text-[var(--fg-secondary)]"
         >
-          <AlertTriangle className="h-4 w-4 shrink-0 text-[#F59E0B]" />
+          <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--accent)]" />
           <span>{attempt.fallback_notice}</span>
         </div>
       )}
@@ -391,104 +387,108 @@ export function BugHuntBoard({
       {errorMsg && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-[4px] border border-[#EF4444]/50 bg-[#EF4444]/10 px-4 py-2.5 font-mono text-xs text-[#FCA5A5]"
+          className="flex items-center gap-2 rounded-lg border border-[var(--danger-border)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-medium text-[var(--danger)]"
         >
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
-      {/* 3-Column Obsidian Workbench (stacks vertically on mobile) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* LEFT: Task Statement + Input-Format Card + Sample Tests + Hints */}
-        <div className="min-w-0 space-y-4 lg:col-span-3">
-          <div className="rounded-[4px] border border-[#272E42] bg-[#141822] p-4">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-[#94A3B8]">
-              Specification
-            </div>
-            <div className="mt-2 space-y-2 text-sm leading-relaxed text-[#CBD5E1]">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {attempt.task_markdown}
-              </ReactMarkdown>
-            </div>
-          </div>
-
-          <div className="rounded-[4px] border border-[#272E42] bg-[#141822] p-4">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-[#F59E0B]">
-              Input Contract
-            </div>
-            <ul className="mt-2 space-y-1 font-mono text-xs text-[#CBD5E1]">
-              {inputRules.map((rule, idx) => (
-                <li key={idx}>• {rule}</li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="rounded-[4px] border border-[#272E42] bg-[#141822] p-4">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-[#86EFAC]">
-              Visible Sample Tests (AI Passed)
-            </div>
-            <div className="mt-2 space-y-2">
-              {attempt.sample_tests.map((tc, idx) => (
-                <div
-                  key={idx}
-                  className="grid grid-cols-2 gap-2 rounded-[3px] border border-[#272E42] bg-[#16181D] p-2 font-mono text-xs"
-                >
-                  <div>
-                    <span className="block text-[10px] uppercase text-[#94A3B8]">
-                      stdin
-                    </span>
-                    <pre className="mt-0.5 whitespace-pre-wrap break-all text-[#F8FAFC]">
-                      {tc.stdin.trim()}
-                    </pre>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] uppercase text-[#86EFAC]">
-                      output
-                    </span>
-                    <pre className="mt-0.5 whitespace-pre-wrap break-all text-[#F8FAFC]">
-                      {tc.expected_stdout.trim()}
-                    </pre>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {hintsRevealed.length > 0 && (
-            <div className="rounded-[4px] border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-4">
-              <div className="font-mono text-[11px] uppercase tracking-wider text-[#F59E0B]">
-                Hints Revealed ({hintsRevealed.length}/{attempt.total_hints})
+      {/* 3-Column Lined Workbench */}
+      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+        {/* LEFT: Specification, Input Format, Sample Tests & Hints */}
+        <div className="min-w-0 lg:col-span-3">
+          <div className="flex h-full flex-col divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] bg-[var(--bg-surface)]">
+            <div className="p-4">
+              <div className="text-xs font-medium text-[var(--fg-secondary)]">
+                Specification
               </div>
-              <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-[#FDE68A]">
-                {hintsRevealed.map((h, idx) => (
-                  <li key={idx}>{h}</li>
-                ))}
-              </ol>
+              <div className="mt-2 space-y-2 text-sm leading-relaxed text-[var(--fg-primary)]">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  {attempt.task_markdown}
+                </ReactMarkdown>
+              </div>
             </div>
-          )}
+
+            <div className="p-4">
+              <div className="text-xs font-medium text-[var(--fg-secondary)]">
+                Input Format
+              </div>
+              <ul className="mt-2 space-y-1 font-mono text-xs text-[var(--fg-primary)]">
+                {inputRules.map((rule, idx) => (
+                  <li key={idx}>· {rule}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="p-4">
+              <div className="text-xs font-medium text-[var(--fg-secondary)]">
+                Sample Tests
+              </div>
+              <div className="mt-2.5 space-y-2">
+                {attempt.sample_tests.map((tc, idx) => (
+                  <div
+                    key={idx}
+                    className="grid grid-cols-2 gap-2 rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] p-2.5 font-mono text-xs"
+                  >
+                    <div>
+                      <span className="block text-[10px] uppercase text-[var(--fg-muted)]">
+                        stdin
+                      </span>
+                      <pre className="mt-0.5 whitespace-pre-wrap break-all text-[var(--fg-primary)]">
+                        {tc.stdin.trim()}
+                      </pre>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] uppercase text-[var(--fg-muted)]">
+                        output
+                      </span>
+                      <pre className="mt-0.5 whitespace-pre-wrap break-all text-[var(--fg-primary)]">
+                        {tc.expected_stdout.trim()}
+                      </pre>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {hintsRevealed.length > 0 && (
+              <div className="p-4">
+                <div className="text-xs font-medium text-[var(--accent)]">
+                  Hints ({hintsRevealed.length}/{attempt.total_hints})
+                </div>
+                <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-[var(--fg-primary)]">
+                  {hintsRevealed.map((h, idx) => (
+                    <li key={idx}>{h}</li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* CENTER: Read-Only Monaco Dark Syntax Island with Gutter Line Selection */}
+        {/* CENTER: Read-Only Monaco Editor */}
         <div className="min-w-0 lg:col-span-5 xl:col-span-6">
-          <div className="flex h-full flex-col overflow-hidden rounded-[4px] border border-[#2A2D36] bg-[#16181D]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2D36] bg-[#272A34] px-3.5 py-2.5">
-              <div className="flex items-center gap-2">
-                <Bot className="h-4 w-4 text-[#F59E0B]" />
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
-                  AI-generated — may contain a bug
-                </span>
-              </div>
-              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#CBD5E1]">
-                <ShieldAlert className="h-3 w-3 text-[#E04F33]" />
-                {selectedLine ? `Marked L${selectedLine}` : "Click line to mark"}
+          <div className="flex h-full flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg-surface)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
+              <span className="text-xs font-medium text-[var(--fg-secondary)]">
+                Source Code
+              </span>
+              <span
+                className={`font-mono text-xs ${
+                  selectedLine
+                    ? "font-medium text-[var(--accent)]"
+                    : "text-[var(--fg-secondary)]"
+                }`}
+              >
+                {selectedLine ? `Marked L${selectedLine}` : "Click a line to mark"}
               </span>
             </div>
 
             <div className="min-h-[460px] flex-1">
               <Editor
                 height="540px"
-                theme="codemon-dark"
+                theme={getCodemonMonacoTheme(themeMode)}
                 beforeMount={ensureCodemonMonacoThemes}
                 language={MONACO_LANG[attempt.language] ?? attempt.language}
                 value={attempt.ai_code}
@@ -512,14 +512,16 @@ export function BugHuntBoard({
               />
             </div>
 
-            <div className="border-t border-[#2A2D36] bg-[#141822] px-3.5 py-2 font-mono text-[11px] text-[#94A3B8]">
-              Status:{" "}
-              <span className="text-[#F8FAFC]">
+            <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-2.5 text-xs text-[var(--fg-secondary)]">
+              <span>
                 {status === "broken"
-                  ? "Bug triggered — locate line & classify"
+                  ? "Bug triggered — select line and classify"
                   : status === "abandoned"
                     ? "Abandoned"
                     : "Probing"}
+              </span>
+              <span className="font-mono text-[11px] text-[var(--fg-muted)]">
+                {totalLines} lines
               </span>
             </div>
           </div>

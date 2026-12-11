@@ -5,10 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   CheckCircle2,
-  Crosshair,
-  Gavel,
   Loader2,
-  Sparkles,
   XCircle,
 } from "lucide-react";
 import { NumberTicker } from "@/components/ui/AnimatedNumber";
@@ -52,23 +49,23 @@ export function AccusePanel({
       BUG_CLASS_OPTIONS.find((o) => o.value === bc)?.label ?? bc;
 
     return (
-      <div className="space-y-4 rounded-[4px] border border-[#272E42] bg-[#141822] p-5 text-[#F8FAFC]">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#272E42] pb-4">
+      <div className="space-y-4 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-5 text-[var(--fg-primary)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
           <div>
-            <div className="font-mono text-[11px] uppercase tracking-wider text-[#F59E0B]">
-              Case Closed · Verdict Recorded
+            <div className="text-xs font-medium text-[var(--fg-secondary)]">
+              Verdict Recorded
             </div>
-            <h3 className="mt-1 text-lg font-semibold text-[#F8FAFC]">
-              Bug Hunt Score
+            <h3 className="mt-0.5 text-lg font-medium text-[var(--fg-primary)]">
+              Score
             </h3>
           </div>
           <div className="text-right">
-            <div className="text-3xl font-bold text-[#F59E0B]">
+            <div className="text-3xl font-medium tabular-nums text-[var(--accent)]">
               <NumberTicker value={sb.final_score} triggerOnView={false} />
-              <span className="ml-1 text-sm font-normal text-[#94A3B8]">pts</span>
+              <span className="ml-1 text-sm font-normal text-[var(--fg-secondary)]">pts</span>
             </div>
             {sb.hint_multiplier < 1 && (
-              <div className="font-mono text-[11px] text-[#94A3B8]">
+              <div className="font-mono text-[11px] text-[var(--fg-secondary)]">
                 ×{sb.hint_multiplier} hint multiplier
               </div>
             )}
@@ -77,125 +74,103 @@ export function AccusePanel({
 
         {/* Score Breakdown Grid */}
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <div className="rounded-[3px] border border-[#272E42] bg-[#1B2130] p-2.5">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
-              Break Found
+          <div className="rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] p-2.5">
+            <div className="text-[11px] text-[var(--fg-secondary)]">
+              Break
             </div>
-            <div className="mt-1 text-base font-semibold text-[#86EFAC]">
+            <div className="mt-1 text-base font-medium tabular-nums text-[var(--fg-primary)]">
               +<NumberTicker value={sb.break_points} triggerOnView={false} />
             </div>
           </div>
-          <div className="rounded-[3px] border border-[#272E42] bg-[#1B2130] p-2.5">
-            <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
-              <span>Line Locate</span>
+          <div className="rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] p-2.5">
+            <div className="flex items-center justify-between text-[11px] text-[var(--fg-secondary)]">
+              <span>Line</span>
               {sb.located_correct ? (
-                <CheckCircle2 className="h-3 w-3 text-[#86EFAC]" />
+                <CheckCircle2 className="h-3 w-3 text-[var(--success)]" />
               ) : (
-                <XCircle className="h-3 w-3 text-[#FCA5A5]" />
+                <XCircle className="h-3 w-3 text-[var(--danger)]" />
               )}
             </div>
-            <div className="mt-1 text-base font-semibold text-[#F8FAFC]">
+            <div className="mt-1 text-base font-medium tabular-nums text-[var(--fg-primary)]">
               +<NumberTicker value={sb.locate_points} triggerOnView={false} />
             </div>
           </div>
-          <div className="rounded-[3px] border border-[#272E42] bg-[#1B2130] p-2.5">
-            <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
-              <span>Bug Class</span>
+          <div className="rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] p-2.5">
+            <div className="flex items-center justify-between text-[11px] text-[var(--fg-secondary)]">
+              <span>Class</span>
               {sb.class_correct ? (
-                <CheckCircle2 className="h-3 w-3 text-[#86EFAC]" />
+                <CheckCircle2 className="h-3 w-3 text-[var(--success)]" />
               ) : (
-                <XCircle className="h-3 w-3 text-[#FCA5A5]" />
+                <XCircle className="h-3 w-3 text-[var(--danger)]" />
               )}
             </div>
-            <div className="mt-1 text-base font-semibold text-[#F8FAFC]">
+            <div className="mt-1 text-base font-medium tabular-nums text-[var(--fg-primary)]">
               +<NumberTicker value={sb.class_points} triggerOnView={false} />
             </div>
           </div>
-          <div className="rounded-[3px] border border-[#272E42] bg-[#1B2130] p-2.5">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
-              Minimal Bonus
+          <div className="rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] p-2.5">
+            <div className="text-[11px] text-[var(--fg-secondary)]">
+              Efficiency
             </div>
-            <div className="mt-1 text-base font-semibold text-[#F59E0B]">
+            <div className="mt-1 text-base font-medium tabular-nums text-[var(--fg-primary)]">
               +<NumberTicker value={sb.minimal_bonus} triggerOnView={false} />
             </div>
           </div>
         </div>
 
         {/* Ground Truth */}
-        <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-          <span className="rounded-[2px] border border-[#E04F33]/50 bg-[#E04F33]/15 px-2 py-0.5 text-[#FDBA74]">
-            True Line(s): {accuseResult.bug_lines.join(", ")}
+        <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-[var(--fg-primary)]">
+          <span className="rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1">
+            Line: {accuseResult.bug_lines.join(", ")}
           </span>
-          <span className="rounded-[2px] border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-2 py-0.5 text-[#FDE68A]">
-            Class: {labelFor(accuseResult.bug_class)}
+          <span className="rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1">
+            {labelFor(accuseResult.bug_class)}
           </span>
-          {accuseResult.subconcept && (
-            <span className="rounded-[2px] border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-2 py-0.5 text-[#7DD3FC]">
-              Sub-concept: {accuseResult.subconcept.replace(/_/g, " ")}
-            </span>
-          )}
           {accuseResult.bkt_mastery_after !== null && (
-            <span className="rounded-[2px] border border-[#15803D]/50 bg-[#15803D]/15 px-2 py-0.5 text-[#86EFAC]">
-              Concept Mastery: {Math.round(accuseResult.bkt_mastery_after * 100)}%
+            <span className="rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[var(--accent)]">
+              Mastery {Math.round(accuseResult.bkt_mastery_after * 100)}%
             </span>
           )}
         </div>
 
         {/* Post-solve Explanation */}
-        <div className="rounded-[4px] border border-[#272E42] bg-[#0C0E14] p-4 text-sm leading-relaxed text-[#CBD5E1]">
-          <div className="mb-2 flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[#94A3B8]">
-            <Sparkles className="h-3.5 w-3.5 text-[#F59E0B]" />
-            Root Cause &amp; Fix
+        <div className="rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] p-4 text-sm leading-relaxed text-[var(--fg-secondary)]">
+          <div className="mb-2 text-xs font-medium text-[var(--fg-primary)]">
+            Explanation
           </div>
           <ReactMarkdown remarkPlugins={[remarkGfm]}>
             {accuseResult.explanation_markdown}
           </ReactMarkdown>
         </div>
 
-        {(accuseResult.solution_style ||
-          accuseResult.subconcept ||
-          accuseResult.code_diff) && (
-          <div className="space-y-2.5 rounded-[4px] border border-[#272E42] bg-[#0C0E14] p-4">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-[#7DD3FC]">
-              How this was made
+        {accuseResult.code_diff && (
+          <div className="space-y-2 rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] p-4">
+            <div className="text-xs font-medium text-[var(--fg-secondary)]">
+              Diff
             </div>
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-              {accuseResult.solution_style && (
-                <span className="rounded-[2px] border border-[#272E42] bg-[#141822] px-2 py-0.5 text-[#CBD5E1]">
-                  Style: {accuseResult.solution_style.replace(/_/g, " ")}
-                </span>
-              )}
-              {accuseResult.subconcept && (
-                <span className="rounded-[2px] border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-2 py-0.5 text-[#7DD3FC]">
-                  Sub-concept: {accuseResult.subconcept.replace(/_/g, " ")}
-                </span>
-              )}
-            </div>
-            {accuseResult.code_diff && (
-              <pre className="overflow-x-auto rounded-[3px] border border-[#272E42] bg-[#16181D] p-2.5 font-mono text-[11px] leading-relaxed">
-                {accuseResult.code_diff.split("\n").map((line, idx) => {
-                  const cls = line.startsWith("+") && !line.startsWith("+++")
-                    ? "text-[#FCA5A5] bg-[#EF4444]/10 block px-1"
-                    : line.startsWith("-") && !line.startsWith("---")
-                      ? "text-[#86EFAC] bg-[#15803D]/15 block px-1"
-                      : "text-[#94A3B8] block px-1";
-                  return (
-                    <span key={idx} className={cls}>
-                      {line}
-                    </span>
-                  );
-                })}
-              </pre>
-            )}
+            <pre className="overflow-x-auto font-mono text-[11px] leading-relaxed">
+              {accuseResult.code_diff.split("\n").map((line, idx) => {
+                const cls = line.startsWith("+") && !line.startsWith("+++")
+                  ? "text-[var(--danger)] block px-1"
+                  : line.startsWith("-") && !line.startsWith("---")
+                    ? "text-[var(--success)] block px-1"
+                    : "text-[var(--fg-secondary)] block px-1";
+                return (
+                  <span key={idx} className={cls}>
+                    {line}
+                  </span>
+                );
+              })}
+            </pre>
           </div>
         )}
 
         <button
           type="button"
           onClick={onBackToCatalog}
-          className="w-full cursor-pointer rounded-[4px] border-b-2 border-[#0E5A2B] bg-[#15803D] px-4 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#166534]"
+          className="h-9 w-full cursor-pointer rounded-md bg-[var(--fg-primary)] px-4 text-xs font-medium text-[var(--bg-canvas)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]"
         >
-          Back to Bug Hunt Challenges →
+          Back to Challenges
         </button>
       </div>
     );
@@ -205,40 +180,35 @@ export function AccusePanel({
     const labelFor = (bc: BugClass) =>
       BUG_CLASS_OPTIONS.find((o) => o.value === bc)?.label ?? bc;
     return (
-      <div className="space-y-4 rounded-[4px] border border-[#272E42] bg-[#141822] p-5 text-[#F8FAFC]">
-        <div className="border-b border-[#272E42] pb-3">
-          <div className="font-mono text-[11px] uppercase tracking-wider text-[#94A3B8]">
-            Attempt Abandoned
+      <div className="space-y-4 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-5 text-[var(--fg-primary)]">
+        <div className="border-b border-[var(--border)] pb-3">
+          <div className="text-xs font-medium text-[var(--fg-secondary)]">
+            Abandoned
           </div>
-          <h3 className="mt-1 text-lg font-semibold text-[#F8FAFC]">
-            Solution &amp; Counterexample Revealed
+          <h3 className="mt-0.5 text-lg font-medium text-[var(--fg-primary)]">
+            Counterexample &amp; Solution
           </h3>
         </div>
 
-        <div className="rounded-[3px] border border-[#E04F33]/40 bg-[#16181D] p-3">
-          <div className="font-mono text-[10px] uppercase tracking-wider text-[#FDBA74]">
-            Breaking Stdin Counterexample
+        <div className="rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] p-3">
+          <div className="text-xs font-medium text-[var(--fg-secondary)]">
+            Breaking Stdin
           </div>
-          <pre className="mt-1.5 overflow-x-auto whitespace-pre-wrap font-mono text-xs text-[#F8FAFC]">
+          <pre className="mt-1.5 overflow-x-auto whitespace-pre-wrap font-mono text-xs text-[var(--fg-primary)]">
             {abandonResult.revealed_breaking_input.trim()}
           </pre>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-          <span className="rounded-[2px] border border-[#E04F33]/50 bg-[#E04F33]/15 px-2 py-0.5 text-[#FDBA74]">
-            Bug Line(s): {abandonResult.bug_lines.join(", ")}
+        <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-[var(--fg-primary)]">
+          <span className="rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1">
+            Line: {abandonResult.bug_lines.join(", ")}
           </span>
-          <span className="rounded-[2px] border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-2 py-0.5 text-[#FDE68A]">
-            Class: {labelFor(abandonResult.bug_class)}
+          <span className="rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1">
+            {labelFor(abandonResult.bug_class)}
           </span>
-          {abandonResult.subconcept && (
-            <span className="rounded-[2px] border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-2 py-0.5 text-[#7DD3FC]">
-              Sub-concept: {abandonResult.subconcept.replace(/_/g, " ")}
-            </span>
-          )}
         </div>
 
-        <div className="rounded-[4px] border border-[#272E42] bg-[#0C0E14] p-4 text-sm leading-relaxed text-[#CBD5E1]">
+        <div className="rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] p-4 text-sm leading-relaxed text-[var(--fg-secondary)]">
           <ReactMarkdown remarkPlugins={[remarkGfm]}>
             {abandonResult.explanation_markdown}
           </ReactMarkdown>
@@ -247,9 +217,9 @@ export function AccusePanel({
         <button
           type="button"
           onClick={onBackToCatalog}
-          className="w-full cursor-pointer rounded-[4px] border border-[#272E42] bg-[#1B2130] px-4 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-[#F8FAFC] hover:border-[#E04F33]"
+          className="h-9 w-full cursor-pointer rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 text-xs font-medium text-[var(--fg-primary)] transition-colors hover:border-[var(--fg-primary)]"
         >
-          Back to Bug Hunt Challenges →
+          Back to Challenges
         </button>
       </div>
     );
@@ -260,42 +230,34 @@ export function AccusePanel({
   }
 
   return (
-    <div className="space-y-4 rounded-[4px] border border-[#F59E0B]/40 bg-[#141822] p-4 text-[#F8FAFC]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#272E42] pb-3">
-        <div className="flex items-center gap-2">
-          <Gavel className="h-4 w-4 text-[#F59E0B]" />
-          <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[#F59E0B]">
-            Accuse the Bug
-          </span>
-        </div>
-        <span className="font-mono text-[11px] text-[#94A3B8]">
-          Click gutter line + pick bug class
+    <div className="space-y-4 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-4 text-[var(--fg-primary)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
+        <span className="text-xs font-medium text-[var(--fg-primary)]">
+          Accuse Bug
+        </span>
+        <span className="text-xs text-[var(--fg-muted)]">
+          Line + class
         </span>
       </div>
 
-      {/* Suspect Line Chip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[3px] border border-[#272E42] bg-[#1B2130] px-3 py-2.5">
-        <div className="flex items-center gap-2">
-          <Crosshair className="h-4 w-4 text-[#F59E0B]" />
-          <span className="font-mono text-xs text-[#CBD5E1]">
-            Suspect Line:
-          </span>
+      {/* Suspect Line */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2.5">
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-[var(--fg-secondary)]">Line:</span>
           {selectedLine ? (
-            <span className="rounded-[2px] border border-[#F59E0B]/60 bg-[#F59E0B]/15 px-2 py-0.5 font-mono text-xs font-semibold text-[#FDE68A]">
-              Line {selectedLine}
+            <span className="font-mono font-medium text-[var(--accent)]">
+              L{selectedLine}
             </span>
           ) : (
-            <span className="font-mono text-xs text-[#94A3B8]">
-              Click a line in the editor
-            </span>
+            <span className="text-[var(--fg-muted)]">Select in editor</span>
           )}
         </div>
         <div className="flex items-center gap-1.5">
           <label
             htmlFor="bughunt-line-input"
-            className="font-mono text-[11px] text-[#94A3B8]"
+            className="text-xs text-[var(--fg-secondary)]"
           >
-            Line #
+            #
           </label>
           <input
             id="bughunt-line-input"
@@ -310,15 +272,15 @@ export function AccusePanel({
               }
             }}
             placeholder="1"
-            className="w-16 rounded-[2px] border border-[#272E42] bg-[#0C0E14] px-2 py-1 font-mono text-xs text-[#F8FAFC] focus:border-[#F59E0B] focus:outline-none"
+            className="w-16 rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-1 font-mono text-xs text-[var(--fg-primary)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
       </div>
 
       {/* Bug Class Chips */}
       <div>
-        <div className="mb-2 font-mono text-[11px] uppercase tracking-wider text-[#94A3B8]">
-          Bug Class (+15 pts)
+        <div className="mb-2 text-xs font-medium text-[var(--fg-secondary)]">
+          Defect Class
         </div>
         <div className="flex flex-wrap gap-1.5">
           {BUG_CLASS_OPTIONS.map((opt) => {
@@ -329,10 +291,10 @@ export function AccusePanel({
                 type="button"
                 title={opt.hint}
                 onClick={() => setSelectedBugClass(opt.value)}
-                className={`cursor-pointer rounded-[3px] border px-2.5 py-1.5 font-mono text-[11px] transition-colors ${
+                className={`cursor-pointer rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                   active
-                    ? "border-[#E04F33] bg-[#E04F33]/20 text-[#FDBA74]"
-                    : "border-[#272E42] bg-[#0C0E14] text-[#CBD5E1] hover:border-[#475569] hover:text-white"
+                    ? "border-[var(--fg-primary)] bg-[var(--fg-primary)] text-[var(--bg-canvas)]"
+                    : "border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--fg-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--fg-primary)]"
                 }`}
               >
                 {opt.label}
@@ -350,13 +312,9 @@ export function AccusePanel({
             onSubmitAccuse(selectedLine, selectedBugClass);
           }
         }}
-        className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-[4px] border-b-2 border-[#B45309] bg-[#F59E0B] px-4 py-2.5 font-mono text-xs font-bold uppercase tracking-wider text-[#0C0E14] transition-all hover:bg-[#D97706] active:translate-y-[1px] disabled:cursor-not-allowed disabled:border-[#272E42] disabled:bg-[#1B2130] disabled:text-[#64748B]"
+        className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-md bg-[var(--fg-primary)] px-4 text-xs font-medium text-[var(--bg-canvas)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {busy ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <Gavel className="h-4 w-4" />
-        )}
+        {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
         Submit Accusation
       </button>
     </div>

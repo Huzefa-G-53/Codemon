@@ -1,0 +1,273 @@
+# Vendored from codemon-bug-classifier / Codemon bugclf
+# Source commits: codemon-bug-classifier ee44e44, Codemon-experiments 80c905e, Codemon 12c137d (expanded 6-topic mutators)
+
+topic: binary-search
+problems:
+  - problem_id: bs_exact
+    title: Exact Binary Search
+    difficulty_beta: -0.5
+    skill_tags:
+      - code-review
+      - binary-search-invariants
+    statement: |
+      Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and a target `x`, find the 0-based index of `x` or print `-1` if not found.
+    stdin_format: |
+      - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+      - Line 2 (present when `N > 0`): `N` strictly increasing integers
+    stdout_format: |
+      Print the 0-based index of `x`, or `-1`.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 0
+        max_length: 50
+        min_value: -10000
+        max_value: 10000
+        sorted: true
+        distinct: true
+        extra_header_ints: 1
+        extra_min_value: -10000
+        extra_max_value: 10000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "5 30\n10 20 30 40 50\n"
+        expected_stdout: "2\n"
+      - stdin: "5 20\n10 20 30 40 50\n"
+        expected_stdout: "1\n"
+      - stdin: "5 40\n10 20 30 40 50\n"
+        expected_stdout: "3\n"
+    hidden_tests:
+      - stdin: "0 5\n"
+        expected_stdout: "-1\n"
+      - stdin: "1 7\n7\n"
+        expected_stdout: "0\n"
+      - stdin: "1 5\n7\n"
+        expected_stdout: "-1\n"
+      - stdin: "6 2\n2 4 6 8 10 12\n"
+        expected_stdout: "0\n"
+      - stdin: "6 12\n2 4 6 8 10 12\n"
+        expected_stdout: "5\n"
+      - stdin: "5 25\n10 20 30 40 50\n"
+        expected_stdout: "-1\n"
+
+  - problem_id: bs_lower_bound
+    title: Lower Bound Index
+    difficulty_beta: 0.1
+    skill_tags:
+      - code-review
+      - search-space-invariants
+    statement: |
+      Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print the first 0-based index `i` with `a[i] >= x`, or `N` if all elements are `< x`.
+    stdin_format: |
+      - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+      - Line 2 (present when `N > 0`): `N` non-decreasing integers
+    stdout_format: |
+      Print the lower bound index in `0..N`.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 0
+        max_length: 50
+        min_value: -10000
+        max_value: 10000
+        sorted: true
+        extra_header_ints: 1
+        extra_min_value: -10000
+        extra_max_value: 10000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "5 25\n10 20 30 40 50\n"
+        expected_stdout: "2\n"
+      - stdin: "5 15\n10 20 30 40 50\n"
+        expected_stdout: "1\n"
+      - stdin: "5 5\n10 20 30 40 50\n"
+        expected_stdout: "0\n"
+    hidden_tests:
+      - stdin: "0 5\n"
+        expected_stdout: "0\n"
+      - stdin: "4 2\n1 2 2 3\n"
+        expected_stdout: "1\n"
+      - stdin: "5 60\n10 20 30 40 50\n"
+        expected_stdout: "5\n"
+      - stdin: "1 7\n7\n"
+        expected_stdout: "0\n"
+      - stdin: "1 9\n7\n"
+        expected_stdout: "1\n"
+      - stdin: "4 2\n2 2 2 2\n"
+        expected_stdout: "0\n"
+
+  - problem_id: bs_upper_bound
+    title: Upper Bound Index
+    difficulty_beta: 0.2
+    skill_tags:
+      - code-review
+      - search-space-invariants
+    statement: |
+      Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print the first 0-based index `i` with `a[i] > x`, or `N` if all elements are `<= x`.
+    stdin_format: |
+      - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+      - Line 2 (present when `N > 0`): `N` non-decreasing integers
+    stdout_format: |
+      Print the upper bound index in `0..N`.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 0
+        max_length: 50
+        min_value: -10000
+        max_value: 10000
+        sorted: true
+        extra_header_ints: 1
+        extra_min_value: -10000
+        extra_max_value: 10000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "5 25\n10 20 30 40 50\n"
+        expected_stdout: "2\n"
+      - stdin: "5 15\n10 20 30 40 50\n"
+        expected_stdout: "1\n"
+      - stdin: "5 5\n10 20 30 40 50\n"
+        expected_stdout: "0\n"
+    hidden_tests:
+      - stdin: "0 5\n"
+        expected_stdout: "0\n"
+      - stdin: "4 2\n1 2 2 3\n"
+        expected_stdout: "3\n"
+      - stdin: "5 50\n10 20 30 40 50\n"
+        expected_stdout: "5\n"
+      - stdin: "1 7\n7\n"
+        expected_stdout: "1\n"
+      - stdin: "1 6\n7\n"
+        expected_stdout: "0\n"
+      - stdin: "4 2\n2 2 2 2\n"
+        expected_stdout: "4\n"
+
+  - problem_id: bs_last_le
+    title: Last Element Less Than or Equal
+    difficulty_beta: 0.4
+    skill_tags:
+      - code-review
+      - search-space-invariants
+    statement: |
+      Given a sorted array of `N` integers (`1 <= N <= 50`) and `x`, print the 0-based index of the last element `<= x`, or `-1` if every element is `> x`.
+    stdin_format: |
+      - Line 1: two integers `N` and `x` (`1 <= N <= 50`, `-10000 <= x <= 10000`)
+      - Line 2: `N` non-decreasing integers
+    stdout_format: |
+      Print the 0-based index or `-1`.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 1
+        max_length: 50
+        min_value: -10000
+        max_value: 10000
+        sorted: true
+        extra_header_ints: 1
+        extra_min_value: -10000
+        extra_max_value: 10000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "1 -1\n-5\n"
+        expected_stdout: "0\n"
+      - stdin: "3 0\n1 2 3\n"
+        expected_stdout: "-1\n"
+      - stdin: "3 0\n-3 1 5\n"
+        expected_stdout: "0\n"
+    hidden_tests:
+      - stdin: "2 0\n-1 0\n"
+        expected_stdout: "1\n"
+      - stdin: "2 0\n-2 5\n"
+        expected_stdout: "0\n"
+      - stdin: "5 20\n10 20 20 20 30\n"
+        expected_stdout: "3\n"
+      - stdin: "4 5\n5 5 5 5\n"
+        expected_stdout: "3\n"
+      - stdin: "4 4\n5 5 5 5\n"
+        expected_stdout: "-1\n"
+      - stdin: "6 10\n2 4 6 8 10 12\n"
+        expected_stdout: "4\n"
+
+  - problem_id: bs_bounded_range
+    title: Bounded Range Search
+    difficulty_beta: 0.0
+    skill_tags:
+      - code-review
+      - midpoint-overflow-guard
+    statement: |
+      Given two integers `target` and `limit` (`0 <= target, limit <= 2000000000`), use binary search over `[0, limit]` to print `target` if `0 <= target <= limit`, else `-1`.
+    stdin_format: |
+      - Line 1: two integers `target` and `limit` (`0 <= target, limit <= 2000000000`)
+    stdout_format: |
+      Print `target` or `-1`.
+    input_spec:
+      input_kind: int_pair
+      max_stdin_chars: 64
+      constraints:
+        min_value: 0
+        max_value: 2000000000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "5 10\n"
+        expected_stdout: "5\n"
+      - stdin: "12 10\n"
+        expected_stdout: "-1\n"
+      - stdin: "0 0\n"
+        expected_stdout: "0\n"
+    hidden_tests:
+      - stdin: "2000000000 2000000000\n"
+        expected_stdout: "2000000000\n"
+      - stdin: "1500000000 2000000000\n"
+        expected_stdout: "1500000000\n"
+      - stdin: "1 1\n"
+        expected_stdout: "1\n"
+      - stdin: "1 0\n"
+        expected_stdout: "-1\n"
+      - stdin: "1000000001 1000000000\n"
+        expected_stdout: "-1\n"
+      - stdin: "1999999999 2000000000\n"
+        expected_stdout: "1999999999\n"
+
+  - problem_id: bs_integer_sqrt
+    title: Binary Search Integer Square Root
+    difficulty_beta: 0.3
+    skill_tags:
+      - code-review
+      - midpoint-overflow-guard
+    statement: |
+      Given a non-negative integer `n` (`0 <= n <= 2000000000`), compute `floor(sqrt(n))` using binary search without floating-point `sqrt`.
+    stdin_format: |
+      - Line 1: a single integer `n` (`0 <= n <= 2000000000`)
+    stdout_format: |
+      Print `floor(sqrt(n))`.
+    input_spec:
+      input_kind: single_int
+      max_stdin_chars: 32
+      constraints:
+        min_value: 0
+        max_value: 2000000000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "4\n"
+        expected_stdout: "2\n"
+      - stdin: "8\n"
+        expected_stdout: "2\n"
+      - stdin: "16\n"
+        expected_stdout: "4\n"
+    hidden_tests:
+      - stdin: "0\n"
+        expected_stdout: "0\n"
+      - stdin: "1\n"
+        expected_stdout: "1\n"
+      - stdin: "2\n"
+        expected_stdout: "1\n"
+      - stdin: "3\n"
+        expected_stdout: "1\n"
+      - stdin: "999950884\n"
+        expected_stdout: "31622\n"
+      - stdin: "2000000000\n"
+        expected_stdout: "44721\n"

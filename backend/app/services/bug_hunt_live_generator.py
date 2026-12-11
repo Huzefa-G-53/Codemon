@@ -24,6 +24,7 @@ from app.services.bug_mutation import (
     STYLE_GUIDANCE,
     STYLES,
     SUBCONCEPT_METADATA,
+    TOPIC_SUBCONCEPTS,
     MutationCandidate,
     TopicProblem,
     generate_mutations,
@@ -126,21 +127,50 @@ def _sanitize_llm_code(raw_content: str) -> str | None:
     return cleaned
 
 
+_NON_RECURSIVE_STYLE_GUIDANCE: dict[str, str] = {
+    "helper_function": "Use a clean standalone helper function called from main().",
+    "index_based": "Use explicit index/bound variables (such as i, lo, hi, or l, r) in the helper function.",
+    "slicing_or_pointer": (
+        "In Python use slicing or clean list indexing; in C use pointer arithmetic "
+        "or explicit pointer parameters."
+    ),
+    "accumulator_param": "Keep state cleanly in explicit local variables or helper parameters.",
+}
+
+_AVOID_STYLE_BY_PROBLEM: dict[str, set[str]] = {
+    "gcd": {"index_based"},
+    "sum_of_digits": {"accumulator_param"},
+    "factorial": {"index_based"},
+}
+
+
 def _build_initial_prompt(
     problem: TopicProblem,
     language: Literal["python", "c"],
     style: str,
 ) -> str:
     lang_label = "Python 3" if language == "python" else "C (C17, gcc with ASan/UBSan)"
+    is_recursion = problem.topic == "recursion-base-cases"
+    style_hint = (
+        STYLE_GUIDANCE[style]
+        if is_recursion
+        else _NON_RECURSIVE_STYLE_GUIDANCE[style]
+    )
+    algo_line = (
+        "- Must use recursion (not an iterative loop for the core logic).\n"
+        if is_recursion
+        else "- Solve cleanly inside a well-structured helper function called from main().\n"
+    )
+    prog_adj = "recursive " if is_recursion else ""
     return (
-        f"Write a standalone, complete, correct recursive {lang_label} program for the problem below.\n"
-        f"Coding style requirement ({style}): {STYLE_GUIDANCE[style]}\n"
+        f"Write a standalone, complete, correct {prog_adj}{lang_label} program for the problem below.\n"
+        f"Coding style requirement ({style}): {style_hint}\n"
         f"Problem: {problem.title}\n"
         f"{problem.statement.strip()}\n"
         f"Input format:\n{problem.stdin_format.strip()}\n"
         f"Output format:\n{problem.stdout_format.strip()}\n"
         "Constraints:\n"
-        "- Must use recursion (not an iterative loop for the core logic).\n"
+        f"{algo_line}"
         "- Must read from stdin and print exact output to stdout.\n"
         "- Must not contain TODO, FIXME, or BUG comments.\n"
         "- Keep total size well under 6,000 characters.\n"
@@ -213,7 +243,9 @@ def _pick_problem_style_language(
     unseen = [p for p in pool if p.problem_id not in seen_set]
     candidates = unseen if unseen else pool
     problem = rng.choice(candidates)
-    style = rng.choice(STYLES)
+    avoid = _AVOID_STYLE_BY_PROBLEM.get(problem.problem_id, set())
+    allowed_styles = [s for s in STYLES if s not in avoid] or list(STYLES)
+    style = rng.choice(allowed_styles)
     language: Literal["python", "c"] = rng.choice(("python", "c"))
     return problem, style, language
 
@@ -236,7 +268,7 @@ async def _call_llm_completion(
                 {"role": "user", "content": prompt},
             ],
             temperature=0.35,
-            max_tokens=1200,
+            max_tokens=1000,
         ),
         timeout=max(0.5, timeout_s),
     )
@@ -517,16 +549,17 @@ async def generate_live_challenge(
                 created_client = AsyncOpenAI(
                     base_url=base_url,
                     api_key=api_key,
-                    timeout=min(15.0, max(1.0, _remaining_s())),
+                    timeout=max(2.0, _remaining_s()),
                 )
                 client = created_client
 
             prompt = _build_initial_prompt(problem, language, style)
+            llm_budget = max(1.0, _remaining_s() - 1.5) if _remaining_s() > 3.0 else _remaining_s()
             candidate_code = await _call_llm_completion(
                 client,
                 model_name=model_name,
                 prompt=prompt,
-                timeout_s=min(12.0, _remaining_s()),
+                timeout_s=llm_budget,
             )
 
             verified = False
@@ -582,10 +615,12 @@ async def generate_live_challenge(
 
         # Stage 2: planting_bug — pick sub-concepts not in last 3
         await _emit("planting_bug")
+        topic_key = "recursion" if concept_slug == "recursion-base-cases" else concept_slug
+        topic_subconcepts = tuple(TOPIC_SUBCONCEPTS.get(topic_key) or ALL_SUBCONCEPTS)
         blocked = set(list(recent_subconcepts)[-3:])
-        available_subconcepts = [s for s in ALL_SUBCONCEPTS if s not in blocked]
+        available_subconcepts = [s for s in topic_subconcepts if s not in blocked]
         if not available_subconcepts:
-            available_subconcepts = list(ALL_SUBCONCEPTS)
+            available_subconcepts = list(topic_subconcepts)
         # Keep destructive operators that almost always break visible tests last
         low_subtlety = {"missing_base_case", "missing_return"}
         primary_subs = [s for s in available_subconcepts if s not in low_subtlety]

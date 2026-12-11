@@ -1,0 +1,262 @@
+# Vendored from codemon-bug-classifier / Codemon bugclf
+# Source commits: codemon-bug-classifier ee44e44, Codemon-experiments 80c905e, Codemon 12c137d (expanded 6-topic mutators)
+
+topic: arrays-memory-layout
+problems:
+  - problem_id: arr_zero_runs
+    title: Contiguous Zero-Run Counter
+    difficulty_beta: 0.1
+    skill_tags:
+      - code-review
+      - index-bounds
+    statement: |
+      Given `N` integers (`1 <= N <= 50`), count how many maximal contiguous runs of `0`s exist in the array.
+    stdin_format: |
+      - Line 1: integer `N` (`1 <= N <= 50`)
+      - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+    stdout_format: |
+      Print the integer count of zero runs.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 1
+        max_length: 50
+        min_value: -100000
+        max_value: 100000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "6\n1 0 0 2 0 1\n"
+        expected_stdout: "2\n"
+      - stdin: "3\n1 2 3\n"
+        expected_stdout: "0\n"
+      - stdin: "5\n0 1 0 1 2\n"
+        expected_stdout: "2\n"
+    hidden_tests:
+      - stdin: "1\n0\n"
+        expected_stdout: "1\n"
+      - stdin: "1\n5\n"
+        expected_stdout: "0\n"
+      - stdin: "2\n1 0\n"
+        expected_stdout: "1\n"
+      - stdin: "4\n0 0 0 0\n"
+        expected_stdout: "1\n"
+      - stdin: "2\n0 1\n"
+        expected_stdout: "1\n"
+      - stdin: "6\n1 2 3 0 0 0\n"
+        expected_stdout: "1\n"
+
+  - problem_id: arr_sum_64
+    title: 64-Bit Array Sum Accumulator
+    difficulty_beta: 0.0
+    skill_tags:
+      - code-review
+      - integer-bounds
+    statement: |
+      Given `N` 32-bit signed integers (`1 <= N <= 50`, each in `[-2000000000, 2000000000]`), compute and print their exact 64-bit sum.
+    stdin_format: |
+      - Line 1: integer `N` (`1 <= N <= 50`)
+      - Line 2: `N` space-separated integers (`-2000000000 <= a[i] <= 2000000000`)
+    stdout_format: |
+      Print the exact sum as a 64-bit integer.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 1024
+      constraints:
+        min_length: 1
+        max_length: 50
+        min_value: -2000000000
+        max_value: 2000000000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "3\n1 2 3\n"
+        expected_stdout: "6\n"
+      - stdin: "4\n-5 10 -3 8\n"
+        expected_stdout: "10\n"
+      - stdin: "2\n100 200\n"
+        expected_stdout: "300\n"
+    hidden_tests:
+      - stdin: "2\n2000000000 2000000000\n"
+        expected_stdout: "4000000000\n"
+      - stdin: "3\n2000000000 2000000000 -2000000000\n"
+        expected_stdout: "2000000000\n"
+      - stdin: "2\n-2000000000 -2000000000\n"
+        expected_stdout: "-4000000000\n"
+      - stdin: "1\n0\n"
+        expected_stdout: "0\n"
+      - stdin: "1\n-2000000000\n"
+        expected_stdout: "-2000000000\n"
+      - stdin: "4\n1000000000 1000000000 1000000000 1000000000\n"
+        expected_stdout: "4000000000\n"
+
+  - problem_id: arr_max_adj_diff
+    title: Maximum Adjacent Difference
+    difficulty_beta: 0.1
+    skill_tags:
+      - code-review
+      - index-bounds
+    statement: |
+      Given `N` integers (`1 <= N <= 50`), print the maximum absolute difference `|a[i + 1] - a[i]|` over all adjacent pairs, or `0` if `N == 1`.
+    stdin_format: |
+      - Line 1: integer `N` (`1 <= N <= 50`)
+      - Line 2: `N` space-separated integers (`-2000000000 <= a[i] <= 2000000000`)
+    stdout_format: |
+      Print the maximum adjacent absolute difference.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 1024
+      constraints:
+        min_length: 1
+        max_length: 50
+        min_value: -2000000000
+        max_value: 2000000000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "4\n1 5 2 8\n"
+        expected_stdout: "6\n"
+      - stdin: "3\n10 10 10\n"
+        expected_stdout: "0\n"
+      - stdin: "3\n2 7 5\n"
+        expected_stdout: "5\n"
+    hidden_tests:
+      - stdin: "1\n42\n"
+        expected_stdout: "0\n"
+      - stdin: "2\n-2000000000 2000000000\n"
+        expected_stdout: "4000000000\n"
+      - stdin: "2\n2000000000 -2000000000\n"
+        expected_stdout: "4000000000\n"
+      - stdin: "5\n0 -5 3 -2 10\n"
+        expected_stdout: "12\n"
+      - stdin: "4\n5 4 3 2\n"
+        expected_stdout: "1\n"
+      - stdin: "2\n0 0\n"
+        expected_stdout: "0\n"
+
+  - problem_id: arr_rotate_right
+    title: Cyclic Right Shift by One
+    difficulty_beta: 0.0
+    skill_tags:
+      - code-review
+      - index-bounds
+    statement: |
+      Given `N` integers (`0 <= N <= 50`), rotate the array right by 1 position in-place and print the result (or `EMPTY` if `N == 0`).
+    stdin_format: |
+      - Line 1: integer `N` (`0 <= N <= 50`)
+      - Line 2 (present when `N > 0`): `N` space-separated integers (`-10000 <= a[i] <= 10000`)
+    stdout_format: |
+      Print the rotated array as space-separated integers, or `EMPTY`.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 0
+        max_length: 50
+        min_value: -10000
+        max_value: 10000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "4\n1 2 3 4\n"
+        expected_stdout: "4 1 2 3\n"
+      - stdin: "3\n10 20 30\n"
+        expected_stdout: "30 10 20\n"
+      - stdin: "5\n5 4 3 2 1\n"
+        expected_stdout: "1 5 4 3 2\n"
+    hidden_tests:
+      - stdin: "0\n"
+        expected_stdout: "EMPTY\n"
+      - stdin: "1\n9\n"
+        expected_stdout: "9\n"
+      - stdin: "2\n7 8\n"
+        expected_stdout: "8 7\n"
+      - stdin: "4\n-1 0 1 2\n"
+        expected_stdout: "2 -1 0 1\n"
+      - stdin: "3\n5 5 5\n"
+        expected_stdout: "5 5 5\n"
+      - stdin: "6\n1 2 3 4 5 6\n"
+        expected_stdout: "6 1 2 3 4 5\n"
+
+  - problem_id: arr_second_largest
+    title: Second Largest Distinct Element
+    difficulty_beta: 0.2
+    skill_tags:
+      - code-review
+      - boundary-condition
+    statement: |
+      Given `N` integers (`1 <= N <= 50`), print the second largest distinct value in the array, or `-1` if fewer than 2 distinct values exist.
+    stdin_format: |
+      - Line 1: integer `N` (`1 <= N <= 50`)
+      - Line 2: `N` space-separated integers (`0 <= a[i] <= 100000`)
+    stdout_format: |
+      Print the second largest distinct integer, or `-1`.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 1
+        max_length: 50
+        min_value: 0
+        max_value: 100000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "4\n10 20 30 40\n"
+        expected_stdout: "30\n"
+      - stdin: "4\n5 1 5 3\n"
+        expected_stdout: "3\n"
+      - stdin: "3\n8 2 6\n"
+        expected_stdout: "6\n"
+    hidden_tests:
+      - stdin: "1\n7\n"
+        expected_stdout: "-1\n"
+      - stdin: "4\n5 5 5 5\n"
+        expected_stdout: "-1\n"
+      - stdin: "2\n0 1\n"
+        expected_stdout: "0\n"
+      - stdin: "3\n10 10 2\n"
+        expected_stdout: "2\n"
+      - stdin: "3\n10 2 2\n"
+        expected_stdout: "2\n"
+      - stdin: "5\n100000 99999 100000 0 1\n"
+        expected_stdout: "99999\n"
+
+  - problem_id: arr_prefix_eq
+    title: Equilibrium Index Count
+    difficulty_beta: 0.3
+    skill_tags:
+      - code-review
+      - integer-bounds
+    statement: |
+      Given `N` integers (`1 <= N <= 50`), count how many indices `i` (`0 <= i < N`) have the sum of elements strictly before `i` equal to the sum strictly after `i`.
+    stdin_format: |
+      - Line 1: integer `N` (`1 <= N <= 50`)
+      - Line 2: `N` space-separated integers (`-10000 <= a[i] <= 10000`)
+    stdout_format: |
+      Print the number of equilibrium indices.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 1
+        max_length: 50
+        min_value: -10000
+        max_value: 10000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "5\n1 2 3 2 1\n"
+        expected_stdout: "1\n"
+      - stdin: "3\n1 2 3\n"
+        expected_stdout: "0\n"
+      - stdin: "3\n1 5 1\n"
+        expected_stdout: "1\n"
+    hidden_tests:
+      - stdin: "1\n5\n"
+        expected_stdout: "1\n"
+      - stdin: "2\n0 0\n"
+        expected_stdout: "2\n"
+      - stdin: "3\n2 -2 5\n"
+        expected_stdout: "1\n"
+      - stdin: "3\n5 2 -2\n"
+        expected_stdout: "1\n"
+      - stdin: "4\n0 0 0 0\n"
+        expected_stdout: "4\n"
+      - stdin: "7\n-7 1 5 2 -4 3 0\n"
+        expected_stdout: "2\n"

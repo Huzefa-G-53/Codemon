@@ -38,18 +38,18 @@ interface ProbeConsoleProps {
 }
 
 function pipColor(verdict?: BugHuntVerdictType): string {
-  if (!verdict) return "border-[#272E42] bg-[#0C0E14]";
+  if (!verdict) return "border-[var(--border-strong)] bg-[var(--bg-canvas)]";
   if (
     verdict === "BROKEN_OUTPUT" ||
     verdict === "BROKEN_CRASH" ||
     verdict === "BROKEN_TIMEOUT"
   ) {
-    return "border-[#E04F33] bg-[#E04F33] shadow-[0_0_8px_rgba(224,79,51,0.5)]";
+    return "border-[var(--accent)] bg-[var(--accent)]";
   }
   if (verdict === "SURVIVED") {
-    return "border-[#15803D] bg-[#15803D]/80";
+    return "border-[var(--fg-primary)] bg-[var(--fg-primary)]";
   }
-  return "border-[#F59E0B] bg-[#F59E0B]";
+  return "border-[var(--border-strong)] bg-[var(--fg-muted)]";
 }
 
 function verdictBadge(verdict: BugHuntVerdictType): {
@@ -60,32 +60,32 @@ function verdictBadge(verdict: BugHuntVerdictType): {
   switch (verdict) {
     case "BROKEN_CRASH":
       return {
-        label: "BROKEN · CRASH / SANITIZER",
-        classes: "border-[#EF4444]/50 bg-[#EF4444]/15 text-[#FCA5A5]",
+        label: "Crash / Sanitizer",
+        classes: "border-[var(--danger-border)] text-[var(--danger)]",
         icon: AlertOctagon,
       };
     case "BROKEN_OUTPUT":
       return {
-        label: "BROKEN · OUTPUT MISMATCH",
-        classes: "border-[#E04F33]/60 bg-[#E04F33]/15 text-[#FDBA74]",
+        label: "Output Mismatch",
+        classes: "border-[var(--accent-border)] text-[var(--accent)]",
         icon: XCircle,
       };
     case "BROKEN_TIMEOUT":
       return {
-        label: "BROKEN · TIMEOUT",
-        classes: "border-[#F59E0B]/50 bg-[#F59E0B]/15 text-[#FDE68A]",
+        label: "Timeout",
+        classes: "border-[var(--accent-border)] text-[var(--accent)]",
         icon: Clock,
       };
     case "INVALID_INPUT":
       return {
-        label: "INVALID INPUT · NO PROBE USED",
-        classes: "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#FCD34D]",
+        label: "Invalid Input",
+        classes: "border-[var(--border-strong)] text-[var(--fg-secondary)]",
         icon: ShieldAlert,
       };
     default:
       return {
-        label: "SURVIVED · MATCHES ORACLE",
-        classes: "border-[#15803D]/50 bg-[#15803D]/15 text-[#86EFAC]",
+        label: "Passed",
+        classes: "border-[var(--border-strong)] text-[var(--fg-primary)]",
         icon: CheckCircle2,
       };
   }
@@ -117,12 +117,12 @@ export function ProbeConsole({
     !busy && !finished && probesRemaining > 0 && stdin.length > 0;
 
   return (
-    <div className="flex flex-col rounded-[4px] border border-[#272E42] bg-[#141822] text-[#F8FAFC]">
-      {/* Header + 6 Probe Pips */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#272E42] px-4 py-3">
+    <div className="flex flex-col rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--fg-primary)]">
+      {/* Header + Probe Pips */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
         <div className="flex items-center gap-2">
-          <Terminal className="h-4 w-4 text-[#E04F33]" />
-          <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[#F8FAFC]">
+          <Terminal className="h-3.5 w-3.5 text-[var(--fg-secondary)]" />
+          <span className="text-xs font-medium text-[var(--fg-secondary)]">
             Probe Console
           </span>
         </div>
@@ -141,31 +141,31 @@ export function ProbeConsole({
                       ? `Probe ${idx + 1}: ${entry.verdict.verdict}`
                       : `Probe slot ${idx + 1}: unused`
                   }
-                  className={`h-2.5 w-2.5 rounded-full border transition-all ${pipColor(
+                  className={`h-2 w-2 rounded-full border transition-colors ${pipColor(
                     entry?.verdict.verdict,
                   )}`}
                 />
               );
             })}
           </div>
-          <span className="font-mono text-[11px] uppercase tracking-wider tabular-nums text-[#94A3B8]">
-            {probesRemaining}/{probeBudget} left
+          <span className="font-mono text-[11px] tabular-nums text-[var(--fg-secondary)]">
+            {probesRemaining}/{probeBudget}
           </span>
         </div>
       </div>
 
-      {/* Stdin Input Editor + Live Format Hint */}
-      <div className="space-y-2.5 p-4">
+      {/* Stdin Input Editor */}
+      <div className="space-y-3 p-4">
         <div className="flex items-center justify-between gap-2">
           <label
             htmlFor="bughunt-probe-stdin"
-            className="font-mono text-[11px] uppercase tracking-wider text-[#94A3B8]"
+            className="text-xs font-medium text-[var(--fg-secondary)]"
           >
-            Craft Adversarial Stdin
+            Stdin
           </label>
           <span
             className={`font-mono text-[11px] ${
-              feedback.valid ? "text-[#86EFAC]" : "text-[#FCD34D]"
+              feedback.valid ? "text-[var(--fg-secondary)]" : "text-[var(--accent)]"
             }`}
           >
             {feedback.hint}
@@ -185,38 +185,35 @@ export function ProbeConsole({
           }}
           rows={3}
           spellCheck={false}
-          placeholder="Type stdin matching the input spec..."
-          className="w-full resize-y rounded-[4px] border border-[#2A2D36] bg-[#16181D] px-3 py-2 font-mono text-[13px] text-[#F8FAFC] placeholder:text-[#64748B] focus:border-[#E04F33] focus:outline-none disabled:opacity-60"
+          placeholder="Enter test stdin..."
+          className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[13px] text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-60"
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono text-[11px] text-[#94A3B8]">
+          <span className="font-mono text-[11px] text-[var(--fg-muted)]">
             {feedback.formatLabel}
           </span>
           <button
             type="button"
             disabled={!canProbe}
             onClick={onSubmitProbe}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-[4px] border-b-2 border-[#A8321B] bg-[#E04F33] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-white transition-all hover:bg-[#C94126] active:translate-y-[1px] disabled:cursor-not-allowed disabled:border-[#272E42] disabled:bg-[#1B2130] disabled:text-[#64748B]"
+            className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md bg-[var(--fg-primary)] px-4 text-xs font-medium text-[var(--bg-canvas)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
               <Play className="h-3.5 w-3.5" />
             )}
-            Probe
-            <kbd className="rounded-[2px] border border-white/25 px-1 text-[10px]">
-              ⌘↵
-            </kbd>
+            Run Probe
           </button>
         </div>
       </div>
 
       {/* Verdict Stack */}
       {history.length > 0 && (
-        <div className="space-y-3 border-t border-[#272E42] bg-[#0C0E14]/60 p-4">
-          <div className="font-mono text-[11px] uppercase tracking-wider text-[#94A3B8]">
-            Probe Verdict Stack ({history.length})
+        <div className="space-y-2.5 border-t border-[var(--border)] p-4">
+          <div className="text-xs font-medium text-[var(--fg-secondary)]">
+            Results ({history.length})
           </div>
           <div className="max-h-[340px] space-y-2.5 overflow-y-auto pr-1">
             {[...history].reverse().map((item) => {
@@ -225,18 +222,18 @@ export function ProbeConsole({
               return (
                 <div
                   key={item.id}
-                  className="rounded-[4px] border border-[#272E42] bg-[#141822] p-3 text-xs"
+                  className="rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] p-3 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
-                      className={`inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-0.5 font-mono text-[11px] font-medium ${badge.classes}`}
+                      className={`inline-flex items-center gap-1.5 rounded-md border bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-medium ${badge.classes}`}
                     >
-                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      <Icon className="h-3 w-3 shrink-0" />
                       {badge.label}
                     </span>
-                    <div className="flex items-center gap-2 font-mono text-[11px] text-[#94A3B8]">
+                    <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--fg-secondary)]">
                       {item.verdict.error_tag && (
-                        <span className="rounded-[2px] border border-[#272E42] bg-[#1B2130] px-1.5 py-0.5 text-[#CBD5E1]">
+                        <span className="rounded-md border border-[var(--border)] px-1.5 py-0.5 text-[var(--fg-primary)]">
                           {item.verdict.error_tag}
                         </span>
                       )}
@@ -246,10 +243,10 @@ export function ProbeConsole({
                     </div>
                   </div>
 
-                  {/* Input pill */}
-                  <div className="mt-2 font-mono text-[11px] text-[#94A3B8]">
+                  {/* Input */}
+                  <div className="mt-2 font-mono text-[11px] text-[var(--fg-secondary)]">
                     stdin:{" "}
-                    <span className="break-all text-[#F8FAFC]">
+                    <span className="break-all text-[var(--fg-primary)]">
                       {JSON.stringify(item.stdin.trim())}
                     </span>
                   </div>
@@ -257,48 +254,48 @@ export function ProbeConsole({
                   {/* Invalid reason */}
                   {item.verdict.verdict === "INVALID_INPUT" &&
                     item.verdict.reason && (
-                      <div className="mt-2 rounded-[3px] border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-2.5 py-1.5 font-mono text-[11px] text-[#FDE68A]">
+                      <div className="mt-2 rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--fg-secondary)]">
                         {item.verdict.reason}
                       </div>
                     )}
 
                   {/* Crash / Sanitizer summary */}
                   {item.verdict.verdict === "BROKEN_CRASH" && (
-                    <div className="mt-2 space-y-1.5 rounded-[3px] border border-[#EF4444]/40 bg-[#EF4444]/10 p-2.5">
-                      <div className="font-mono text-xs font-semibold text-[#FCA5A5]">
+                    <div className="mt-2 space-y-1.5 rounded-md border border-[var(--danger-border)] bg-[var(--bg-surface)] p-2.5">
+                      <div className="font-mono text-xs font-medium text-[var(--danger)]">
                         {item.verdict.sanitizer_summary ||
                           "Runtime crash or sanitizer violation"}
                       </div>
                       {item.verdict.stderr_excerpt && (
-                        <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-[#FECACA]/90">
+                        <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-[var(--fg-secondary)]">
                           {item.verdict.stderr_excerpt}
                         </pre>
                       )}
                     </div>
                   )}
 
-                  {/* Expected vs Actual Side by Side */}
+                  {/* Expected vs Actual */}
                   {item.verdict.verdict !== "INVALID_INPUT" && (
                     <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <div className="rounded-[3px] border border-[#272E42] bg-[#16181D] p-2">
-                        <div className="font-mono text-[10px] uppercase tracking-wider text-[#86EFAC]">
-                          Expected (Oracle)
+                      <div className="rounded-md border border-[var(--border)] bg-[var(--bg-surface)] p-2">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--fg-muted)]">
+                          Expected
                         </div>
-                        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-[#F8FAFC]">
+                        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-[var(--fg-primary)]">
                           {item.verdict.expected_stdout.trim() || "(empty)"}
                         </pre>
                       </div>
-                      <div className="rounded-[3px] border border-[#272E42] bg-[#16181D] p-2">
+                      <div className="rounded-md border border-[var(--border)] bg-[var(--bg-surface)] p-2">
                         <div
                           className={`font-mono text-[10px] uppercase tracking-wider ${
                             item.verdict.verdict === "SURVIVED"
-                              ? "text-[#86EFAC]"
-                              : "text-[#FCA5A5]"
+                              ? "text-[var(--fg-muted)]"
+                              : "text-[var(--accent)]"
                           }`}
                         >
-                          Actual (AI Code)
+                          Actual
                         </div>
-                        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-[#F8FAFC]">
+                        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-[var(--fg-primary)]">
                           {item.verdict.actual_stdout.trim() || "(empty)"}
                         </pre>
                       </div>

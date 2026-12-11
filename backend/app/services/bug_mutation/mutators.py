@@ -1,5 +1,5 @@
 # Vendored from codemon-bug-classifier / Codemon bugclf
-# Source commits: codemon-bug-classifier ee44e44, Codemon-experiments 80c905e, Codemon 12c137d
+# Source commits: codemon-bug-classifier ee44e44, Codemon-experiments 80c905e, Codemon 12c137d (expanded 6-topic mutators)
 
 """Sub-concept mutation operators for Bug Hunt challenge generation (Python & C)."""
 
@@ -56,9 +56,118 @@ SUBCONCEPT_METADATA: dict[str, dict[str, str]] = {
         "label": "Missing Edge/Empty Guard",
         "default_error_tag": "out_of_bounds",
     },
+    "integer_overflow": {
+        "bug_class": "integer_overflow",
+        "label": "Integer Overflow",
+        "default_error_tag": "integer_overflow",
+    },
+    "midpoint_rounding": {
+        "bug_class": "boundary_condition",
+        "label": "Midpoint Rounding",
+        "default_error_tag": "infinite_loop",
+    },
+    "loop_condition": {
+        "bug_class": "boundary_condition",
+        "label": "Loop Termination Condition",
+        "default_error_tag": "logic_mismatch",
+    },
+    "init_value": {
+        "bug_class": "boundary_condition",
+        "label": "Initial / Default State",
+        "default_error_tag": "logic_mismatch",
+    },
+    "out_of_bounds": {
+        "bug_class": "out_of_bounds",
+        "label": "Index / Buffer Out of Bounds",
+        "default_error_tag": "out_of_bounds",
+    },
+    "empty_container_guard": {
+        "bug_class": "empty_container_guard",
+        "label": "Empty Container Guard",
+        "default_error_tag": "out_of_bounds",
+    },
+    "use_after_free": {
+        "bug_class": "use_after_free",
+        "label": "Use-After-Free / Dangling Scope",
+        "default_error_tag": "memory_corruption",
+    },
+    "aliasing_mutation": {
+        "bug_class": "aliasing_mutation",
+        "label": "Pointer / Reference Aliasing",
+        "default_error_tag": "logic_mismatch",
+    },
+    "duplicate_handling": {
+        "bug_class": "duplicate_handling",
+        "label": "Duplicate Element Handling",
+        "default_error_tag": "logic_mismatch",
+    },
 }
 
-ALL_SUBCONCEPTS: tuple[str, ...] = tuple(SUBCONCEPT_METADATA.keys())
+ALL_SUBCONCEPTS: tuple[str, ...] = (
+    "base_case_condition",
+    "base_case_value",
+    "missing_base_case",
+    "recursive_step",
+    "missing_return",
+    "combine_operator",
+    "comparison_operator",
+    "off_by_one",
+    "missing_guard",
+)
+
+TOPIC_SUBCONCEPTS: dict[str, tuple[str, ...]] = {
+    "recursion": ALL_SUBCONCEPTS,
+    "binary-search": (
+        "integer_overflow",
+        "midpoint_rounding",
+        "loop_condition",
+        "comparison_operator",
+        "off_by_one",
+        "init_value",
+        "missing_guard",
+        "base_case_value",
+    ),
+    "arrays-memory-layout": (
+        "integer_overflow",
+        "out_of_bounds",
+        "off_by_one",
+        "loop_condition",
+        "comparison_operator",
+        "init_value",
+        "empty_container_guard",
+        "combine_operator",
+        "duplicate_handling",
+    ),
+    "stacks": (
+        "empty_container_guard",
+        "out_of_bounds",
+        "duplicate_handling",
+        "off_by_one",
+        "loop_condition",
+        "comparison_operator",
+        "init_value",
+        "combine_operator",
+    ),
+    "singly-linked-lists": (
+        "use_after_free",
+        "duplicate_handling",
+        "empty_container_guard",
+        "off_by_one",
+        "loop_condition",
+        "comparison_operator",
+        "init_value",
+    ),
+    "pointers-references": (
+        "use_after_free",
+        "aliasing_mutation",
+        "out_of_bounds",
+        "off_by_one",
+        "loop_condition",
+        "comparison_operator",
+        "empty_container_guard",
+        "init_value",
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -121,8 +230,13 @@ def _make_candidate(
     )
 
 
-def _find_function_line_ranges(lines: list[str], language: str) -> list[tuple[str, int, int]]:
-    """Return (func_name, start_idx, end_idx_excl) excluding main()."""
+def _find_function_line_ranges(
+    lines: list[str],
+    language: str,
+    *,
+    include_main: bool = False,
+) -> list[tuple[str, int, int]]:
+    """Return (func_name, start_idx, end_idx_excl)."""
     ranges: list[tuple[str, int, int]] = []
     if language == "python":
         fn_starts: list[tuple[str, int]] = []
@@ -132,11 +246,11 @@ def _find_function_line_ranges(lines: list[str], language: str) -> list[tuple[st
                 fn_starts.append((m.group(1), idx))
         for k, (name, start) in enumerate(fn_starts):
             end = fn_starts[k + 1][1] if k + 1 < len(fn_starts) else len(lines)
-            if name != "main":
+            if include_main or name != "main":
                 ranges.append((name, start, end))
         return ranges
 
-    # C functions (top-level non-main function definitions)
+    # C functions
     fn_starts = []
     for idx, line in enumerate(lines):
         if line and not line[0].isspace() and not line.startswith("#"):
@@ -145,7 +259,7 @@ def _find_function_line_ranges(lines: list[str], language: str) -> list[tuple[st
                 fn_starts.append((m.group(1), idx))
     for k, (name, start) in enumerate(fn_starts):
         end = fn_starts[k + 1][1] if k + 1 < len(fn_starts) else len(lines)
-        if name != "main":
+        if include_main or name != "main":
             ranges.append((name, start, end))
     return ranges
 
@@ -647,6 +761,465 @@ def _mutate_missing_guard(
     return out
 
 
+def _mutate_integer_overflow(
+    lines: list[str], language: str, func_name: str, start: int, end: int, ref_code: str
+) -> list[MutationCandidate]:
+    if language != "c":
+        return []
+    out: list[MutationCandidate] = []
+    patterns: list[tuple[str, str, str]] = [
+        (r"lo\s*\+\s*\(hi\s*-\s*lo\)\s*/\s*2", "(lo + hi) / 2", "lo + (hi - lo) / 2 -> (lo + hi) / 2"),
+        (r"\bmid\s*<=\s*n\s*/\s*mid\b", "mid * mid <= n", "mid <= n / mid -> mid * mid <= n"),
+        (r"\blong\s+long\s+(sum|total|best|d)\s*=", r"int \1 =", "long long -> int accumulator"),
+        (r"\(long\s+long\)cur->val\s*\*\s*\(long\s+long\)cur->next->val", "cur->val * cur->next->val", "removed 64-bit cast on product"),
+        (r"\(long\s+long\)a\[", "a[", "removed 64-bit cast on difference"),
+    ]
+    for idx in range(start + 1, end):
+        line = lines[idx]
+        for pat, repl, desc in patterns:
+            if re.search(pat, line):
+                mutated = list(lines)
+                mutated[idx] = re.sub(pat, repl, line, count=1)
+                cand = _make_candidate(
+                    "integer_overflow",
+                    ref_code,
+                    mutated,
+                    f"Introduced 32-bit integer overflow ({desc}) on line {idx + 1}",
+                )
+                if cand:
+                    out.append(cand)
+    return out
+
+
+def _mutate_midpoint_rounding(
+    lines: list[str], language: str, func_name: str, start: int, end: int, ref_code: str
+) -> list[MutationCandidate]:
+    out: list[MutationCandidate] = []
+    patterns: list[tuple[str, str, str]] = [
+        (r"\(lo\s*\+\s*hi\s*\+\s*1\)\s*//\s*2", "(lo + hi) // 2", "(lo + hi + 1) // 2 -> (lo + hi) // 2"),
+        (r"\(lo\s*\+\s*hi\)\s*//\s*2", "(lo + hi + 1) // 2", "(lo + hi) // 2 -> (lo + hi + 1) // 2"),
+        (r"lo\s*\+\s*\(hi\s*-\s*lo\s*\+\s*1\)\s*/\s*2", "lo + (hi - lo) / 2", "round-up mid -> round-down mid"),
+        (r"lo\s*\+\s*\(hi\s*-\s*lo\)\s*/\s*2", "lo + (hi - lo + 1) / 2", "round-down mid -> round-up mid"),
+    ]
+    for idx in range(start + 1, end):
+        line = lines[idx]
+        for pat, repl, desc in patterns:
+            if re.search(pat, line):
+                mutated = list(lines)
+                mutated[idx] = re.sub(pat, repl, line, count=1)
+                cand = _make_candidate(
+                    "midpoint_rounding",
+                    ref_code,
+                    mutated,
+                    f"Changed midpoint rounding ({desc}) on line {idx + 1}",
+                )
+                if cand:
+                    out.append(cand)
+    return out
+
+
+def _mutate_loop_condition(
+    lines: list[str], language: str, func_name: str, start: int, end: int, ref_code: str
+) -> list[MutationCandidate]:
+    out: list[MutationCandidate] = []
+    replacements: list[tuple[str, str]] = [
+        ("lo <= hi", "lo < hi"),
+        ("lo < hi", "lo <= hi"),
+        ("l < r", "l <= r"),
+        ("l <= r", "l < r"),
+        ("i + 1 < n", "i < n"),
+        ("i > 0", "i >= 0"),
+        ("cur != NULL && cur->next != NULL", "cur != NULL"),
+        ("cur is not None and cur.next is not None", "cur is not None"),
+        ("fast != NULL && fast->next != NULL", "fast->next != NULL"),
+        ("fast is not None and fast.next is not None", "fast.next is not None"),
+        ("while top > 1", "while top > 0"),
+        ("top > 1 &&", "top >= 1 &&"),
+        ("range(1, len(arr))", "range(0, len(arr))"),
+        ("range(len(arr) - 1)", "range(len(arr))"),
+        ("i < n; i++", "i + 1 < n; i++"),
+        ("i = 0; i < n; i++", "i = 1; i < n - 1; i++"),
+        ("i = 0; i < n; i++", "i = 1; i < n; i++"),
+        ("for x in arr:", "for x in arr[1:]:"),
+    ]
+    for idx in range(start + 1, end):
+        line = lines[idx]
+        s = line.strip()
+        if not (s.startswith("while ") or s.startswith("while(") or s.startswith("for ") or s.startswith("for(")):
+            continue
+        if "scanf" in line or "tokens[" in line:
+            continue
+        for old, new in replacements:
+            if old in line:
+                mutated = list(lines)
+                mutated[idx] = line.replace(old, new, 1)
+                cand = _make_candidate(
+                    "loop_condition",
+                    ref_code,
+                    mutated,
+                    f"Changed loop condition '{old}' to '{new}' on line {idx + 1}",
+                )
+                if cand:
+                    out.append(cand)
+    return out
+
+
+def _mutate_init_value(
+    lines: list[str], language: str, func_name: str, start: int, end: int, ref_code: str
+) -> list[MutationCandidate]:
+    out: list[MutationCandidate] = []
+    patterns: list[tuple[str, str, str]] = [
+        (r"\bans\s*=\s*-1\b", "ans = 0", "ans = -1 -> ans = 0"),
+        (r"\bans\s*=\s*len\(arr\)", "ans = len(arr) - 1", "ans = len(arr) -> len(arr) - 1"),
+        (r"\bint\s+ans\s*=\s*n;", "int ans = n - 1;", "ans = n -> n - 1"),
+        (r"\bhi\s*=\s*len\(arr\)\s*-\s*1", "hi = len(arr)", "hi = n - 1 -> n"),
+        (r"\bhi\s*=\s*len\(arr\)$", "hi = len(arr) - 1", "hi = n -> n - 1"),
+        (r"\bint\s+hi\s*=\s*n;", "int hi = n - 1;", "hi = n -> n - 1"),
+        (r"\bint\s+hi\s*=\s*n\s*-\s*1;", "int hi = n;", "hi = n - 1 -> n"),
+        (r"\bfirst\s*=\s*-1", "first = 0", "first = -1 -> 0"),
+        (r"\bsecond\s*=\s*-1", "second = 0", "second = -1 -> 0"),
+        (r"\bopen_cnt\s*=\s*0;", "open_cnt = 1;", "open_cnt = 0 -> 1"),
+        (r"\brun[s]?\s*=\s*0", "runs = 1", "runs = 0 -> 1"),
+        (r"\bbest\s*=\s*0\b", "best = -1", "best = 0 -> -1"),
+        (r"\bwrite\s*=\s*1\b", "write = 0", "write = 1 -> 0"),
+        (r"\*write\s*=\s*arr\s*\+\s*1;", "*write = arr;", "write = arr + 1 -> arr"),
+        (r"\blo,\s*hi\s*=\s*0,\s*len\(arr\)\s*-\s*1", "lo, hi = 1, len(arr) - 1", "lo = 0 -> 1"),
+        (r"\blo,\s*hi\s*=\s*0,\s*len\(arr\)$", "lo, hi = 0, len(arr) - 1", "hi = len(arr) -> len(arr) - 1"),
+        (r"\blo,\s*hi\s*=\s*1,\s*n$", "lo, hi = 0, n", "lo = 1 -> 0"),
+    ]
+    for idx in range(start + 1, end):
+        line = lines[idx]
+        for pat, repl, desc in patterns:
+            if re.search(pat, line):
+                mutated = list(lines)
+                mutated[idx] = re.sub(pat, repl, line, count=1)
+                cand = _make_candidate(
+                    "init_value",
+                    ref_code,
+                    mutated,
+                    f"Changed initial bound/value ({desc}) on line {idx + 1}",
+                )
+                if cand:
+                    out.append(cand)
+    return out
+
+
+def _mutate_out_of_bounds(
+    lines: list[str], language: str, func_name: str, start: int, end: int, ref_code: str
+) -> list[MutationCandidate]:
+    out: list[MutationCandidate] = []
+    patterns: list[tuple[str, str, str]] = [
+        (r"i\s*\+\s*1\s*<\s*n\s*&&\s*", "", "removed i + 1 < n bounds check"),
+        (r"i\s*\+\s*1\s*<\s*n\s+and\s+", "", "removed i + 1 < n bounds check"),
+        (r"\(size_t\)\(n\s*\+\s*1\)", "(size_t)n", "allocated n instead of n + 1"),
+        (r"top\s*>\s*1\s*&&\s*", "", "removed top > 1 stack sentinel guard"),
+        (r"top\s*>\s*0\s*&&\s*", "", "removed top > 0 stack empty guard"),
+        (r"\barr\s*\+\s*n\s*-\s*1\b", "arr + n", "right pointer initialized to arr + n"),
+        (r"len\(arr\)\s*-\s*1", "len(arr)", "upper index len(arr) - 1 -> len(arr)"),
+        (r"range\(1,\s*len\(arr\)\)", "range(0, len(arr))", "loop range starts at 0 instead of 1"),
+    ]
+    for idx in range(start + 1, end):
+        line = lines[idx]
+        for pat, repl, desc in patterns:
+            if re.search(pat, line):
+                mutated = list(lines)
+                mutated[idx] = re.sub(pat, repl, line, count=1)
+                cand = _make_candidate(
+                    "out_of_bounds",
+                    ref_code,
+                    mutated,
+                    f"Introduced out-of-bounds access ({desc}) on line {idx + 1}",
+                )
+                if cand:
+                    out.append(cand)
+    return out
+
+
+def _mutate_empty_container_guard(
+    lines: list[str], language: str, func_name: str, start: int, end: int, ref_code: str
+) -> list[MutationCandidate]:
+    out: list[MutationCandidate] = []
+    # Inline short-circuit empty checks
+    inline_patterns: list[tuple[str, str, str]] = [
+        (r"not stack or ", "", "removed 'not stack' guard"),
+        (r"stack and ", "", "removed 'stack and' guard"),
+        (r"not arr or ", "", "removed 'not arr' guard"),
+        (r"n <= 0 \|\| ", "", "removed 'n <= 0' guard"),
+        (r"top > 0 && ", "", "removed 'top > 0' guard"),
+        (r'return ""\.join\(stack\) if stack else "EMPTY"', 'return "".join(stack)', "removed empty result check"),
+        (r'print\(" "\.join\(out\) if out else "EMPTY"\)', 'print(" ".join(out))', "removed empty result check"),
+        (r'stack\[-1\] if stack else -1', "stack[-1]", "removed empty stack fallback"),
+    ]
+    for idx in range(start + 1, end):
+        line = lines[idx]
+        for pat, repl, desc in inline_patterns:
+            if re.search(pat, line):
+                mutated = list(lines)
+                mutated[idx] = re.sub(pat, repl, line, count=1)
+                cand = _make_candidate(
+                    "empty_container_guard",
+                    ref_code,
+                    mutated,
+                    f"Removed empty-container guard ({desc}) on line {idx + 1}",
+                )
+                if cand:
+                    out.append(cand)
+        # Unwrap `if stack:` / `if (top > 0) {` guarding pop/decrement
+        if language == "python" and re.match(r"^(\s*)if stack:\s*$", line) and idx + 1 < end:
+            ind = re.match(r"^(\s*)", line).group(1)  # type: ignore[union-attr]
+            mutated = list(lines[:idx]) + [f"{ind}{lines[idx + 1].lstrip()}"] + list(lines[idx + 2 :])
+            cand = _make_candidate(
+                "empty_container_guard",
+                ref_code,
+                mutated,
+                f"Removed empty-stack guard 'if stack:' before '{lines[idx + 1].strip()}' on line {idx + 1}",
+            )
+            if cand:
+                out.append(cand)
+        if language == "c" and re.match(r"^(\s*)if \(top > 0\) \{\s*$", line) and idx + 2 < end and lines[idx + 2].strip() == "}":
+            ind = re.match(r"^(\s*)", line).group(1)  # type: ignore[union-attr]
+            mutated = list(lines[:idx]) + [f"{ind}{lines[idx + 1].lstrip()}"] + list(lines[idx + 3 :])
+            cand = _make_candidate(
+                "empty_container_guard",
+                ref_code,
+                mutated,
+                f"Removed empty-stack guard 'if (top > 0)' on line {idx + 1}",
+            )
+            if cand:
+                out.append(cand)
+        # Standalone guard blocks (`if top == 0:`, `if n <= 0:`, `if not arr:`, etc.)
+        if re.search(r"\b(?:top\s*==\s*0|open_cnt\s*==\s*0|not\s+(?:stack|arr)|n\s*<=\s*0|n\s*<=\s*1|dummy\.next\s*==\s*NULL)\b", line):
+            block = _line_contains_return_block(lines, idx, end, language)
+            if block is not None and (block[1] - block[0]) <= 4:
+                mutated = list(lines[: block[0]]) + list(lines[block[1] :])
+                cand = _make_candidate(
+                    "empty_container_guard",
+                    ref_code,
+                    mutated,
+                    f"Removed empty/boundary guard '{line.strip()}' near line {idx + 1}",
+                )
+                if cand:
+                    out.append(cand)
+        if language == "c" and 'printf("EMPTY\\n");' in line and idx > 0 and "top == 0" in lines[idx - 1]:
+            mutated = list(lines)
+            mutated[idx] = '        printf("\\n");'
+            cand = _make_candidate(
+                "empty_container_guard",
+                ref_code,
+                mutated,
+                f"Omitted 'EMPTY' output on empty stack on line {idx + 1}",
+            )
+            if cand:
+                out.append(cand)
+    return out
+
+
+def _mutate_use_after_free(
+    lines: list[str], language: str, func_name: str, start: int, end: int, ref_code: str
+) -> list[MutationCandidate]:
+    if language != "c":
+        return []
+    out: list[MutationCandidate] = []
+    block_text = "\n".join(lines[start:end])
+
+    # Pattern 1: C linked-list loop advancing cur = cur->next after free(cur)
+    if "free(cur);" in block_text and "Node *nxt = cur->next;" in block_text:
+        for idx in range(start, end - 1):
+            if "for (Node *cur = " in lines[idx] and "Node *nxt = cur->next;" in lines[idx + 1]:
+                # Find the closing brace of ONLY this for-loop
+                depth = 0
+                loop_end = idx
+                for j in range(idx, end):
+                    depth += lines[j].count("{") - lines[j].count("}")
+                    if depth == 0 and j > idx:
+                        loop_end = j
+                        break
+                new_lines: list[str] = []
+                for j, ln in enumerate(lines):
+                    if j == idx:
+                        new_lines.append(ln.replace("; )", "; cur = cur->next)"))
+                    elif j == idx + 1 and "Node *nxt = cur->next;" in ln:
+                        continue
+                    elif idx < j <= loop_end and ln.strip() == "cur = nxt;":
+                        continue
+                    elif idx < j <= loop_end and "prev->next = nxt;" in ln:
+                        new_lines.append(ln.replace("prev->next = nxt;", "prev->next = cur->next;"))
+                    else:
+                        new_lines.append(ln)
+                cand = _make_candidate(
+                    "use_after_free",
+                    ref_code,
+                    new_lines,
+                    f"Moved cur = cur->next into for-loop increment after free(cur) near line {idx + 1}",
+                )
+                if cand:
+                    out.append(cand)
+                break
+
+    # Pattern 2: Dangling stack scope (`int mag = ...; int *ptr = &mag;` -> block-scoped mag)
+    for idx in range(start, end - 2):
+        if "int mag = x < 0 ? -x : x;" in lines[idx] and "int *ptr = &mag;" in lines[idx + 1]:
+            mutated = list(lines)
+            mutated[idx] = "    int *ptr = &x;"
+            mutated[idx + 1] = "    if (x < 0) { int mag = -x; ptr = &mag; }"
+            cand = _make_candidate(
+                "use_after_free",
+                ref_code,
+                mutated,
+                f"Scoped 'mag' inside if-block while keeping 'ptr = &mag' dangling on lines {idx + 1}-{idx + 2}",
+            )
+            if cand:
+                out.append(cand)
+    return out
+
+
+def _mutate_aliasing_mutation(
+    lines: list[str], language: str, func_name: str, start: int, end: int, ref_code: str
+) -> list[MutationCandidate]:
+    out: list[MutationCandidate] = []
+    if language == "c":
+        for idx in range(start, end - 3):
+            if "if (a == b)" in lines[idx] and "*a = *b;" in "\n".join(lines[idx : idx + 8]):
+                # Find closing brace of the enclosing function
+                end_fn = end - 1
+                while end_fn > idx and lines[end_fn].strip() != "}":
+                    end_fn -= 1
+                if end_fn > idx:
+                    mutated = list(lines[:idx]) + [
+                        "    *a ^= *b;",
+                        "    *b ^= *a;",
+                        "    *a ^= *b;",
+                    ] + list(lines[end_fn:])
+                    cand = _make_candidate(
+                        "aliasing_mutation",
+                        ref_code,
+                        mutated,
+                        f"Replaced temp swap with unguarded XOR swap near line {idx + 1} (breaks when a == b)",
+                    )
+                    if cand:
+                        out.append(cand)
+            if "if (a == b)" in lines[idx]:
+                block = _line_contains_return_block(lines, idx, end, language)
+                if block is not None:
+                    mutated = list(lines[: block[0]]) + list(lines[block[1] :])
+                    cand = _make_candidate(
+                        "aliasing_mutation",
+                        ref_code,
+                        mutated,
+                        f"Removed aliasing guard 'if (a == b)' on line {idx + 1}",
+                    )
+                    if cand:
+                        out.append(cand)
+    else:
+        # Python aliasing / in-place swap bug: e.g. `arr[l], arr[r] = ...` -> sequential overwrite
+        for idx in range(start, end):
+            m = re.match(r"^(\s*)arr\[(\w+)\],\s*arr\[(\w+)\]\s*=\s*arr\[\3\],\s*arr\[\2\]\s*$", lines[idx])
+            if m:
+                ind, a, b = m.group(1), m.group(2), m.group(3)
+                mutated = list(lines[:idx]) + [f"{ind}arr[{a}] = arr[{b}]", f"{ind}arr[{b}] = arr[{a}]"] + list(lines[idx + 1 :])
+                cand = _make_candidate(
+                    "aliasing_mutation",
+                    ref_code,
+                    mutated,
+                    f"Replaced simultaneous swap with sequential overwrite on line {idx + 1}",
+                )
+                if cand:
+                    out.append(cand)
+    return out
+
+
+def _mutate_duplicate_handling(
+    lines: list[str], language: str, func_name: str, start: int, end: int, ref_code: str
+) -> list[MutationCandidate]:
+    out: list[MutationCandidate] = []
+    # 1. Linked-list deduplication: unwrap `else: cur = cur->next;` so `cur` always advances
+    for idx in range(start + 1, end - 2):
+        if language == "c" and "} else {" in lines[idx] and "cur = cur->next;" in lines[idx + 1] and "}" in lines[idx + 2]:
+            mutated = list(lines[:idx]) + ["        }", "        cur = cur->next;"] + list(lines[idx + 3 :])
+            cand = _make_candidate(
+                "duplicate_handling",
+                ref_code,
+                mutated,
+                f"Unconditionally advanced 'cur = cur->next' after deleting duplicate on line {idx + 1}",
+            )
+            if cand:
+                out.append(cand)
+        if language == "python" and lines[idx].strip() == "else:" and "cur = cur.next" in lines[idx + 1]:
+            indent = lines[idx][: len(lines[idx]) - len(lines[idx].lstrip())]
+            mutated = list(lines[:idx]) + [f"{indent}cur = cur.next"] + list(lines[idx + 2 :])
+            cand = _make_candidate(
+                "duplicate_handling",
+                ref_code,
+                mutated,
+                f"Unconditionally advanced 'cur = cur.next' after deleting duplicate on line {idx + 1}",
+            )
+            if cand:
+                out.append(cand)
+
+    # 2. Sorted / second-largest duplicate handling (`v < first` -> `v <= first`, `!=` -> `<`, etc.)
+    for idx in range(start + 1, end):
+        line = lines[idx]
+        if "v < first" in line:
+            mutated = list(lines)
+            mutated[idx] = line.replace("v < first", "v <= first", 1)
+            cand = _make_candidate(
+                "duplicate_handling",
+                ref_code,
+                mutated,
+                f"Allowed duplicate of largest element ('v <= first') on line {idx + 1}",
+            )
+            if cand:
+                out.append(cand)
+        if "*read != *(write - 1)" in line:
+            mutated = list(lines)
+            mutated[idx] = line.replace("*read != *(write - 1)", "*read != *write", 1)
+            cand = _make_candidate(
+                "duplicate_handling",
+                ref_code,
+                mutated,
+                f"Compared against *write instead of *(write - 1) on line {idx + 1}",
+            )
+            if cand:
+                out.append(cand)
+        if "arr[read] != arr[write - 1]" in line:
+            mutated = list(lines)
+            mutated[idx] = line.replace("arr[read] != arr[write - 1]", "arr[read] != arr[write]", 1)
+            cand = _make_candidate(
+                "duplicate_handling",
+                ref_code,
+                mutated,
+                f"Compared against arr[write] instead of arr[write - 1] on line {idx + 1}",
+            )
+            if cand:
+                out.append(cand)
+        if "arr[mid] < x" in line or "arr[mid] <= x" in line:
+            old, new = ("arr[mid] < x", "arr[mid] <= x") if "arr[mid] < x" in line else ("arr[mid] <= x", "arr[mid] < x")
+            mutated = list(lines)
+            mutated[idx] = line.replace(old, new, 1)
+            cand = _make_candidate(
+                "duplicate_handling",
+                ref_code,
+                mutated,
+                f"Changed duplicate boundary comparison '{old}' to '{new}' on line {idx + 1}",
+            )
+            if cand:
+                out.append(cand)
+        if ">= val" in line or "< val" in line or ">= a[i]" in line or "< a[i]" in line:
+            for old, new in ((">= val", "> val"), ("< val", "<= val"), (">= a[i]", "> a[i]"), ("< a[i]", "<= a[i]")):
+                if old in line:
+                    mutated = list(lines)
+                    mutated[idx] = line.replace(old, new, 1)
+                    cand = _make_candidate(
+                        "duplicate_handling",
+                        ref_code,
+                        mutated,
+                        f"Changed duplicate monotonic comparison '{old}' to '{new}' on line {idx + 1}",
+                    )
+                    if cand:
+                        out.append(cand)
+    return out
+
+
 _OPERATORS: dict[str, Callable[[list[str], str, str, int, int, str], list[MutationCandidate]]] = {
     "base_case_condition": _mutate_base_case_condition,
     "base_case_value": _mutate_base_case_value,
@@ -657,6 +1230,15 @@ _OPERATORS: dict[str, Callable[[list[str], str, str, int, int, str], list[Mutati
     "comparison_operator": _mutate_comparison_operator,
     "off_by_one": _mutate_off_by_one,
     "missing_guard": _mutate_missing_guard,
+    "integer_overflow": _mutate_integer_overflow,
+    "midpoint_rounding": _mutate_midpoint_rounding,
+    "loop_condition": _mutate_loop_condition,
+    "init_value": _mutate_init_value,
+    "out_of_bounds": _mutate_out_of_bounds,
+    "empty_container_guard": _mutate_empty_container_guard,
+    "use_after_free": _mutate_use_after_free,
+    "aliasing_mutation": _mutate_aliasing_mutation,
+    "duplicate_handling": _mutate_duplicate_handling,
 }
 
 
@@ -664,10 +1246,12 @@ def generate_mutations(
     reference_code: str,
     language: str,
     subconcepts: tuple[str, ...] = ALL_SUBCONCEPTS,
+    *,
+    include_main: bool = False,
 ) -> list[MutationCandidate]:
     """Generate deduplicated single-site mutations across all applicable sub-concepts."""
     lines = reference_code.splitlines()
-    func_ranges = _find_function_line_ranges(lines, language)
+    func_ranges = _find_function_line_ranges(lines, language, include_main=include_main)
     if not func_ranges:
         return []
 
@@ -677,7 +1261,6 @@ def generate_mutations(
     for subconcept in subconcepts:
         op_fn = _OPERATORS[subconcept]
         if subconcept == "off_by_one":
-            # off_by_one scans the whole file once
             raw = op_fn(lines, language, func_ranges[0][0], 0, len(lines), reference_code)
             for cand in raw:
                 key = (cand.subconcept, cand.ai_code)

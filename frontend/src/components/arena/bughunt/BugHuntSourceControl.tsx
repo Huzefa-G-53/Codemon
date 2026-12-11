@@ -19,44 +19,39 @@ export function BugHuntSourceControl({
   const effectiveValue: BugHuntSourcePref = liveEnabled ? value : "pool";
 
   return (
-    <div className="flex flex-col items-start gap-1 sm:items-end">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
-          Code source
-        </span>
-        <SlidingTabs<BugHuntSourcePref>
-          layoutId={layoutId}
-          ariaLabel="Code source"
-          value={effectiveValue}
-          onChange={onChange}
-          options={[
-            {
-              value: "live",
-              label: "Live AI ⚡",
-              disabled: !liveEnabled,
-              tooltip: liveEnabled
-                ? "Always generate a brand-new challenge live via LLM + sandbox"
-                : "Live generation is turned off",
-            },
-            {
-              value: "pool",
-              label: "Pre-generated 📦",
-              tooltip: "Serve instantly from the verified challenge pool",
-            },
-            {
-              value: "auto",
-              label: "Auto",
-              disabled: !liveEnabled,
-              tooltip: liveEnabled
-                ? "Prefetch live challenges with automatic pool fallback"
-                : "Live generation is turned off",
-            },
-          ]}
-        />
-      </div>
-      <p className="font-mono text-[10px] text-[#64748B]">
-        Live = new code every time, slower; Pre-generated = instant, verified pool.
-      </p>
+    <div className="flex items-center gap-2.5">
+      <span className="text-xs font-medium text-[var(--fg-secondary)]">
+        Source
+      </span>
+      <SlidingTabs<BugHuntSourcePref>
+        layoutId={layoutId}
+        ariaLabel="Code source"
+        value={effectiveValue}
+        onChange={onChange}
+        options={[
+          {
+            value: "live",
+            label: "Live",
+            disabled: !liveEnabled,
+            tooltip: liveEnabled
+              ? "Generate a new challenge live via LLM and sandbox"
+              : "Live generation is turned off",
+          },
+          {
+            value: "pool",
+            label: "Pool",
+            tooltip: "Serve instantly from the verified challenge pool",
+          },
+          {
+            value: "auto",
+            label: "Auto",
+            disabled: !liveEnabled,
+            tooltip: liveEnabled
+              ? "Prefer live generation with automatic pool fallback"
+              : "Live generation is turned off",
+          },
+        ]}
+      />
     </div>
   );
 }
