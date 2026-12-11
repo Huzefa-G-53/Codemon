@@ -29,12 +29,12 @@ const SOURCE_OPTIONS: Array<{ id: MemoryImportSource; label: string }> = [
   { id: "other", label: "Other" },
 ];
 
-const CATEGORY_LABELS: Record<string, string> = {
-  learning_style: "Learning Style",
-  strengths: "Strengths",
-  focus_areas: "Focus Areas",
-  coding_habits: "Coding Habits",
-};
+const CATEGORY_OPTIONS: Array<{ id: MemoryImportItemInput["category"]; label: string }> = [
+  { id: "learning_style", label: "Learning Style" },
+  { id: "strengths", label: "Strengths" },
+  { id: "focus_areas", label: "Focus Areas" },
+  { id: "coding_habits", label: "Coding Habits" },
+];
 
 interface EditablePreviewRow extends MemoryImportItemInput {
   selected: boolean;
@@ -340,6 +340,33 @@ export function MemoryImporterModal({
 
           {step === 3 && previewMeta && (
             <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 border px-2.5 py-1 font-mono text-xs ${
+                    previewMeta.distillation_mode === "llm"
+                      ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                      : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--fg-secondary)]"
+                  }`}
+                >
+                  {previewMeta.distillation_mode === "llm"
+                    ? "Distilled by AI"
+                    : "Structured Offline Parser (AI unavailable)"}
+                </span>
+
+                {previewMeta.distillation_mode !== "llm" && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    loading={analyzing}
+                    disabled={analyzing}
+                    onClick={() => void handleAnalyze()}
+                  >
+                    Retry AI Distillation
+                  </Button>
+                )}
+              </div>
+
               <div className="border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3 text-sm leading-relaxed text-[var(--fg-secondary)]">
                 <span className="font-mono uppercase tracking-[0.08em] text-[var(--fg-primary)]">
                   Summary:{" "}
@@ -378,12 +405,28 @@ export function MemoryImporterModal({
                         className="mt-1.5 h-4 w-4 cursor-pointer accent-[var(--accent)]"
                       />
                       <div className="min-w-0 flex-1 space-y-1.5">
-                        <span className="inline-block border border-[var(--border)] px-2 py-0.5 font-mono text-xs uppercase tracking-[0.08em] text-[var(--fg-secondary)]">
-                          {CATEGORY_LABELS[row.category] ?? row.category}
-                        </span>
+                        <select
+                          aria-label={`Category for memory item ${idx + 1}`}
+                          value={row.category}
+                          onChange={(e) => {
+                            const nextCat = e.target.value as MemoryImportItemInput["category"];
+                            setRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx ? { ...r, category: nextCat } : r,
+                              ),
+                            );
+                          }}
+                          className="cursor-pointer border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-xs uppercase tracking-[0.08em] text-[var(--fg-secondary)] focus:border-[var(--accent)] focus:outline-none"
+                        >
+                          {CATEGORY_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
                         <input
                           type="text"
-                          maxLength={160}
+                          maxLength={180}
                           value={row.content}
                           onChange={(e) =>
                             setRows((prev) =>

@@ -1279,28 +1279,62 @@ class MentorLLMClient:
         *,
         max_tokens: int = 180,
         timeout: float = 4.0,
+        temperature: float = 0.0,
+        response_format: dict[str, object] | None = None,
         model: str | None = None,
     ) -> str | None:
-        """Run a lightweight low-temperature JSON completion with strict timeout."""
+        """Run a lightweight JSON completion with timeout, response_format fallback, and logging."""
         if self._settings.MENTOR_MODE != "live" or not self.is_configured():
             return None
         client = self._get_or_create_client()
         base_model, _ = self._resolve_models("coach")
         target_model = (model or "").strip() or base_model
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_message},
+        ]
         try:
-            response = await client.chat.completions.create(
-                model=target_model,
-                max_tokens=max_tokens,
-                temperature=0.0,
-                stream=False,
-                timeout=timeout,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_message},
-                ],  # type: ignore[arg-type]
+            kwargs: dict[str, object] = {
+                "model": target_model,
+                "max_tokens": max_tokens,
+                "temperature": temperature,
+                "stream": False,
+                "timeout": timeout,
+                "messages": messages,
+            }
+            if response_format is not None:
+                kwargs["response_format"] = response_format
+            try:
+                response = await client.chat.completions.create(**kwargs)  # type: ignore[arg-type]
+            except Exception as rf_exc:
+                if response_format is None:
+                    raise
+                logger.warning(
+                    "OmniRoute complete_json rejected response_format (%r); retrying without response_format",
+                    rf_exc,
+                )
+                kwargs.pop("response_format", None)
+                response = await client.chat.completions.create(**kwargs)  # type: ignore[arg-type]
+
+            content = response.choices[0].message.content or None
+            self.last_call_metadata = {
+                "resolved_upstream_model": str(
+                    getattr(response, "model", None) or target_model
+                ),
+                "finish_reason": getattr(response.choices[0], "finish_reason", None),
+            }
+            return content
+        except Exception as exc:
+            logger.warning(
+                "OmniRoute complete_json failed (model=%s, timeout=%s): %r",
+                target_model,
+                timeout,
+                exc,
             )
-            return response.choices[0].message.content or None
-        except Exception:
+            self.last_call_metadata = {
+                "resolved_upstream_model": target_model,
+                "error": repr(exc),
+            }
             return None
 
     async def close(self) -> None:

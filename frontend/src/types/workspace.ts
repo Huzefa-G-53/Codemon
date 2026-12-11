@@ -205,6 +205,8 @@ export interface MemoryImportPreviewResponse {
     preferred_explanation_style?: string | null;
     watch_out_topics?: string[];
   };
+  distillation_mode?: "llm" | "fallback";
+  warning?: string | null;
 }
 
 export interface MemoryImportCommitResponse {

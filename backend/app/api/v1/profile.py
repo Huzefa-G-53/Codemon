@@ -129,6 +129,8 @@ class MemoryImportPreviewResponse(BaseModel):
     summary_blurb: str
     duplicate_skipped_count: int = 0
     mentor_preferences: dict[str, Any] = Field(default_factory=dict)
+    distillation_mode: Literal["llm", "fallback"] = "fallback"
+    warning: str | None = None
 
 
 class MemoryImportCommitResponse(BaseModel):
@@ -752,6 +754,8 @@ async def import_profile_memory(
             summary_blurb=result["summary_blurb"],
             duplicate_skipped_count=int(result["duplicate_skipped_count"]),
             mentor_preferences=dict(result["mentor_preferences"]),
+            distillation_mode=result.get("distillation_mode", "fallback"),
+            warning=result.get("warning"),
         )
 
     await db.commit()
