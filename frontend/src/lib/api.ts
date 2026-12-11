@@ -11,9 +11,13 @@ import type {
   BugHuntAbandonResponse,
   BugHuntAccuseResponse,
   BugHuntAttempt,
+  BugHuntBootstrap,
   BugHuntChallengeSummary,
   BugHuntHintResponse,
+  BugHuntLiveStage,
+  BugHuntLiveStageEntry,
   BugHuntProbeVerdict,
+  BugHuntSourcePref,
 } from "@/types/bugHunt";
 import type {
   SkillTreeResponse,
@@ -2437,6 +2441,42 @@ export async function fetchBugHuntChallenges(
   return (await response.json()) as BugHuntChallengeSummary[];
 }
 
+export async function fetchBugHuntBootstrap(
+  conceptSlug?: string,
+): Promise<BugHuntBootstrap> {
+  const qs = conceptSlug
+    ? `?concept_slug=${encodeURIComponent(conceptSlug)}`
+    : "";
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/bug-hunt/bootstrap${qs}`,
+    { method: "GET", cache: "no-store" },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as BugHuntBootstrap;
+}
+
+export async function saveBugHuntSourcePreference(
+  pref: BugHuntSourcePref,
+): Promise<BugHuntSourcePref> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/bug-hunt/preferences`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bug_hunt_source_pref: pref }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  const data = (await response.json()) as {
+    bug_hunt_source_pref: BugHuntSourcePref;
+  };
+  return data.bug_hunt_source_pref;
+}
+
 export async function startBugHuntAttempt(
   challengeId: string,
 ): Promise<BugHuntAttempt> {
@@ -2451,21 +2491,118 @@ export async function startBugHuntAttempt(
   return (await response.json()) as BugHuntAttempt;
 }
 
+export interface RegenerateBugHuntOptions {
+  source?: BugHuntSourcePref;
+  onStage?: (
+    stage: BugHuntLiveStage,
+    stages: BugHuntLiveStageEntry[],
+    elapsedMs: number,
+  ) => void;
+}
+
 export async function regenerateBugHuntAttempt(
   conceptSlug: string,
+  options?: RegenerateBugHuntOptions,
 ): Promise<BugHuntAttempt> {
+  const body: { concept_slug: string; source?: BugHuntSourcePref } = {
+    concept_slug: conceptSlug,
+  };
+  if (options?.source) {
+    body.source = options.source;
+  }
   const response = await apiFetch(
     `${API_BASE_URL}/api/v1/bug-hunt/attempts/regenerate`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ concept_slug: conceptSlug }),
+      body: JSON.stringify(body),
     },
   );
   if (!response.ok) {
     throw new Error(await parseErrorDetail(response));
   }
-  return (await response.json()) as BugHuntAttempt;
+
+  const payload = (await response.json()) as
+    | BugHuntAttempt
+    | { status: "generating"; job_id: string; concept_slug: string };
+
+  if (!("job_id" in payload)) {
+    return payload;
+  }
+
+  const jobId = payload.job_id;
+  const sseResp = await apiFetch(
+    `${API_BASE_URL}/api/v1/bug-hunt/live/jobs/${encodeURIComponent(jobId)}`,
+    {
+      method: "GET",
+      headers: { Accept: "text/event-stream" },
+      cache: "no-store",
+    },
+  );
+  if (!sseResp.ok) {
+    throw new Error(await parseErrorDetail(sseResp));
+  }
+
+  if (sseResp.body) {
+    const reader = sseResp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split("\n\n");
+      buffer = blocks.pop() ?? "";
+      for (const block of blocks) {
+        let eventName = "message";
+        const dataLines: string[] = [];
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event:")) {
+            eventName = line.slice(6).trim();
+          } else if (line.startsWith("data:")) {
+            dataLines.push(line.slice(5).trim());
+          }
+        }
+        if (dataLines.length === 0) continue;
+        const parsed = JSON.parse(dataLines.join("\n")) as {
+          stage?: BugHuntLiveStage;
+          stages?: BugHuntLiveStageEntry[];
+          elapsed_ms?: number;
+          attempt?: BugHuntAttempt;
+          detail?: string;
+        };
+        if (eventName === "stage" && parsed.stage && options?.onStage) {
+          options.onStage(
+            parsed.stage,
+            parsed.stages ?? [],
+            parsed.elapsed_ms ?? 0,
+          );
+        } else if (eventName === "complete" && parsed.attempt) {
+          return parsed.attempt;
+        } else if (eventName === "error") {
+          throw new Error(parsed.detail || "Live challenge generation failed");
+        }
+      }
+    }
+  }
+
+  // Fallback JSON snapshot poll if stream ended without a complete event
+  const pollResp = await apiFetch(
+    `${API_BASE_URL}/api/v1/bug-hunt/live/jobs/${encodeURIComponent(jobId)}?stream=false`,
+    {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    },
+  );
+  if (!pollResp.ok) {
+    throw new Error(await parseErrorDetail(pollResp));
+  }
+  const snap = (await pollResp.json()) as { attempt?: BugHuntAttempt };
+  if (!snap.attempt) {
+    throw new Error("Live challenge generation did not return an attempt");
+  }
+  return snap.attempt;
 }
 
 export async function probeBugHuntAttempt(

@@ -1,0 +1,3613 @@
+topic: binary-search
+generated: true
+generator: llm-variants+mutation-v2
+count: 35
+bug_hunt_challenges:
+- challenge_id: bs-bs-bounded-range-c-helper-function-comparison-operator-01
+  title: Bounded Range Search (Comparison Operator)
+  language: c
+  task_markdown: 'Given two integers `target` and `limit` (`0 <= target, limit <=
+    2000000000`), use binary search over `[0, limit]` to print `target` if `0 <= target
+    <= limit`, else `-1`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `target` and `limit` (`0 <= target, limit <= 2000000000`)
+
+
+    ## Output Format
+
+    Print `target` or `-1`.'
+  ai_code: "#include <stdio.h>\n\nint search_range(int target, int limit) {\n    int\
+    \ lo = 0;\n    int hi = limit;\n    while (lo <= hi) {\n        int mid = lo +\
+    \ (hi - lo) / 2;\n        if (mid == target) {\n            return mid;\n    \
+    \    }\n        if (mid > target) {\n            lo = mid + 1;\n        } else\
+    \ {\n            hi = mid - 1;\n        }\n    }\n    return -1;\n}\n\nint main(void)\
+    \ {\n    int target = 0, limit = 0;\n    if (scanf(\"%d %d\", &target, &limit)\
+    \ != 2) return 0;\n    printf(\"%d\\n\", search_range(target, limit));\n    return\
+    \ 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint search_range(int target, int limit)\
+    \ {\n    int lo = 0;\n    int hi = limit;\n    while (lo <= hi) {\n        int\
+    \ mid = lo + (hi - lo) / 2;\n        if (mid == target) {\n            return\
+    \ mid;\n        }\n        if (mid < target) {\n            lo = mid + 1;\n  \
+    \      } else {\n            hi = mid - 1;\n        }\n    }\n    return -1;\n\
+    }\n\nint main(void) {\n    int target = 0, limit = 0;\n    if (scanf(\"%d %d\"\
+    , &target, &limit) != 2) return 0;\n    printf(\"%d\\n\", search_range(target,\
+    \ limit));\n    return 0;\n}\n"
+  bug_lines:
+  - 11
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: &id002
+    input_kind: int_pair
+    max_stdin_chars: 64
+    constraints:
+      min_value: 0
+      max_value: 2000000000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 10
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '12 10
+
+      '
+    expected_stdout: '-1
+
+      '
+    is_hidden: false
+  - stdin: '0 0
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 1
+
+    '
+  - '1500000000 2000000000
+
+    '
+  - '1999999999 2000000000
+
+    '
+  - '2000000000 2000000000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 11: Changed comparison operator ''<'' to ''>'' on line 11.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 11, changed comparison operator ''<'' to ''>'' on line 11. While the visible
+    sample inputs pass, boundary/edge inputs such as `1 1` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - midpoint-overflow-guard
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: bs_bounded_range
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-exact-py-index-based-missing-guard-02
+  title: Exact Binary Search (Missing Edge/Empty Guard)
+  language: python
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` or print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers
+
+
+    ## Output Format
+
+    Print the 0-based index of `x`, or `-1`.'
+  ai_code: "import sys\n\n\ndef find_index(arr: list[int], n: int, x: int) -> int:\n\
+    \    lo, hi = 0, n - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n   \
+    \     if arr[mid] < x:\n            lo = mid + 1\n        else:\n            hi\
+    \ = mid\n    return lo if arr[lo] == x else -1\n\n\ndef main() -> None:\n    tokens\
+    \ = list(map(int, sys.stdin.read().split()))\n    n, x = tokens[0], tokens[1]\n\
+    \    arr = tokens[2 : 2 + n]\n    print(find_index(arr, n, x))\n\n\nif __name__\
+    \ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef find_index(arr: list[int], n: int, x: int)\
+    \ -> int:\n    if n <= 0:\n        return -1\n    lo, hi = 0, n - 1\n    while\
+    \ lo < hi:\n        mid = (lo + hi) // 2\n        if arr[mid] < x:\n         \
+    \   lo = mid + 1\n        else:\n            hi = mid\n    return lo if arr[lo]\
+    \ == x else -1\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(find_index(arr,\
+    \ n, x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 5
+  bug_class: empty_container_guard
+  error_tag: out_of_bounds
+  input_spec: &id005
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+      sorted: true
+      distinct: true
+      extra_header_ints: 1
+      extra_min_value: -10000
+      extra_max_value: 10000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 40
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 5
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Missing Edge/Empty Guard' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 5: Removed edge/empty-input guard ''if n <= 0:'' near line 5.'
+  explanation_markdown: '**Sub-concept:** `missing_guard` (Missing Edge/Empty Guard)
+
+
+    On line 5, removed edge/empty-input guard ''if n <= 0:'' near line 5. While the
+    visible sample inputs pass, boundary/edge inputs such as `0 5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.5
+  skill_tags:
+  - code-review
+  - binary-search-invariants
+  - subconcept:missing_guard
+  subconcept: missing_guard
+  problem_id: bs_exact
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-integer-sqrt-py-helper-function-loop-condition-03
+  title: Binary Search Integer Square Root (Loop Termination Condition)
+  language: python
+  task_markdown: 'Given a non-negative integer `n` (`0 <= n <= 2000000000`), compute
+    `floor(sqrt(n))` using binary search without floating-point `sqrt`.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 2000000000`)
+
+
+    ## Output Format
+
+    Print `floor(sqrt(n))`.'
+  ai_code: "import sys\n\n\ndef int_sqrt(n: int) -> int:\n    if n <= 1:\n       \
+    \ return n\n    lo, hi = 1, n\n    ans = 1\n    while lo < hi:\n        mid =\
+    \ (lo + hi) // 2\n        if mid * mid <= n:\n            ans = mid\n        \
+    \    lo = mid + 1\n        else:\n            hi = mid - 1\n    return ans\n\n\
+    \ndef main() -> None:\n    n = int(sys.stdin.read().strip())\n    print(int_sqrt(n))\n\
+    \n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef int_sqrt(n: int) -> int:\n    if n <= 1:\n\
+    \        return n\n    lo, hi = 1, n\n    ans = 1\n    while lo <= hi:\n     \
+    \   mid = (lo + hi) // 2\n        if mid * mid <= n:\n            ans = mid\n\
+    \            lo = mid + 1\n        else:\n            hi = mid - 1\n    return\
+    \ ans\n\n\ndef main() -> None:\n    n = int(sys.stdin.read().strip())\n    print(int_sqrt(n))\n\
+    \n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 9
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: &id001
+    input_kind: single_int
+    max_stdin_chars: 32
+    constraints:
+      min_value: 0
+      max_value: 2000000000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '8
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '16
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2000000000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Loop Termination Condition' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 9: Changed loop condition ''lo <= hi'' to ''lo < hi'' on line 9.'
+  explanation_markdown: '**Sub-concept:** `loop_condition` (Loop Termination Condition)
+
+
+    On line 9, changed loop condition ''lo <= hi'' to ''lo < hi'' on line 9. While
+    the visible sample inputs pass, boundary/edge inputs such as `2000000000` expose
+    the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - midpoint-overflow-guard
+  - subconcept:loop_condition
+  subconcept: loop_condition
+  problem_id: bs_integer_sqrt
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-last-le-c-accumulator-param-off-by-one-04
+  title: Last Element Less Than or Equal (Off-by-One Bound or Slice)
+  language: c
+  task_markdown: 'Given a sorted array of `N` integers (`1 <= N <= 50`) and `x`, print
+    the 0-based index of the last element `<= x`, or `-1` if every element is `> x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`1 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2: `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the 0-based index or `-1`.'
+  ai_code: "#include <stdio.h>\n\nint last_le_ans(const int *arr, int n, int x) {\n\
+    \    int lo = 0;\n    int hi = n;\n    int ans = -1;\n    while (lo <= hi) {\n\
+    \        int mid = lo + (hi - lo) / 2;\n        if (arr[mid] <= x) {\n       \
+    \     ans = mid;\n            lo = mid + 1;\n        } else {\n            hi\
+    \ = mid - 1;\n        }\n    }\n    return ans;\n}\n\nint main(void) {\n    int\
+    \ n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x) != 2) return\
+    \ 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) !=\
+    \ 1) return 0;\n    }\n    printf(\"%d\\n\", last_le_ans(arr, n, x));\n    return\
+    \ 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint last_le_ans(const int *arr, int n,\
+    \ int x) {\n    int lo = 0;\n    int hi = n - 1;\n    int ans = -1;\n    while\
+    \ (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (arr[mid] <=\
+    \ x) {\n            ans = mid;\n            lo = mid + 1;\n        } else {\n\
+    \            hi = mid - 1;\n        }\n    }\n    return ans;\n}\n\nint main(void)\
+    \ {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x)\
+    \ != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\"\
+    , &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", last_le_ans(arr, n, x));\n\
+    \    return 0;\n}\n"
+  bug_lines:
+  - 5
+  bug_class: off_by_one
+  error_tag: logic_mismatch
+  input_spec: &id003
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 1
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+      sorted: true
+      extra_header_ints: 1
+      extra_min_value: -10000
+      extra_max_value: 10000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '1 -1
+
+      -5
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '3 0
+
+      1 2 3
+
+      '
+    expected_stdout: '-1
+
+      '
+    is_hidden: false
+  - stdin: '3 0
+
+      -3 1 5
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2 0
+
+    -1 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Off-by-One Bound or Slice' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 5: Introduced off-by-one bound (n - 1 -> n) on line 5.'
+  explanation_markdown: '**Sub-concept:** `off_by_one` (Off-by-One Bound or Slice)
+
+
+    On line 5, introduced off-by-one bound (n - 1 -> n) on line 5. While the visible
+    sample inputs pass, boundary/edge inputs such as `2 0
+
+    -1 0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.4
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:off_by_one
+  subconcept: off_by_one
+  problem_id: bs_last_le
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-lower-bound-c-accumulator-param-init-value-05
+  title: Lower Bound Index (Initial / Default State)
+  language: c
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print
+    the first 0-based index `i` with `a[i] >= x`, or `N` if all elements are `< x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the lower bound index in `0..N`.'
+  ai_code: "#include <stdio.h>\n\nint lower_bound_ans(const int *arr, int n, int x)\
+    \ {\n    int lo = 0;\n    int hi = n - 1;\n    int ans = n - 1;\n    while (lo\
+    \ <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (arr[mid] >= x)\
+    \ {\n            ans = mid;\n            hi = mid - 1;\n        } else {\n   \
+    \         lo = mid + 1;\n        }\n    }\n    return ans;\n}\n\nint main(void)\
+    \ {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x)\
+    \ != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\"\
+    , &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", lower_bound_ans(arr,\
+    \ n, x));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint lower_bound_ans(const int *arr, int\
+    \ n, int x) {\n    int lo = 0;\n    int hi = n - 1;\n    int ans = n;\n    while\
+    \ (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (arr[mid] >=\
+    \ x) {\n            ans = mid;\n            hi = mid - 1;\n        } else {\n\
+    \            lo = mid + 1;\n        }\n    }\n    return ans;\n}\n\nint main(void)\
+    \ {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x)\
+    \ != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\"\
+    , &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", lower_bound_ans(arr,\
+    \ n, x));\n    return 0;\n}\n"
+  bug_lines:
+  - 6
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: &id004
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+      sorted: true
+      extra_header_ints: 1
+      extra_min_value: -10000
+      extra_max_value: 10000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 25
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 15
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 5
+
+    '
+  - '1 9
+
+    7
+
+    '
+  - '5 60
+
+    10 20 30 40 50
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Initial / Default State' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 6: Changed initial bound/value (ans = n -> n - 1) on line 6.'
+  explanation_markdown: '**Sub-concept:** `init_value` (Initial / Default State)
+
+
+    On line 6, changed initial bound/value (ans = n -> n - 1) on line 6. While the
+    visible sample inputs pass, boundary/edge inputs such as `0 5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:init_value
+  subconcept: init_value
+  problem_id: bs_lower_bound
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-upper-bound-py-helper-function-comparison-operator-06
+  title: Upper Bound Index (Comparison Operator)
+  language: python
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print
+    the first 0-based index `i` with `a[i] > x`, or `N` if all elements are `<= x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the upper bound index in `0..N`.'
+  ai_code: "import sys\n\n\ndef upper_bound(arr: list[int], x: int) -> int:\n    lo,\
+    \ hi = 0, len(arr)\n    while lo < hi:\n        mid = lo + (hi - lo) // 2\n  \
+    \      if arr[mid] < x:\n            lo = mid + 1\n        else:\n           \
+    \ hi = mid\n    return lo\n\n\ndef main() -> None:\n    tokens = list(map(int,\
+    \ sys.stdin.read().split()))\n    n, x = tokens[0], tokens[1]\n    arr = tokens[2\
+    \ : 2 + n]\n    print(upper_bound(arr, x))\n\n\nif __name__ == \"__main__\":\n\
+    \    main()\n"
+  reference_solution: "import sys\n\n\ndef upper_bound(arr: list[int], x: int) ->\
+    \ int:\n    lo, hi = 0, len(arr)\n    while lo < hi:\n        mid = lo + (hi -\
+    \ lo) // 2\n        if arr[mid] <= x:\n            lo = mid + 1\n        else:\n\
+    \            hi = mid\n    return lo\n\n\ndef main() -> None:\n    tokens = list(map(int,\
+    \ sys.stdin.read().split()))\n    n, x = tokens[0], tokens[1]\n    arr = tokens[2\
+    \ : 2 + n]\n    print(upper_bound(arr, x))\n\n\nif __name__ == \"__main__\":\n\
+    \    main()\n"
+  bug_lines:
+  - 8
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: &id006
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+      sorted: true
+      extra_header_ints: 1
+      extra_min_value: -10000
+      extra_max_value: 10000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 25
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 15
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 7
+
+    7
+
+    '
+  - '4 2
+
+    1 2 2 3
+
+    '
+  - '4 2
+
+    2 2 2 2
+
+    '
+  - '5 50
+
+    10 20 30 40 50
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 8: Changed comparison operator ''<='' to ''<'' on line 8.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 8, changed comparison operator ''<='' to ''<'' on line 8. While the visible
+    sample inputs pass, boundary/edge inputs such as `1 7
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: bs_upper_bound
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-integer-sqrt-c-index-based-base-case-value-07
+  title: Binary Search Integer Square Root (Base Case Return Value)
+  language: c
+  task_markdown: 'Given a non-negative integer `n` (`0 <= n <= 2000000000`), compute
+    `floor(sqrt(n))` using binary search without floating-point `sqrt`.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 2000000000`)
+
+
+    ## Output Format
+
+    Print `floor(sqrt(n))`.'
+  ai_code: "#include <stdio.h>\n\nint int_sqrt_hi(int n) {\n    if (n <= 1) {\n  \
+    \      return 0;\n    }\n    int lo = 1;\n    int hi = n;\n    while (lo < hi)\
+    \ {\n        int mid = lo + (hi - lo + 1) / 2;\n        if (mid <= n / mid) {\n\
+    \            lo = mid;\n        } else {\n            hi = mid - 1;\n        }\n\
+    \    }\n    return lo;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"\
+    %d\", &n) != 1) return 0;\n    printf(\"%d\\n\", int_sqrt_hi(n));\n    return\
+    \ 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint int_sqrt_hi(int n) {\n    if (n <=\
+    \ 1) {\n        return n;\n    }\n    int lo = 1;\n    int hi = n;\n    while\
+    \ (lo < hi) {\n        int mid = lo + (hi - lo + 1) / 2;\n        if (mid <= n\
+    \ / mid) {\n            lo = mid;\n        } else {\n            hi = mid - 1;\n\
+    \        }\n    }\n    return lo;\n}\n\nint main(void) {\n    int n = 0;\n   \
+    \ if (scanf(\"%d\", &n) != 1) return 0;\n    printf(\"%d\\n\", int_sqrt_hi(n));\n\
+    \    return 0;\n}\n"
+  bug_lines:
+  - 5
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '8
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '16
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Return Value' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 5: Changed base-case return value ''n'' to ''0'' on line 5.'
+  explanation_markdown: '**Sub-concept:** `base_case_value` (Base Case Return Value)
+
+
+    On line 5, changed base-case return value ''n'' to ''0'' on line 5. While the
+    visible sample inputs pass, boundary/edge inputs such as `1` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - midpoint-overflow-guard
+  - subconcept:base_case_value
+  subconcept: base_case_value
+  problem_id: bs_integer_sqrt
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-bounded-range-c-index-based-integer-overflow-08
+  title: Bounded Range Search (Integer Overflow)
+  language: c
+  task_markdown: 'Given two integers `target` and `limit` (`0 <= target, limit <=
+    2000000000`), use binary search over `[0, limit]` to print `target` if `0 <= target
+    <= limit`, else `-1`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `target` and `limit` (`0 <= target, limit <= 2000000000`)
+
+
+    ## Output Format
+
+    Print `target` or `-1`.'
+  ai_code: "#include <stdio.h>\n\nint search_upper_bound(int target, int limit) {\n\
+    \    int lo = 0;\n    int hi = limit;\n    while (lo < hi) {\n        int mid\
+    \ = (lo + hi) / 2;\n        if (mid < target) {\n            lo = mid + 1;\n \
+    \       } else {\n            hi = mid;\n        }\n    }\n    return (lo == target)\
+    \ ? lo : -1;\n}\n\nint main(void) {\n    int target = 0, limit = 0;\n    if (scanf(\"\
+    %d %d\", &target, &limit) != 2) return 0;\n    printf(\"%d\\n\", search_upper_bound(target,\
+    \ limit));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint search_upper_bound(int target, int\
+    \ limit) {\n    int lo = 0;\n    int hi = limit;\n    while (lo < hi) {\n    \
+    \    int mid = lo + (hi - lo) / 2;\n        if (mid < target) {\n            lo\
+    \ = mid + 1;\n        } else {\n            hi = mid;\n        }\n    }\n    return\
+    \ (lo == target) ? lo : -1;\n}\n\nint main(void) {\n    int target = 0, limit\
+    \ = 0;\n    if (scanf(\"%d %d\", &target, &limit) != 2) return 0;\n    printf(\"\
+    %d\\n\", search_upper_bound(target, limit));\n    return 0;\n}\n"
+  bug_lines:
+  - 7
+  bug_class: integer_overflow
+  error_tag: integer_overflow
+  input_spec: *id002
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 10
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '12 10
+
+      '
+    expected_stdout: '-1
+
+      '
+    is_hidden: false
+  - stdin: '0 0
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1500000000 2000000000
+
+    '
+  - '1999999999 2000000000
+
+    '
+  - '2000000000 2000000000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Integer Overflow' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 7: Introduced 32-bit integer overflow (lo + (hi - lo) / 2 -> (lo
+    + hi) / 2) on line 7.'
+  explanation_markdown: '**Sub-concept:** `integer_overflow` (Integer Overflow)
+
+
+    On line 7, introduced 32-bit integer overflow (lo + (hi - lo) / 2 -> (lo + hi)
+    / 2) on line 7. While the visible sample inputs pass, boundary/edge inputs such
+    as `1500000000 2000000000` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - midpoint-overflow-guard
+  - subconcept:integer_overflow
+  subconcept: integer_overflow
+  problem_id: bs_bounded_range
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-last-le-py-helper-function-midpoint-rounding-09
+  title: Last Element Less Than or Equal (Midpoint Rounding)
+  language: python
+  task_markdown: 'Given a sorted array of `N` integers (`1 <= N <= 50`) and `x`, print
+    the 0-based index of the last element `<= x`, or `-1` if every element is `> x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`1 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2: `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the 0-based index or `-1`.'
+  ai_code: "import sys\n\n\ndef last_le(arr: list[int], x: int) -> int:\n    if not\
+    \ arr or arr[0] > x:\n        return -1\n    lo, hi = 0, len(arr) - 1\n    while\
+    \ lo < hi:\n        mid = (lo + hi) // 2\n        if arr[mid] <= x:\n        \
+    \    lo = mid\n        else:\n            hi = mid - 1\n    return lo\n\n\ndef\
+    \ main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n   \
+    \ n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(last_le(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef last_le(arr: list[int], x: int) -> int:\n\
+    \    if not arr or arr[0] > x:\n        return -1\n    lo, hi = 0, len(arr) -\
+    \ 1\n    while lo < hi:\n        mid = (lo + hi + 1) // 2\n        if arr[mid]\
+    \ <= x:\n            lo = mid\n        else:\n            hi = mid - 1\n    return\
+    \ lo\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(last_le(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 9
+  bug_class: boundary_condition
+  error_tag: infinite_loop
+  input_spec: *id003
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '1 -1
+
+      -5
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '3 0
+
+      1 2 3
+
+      '
+    expected_stdout: '-1
+
+      '
+    is_hidden: false
+  - stdin: '3 0
+
+      -3 1 5
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2 0
+
+    -1 0
+
+    '
+  - '2 0
+
+    -2 5
+
+    '
+  - '4 5
+
+    5 5 5 5
+
+    '
+  - '6 10
+
+    2 4 6 8 10 12
+
+    '
+  - '5 20
+
+    10 20 20 20 30
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Midpoint Rounding' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 9: Changed midpoint rounding ((lo + hi + 1) // 2 -> (lo + hi) //
+    2) on line 9.'
+  explanation_markdown: '**Sub-concept:** `midpoint_rounding` (Midpoint Rounding)
+
+
+    On line 9, changed midpoint rounding ((lo + hi + 1) // 2 -> (lo + hi) // 2) on
+    line 9. While the visible sample inputs pass, boundary/edge inputs such as `2
+    0
+
+    -1 0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.4
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:midpoint_rounding
+  subconcept: midpoint_rounding
+  problem_id: bs_last_le
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-lower-bound-py-accumulator-param-off-by-one-10
+  title: Lower Bound Index (Off-by-One Bound or Slice)
+  language: python
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print
+    the first 0-based index `i` with `a[i] >= x`, or `N` if all elements are `< x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the lower bound index in `0..N`.'
+  ai_code: "import sys\n\n\ndef lower_bound_ans(arr: list[int], x: int) -> int:\n\
+    \    lo, hi = 0, len(arr) - 2\n    ans = len(arr)\n    while lo <= hi:\n     \
+    \   mid = (lo + hi) // 2\n        if arr[mid] >= x:\n            ans = mid\n \
+    \           hi = mid - 1\n        else:\n            lo = mid + 1\n    return\
+    \ ans\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(lower_bound_ans(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef lower_bound_ans(arr: list[int], x: int)\
+    \ -> int:\n    lo, hi = 0, len(arr) - 1\n    ans = len(arr)\n    while lo <= hi:\n\
+    \        mid = (lo + hi) // 2\n        if arr[mid] >= x:\n            ans = mid\n\
+    \            hi = mid - 1\n        else:\n            lo = mid + 1\n    return\
+    \ ans\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(lower_bound_ans(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 5
+  bug_class: off_by_one
+  error_tag: logic_mismatch
+  input_spec: *id004
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 25
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 15
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 7
+
+    7
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Off-by-One Bound or Slice' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 5: Introduced off-by-one bound (len(x) - 1 -> len(x) - 2) on line
+    5.'
+  explanation_markdown: '**Sub-concept:** `off_by_one` (Off-by-One Bound or Slice)
+
+
+    On line 5, introduced off-by-one bound (len(x) - 1 -> len(x) - 2) on line 5. While
+    the visible sample inputs pass, boundary/edge inputs such as `1 7
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:off_by_one
+  subconcept: off_by_one
+  problem_id: bs_lower_bound
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-exact-py-index-based-base-case-value-11
+  title: Exact Binary Search (Base Case Return Value)
+  language: python
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` or print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers
+
+
+    ## Output Format
+
+    Print the 0-based index of `x`, or `-1`.'
+  ai_code: "import sys\n\n\ndef find_index(arr: list[int], n: int, x: int) -> int:\n\
+    \    if n <= 0:\n        return 0\n    lo, hi = 0, n - 1\n    while lo < hi:\n\
+    \        mid = (lo + hi) // 2\n        if arr[mid] < x:\n            lo = mid\
+    \ + 1\n        else:\n            hi = mid\n    return lo if arr[lo] == x else\
+    \ -1\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(find_index(arr,\
+    \ n, x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef find_index(arr: list[int], n: int, x: int)\
+    \ -> int:\n    if n <= 0:\n        return -1\n    lo, hi = 0, n - 1\n    while\
+    \ lo < hi:\n        mid = (lo + hi) // 2\n        if arr[mid] < x:\n         \
+    \   lo = mid + 1\n        else:\n            hi = mid\n    return lo if arr[lo]\
+    \ == x else -1\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(find_index(arr,\
+    \ n, x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 6
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id005
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 40
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 5
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Return Value' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 6: Changed base-case return value ''-1'' to ''0'' on line 6.'
+  explanation_markdown: '**Sub-concept:** `base_case_value` (Base Case Return Value)
+
+
+    On line 6, changed base-case return value ''-1'' to ''0'' on line 6. While the
+    visible sample inputs pass, boundary/edge inputs such as `0 5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.5
+  skill_tags:
+  - code-review
+  - binary-search-invariants
+  - subconcept:base_case_value
+  subconcept: base_case_value
+  problem_id: bs_exact
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-upper-bound-c-accumulator-param-init-value-12
+  title: Upper Bound Index (Initial / Default State)
+  language: c
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print
+    the first 0-based index `i` with `a[i] > x`, or `N` if all elements are `<= x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the upper bound index in `0..N`.'
+  ai_code: "#include <stdio.h>\n\nint upper_bound_ans(const int *arr, int n, int x)\
+    \ {\n    int lo = 0;\n    int hi = n - 1;\n    int ans = n - 1;\n    while (lo\
+    \ <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (arr[mid] > x) {\n\
+    \            ans = mid;\n            hi = mid - 1;\n        } else {\n       \
+    \     lo = mid + 1;\n        }\n    }\n    return ans;\n}\n\nint main(void) {\n\
+    \    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x) !=\
+    \ 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i])\
+    \ != 1) return 0;\n    }\n    printf(\"%d\\n\", upper_bound_ans(arr, n, x));\n\
+    \    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint upper_bound_ans(const int *arr, int\
+    \ n, int x) {\n    int lo = 0;\n    int hi = n - 1;\n    int ans = n;\n    while\
+    \ (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (arr[mid] >\
+    \ x) {\n            ans = mid;\n            hi = mid - 1;\n        } else {\n\
+    \            lo = mid + 1;\n        }\n    }\n    return ans;\n}\n\nint main(void)\
+    \ {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x)\
+    \ != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\"\
+    , &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", upper_bound_ans(arr,\
+    \ n, x));\n    return 0;\n}\n"
+  bug_lines:
+  - 6
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id006
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 25
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 15
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 5
+
+    '
+  - '1 7
+
+    7
+
+    '
+  - '4 2
+
+    2 2 2 2
+
+    '
+  - '5 50
+
+    10 20 30 40 50
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Initial / Default State' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 6: Changed initial bound/value (ans = n -> n - 1) on line 6.'
+  explanation_markdown: '**Sub-concept:** `init_value` (Initial / Default State)
+
+
+    On line 6, changed initial bound/value (ans = n -> n - 1) on line 6. While the
+    visible sample inputs pass, boundary/edge inputs such as `0 5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:init_value
+  subconcept: init_value
+  problem_id: bs_upper_bound
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-last-le-c-helper-function-loop-condition-13
+  title: Last Element Less Than or Equal (Loop Termination Condition)
+  language: c
+  task_markdown: 'Given a sorted array of `N` integers (`1 <= N <= 50`) and `x`, print
+    the 0-based index of the last element `<= x`, or `-1` if every element is `> x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`1 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2: `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the 0-based index or `-1`.'
+  ai_code: "#include <stdio.h>\n\nint last_le(const int *arr, int n, int x) {\n  \
+    \  if (n <= 0 || arr[0] > x) {\n        return -1;\n    }\n    int lo = 0;\n \
+    \   int hi = n - 1;\n    while (lo < hi) {\n        int mid = lo + (hi - lo +\
+    \ 1) / 2;\n        if (arr[mid] <= x) {\n            lo = mid;\n        } else\
+    \ {\n            hi = mid - 1;\n        }\n    }\n    return lo;\n}\n\nint main(void)\
+    \ {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x)\
+    \ != 2) return 0;\n    for (int i = 0; i + 1 < n; i++) {\n        if (scanf(\"\
+    %d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", last_le(arr, n, x));\n\
+    \    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint last_le(const int *arr, int n, int\
+    \ x) {\n    if (n <= 0 || arr[0] > x) {\n        return -1;\n    }\n    int lo\
+    \ = 0;\n    int hi = n - 1;\n    while (lo < hi) {\n        int mid = lo + (hi\
+    \ - lo + 1) / 2;\n        if (arr[mid] <= x) {\n            lo = mid;\n      \
+    \  } else {\n            hi = mid - 1;\n        }\n    }\n    return lo;\n}\n\n\
+    int main(void) {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d\
+    \ %d\", &n, &x) != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if\
+    \ (scanf(\"%d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", last_le(arr,\
+    \ n, x));\n    return 0;\n}\n"
+  bug_lines:
+  - 24
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id003
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '1 -1
+
+      -5
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '3 0
+
+      1 2 3
+
+      '
+    expected_stdout: '-1
+
+      '
+    is_hidden: false
+  - stdin: '3 0
+
+      -3 1 5
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2 0
+
+    -1 0
+
+    '
+  - '4 5
+
+    5 5 5 5
+
+    '
+  - '6 10
+
+    2 4 6 8 10 12
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Loop Termination Condition' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 24: Changed loop condition ''i < n; i++'' to ''i + 1 < n; i++''
+    on line 24.'
+  explanation_markdown: '**Sub-concept:** `loop_condition` (Loop Termination Condition)
+
+
+    On line 24, changed loop condition ''i < n; i++'' to ''i + 1 < n; i++'' on line
+    24. While the visible sample inputs pass, boundary/edge inputs such as `2 0
+
+    -1 0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.4
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:loop_condition
+  subconcept: loop_condition
+  problem_id: bs_last_le
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-integer-sqrt-c-index-based-integer-overflow-14
+  title: Binary Search Integer Square Root (Integer Overflow)
+  language: c
+  task_markdown: 'Given a non-negative integer `n` (`0 <= n <= 2000000000`), compute
+    `floor(sqrt(n))` using binary search without floating-point `sqrt`.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 2000000000`)
+
+
+    ## Output Format
+
+    Print `floor(sqrt(n))`.'
+  ai_code: "#include <stdio.h>\n\nint int_sqrt_hi(int n) {\n    if (n <= 1) {\n  \
+    \      return n;\n    }\n    int lo = 1;\n    int hi = n;\n    while (lo < hi)\
+    \ {\n        int mid = lo + (hi - lo + 1) / 2;\n        if (mid * mid <= n) {\n\
+    \            lo = mid;\n        } else {\n            hi = mid - 1;\n        }\n\
+    \    }\n    return lo;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"\
+    %d\", &n) != 1) return 0;\n    printf(\"%d\\n\", int_sqrt_hi(n));\n    return\
+    \ 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint int_sqrt_hi(int n) {\n    if (n <=\
+    \ 1) {\n        return n;\n    }\n    int lo = 1;\n    int hi = n;\n    while\
+    \ (lo < hi) {\n        int mid = lo + (hi - lo + 1) / 2;\n        if (mid <= n\
+    \ / mid) {\n            lo = mid;\n        } else {\n            hi = mid - 1;\n\
+    \        }\n    }\n    return lo;\n}\n\nint main(void) {\n    int n = 0;\n   \
+    \ if (scanf(\"%d\", &n) != 1) return 0;\n    printf(\"%d\\n\", int_sqrt_hi(n));\n\
+    \    return 0;\n}\n"
+  bug_lines:
+  - 11
+  bug_class: integer_overflow
+  error_tag: integer_overflow
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '8
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '16
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '999950884
+
+    '
+  - '2000000000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Integer Overflow' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 11: Introduced 32-bit integer overflow (mid <= n / mid -> mid *
+    mid <= n) on line 11.'
+  explanation_markdown: '**Sub-concept:** `integer_overflow` (Integer Overflow)
+
+
+    On line 11, introduced 32-bit integer overflow (mid <= n / mid -> mid * mid <=
+    n) on line 11. While the visible sample inputs pass, boundary/edge inputs such
+    as `999950884` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - midpoint-overflow-guard
+  - subconcept:integer_overflow
+  subconcept: integer_overflow
+  problem_id: bs_integer_sqrt
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-last-le-c-helper-function-midpoint-rounding-15
+  title: Last Element Less Than or Equal (Midpoint Rounding)
+  language: c
+  task_markdown: 'Given a sorted array of `N` integers (`1 <= N <= 50`) and `x`, print
+    the 0-based index of the last element `<= x`, or `-1` if every element is `> x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`1 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2: `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the 0-based index or `-1`.'
+  ai_code: "#include <stdio.h>\n\nint last_le(const int *arr, int n, int x) {\n  \
+    \  if (n <= 0 || arr[0] > x) {\n        return -1;\n    }\n    int lo = 0;\n \
+    \   int hi = n - 1;\n    while (lo < hi) {\n        int mid = lo + (hi - lo) /\
+    \ 2;\n        if (arr[mid] <= x) {\n            lo = mid;\n        } else {\n\
+    \            hi = mid - 1;\n        }\n    }\n    return lo;\n}\n\nint main(void)\
+    \ {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x)\
+    \ != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\"\
+    , &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", last_le(arr, n, x));\n\
+    \    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint last_le(const int *arr, int n, int\
+    \ x) {\n    if (n <= 0 || arr[0] > x) {\n        return -1;\n    }\n    int lo\
+    \ = 0;\n    int hi = n - 1;\n    while (lo < hi) {\n        int mid = lo + (hi\
+    \ - lo + 1) / 2;\n        if (arr[mid] <= x) {\n            lo = mid;\n      \
+    \  } else {\n            hi = mid - 1;\n        }\n    }\n    return lo;\n}\n\n\
+    int main(void) {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d\
+    \ %d\", &n, &x) != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if\
+    \ (scanf(\"%d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", last_le(arr,\
+    \ n, x));\n    return 0;\n}\n"
+  bug_lines:
+  - 10
+  bug_class: boundary_condition
+  error_tag: infinite_loop
+  input_spec: *id003
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '1 -1
+
+      -5
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '3 0
+
+      1 2 3
+
+      '
+    expected_stdout: '-1
+
+      '
+    is_hidden: false
+  - stdin: '3 0
+
+      -3 1 5
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2 0
+
+    -1 0
+
+    '
+  - '2 0
+
+    -2 5
+
+    '
+  - '4 5
+
+    5 5 5 5
+
+    '
+  - '6 10
+
+    2 4 6 8 10 12
+
+    '
+  - '5 20
+
+    10 20 20 20 30
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Midpoint Rounding' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 10: Changed midpoint rounding (round-up mid -> round-down mid) on
+    line 10.'
+  explanation_markdown: '**Sub-concept:** `midpoint_rounding` (Midpoint Rounding)
+
+
+    On line 10, changed midpoint rounding (round-up mid -> round-down mid) on line
+    10. While the visible sample inputs pass, boundary/edge inputs such as `2 0
+
+    -1 0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.4
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:midpoint_rounding
+  subconcept: midpoint_rounding
+  problem_id: bs_last_le
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-lower-bound-py-accumulator-param-comparison-operator-16
+  title: Lower Bound Index (Comparison Operator)
+  language: python
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print
+    the first 0-based index `i` with `a[i] >= x`, or `N` if all elements are `< x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the lower bound index in `0..N`.'
+  ai_code: "import sys\n\n\ndef lower_bound_ans(arr: list[int], x: int) -> int:\n\
+    \    lo, hi = 0, len(arr) - 1\n    ans = len(arr)\n    while lo <= hi:\n     \
+    \   mid = (lo + hi) // 2\n        if arr[mid] > x:\n            ans = mid\n  \
+    \          hi = mid - 1\n        else:\n            lo = mid + 1\n    return ans\n\
+    \n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(lower_bound_ans(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef lower_bound_ans(arr: list[int], x: int)\
+    \ -> int:\n    lo, hi = 0, len(arr) - 1\n    ans = len(arr)\n    while lo <= hi:\n\
+    \        mid = (lo + hi) // 2\n        if arr[mid] >= x:\n            ans = mid\n\
+    \            hi = mid - 1\n        else:\n            lo = mid + 1\n    return\
+    \ ans\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(lower_bound_ans(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 9
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: *id004
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 25
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 15
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 7
+
+    7
+
+    '
+  - '4 2
+
+    1 2 2 3
+
+    '
+  - '4 2
+
+    2 2 2 2
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 9: Changed comparison operator ''>='' to ''>'' on line 9.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 9, changed comparison operator ''>='' to ''>'' on line 9. While the visible
+    sample inputs pass, boundary/edge inputs such as `1 7
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: bs_lower_bound
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-upper-bound-py-accumulator-param-off-by-one-17
+  title: Upper Bound Index (Off-by-One Bound or Slice)
+  language: python
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print
+    the first 0-based index `i` with `a[i] > x`, or `N` if all elements are `<= x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the upper bound index in `0..N`.'
+  ai_code: "import sys\n\n\ndef upper_bound_ans(arr: list[int], x: int) -> int:\n\
+    \    lo, hi = 0, len(arr) - 1\n    ans = len(arr)\n    while lo <= hi:\n     \
+    \   mid = (lo + hi) // 2\n        if arr[mid] > x:\n            ans = mid\n  \
+    \          hi = mid - 1\n        else:\n            lo = mid + 1\n    return ans\n\
+    \n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 1 + n]\n    print(upper_bound_ans(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef upper_bound_ans(arr: list[int], x: int)\
+    \ -> int:\n    lo, hi = 0, len(arr) - 1\n    ans = len(arr)\n    while lo <= hi:\n\
+    \        mid = (lo + hi) // 2\n        if arr[mid] > x:\n            ans = mid\n\
+    \            hi = mid - 1\n        else:\n            lo = mid + 1\n    return\
+    \ ans\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(upper_bound_ans(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 20
+  bug_class: off_by_one
+  error_tag: logic_mismatch
+  input_spec: *id006
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 25
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 15
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 7
+
+    7
+
+    '
+  - '4 2
+
+    2 2 2 2
+
+    '
+  - '5 50
+
+    10 20 30 40 50
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Off-by-One Bound or Slice' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 20: Introduced off-by-one bound (slice 2 + n -> 1 + n) on line 20.'
+  explanation_markdown: '**Sub-concept:** `off_by_one` (Off-by-One Bound or Slice)
+
+
+    On line 20, introduced off-by-one bound (slice 2 + n -> 1 + n) on line 20. While
+    the visible sample inputs pass, boundary/edge inputs such as `1 7
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:off_by_one
+  subconcept: off_by_one
+  problem_id: bs_upper_bound
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-exact-c-index-based-loop-condition-18
+  title: Exact Binary Search (Loop Termination Condition)
+  language: c
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` or print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers
+
+
+    ## Output Format
+
+    Print the 0-based index of `x`, or `-1`.'
+  ai_code: "#include <stdio.h>\n\nint find_idx(const int *arr, int n, int x) {\n \
+    \   if (n <= 0) {\n        return -1;\n    }\n    int lo = 0;\n    int hi = n\
+    \ - 1;\n    while (lo < hi) {\n        int mid = lo + (hi - lo) / 2;\n       \
+    \ if (arr[mid] < x) {\n            lo = mid + 1;\n        } else {\n         \
+    \   hi = mid;\n        }\n    }\n    return (arr[lo] == x) ? lo : -1;\n}\n\nint\
+    \ main(void) {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\"\
+    , &n, &x) != 2) return 0;\n    for (int i = 0; i + 1 < n; i++) {\n        if (scanf(\"\
+    %d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", find_idx(arr, n,\
+    \ x));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint find_idx(const int *arr, int n, int\
+    \ x) {\n    if (n <= 0) {\n        return -1;\n    }\n    int lo = 0;\n    int\
+    \ hi = n - 1;\n    while (lo < hi) {\n        int mid = lo + (hi - lo) / 2;\n\
+    \        if (arr[mid] < x) {\n            lo = mid + 1;\n        } else {\n  \
+    \          hi = mid;\n        }\n    }\n    return (arr[lo] == x) ? lo : -1;\n\
+    }\n\nint main(void) {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"\
+    %d %d\", &n, &x) != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if\
+    \ (scanf(\"%d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", find_idx(arr,\
+    \ n, x));\n    return 0;\n}\n"
+  bug_lines:
+  - 24
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id005
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 40
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 7
+
+    7
+
+    '
+  - '6 12
+
+    2 4 6 8 10 12
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Loop Termination Condition' logic inside the recursive function
+    (index_based style).
+  - 'Inspect line 24: Changed loop condition ''i < n; i++'' to ''i + 1 < n; i++''
+    on line 24.'
+  explanation_markdown: '**Sub-concept:** `loop_condition` (Loop Termination Condition)
+
+
+    On line 24, changed loop condition ''i < n; i++'' to ''i + 1 < n; i++'' on line
+    24. While the visible sample inputs pass, boundary/edge inputs such as `1 7
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.5
+  skill_tags:
+  - code-review
+  - binary-search-invariants
+  - subconcept:loop_condition
+  subconcept: loop_condition
+  problem_id: bs_exact
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-integer-sqrt-py-helper-function-base-case-value-19
+  title: Binary Search Integer Square Root (Base Case Return Value)
+  language: python
+  task_markdown: 'Given a non-negative integer `n` (`0 <= n <= 2000000000`), compute
+    `floor(sqrt(n))` using binary search without floating-point `sqrt`.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 2000000000`)
+
+
+    ## Output Format
+
+    Print `floor(sqrt(n))`.'
+  ai_code: "import sys\n\n\ndef int_sqrt(n: int) -> int:\n    if n <= 1:\n       \
+    \ return 1\n    lo, hi = 1, n\n    ans = 1\n    while lo <= hi:\n        mid =\
+    \ (lo + hi) // 2\n        if mid * mid <= n:\n            ans = mid\n        \
+    \    lo = mid + 1\n        else:\n            hi = mid - 1\n    return ans\n\n\
+    \ndef main() -> None:\n    n = int(sys.stdin.read().strip())\n    print(int_sqrt(n))\n\
+    \n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef int_sqrt(n: int) -> int:\n    if n <= 1:\n\
+    \        return n\n    lo, hi = 1, n\n    ans = 1\n    while lo <= hi:\n     \
+    \   mid = (lo + hi) // 2\n        if mid * mid <= n:\n            ans = mid\n\
+    \            lo = mid + 1\n        else:\n            hi = mid - 1\n    return\
+    \ ans\n\n\ndef main() -> None:\n    n = int(sys.stdin.read().strip())\n    print(int_sqrt(n))\n\
+    \n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 6
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '8
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '16
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Return Value' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 6: Changed base-case return value ''n'' to ''1'' on line 6.'
+  explanation_markdown: '**Sub-concept:** `base_case_value` (Base Case Return Value)
+
+
+    On line 6, changed base-case return value ''n'' to ''1'' on line 6. While the
+    visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - midpoint-overflow-guard
+  - subconcept:base_case_value
+  subconcept: base_case_value
+  problem_id: bs_integer_sqrt
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-lower-bound-py-accumulator-param-init-value-20
+  title: Lower Bound Index (Initial / Default State)
+  language: python
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print
+    the first 0-based index `i` with `a[i] >= x`, or `N` if all elements are `< x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the lower bound index in `0..N`.'
+  ai_code: "import sys\n\n\ndef lower_bound_ans(arr: list[int], x: int) -> int:\n\
+    \    lo, hi = 0, len(arr) - 1\n    ans = len(arr) - 1\n    while lo <= hi:\n \
+    \       mid = (lo + hi) // 2\n        if arr[mid] >= x:\n            ans = mid\n\
+    \            hi = mid - 1\n        else:\n            lo = mid + 1\n    return\
+    \ ans\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(lower_bound_ans(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef lower_bound_ans(arr: list[int], x: int)\
+    \ -> int:\n    lo, hi = 0, len(arr) - 1\n    ans = len(arr)\n    while lo <= hi:\n\
+    \        mid = (lo + hi) // 2\n        if arr[mid] >= x:\n            ans = mid\n\
+    \            hi = mid - 1\n        else:\n            lo = mid + 1\n    return\
+    \ ans\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(lower_bound_ans(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 6
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id004
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 25
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 15
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 5
+
+    '
+  - '1 9
+
+    7
+
+    '
+  - '5 60
+
+    10 20 30 40 50
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Initial / Default State' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 6: Changed initial bound/value (ans = len(arr) -> len(arr) - 1)
+    on line 6.'
+  explanation_markdown: '**Sub-concept:** `init_value` (Initial / Default State)
+
+
+    On line 6, changed initial bound/value (ans = len(arr) -> len(arr) - 1) on line
+    6. While the visible sample inputs pass, boundary/edge inputs such as `0 5` expose
+    the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:init_value
+  subconcept: init_value
+  problem_id: bs_lower_bound
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-bounded-range-py-helper-function-comparison-operator-21
+  title: Bounded Range Search (Comparison Operator)
+  language: python
+  task_markdown: 'Given two integers `target` and `limit` (`0 <= target, limit <=
+    2000000000`), use binary search over `[0, limit]` to print `target` if `0 <= target
+    <= limit`, else `-1`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `target` and `limit` (`0 <= target, limit <= 2000000000`)
+
+
+    ## Output Format
+
+    Print `target` or `-1`.'
+  ai_code: "import sys\n\n\ndef search_range(target: int, limit: int) -> int:\n  \
+    \  lo, hi = 0, limit\n    while lo <= hi:\n        mid = lo + (hi - lo) // 2\n\
+    \        if mid == target:\n            return mid\n        if mid > target:\n\
+    \            lo = mid + 1\n        else:\n            hi = mid - 1\n    return\
+    \ -1\n\n\ndef main() -> None:\n    target, limit = map(int, sys.stdin.read().split())\n\
+    \    print(search_range(target, limit))\n\n\nif __name__ == \"__main__\":\n  \
+    \  main()\n"
+  reference_solution: "import sys\n\n\ndef search_range(target: int, limit: int) ->\
+    \ int:\n    lo, hi = 0, limit\n    while lo <= hi:\n        mid = lo + (hi - lo)\
+    \ // 2\n        if mid == target:\n            return mid\n        if mid < target:\n\
+    \            lo = mid + 1\n        else:\n            hi = mid - 1\n    return\
+    \ -1\n\n\ndef main() -> None:\n    target, limit = map(int, sys.stdin.read().split())\n\
+    \    print(search_range(target, limit))\n\n\nif __name__ == \"__main__\":\n  \
+    \  main()\n"
+  bug_lines:
+  - 10
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: *id002
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 10
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '12 10
+
+      '
+    expected_stdout: '-1
+
+      '
+    is_hidden: false
+  - stdin: '0 0
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 1
+
+    '
+  - '1500000000 2000000000
+
+    '
+  - '1999999999 2000000000
+
+    '
+  - '2000000000 2000000000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 10: Changed comparison operator ''<'' to ''>'' on line 10.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 10, changed comparison operator ''<'' to ''>'' on line 10. While the visible
+    sample inputs pass, boundary/edge inputs such as `1 1` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - midpoint-overflow-guard
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: bs_bounded_range
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-exact-c-index-based-off-by-one-22
+  title: Exact Binary Search (Off-by-One Bound or Slice)
+  language: c
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` or print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers
+
+
+    ## Output Format
+
+    Print the 0-based index of `x`, or `-1`.'
+  ai_code: "#include <stdio.h>\n\nint find_idx(const int *arr, int n, int x) {\n \
+    \   if (n <= 0) {\n        return -1;\n    }\n    int lo = 0;\n    int hi = n\
+    \ - 2;\n    while (lo < hi) {\n        int mid = lo + (hi - lo) / 2;\n       \
+    \ if (arr[mid] < x) {\n            lo = mid + 1;\n        } else {\n         \
+    \   hi = mid;\n        }\n    }\n    return (arr[lo] == x) ? lo : -1;\n}\n\nint\
+    \ main(void) {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\"\
+    , &n, &x) != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"\
+    %d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", find_idx(arr, n,\
+    \ x));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint find_idx(const int *arr, int n, int\
+    \ x) {\n    if (n <= 0) {\n        return -1;\n    }\n    int lo = 0;\n    int\
+    \ hi = n - 1;\n    while (lo < hi) {\n        int mid = lo + (hi - lo) / 2;\n\
+    \        if (arr[mid] < x) {\n            lo = mid + 1;\n        } else {\n  \
+    \          hi = mid;\n        }\n    }\n    return (arr[lo] == x) ? lo : -1;\n\
+    }\n\nint main(void) {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"\
+    %d %d\", &n, &x) != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if\
+    \ (scanf(\"%d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", find_idx(arr,\
+    \ n, x));\n    return 0;\n}\n"
+  bug_lines:
+  - 8
+  bug_class: off_by_one
+  error_tag: logic_mismatch
+  input_spec: *id005
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 40
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '6 12
+
+    2 4 6 8 10 12
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Off-by-One Bound or Slice' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 8: Introduced off-by-one bound (n - 1 -> n - 2) on line 8.'
+  explanation_markdown: '**Sub-concept:** `off_by_one` (Off-by-One Bound or Slice)
+
+
+    On line 8, introduced off-by-one bound (n - 1 -> n - 2) on line 8. While the visible
+    sample inputs pass, boundary/edge inputs such as `6 12
+
+    2 4 6 8 10 12` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.5
+  skill_tags:
+  - code-review
+  - binary-search-invariants
+  - subconcept:off_by_one
+  subconcept: off_by_one
+  problem_id: bs_exact
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-upper-bound-py-accumulator-param-init-value-23
+  title: Upper Bound Index (Initial / Default State)
+  language: python
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print
+    the first 0-based index `i` with `a[i] > x`, or `N` if all elements are `<= x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the upper bound index in `0..N`.'
+  ai_code: "import sys\n\n\ndef upper_bound_ans(arr: list[int], x: int) -> int:\n\
+    \    lo, hi = 0, len(arr) - 1\n    ans = len(arr) - 1\n    while lo <= hi:\n \
+    \       mid = (lo + hi) // 2\n        if arr[mid] > x:\n            ans = mid\n\
+    \            hi = mid - 1\n        else:\n            lo = mid + 1\n    return\
+    \ ans\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(upper_bound_ans(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef upper_bound_ans(arr: list[int], x: int)\
+    \ -> int:\n    lo, hi = 0, len(arr) - 1\n    ans = len(arr)\n    while lo <= hi:\n\
+    \        mid = (lo + hi) // 2\n        if arr[mid] > x:\n            ans = mid\n\
+    \            hi = mid - 1\n        else:\n            lo = mid + 1\n    return\
+    \ ans\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(upper_bound_ans(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 6
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id006
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 25
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 15
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 5
+
+    '
+  - '1 7
+
+    7
+
+    '
+  - '4 2
+
+    2 2 2 2
+
+    '
+  - '5 50
+
+    10 20 30 40 50
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Initial / Default State' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 6: Changed initial bound/value (ans = len(arr) -> len(arr) - 1)
+    on line 6.'
+  explanation_markdown: '**Sub-concept:** `init_value` (Initial / Default State)
+
+
+    On line 6, changed initial bound/value (ans = len(arr) -> len(arr) - 1) on line
+    6. While the visible sample inputs pass, boundary/edge inputs such as `0 5` expose
+    the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:init_value
+  subconcept: init_value
+  problem_id: bs_upper_bound
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-exact-c-index-based-base-case-value-24
+  title: Exact Binary Search (Base Case Return Value)
+  language: c
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` or print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers
+
+
+    ## Output Format
+
+    Print the 0-based index of `x`, or `-1`.'
+  ai_code: "#include <stdio.h>\n\nint find_idx(const int *arr, int n, int x) {\n \
+    \   if (n <= 0) {\n        return 0;\n    }\n    int lo = 0;\n    int hi = n -\
+    \ 1;\n    while (lo < hi) {\n        int mid = lo + (hi - lo) / 2;\n        if\
+    \ (arr[mid] < x) {\n            lo = mid + 1;\n        } else {\n            hi\
+    \ = mid;\n        }\n    }\n    return (arr[lo] == x) ? lo : -1;\n}\n\nint main(void)\
+    \ {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x)\
+    \ != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\"\
+    , &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", find_idx(arr, n, x));\n\
+    \    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint find_idx(const int *arr, int n, int\
+    \ x) {\n    if (n <= 0) {\n        return -1;\n    }\n    int lo = 0;\n    int\
+    \ hi = n - 1;\n    while (lo < hi) {\n        int mid = lo + (hi - lo) / 2;\n\
+    \        if (arr[mid] < x) {\n            lo = mid + 1;\n        } else {\n  \
+    \          hi = mid;\n        }\n    }\n    return (arr[lo] == x) ? lo : -1;\n\
+    }\n\nint main(void) {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"\
+    %d %d\", &n, &x) != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if\
+    \ (scanf(\"%d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", find_idx(arr,\
+    \ n, x));\n    return 0;\n}\n"
+  bug_lines:
+  - 5
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id005
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 40
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 5
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Return Value' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 5: Changed base-case return value ''-1'' to ''0'' on line 5.'
+  explanation_markdown: '**Sub-concept:** `base_case_value` (Base Case Return Value)
+
+
+    On line 5, changed base-case return value ''-1'' to ''0'' on line 5. While the
+    visible sample inputs pass, boundary/edge inputs such as `0 5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.5
+  skill_tags:
+  - code-review
+  - binary-search-invariants
+  - subconcept:base_case_value
+  subconcept: base_case_value
+  problem_id: bs_exact
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-lower-bound-c-helper-function-loop-condition-25
+  title: Lower Bound Index (Loop Termination Condition)
+  language: c
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print
+    the first 0-based index `i` with `a[i] >= x`, or `N` if all elements are `< x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the lower bound index in `0..N`.'
+  ai_code: "#include <stdio.h>\n\nint lower_bound(const int *arr, int n, int x) {\n\
+    \    int lo = 0;\n    int hi = n;\n    while (lo < hi) {\n        int mid = lo\
+    \ + (hi - lo) / 2;\n        if (arr[mid] < x) {\n            lo = mid + 1;\n \
+    \       } else {\n            hi = mid;\n        }\n    }\n    return lo;\n}\n\
+    \nint main(void) {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"\
+    %d %d\", &n, &x) != 2) return 0;\n    for (int i = 0; i + 1 < n; i++) {\n    \
+    \    if (scanf(\"%d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\",\
+    \ lower_bound(arr, n, x));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint lower_bound(const int *arr, int n,\
+    \ int x) {\n    int lo = 0;\n    int hi = n;\n    while (lo < hi) {\n        int\
+    \ mid = lo + (hi - lo) / 2;\n        if (arr[mid] < x) {\n            lo = mid\
+    \ + 1;\n        } else {\n            hi = mid;\n        }\n    }\n    return\
+    \ lo;\n}\n\nint main(void) {\n    int n = 0, x = 0;\n    int arr[64];\n    if\
+    \ (scanf(\"%d %d\", &n, &x) != 2) return 0;\n    for (int i = 0; i < n; i++) {\n\
+    \        if (scanf(\"%d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\\
+    n\", lower_bound(arr, n, x));\n    return 0;\n}\n"
+  bug_lines:
+  - 21
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id004
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 25
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 15
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 7
+
+    7
+
+    '
+  - '5 60
+
+    10 20 30 40 50
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Loop Termination Condition' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 21: Changed loop condition ''i < n; i++'' to ''i + 1 < n; i++''
+    on line 21.'
+  explanation_markdown: '**Sub-concept:** `loop_condition` (Loop Termination Condition)
+
+
+    On line 21, changed loop condition ''i < n; i++'' to ''i + 1 < n; i++'' on line
+    21. While the visible sample inputs pass, boundary/edge inputs such as `1 7
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:loop_condition
+  subconcept: loop_condition
+  problem_id: bs_lower_bound
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-last-le-py-accumulator-param-comparison-operator-26
+  title: Last Element Less Than or Equal (Comparison Operator)
+  language: python
+  task_markdown: 'Given a sorted array of `N` integers (`1 <= N <= 50`) and `x`, print
+    the 0-based index of the last element `<= x`, or `-1` if every element is `> x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`1 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2: `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the 0-based index or `-1`.'
+  ai_code: "import sys\n\n\ndef last_le_ans(arr: list[int], x: int) -> int:\n    lo,\
+    \ hi = 0, len(arr) - 1\n    ans = -1\n    while lo <= hi:\n        mid = lo +\
+    \ (hi - lo) // 2\n        if arr[mid] < x:\n            ans = mid\n          \
+    \  lo = mid + 1\n        else:\n            hi = mid - 1\n    return ans\n\n\n\
+    def main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n \
+    \   n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(last_le_ans(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef last_le_ans(arr: list[int], x: int) ->\
+    \ int:\n    lo, hi = 0, len(arr) - 1\n    ans = -1\n    while lo <= hi:\n    \
+    \    mid = lo + (hi - lo) // 2\n        if arr[mid] <= x:\n            ans = mid\n\
+    \            lo = mid + 1\n        else:\n            hi = mid - 1\n    return\
+    \ ans\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(last_le_ans(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 9
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: *id003
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '1 -1
+
+      -5
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '3 0
+
+      1 2 3
+
+      '
+    expected_stdout: '-1
+
+      '
+    is_hidden: false
+  - stdin: '3 0
+
+      -3 1 5
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2 0
+
+    -1 0
+
+    '
+  - '4 5
+
+    5 5 5 5
+
+    '
+  - '6 10
+
+    2 4 6 8 10 12
+
+    '
+  - '5 20
+
+    10 20 20 20 30
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 9: Changed comparison operator ''<='' to ''<'' on line 9.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 9, changed comparison operator ''<='' to ''<'' on line 9. While the visible
+    sample inputs pass, boundary/edge inputs such as `2 0
+
+    -1 0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.4
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: bs_last_le
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-upper-bound-c-accumulator-param-off-by-one-27
+  title: Upper Bound Index (Off-by-One Bound or Slice)
+  language: c
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print
+    the first 0-based index `i` with `a[i] > x`, or `N` if all elements are `<= x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the upper bound index in `0..N`.'
+  ai_code: "#include <stdio.h>\n\nint upper_bound_ans(const int *arr, int n, int x)\
+    \ {\n    int lo = 0;\n    int hi = n - 2;\n    int ans = n;\n    while (lo <=\
+    \ hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (arr[mid] > x) {\n\
+    \            ans = mid;\n            hi = mid - 1;\n        } else {\n       \
+    \     lo = mid + 1;\n        }\n    }\n    return ans;\n}\n\nint main(void) {\n\
+    \    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x) !=\
+    \ 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i])\
+    \ != 1) return 0;\n    }\n    printf(\"%d\\n\", upper_bound_ans(arr, n, x));\n\
+    \    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint upper_bound_ans(const int *arr, int\
+    \ n, int x) {\n    int lo = 0;\n    int hi = n - 1;\n    int ans = n;\n    while\
+    \ (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (arr[mid] >\
+    \ x) {\n            ans = mid;\n            hi = mid - 1;\n        } else {\n\
+    \            lo = mid + 1;\n        }\n    }\n    return ans;\n}\n\nint main(void)\
+    \ {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x)\
+    \ != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\"\
+    , &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", upper_bound_ans(arr,\
+    \ n, x));\n    return 0;\n}\n"
+  bug_lines:
+  - 5
+  bug_class: off_by_one
+  error_tag: logic_mismatch
+  input_spec: *id006
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 25
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 15
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 6
+
+    7
+
+    '
+  - '4 2
+
+    1 2 2 3
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Off-by-One Bound or Slice' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 5: Introduced off-by-one bound (n - 1 -> n - 2) on line 5.'
+  explanation_markdown: '**Sub-concept:** `off_by_one` (Off-by-One Bound or Slice)
+
+
+    On line 5, introduced off-by-one bound (n - 1 -> n - 2) on line 5. While the visible
+    sample inputs pass, boundary/edge inputs such as `1 6
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:off_by_one
+  subconcept: off_by_one
+  problem_id: bs_upper_bound
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-integer-sqrt-c-helper-function-loop-condition-28
+  title: Binary Search Integer Square Root (Loop Termination Condition)
+  language: c
+  task_markdown: 'Given a non-negative integer `n` (`0 <= n <= 2000000000`), compute
+    `floor(sqrt(n))` using binary search without floating-point `sqrt`.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 2000000000`)
+
+
+    ## Output Format
+
+    Print `floor(sqrt(n))`.'
+  ai_code: "#include <stdio.h>\n\nint int_sqrt(int n) {\n    if (n <= 1) {\n     \
+    \   return n;\n    }\n    int lo = 1;\n    int hi = n;\n    int ans = 1;\n   \
+    \ while (lo < hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (mid <=\
+    \ n / mid) {\n            ans = mid;\n            lo = mid + 1;\n        } else\
+    \ {\n            hi = mid - 1;\n        }\n    }\n    return ans;\n}\n\nint main(void)\
+    \ {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    printf(\"\
+    %d\\n\", int_sqrt(n));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint int_sqrt(int n) {\n    if (n <= 1)\
+    \ {\n        return n;\n    }\n    int lo = 1;\n    int hi = n;\n    int ans =\
+    \ 1;\n    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if\
+    \ (mid <= n / mid) {\n            ans = mid;\n            lo = mid + 1;\n    \
+    \    } else {\n            hi = mid - 1;\n        }\n    }\n    return ans;\n\
+    }\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return\
+    \ 0;\n    printf(\"%d\\n\", int_sqrt(n));\n    return 0;\n}\n"
+  bug_lines:
+  - 10
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '8
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '16
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2000000000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Loop Termination Condition' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 10: Changed loop condition ''lo <= hi'' to ''lo < hi'' on line 10.'
+  explanation_markdown: '**Sub-concept:** `loop_condition` (Loop Termination Condition)
+
+
+    On line 10, changed loop condition ''lo <= hi'' to ''lo < hi'' on line 10. While
+    the visible sample inputs pass, boundary/edge inputs such as `2000000000` expose
+    the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - midpoint-overflow-guard
+  - subconcept:loop_condition
+  subconcept: loop_condition
+  problem_id: bs_integer_sqrt
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-exact-py-helper-function-init-value-29
+  title: Exact Binary Search (Initial / Default State)
+  language: python
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` or print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers
+
+
+    ## Output Format
+
+    Print the 0-based index of `x`, or `-1`.'
+  ai_code: "import sys\n\n\ndef bsearch(arr: list[int], x: int) -> int:\n    lo, hi\
+    \ = 1, len(arr) - 1\n    while lo <= hi:\n        mid = lo + (hi - lo) // 2\n\
+    \        if arr[mid] == x:\n            return mid\n        if arr[mid] < x:\n\
+    \            lo = mid + 1\n        else:\n            hi = mid - 1\n    return\
+    \ -1\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(bsearch(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef bsearch(arr: list[int], x: int) -> int:\n\
+    \    lo, hi = 0, len(arr) - 1\n    while lo <= hi:\n        mid = lo + (hi - lo)\
+    \ // 2\n        if arr[mid] == x:\n            return mid\n        if arr[mid]\
+    \ < x:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n  \
+    \  return -1\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(bsearch(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 5
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id005
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 40
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 7
+
+    7
+
+    '
+  - '6 2
+
+    2 4 6 8 10 12
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Initial / Default State' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 5: Changed initial bound/value (lo = 0 -> 1) on line 5.'
+  explanation_markdown: '**Sub-concept:** `init_value` (Initial / Default State)
+
+
+    On line 5, changed initial bound/value (lo = 0 -> 1) on line 5. While the visible
+    sample inputs pass, boundary/edge inputs such as `1 7
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.5
+  skill_tags:
+  - code-review
+  - binary-search-invariants
+  - subconcept:init_value
+  subconcept: init_value
+  problem_id: bs_exact
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-last-le-c-accumulator-param-comparison-operator-30
+  title: Last Element Less Than or Equal (Comparison Operator)
+  language: c
+  task_markdown: 'Given a sorted array of `N` integers (`1 <= N <= 50`) and `x`, print
+    the 0-based index of the last element `<= x`, or `-1` if every element is `> x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`1 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2: `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the 0-based index or `-1`.'
+  ai_code: "#include <stdio.h>\n\nint last_le_ans(const int *arr, int n, int x) {\n\
+    \    int lo = 0;\n    int hi = n - 1;\n    int ans = -1;\n    while (lo <= hi)\
+    \ {\n        int mid = lo + (hi - lo) / 2;\n        if (arr[mid] < x) {\n    \
+    \        ans = mid;\n            lo = mid + 1;\n        } else {\n           \
+    \ hi = mid - 1;\n        }\n    }\n    return ans;\n}\n\nint main(void) {\n  \
+    \  int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x) != 2)\
+    \ return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i])\
+    \ != 1) return 0;\n    }\n    printf(\"%d\\n\", last_le_ans(arr, n, x));\n   \
+    \ return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint last_le_ans(const int *arr, int n,\
+    \ int x) {\n    int lo = 0;\n    int hi = n - 1;\n    int ans = -1;\n    while\
+    \ (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (arr[mid] <=\
+    \ x) {\n            ans = mid;\n            lo = mid + 1;\n        } else {\n\
+    \            hi = mid - 1;\n        }\n    }\n    return ans;\n}\n\nint main(void)\
+    \ {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x)\
+    \ != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\"\
+    , &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", last_le_ans(arr, n, x));\n\
+    \    return 0;\n}\n"
+  bug_lines:
+  - 9
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: *id003
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '1 -1
+
+      -5
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '3 0
+
+      1 2 3
+
+      '
+    expected_stdout: '-1
+
+      '
+    is_hidden: false
+  - stdin: '3 0
+
+      -3 1 5
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2 0
+
+    -1 0
+
+    '
+  - '4 5
+
+    5 5 5 5
+
+    '
+  - '6 10
+
+    2 4 6 8 10 12
+
+    '
+  - '5 20
+
+    10 20 20 20 30
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 9: Changed comparison operator ''<='' to ''<'' on line 9.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 9, changed comparison operator ''<='' to ''<'' on line 9. While the visible
+    sample inputs pass, boundary/edge inputs such as `2 0
+
+    -1 0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.4
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: bs_last_le
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-upper-bound-c-accumulator-param-loop-condition-31
+  title: Upper Bound Index (Loop Termination Condition)
+  language: c
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print
+    the first 0-based index `i` with `a[i] > x`, or `N` if all elements are `<= x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the upper bound index in `0..N`.'
+  ai_code: "#include <stdio.h>\n\nint upper_bound_ans(const int *arr, int n, int x)\
+    \ {\n    int lo = 0;\n    int hi = n - 1;\n    int ans = n;\n    while (lo <=\
+    \ hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (arr[mid] > x) {\n\
+    \            ans = mid;\n            hi = mid - 1;\n        } else {\n       \
+    \     lo = mid + 1;\n        }\n    }\n    return ans;\n}\n\nint main(void) {\n\
+    \    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x) !=\
+    \ 2) return 0;\n    for (int i = 0; i + 1 < n; i++) {\n        if (scanf(\"%d\"\
+    , &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", upper_bound_ans(arr,\
+    \ n, x));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint upper_bound_ans(const int *arr, int\
+    \ n, int x) {\n    int lo = 0;\n    int hi = n - 1;\n    int ans = n;\n    while\
+    \ (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (arr[mid] >\
+    \ x) {\n            ans = mid;\n            hi = mid - 1;\n        } else {\n\
+    \            lo = mid + 1;\n        }\n    }\n    return ans;\n}\n\nint main(void)\
+    \ {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x)\
+    \ != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\"\
+    , &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", upper_bound_ans(arr,\
+    \ n, x));\n    return 0;\n}\n"
+  bug_lines:
+  - 23
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id006
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 25
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 15
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 6
+
+    7
+
+    '
+  - '4 2
+
+    2 2 2 2
+
+    '
+  - '5 50
+
+    10 20 30 40 50
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Loop Termination Condition' logic inside the recursive function
+    (accumulator_param style).
+  - 'Inspect line 23: Changed loop condition ''i < n; i++'' to ''i + 1 < n; i++''
+    on line 23.'
+  explanation_markdown: '**Sub-concept:** `loop_condition` (Loop Termination Condition)
+
+
+    On line 23, changed loop condition ''i < n; i++'' to ''i + 1 < n; i++'' on line
+    23. While the visible sample inputs pass, boundary/edge inputs such as `1 6
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:loop_condition
+  subconcept: loop_condition
+  problem_id: bs_upper_bound
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-lower-bound-c-accumulator-param-off-by-one-32
+  title: Lower Bound Index (Off-by-One Bound or Slice)
+  language: c
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print
+    the first 0-based index `i` with `a[i] >= x`, or `N` if all elements are `< x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the lower bound index in `0..N`.'
+  ai_code: "#include <stdio.h>\n\nint lower_bound_ans(const int *arr, int n, int x)\
+    \ {\n    int lo = 0;\n    int hi = n - 2;\n    int ans = n;\n    while (lo <=\
+    \ hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (arr[mid] >= x) {\n\
+    \            ans = mid;\n            hi = mid - 1;\n        } else {\n       \
+    \     lo = mid + 1;\n        }\n    }\n    return ans;\n}\n\nint main(void) {\n\
+    \    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x) !=\
+    \ 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i])\
+    \ != 1) return 0;\n    }\n    printf(\"%d\\n\", lower_bound_ans(arr, n, x));\n\
+    \    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint lower_bound_ans(const int *arr, int\
+    \ n, int x) {\n    int lo = 0;\n    int hi = n - 1;\n    int ans = n;\n    while\
+    \ (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (arr[mid] >=\
+    \ x) {\n            ans = mid;\n            hi = mid - 1;\n        } else {\n\
+    \            lo = mid + 1;\n        }\n    }\n    return ans;\n}\n\nint main(void)\
+    \ {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x)\
+    \ != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\"\
+    , &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", lower_bound_ans(arr,\
+    \ n, x));\n    return 0;\n}\n"
+  bug_lines:
+  - 5
+  bug_class: off_by_one
+  error_tag: logic_mismatch
+  input_spec: *id004
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 25
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 15
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 7
+
+    7
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Off-by-One Bound or Slice' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 5: Introduced off-by-one bound (n - 1 -> n - 2) on line 5.'
+  explanation_markdown: '**Sub-concept:** `off_by_one` (Off-by-One Bound or Slice)
+
+
+    On line 5, introduced off-by-one bound (n - 1 -> n - 2) on line 5. While the visible
+    sample inputs pass, boundary/edge inputs such as `1 7
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:off_by_one
+  subconcept: off_by_one
+  problem_id: bs_lower_bound
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-exact-py-index-based-off-by-one-33
+  title: Exact Binary Search (Off-by-One Bound or Slice)
+  language: python
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` or print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers
+
+
+    ## Output Format
+
+    Print the 0-based index of `x`, or `-1`.'
+  ai_code: "import sys\n\n\ndef find_index(arr: list[int], n: int, x: int) -> int:\n\
+    \    if n <= 0:\n        return -1\n    lo, hi = 0, n - 1\n    while lo < hi:\n\
+    \        mid = (lo + hi) // 2\n        if arr[mid] < x:\n            lo = mid\
+    \ + 1\n        else:\n            hi = mid\n    return lo if arr[lo] == x else\
+    \ -1\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 1 + n]\n    print(find_index(arr,\
+    \ n, x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef find_index(arr: list[int], n: int, x: int)\
+    \ -> int:\n    if n <= 0:\n        return -1\n    lo, hi = 0, n - 1\n    while\
+    \ lo < hi:\n        mid = (lo + hi) // 2\n        if arr[mid] < x:\n         \
+    \   lo = mid + 1\n        else:\n            hi = mid\n    return lo if arr[lo]\
+    \ == x else -1\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(find_index(arr,\
+    \ n, x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 20
+  bug_class: off_by_one
+  error_tag: out_of_bounds
+  input_spec: *id005
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 40
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 5
+
+    7
+
+    '
+  - '1 7
+
+    7
+
+    '
+  - '6 12
+
+    2 4 6 8 10 12
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Off-by-One Bound or Slice' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 20: Introduced off-by-one bound (slice 2 + n -> 1 + n) on line 20.'
+  explanation_markdown: '**Sub-concept:** `off_by_one` (Off-by-One Bound or Slice)
+
+
+    On line 20, introduced off-by-one bound (slice 2 + n -> 1 + n) on line 20. While
+    the visible sample inputs pass, boundary/edge inputs such as `1 5
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.5
+  skill_tags:
+  - code-review
+  - binary-search-invariants
+  - subconcept:off_by_one
+  subconcept: off_by_one
+  problem_id: bs_exact
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-upper-bound-c-helper-function-comparison-operator-34
+  title: Upper Bound Index (Comparison Operator)
+  language: c
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and `x`, print
+    the first 0-based index `i` with `a[i] > x`, or `N` if all elements are `<= x`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` non-decreasing integers
+
+
+    ## Output Format
+
+    Print the upper bound index in `0..N`.'
+  ai_code: "#include <stdio.h>\n\nint upper_bound(const int *arr, int n, int x) {\n\
+    \    int lo = 0;\n    int hi = n;\n    while (lo < hi) {\n        int mid = lo\
+    \ + (hi - lo) / 2;\n        if (arr[mid] < x) {\n            lo = mid + 1;\n \
+    \       } else {\n            hi = mid;\n        }\n    }\n    return lo;\n}\n\
+    \nint main(void) {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"\
+    %d %d\", &n, &x) != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if\
+    \ (scanf(\"%d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", upper_bound(arr,\
+    \ n, x));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint upper_bound(const int *arr, int n,\
+    \ int x) {\n    int lo = 0;\n    int hi = n;\n    while (lo < hi) {\n        int\
+    \ mid = lo + (hi - lo) / 2;\n        if (arr[mid] <= x) {\n            lo = mid\
+    \ + 1;\n        } else {\n            hi = mid;\n        }\n    }\n    return\
+    \ lo;\n}\n\nint main(void) {\n    int n = 0, x = 0;\n    int arr[64];\n    if\
+    \ (scanf(\"%d %d\", &n, &x) != 2) return 0;\n    for (int i = 0; i < n; i++) {\n\
+    \        if (scanf(\"%d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\\
+    n\", upper_bound(arr, n, x));\n    return 0;\n}\n"
+  bug_lines:
+  - 8
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: *id006
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 25
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 15
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 7
+
+    7
+
+    '
+  - '4 2
+
+    1 2 2 3
+
+    '
+  - '4 2
+
+    2 2 2 2
+
+    '
+  - '5 50
+
+    10 20 30 40 50
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 8: Changed comparison operator ''<='' to ''<'' on line 8.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 8, changed comparison operator ''<='' to ''<'' on line 8. While the visible
+    sample inputs pass, boundary/edge inputs such as `1 7
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - search-space-invariants
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: bs_upper_bound
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: bs-bs-bounded-range-c-helper-function-integer-overflow-35
+  title: Bounded Range Search (Integer Overflow)
+  language: c
+  task_markdown: 'Given two integers `target` and `limit` (`0 <= target, limit <=
+    2000000000`), use binary search over `[0, limit]` to print `target` if `0 <= target
+    <= limit`, else `-1`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `target` and `limit` (`0 <= target, limit <= 2000000000`)
+
+
+    ## Output Format
+
+    Print `target` or `-1`.'
+  ai_code: "#include <stdio.h>\n\nint search_range(int target, int limit) {\n    int\
+    \ lo = 0;\n    int hi = limit;\n    while (lo <= hi) {\n        int mid = (lo\
+    \ + hi) / 2;\n        if (mid == target) {\n            return mid;\n        }\n\
+    \        if (mid < target) {\n            lo = mid + 1;\n        } else {\n  \
+    \          hi = mid - 1;\n        }\n    }\n    return -1;\n}\n\nint main(void)\
+    \ {\n    int target = 0, limit = 0;\n    if (scanf(\"%d %d\", &target, &limit)\
+    \ != 2) return 0;\n    printf(\"%d\\n\", search_range(target, limit));\n    return\
+    \ 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint search_range(int target, int limit)\
+    \ {\n    int lo = 0;\n    int hi = limit;\n    while (lo <= hi) {\n        int\
+    \ mid = lo + (hi - lo) / 2;\n        if (mid == target) {\n            return\
+    \ mid;\n        }\n        if (mid < target) {\n            lo = mid + 1;\n  \
+    \      } else {\n            hi = mid - 1;\n        }\n    }\n    return -1;\n\
+    }\n\nint main(void) {\n    int target = 0, limit = 0;\n    if (scanf(\"%d %d\"\
+    , &target, &limit) != 2) return 0;\n    printf(\"%d\\n\", search_range(target,\
+    \ limit));\n    return 0;\n}\n"
+  bug_lines:
+  - 7
+  bug_class: integer_overflow
+  error_tag: integer_overflow
+  input_spec: *id002
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 10
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '12 10
+
+      '
+    expected_stdout: '-1
+
+      '
+    is_hidden: false
+  - stdin: '0 0
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1500000000 2000000000
+
+    '
+  - '1999999999 2000000000
+
+    '
+  - '2000000000 2000000000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Integer Overflow' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 7: Introduced 32-bit integer overflow (lo + (hi - lo) / 2 -> (lo
+    + hi) / 2) on line 7.'
+  explanation_markdown: '**Sub-concept:** `integer_overflow` (Integer Overflow)
+
+
+    On line 7, introduced 32-bit integer overflow (lo + (hi - lo) / 2 -> (lo + hi)
+    / 2) on line 7. While the visible sample inputs pass, boundary/edge inputs such
+    as `1500000000 2000000000` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - midpoint-overflow-guard
+  - subconcept:integer_overflow
+  subconcept: integer_overflow
+  problem_id: bs_bounded_range
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2

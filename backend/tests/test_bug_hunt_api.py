@@ -473,19 +473,36 @@ async def test_bug_hunt_regenerate_pool_diversity_and_no_spoilers(
     assert cat_res.status_code == 200
     catalog = cat_res.json()
     assert all(not item["generated"] for item in catalog)
-    rec_items = [item for item in catalog if item["concept_slug"] == "recursion-base-cases"]
-    assert len(rec_items) >= 2
-    assert all(item["has_pool"] is True for item in rec_items)
-    arr_items = [item for item in catalog if item["concept_slug"] == "arrays-memory-layout"]
-    assert all(item["has_pool"] is False for item in arr_items)
+    assert len(catalog) >= 12
+    assert all(item["has_pool"] is True for item in catalog)
 
     # Concept without pool -> 404
     no_pool_res = await client.post(
         "/api/v1/bug-hunt/attempts/regenerate",
-        json={"concept_slug": "arrays-memory-layout"},
+        json={"concept_slug": "dynamic-programming"},
         headers=headers,
     )
     assert no_pool_res.status_code == 404
+
+    # Regenerate also works on the other 5 Bug Hunt concepts
+    for other_slug in (
+        "binary-search",
+        "arrays-memory-layout",
+        "stacks",
+        "singly-linked-lists",
+        "pointers-references",
+    ):
+        other_res = await client.post(
+            "/api/v1/bug-hunt/attempts/regenerate",
+            json={"concept_slug": other_slug},
+            headers=headers,
+        )
+        assert other_res.status_code == 201
+        other_data = other_res.json()
+        assert other_data["concept_slug"] == other_slug
+        assert other_data["generated"] is True
+        assert other_data["has_pool"] is True
+        _assert_no_answer_leaks(other_data, other_data["challenge_id"])
 
     # Regenerate 6 times: unseen ids, never repeating last 3 subconcepts, zero spoilers before completion
     seen_cids: list[str] = []

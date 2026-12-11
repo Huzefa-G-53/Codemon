@@ -25,9 +25,14 @@ import type {
   BugHuntAbandonResponse,
   BugHuntAccuseResponse,
   BugHuntAttempt,
+  BugHuntLiveStage,
+  BugHuntLiveStageEntry,
+  BugHuntSourcePref,
 } from "@/types/bugHunt";
 import type { Language } from "@/types/workspace";
 import { describeInputSpec } from "@/components/arena/bughunt/inputFormatHelper";
+import { BugHuntSourceControl } from "@/components/arena/bughunt/BugHuntSourceControl";
+import { LiveGenerationCard } from "@/components/arena/bughunt/LiveGenerationCard";
 import {
   ProbeConsole,
   type ProbeHistoryEntry,
@@ -54,6 +59,11 @@ interface BugHuntBoardProps {
   onCompleted?: () => void | Promise<void>;
   onRegenerate?: () => void | Promise<void>;
   busyRegenerate?: boolean;
+  liveStage?: BugHuntLiveStage | null;
+  liveStages?: BugHuntLiveStageEntry[];
+  sourcePref?: BugHuntSourcePref;
+  liveEnabled?: boolean;
+  onChangeSourcePref?: (next: BugHuntSourcePref) => void;
 }
 
 type MonacoEditorInstance = Parameters<OnMount>[0];
@@ -65,6 +75,11 @@ export function BugHuntBoard({
   onCompleted,
   onRegenerate,
   busyRegenerate = false,
+  liveStage = null,
+  liveStages = [],
+  sourcePref = "auto",
+  liveEnabled = false,
+  onChangeSourcePref,
 }: BugHuntBoardProps) {
   const [status, setStatus] = useState(attempt.status);
   const [probesUsed, setProbesUsed] = useState(attempt.probes_used);
@@ -264,9 +279,35 @@ export function BugHuntBoard({
               <span className="rounded-[2px] border border-[#272E42] bg-[#0C0E14] px-2 py-0.5 font-mono text-[11px] text-[#94A3B8]">
                 {LANG_BADGE[attempt.language] ?? attempt.language}
               </span>
-              {attempt.generated && (
-                <span className="rounded-[2px] border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-[#7DD3FC]">
-                  auto-generated
+              {(attempt.source === "live" || attempt.generated_live) ? (
+                <span
+                  title={
+                    attempt.llm_model
+                      ? `Generated live by ${attempt.llm_model}${
+                          attempt.generation_ms
+                            ? ` (${(attempt.generation_ms / 1000).toFixed(1)}s)`
+                            : ""
+                        }`
+                      : "Live-generated challenge"
+                  }
+                  className="rounded-[2px] border border-[#38BDF8]/50 bg-[#38BDF8]/15 px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-[#7DD3FC]"
+                >
+                  Live-generated
+                </span>
+              ) : (attempt.source === "pool_fallback" ||
+                  attempt.source === "pool" ||
+                  attempt.generated) && (
+                <span
+                  title={
+                    attempt.source === "pool_fallback"
+                      ? "Served from verified topic pool (live fallback)"
+                      : "Served from verified topic pool"
+                  }
+                  className="rounded-[2px] border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-[#FDE68A]"
+                >
+                  {attempt.source === "pool_fallback"
+                    ? "From pool (fallback)"
+                    : "From pool"}
                 </span>
               )}
             </div>
@@ -276,7 +317,15 @@ export function BugHuntBoard({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          {onChangeSourcePref && (
+            <BugHuntSourceControl
+              value={sourcePref}
+              liveEnabled={liveEnabled}
+              onChange={onChangeSourcePref}
+              layoutId="bughunt-board-source-tabs"
+            />
+          )}
           {onRegenerate && (
             <button
               type="button"
@@ -324,6 +373,20 @@ export function BugHuntBoard({
           )}
         </div>
       </div>
+
+      {busyRegenerate && liveStage && (
+        <LiveGenerationCard currentStage={liveStage} stages={liveStages} />
+      )}
+
+      {attempt.fallback_notice && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-[4px] border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-4 py-2 font-mono text-xs text-[#FDE68A]"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0 text-[#F59E0B]" />
+          <span>{attempt.fallback_notice}</span>
+        </div>
+      )}
 
       {errorMsg && (
         <div

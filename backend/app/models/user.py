@@ -33,6 +33,9 @@ class User(Base):
     mentor_persona: Mapped[str] = mapped_column(
         String(32), nullable=False, default="study_buddy", server_default="study_buddy"
     )
+    bug_hunt_source_pref: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="auto", server_default="auto"
+    )
     display_name: Mapped[str] = mapped_column(
         String(80), nullable=False, default="", server_default=""
     )

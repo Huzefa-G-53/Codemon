@@ -1,0 +1,634 @@
+topic: stacks
+generated: true
+generator: llm-variants+mutation-v2
+count: 6
+bug_hunt_challenges:
+- challenge_id: stk-stk-backspace-len-c-helper-function-empty-container-guard-01
+  title: Backspace Editor Final Length (Empty Container Guard)
+  language: c
+  task_markdown: 'Given a keystroke string `s` (`1 <= len(s) <= 200`) containing lowercase
+    letters `a-c` and `#` (backspace), simulate typing with a stack and print the
+    final text length.
+
+
+    ## Input Format
+
+    - Line 1: string `s` (`1 <= len(s) <= 200`, characters `abc#`)
+
+
+    ## Output Format
+
+    Print the integer length of the resulting string.'
+  ai_code: "#include <stdio.h>\n\nint final_length(const char *s) {\n    char st[256];\n\
+    \    int top = 0;\n    for (int i = 0; s[i] != '\\0'; i++) {\n        if (s[i]\
+    \ == '#') {\n            top--;\n        } else {\n            st[top++] = s[i];\n\
+    \        }\n    }\n    return top;\n}\n\nint main(void) {\n    char s[256];\n\
+    \    if (scanf(\"%255s\", s) != 1) return 0;\n    printf(\"%d\\n\", final_length(s));\n\
+    \    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint final_length(const char *s) {\n \
+    \   char st[256];\n    int top = 0;\n    for (int i = 0; s[i] != '\\0'; i++) {\n\
+    \        if (s[i] == '#') {\n            if (top > 0) {\n                top--;\n\
+    \            }\n        } else {\n            st[top++] = s[i];\n        }\n \
+    \   }\n    return top;\n}\n\nint main(void) {\n    char s[256];\n    if (scanf(\"\
+    %255s\", s) != 1) return 0;\n    printf(\"%d\\n\", final_length(s));\n    return\
+    \ 0;\n}\n"
+  bug_lines:
+  - 8
+  bug_class: empty_container_guard
+  error_tag: logic_mismatch
+  input_spec:
+    input_kind: string
+    max_stdin_chars: 256
+    constraints:
+      min_length: 1
+      max_length: 200
+      allowed_charset: abc#
+  comparison_mode: exact
+  sample_tests:
+  - stdin: 'ab#c
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: 'abc##
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: 'abc
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '#
+
+    '
+  - '###
+
+    '
+  - 'a##b
+
+    '
+  - '##ab#c#
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Empty Container Guard' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 8: Removed empty-stack guard ''if (top > 0)'' on line 8.'
+  explanation_markdown: '**Sub-concept:** `empty_container_guard` (Empty Container
+    Guard)
+
+
+    On line 8, removed empty-stack guard ''if (top > 0)'' on line 8. While the visible
+    sample inputs pass, boundary/edge inputs such as `#` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.1
+  skill_tags:
+  - code-review
+  - empty-stack-guard
+  - subconcept:empty_container_guard
+  subconcept: empty_container_guard
+  problem_id: stk_backspace_len
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: stk-stk-min-add-parens-c-helper-function-combine-operator-02
+  title: Minimum Parentheses to Make Valid (Recursive Combine Operator)
+  language: c
+  task_markdown: 'Given a string `s` consisting of `(` and `)` (`1 <= len(s) <= 200`),
+    print the minimum number of parentheses that must be inserted to make `s` balanced.
+
+
+    ## Input Format
+
+    - Line 1: string `s` (`1 <= len(s) <= 200`, characters `()`)
+
+
+    ## Output Format
+
+    Print the minimum number of insertions.'
+  ai_code: "#include <stdio.h>\n\nint min_add(const char *s) {\n    int open_cnt =\
+    \ 0;\n    int close_needed = 0;\n    for (int i = 0; s[i] != '\\0'; i++) {\n \
+    \       if (s[i] == '(') {\n            open_cnt++;\n        } else {\n      \
+    \      if (open_cnt == 0) {\n                close_needed++;\n            } else\
+    \ {\n                open_cnt--;\n            }\n        }\n    }\n    return\
+    \ open_cnt - close_needed;\n}\n\nint main(void) {\n    char s[256];\n    if (scanf(\"\
+    %255s\", s) != 1) return 0;\n    printf(\"%d\\n\", min_add(s));\n    return 0;\n\
+    }\n"
+  reference_solution: "#include <stdio.h>\n\nint min_add(const char *s) {\n    int\
+    \ open_cnt = 0;\n    int close_needed = 0;\n    for (int i = 0; s[i] != '\\0';\
+    \ i++) {\n        if (s[i] == '(') {\n            open_cnt++;\n        } else\
+    \ {\n            if (open_cnt == 0) {\n                close_needed++;\n     \
+    \       } else {\n                open_cnt--;\n            }\n        }\n    }\n\
+    \    return open_cnt + close_needed;\n}\n\nint main(void) {\n    char s[256];\n\
+    \    if (scanf(\"%255s\", s) != 1) return 0;\n    printf(\"%d\\n\", min_add(s));\n\
+    \    return 0;\n}\n"
+  bug_lines:
+  - 17
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec:
+    input_kind: string
+    max_stdin_chars: 256
+    constraints:
+      min_length: 1
+      max_length: 200
+      allowed_charset: ()
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '(()
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '(((
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '()
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - ')
+
+    '
+  - '))((
+
+    '
+  - '))))
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Recursive Combine Operator' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 17: Changed combine operator ''+'' to ''-'' on line 17.'
+  explanation_markdown: '**Sub-concept:** `combine_operator` (Recursive Combine Operator)
+
+
+    On line 17, changed combine operator ''+'' to ''-'' on line 17. While the visible
+    sample inputs pass, boundary/edge inputs such as `)` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - empty-stack-guard
+  - subconcept:combine_operator
+  subconcept: combine_operator
+  problem_id: stk_min_add_parens
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: stk-stk-next-greater-py-index-based-comparison-operator-03
+  title: Next Greater Element (Comparison Operator)
+  language: python
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), for each index `i` print the
+    first value `a[j]` with `j > i` and `a[j] > a[i]`, or `-1` if none exists.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`0 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print `N` space-separated integers.'
+  ai_code: "import sys\n\n\ndef next_greater_rev(arr: list[int]) -> list[int]:\n \
+    \   n = len(arr)\n    ans = [-1] * n\n    stack: list[int] = []\n    for i in\
+    \ range(n - 1, -1, -1):\n        while stack and stack[-1] < arr[i]:\n       \
+    \     stack.pop()\n        ans[i] = stack[-1] if stack else -1\n        stack.append(arr[i])\n\
+    \    return ans\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    arr = tokens[1 : 1 + n]\n    print(\" \".join(str(x) for\
+    \ x in next_greater_rev(arr)))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef next_greater_rev(arr: list[int]) -> list[int]:\n\
+    \    n = len(arr)\n    ans = [-1] * n\n    stack: list[int] = []\n    for i in\
+    \ range(n - 1, -1, -1):\n        while stack and stack[-1] <= arr[i]:\n      \
+    \      stack.pop()\n        ans[i] = stack[-1] if stack else -1\n        stack.append(arr[i])\n\
+    \    return ans\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    arr = tokens[1 : 1 + n]\n    print(\" \".join(str(x) for\
+    \ x in next_greater_rev(arr)))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 9
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: &id002
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 1
+      max_length: 50
+      min_value: 0
+      max_value: 100000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      2 1 3 4
+
+      '
+    expected_stdout: '3 3 4 -1
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      5 4 3
+
+      '
+    expected_stdout: '-1 -1 -1
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      1 3 2 4
+
+      '
+    expected_stdout: '3 4 4 -1
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '4
+
+    3 3 3 3
+
+    '
+  - '5
+
+    4 1 2 2 5
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 9: Changed comparison operator ''<='' to ''<'' on line 9.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 9, changed comparison operator ''<='' to ''<'' on line 9. While the visible
+    sample inputs pass, boundary/edge inputs such as `4
+
+    3 3 3 3` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - lifo-state-matching
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: stk_next_greater
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: stk-stk-prev-smaller-c-helper-function-duplicate-handling-04
+  title: Previous Smaller Element Stack (Duplicate Element Handling)
+  language: c
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), for each index `i` print the
+    nearest index `j < i` with `a[j] < a[i]`, or `-1` if none exists.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print `N` space-separated indices.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n\
+    \ = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n    int *a = (int\
+    \ *)malloc((size_t)n * sizeof(int));\n    int *st = (int *)malloc((size_t)(n +\
+    \ 1) * sizeof(int));\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"\
+    %d\", &a[i]) != 1) return 0;\n    }\n    int top = 0;\n    st[top++] = -1;\n \
+    \   for (int i = 0; i < n; i++) {\n        while (top > 1 && a[st[top - 1]] >\
+    \ a[i]) {\n            top--;\n        }\n        printf(\"%s%d\", i ? \" \" :\
+    \ \"\", st[top - 1]);\n        st[top++] = i;\n    }\n    printf(\"\\n\");\n \
+    \   free(st);\n    free(a);\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n\
+    \    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n    int\
+    \ *a = (int *)malloc((size_t)n * sizeof(int));\n    int *st = (int *)malloc((size_t)(n\
+    \ + 1) * sizeof(int));\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"\
+    %d\", &a[i]) != 1) return 0;\n    }\n    int top = 0;\n    st[top++] = -1;\n \
+    \   for (int i = 0; i < n; i++) {\n        while (top > 1 && a[st[top - 1]] >=\
+    \ a[i]) {\n            top--;\n        }\n        printf(\"%s%d\", i ? \" \" :\
+    \ \"\", st[top - 1]);\n        st[top++] = i;\n    }\n    printf(\"\\n\");\n \
+    \   free(st);\n    free(a);\n    return 0;\n}\n"
+  bug_lines:
+  - 15
+  bug_class: duplicate_handling
+  error_tag: logic_mismatch
+  input_spec: &id001
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 1
+      max_length: 50
+      min_value: -100000
+      max_value: 100000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3
+
+      3 1 2
+
+      '
+    expected_stdout: '-1 -1 1
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      4 3 2 1
+
+      '
+    expected_stdout: '-1 -1 -1 -1
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      2 5 3 4
+
+      '
+    expected_stdout: '-1 0 0 2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '4
+
+    2 2 2 2
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Duplicate Element Handling' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 15: Changed duplicate monotonic comparison ''>= a[i]'' to ''> a[i]''
+    on line 15.'
+  explanation_markdown: '**Sub-concept:** `duplicate_handling` (Duplicate Element
+    Handling)
+
+
+    On line 15, changed duplicate monotonic comparison ''>= a[i]'' to ''> a[i]'' on
+    line 15. While the visible sample inputs pass, boundary/edge inputs such as `4
+
+    2 2 2 2` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.4
+  skill_tags:
+  - code-review
+  - lifo-state-matching
+  - subconcept:duplicate_handling
+  subconcept: duplicate_handling
+  problem_id: stk_prev_smaller
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: stk-stk-prev-smaller-c-helper-function-out-of-bounds-05
+  title: Previous Smaller Element Stack (Index / Buffer Out of Bounds)
+  language: c
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), for each index `i` print the
+    nearest index `j < i` with `a[j] < a[i]`, or `-1` if none exists.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print `N` space-separated indices.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n\
+    \ = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n    int *a = (int\
+    \ *)malloc((size_t)n * sizeof(int));\n    int *st = (int *)malloc((size_t)n *\
+    \ sizeof(int));\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\",\
+    \ &a[i]) != 1) return 0;\n    }\n    int top = 0;\n    st[top++] = -1;\n    for\
+    \ (int i = 0; i < n; i++) {\n        while (top > 1 && a[st[top - 1]] >= a[i])\
+    \ {\n            top--;\n        }\n        printf(\"%s%d\", i ? \" \" : \"\"\
+    , st[top - 1]);\n        st[top++] = i;\n    }\n    printf(\"\\n\");\n    free(st);\n\
+    \    free(a);\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n\
+    \    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n    int\
+    \ *a = (int *)malloc((size_t)n * sizeof(int));\n    int *st = (int *)malloc((size_t)(n\
+    \ + 1) * sizeof(int));\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"\
+    %d\", &a[i]) != 1) return 0;\n    }\n    int top = 0;\n    st[top++] = -1;\n \
+    \   for (int i = 0; i < n; i++) {\n        while (top > 1 && a[st[top - 1]] >=\
+    \ a[i]) {\n            top--;\n        }\n        printf(\"%s%d\", i ? \" \" :\
+    \ \"\", st[top - 1]);\n        st[top++] = i;\n    }\n    printf(\"\\n\");\n \
+    \   free(st);\n    free(a);\n    return 0;\n}\n"
+  bug_lines:
+  - 8
+  bug_class: out_of_bounds
+  error_tag: out_of_bounds
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3
+
+      3 1 2
+
+      '
+    expected_stdout: '-1 -1 1
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      4 3 2 1
+
+      '
+    expected_stdout: '-1 -1 -1 -1
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      2 5 3 4
+
+      '
+    expected_stdout: '-1 0 0 2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    5
+
+    '
+  - '3
+
+    1 2 3
+
+    '
+  - '2
+
+    -10 -5
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Index / Buffer Out of Bounds' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 8: Introduced out-of-bounds access (allocated n instead of n + 1)
+    on line 8.'
+  explanation_markdown: '**Sub-concept:** `out_of_bounds` (Index / Buffer Out of Bounds)
+
+
+    On line 8, introduced out-of-bounds access (allocated n instead of n + 1) on line
+    8. While the visible sample inputs pass, boundary/edge inputs such as `1
+
+    5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.4
+  skill_tags:
+  - code-review
+  - lifo-state-matching
+  - subconcept:out_of_bounds
+  subconcept: out_of_bounds
+  problem_id: stk_prev_smaller
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: stk-stk-next-greater-py-helper-function-duplicate-handling-06
+  title: Next Greater Element (Duplicate Element Handling)
+  language: python
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), for each index `i` print the
+    first value `a[j]` with `j > i` and `a[j] > a[i]`, or `-1` if none exists.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`0 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print `N` space-separated integers.'
+  ai_code: "import sys\n\n\ndef next_greater(arr: list[int]) -> list[int]:\n    ans\
+    \ = [-1] * len(arr)\n    stack: list[int] = []\n    for i, val in enumerate(arr):\n\
+    \        while stack and arr[stack[-1]] <= val:\n            ans[stack.pop()]\
+    \ = val\n        stack.append(i)\n    return ans\n\n\ndef main() -> None:\n  \
+    \  tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n    arr\
+    \ = tokens[1 : 1 + n]\n    print(\" \".join(str(x) for x in next_greater(arr)))\n\
+    \n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef next_greater(arr: list[int]) -> list[int]:\n\
+    \    ans = [-1] * len(arr)\n    stack: list[int] = []\n    for i, val in enumerate(arr):\n\
+    \        while stack and arr[stack[-1]] < val:\n            ans[stack.pop()] =\
+    \ val\n        stack.append(i)\n    return ans\n\n\ndef main() -> None:\n    tokens\
+    \ = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n    arr = tokens[1\
+    \ : 1 + n]\n    print(\" \".join(str(x) for x in next_greater(arr)))\n\n\nif __name__\
+    \ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 8
+  bug_class: duplicate_handling
+  error_tag: logic_mismatch
+  input_spec: *id002
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      2 1 3 4
+
+      '
+    expected_stdout: '3 3 4 -1
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      5 4 3
+
+      '
+    expected_stdout: '-1 -1 -1
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      1 3 2 4
+
+      '
+    expected_stdout: '3 4 4 -1
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '4
+
+    3 3 3 3
+
+    '
+  - '5
+
+    4 1 2 2 5
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Duplicate Element Handling' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 8: Changed duplicate monotonic comparison ''< val'' to ''<= val''
+    on line 8.'
+  explanation_markdown: '**Sub-concept:** `duplicate_handling` (Duplicate Element
+    Handling)
+
+
+    On line 8, changed duplicate monotonic comparison ''< val'' to ''<= val'' on line
+    8. While the visible sample inputs pass, boundary/edge inputs such as `4
+
+    3 3 3 3` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - lifo-state-matching
+  - subconcept:duplicate_handling
+  subconcept: duplicate_handling
+  problem_id: stk_next_greater
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2

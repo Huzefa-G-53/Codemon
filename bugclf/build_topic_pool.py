@@ -24,6 +24,7 @@ from bugclf.gen_solutions import code_hash, load_problems
 from bugclf.mutators import (
     ALL_SUBCONCEPTS,
     SUBCONCEPT_METADATA,
+    TOPIC_SUBCONCEPTS,
     MutationCandidate,
     generate_mutations,
 )
@@ -184,10 +185,13 @@ def _run_batched_docker_eval(
         return json.loads(proc.stdout.strip().splitlines()[-1])
 
 
+_TIMEOUT_SUBCONCEPTS = {"recursive_step", "midpoint_rounding", "loop_condition"}
+
+
 def _classify_case_failure(case_res: dict[str, Any], expected_stdout: str) -> tuple[str, str]:
     """Return ('pass' | 'wrong_output' | 'crash' | 'timeout', error_tag)."""
     if case_res.get("timed_out"):
-        return "timeout", "recursion_or_loop"
+        return "timeout", "infinite_loop"
     stderr = str(case_res.get("stderr", ""))
     san_tag, _ = detect_sanitizer(stderr)
     rc = int(case_res.get("rc", 0))
@@ -195,6 +199,8 @@ def _classify_case_failure(case_res: dict[str, Any], expected_stdout: str) -> tu
         low = stderr.lower()
         if "stack-overflow" in low or "recursionerror" in low or "maximum recursion" in low:
             return "crash", "recursion_overflow"
+        if san_tag == "integer_overflow" or "signed integer overflow" in low:
+            return "crash", "integer_overflow"
         if san_tag == "out_of_bounds" or "indexerror" in low:
             return "crash", "out_of_bounds"
         if san_tag in ("null_deref", "memory_corruption"):
@@ -263,7 +269,7 @@ def _evaluate_candidate_sync(
         kind, err_tag = _classify_case_failure(res, tc["expected_stdout"])
         if kind == "pass":
             continue
-        if kind == "timeout" and cand.subconcept != "recursive_step":
+        if kind == "timeout" and cand.subconcept not in _TIMEOUT_SUBCONCEPTS:
             continue
         breaking_inputs.append(tc["stdin"])
         failure_kinds.append(kind)
@@ -408,7 +414,17 @@ def _select_balanced_pool(
     return selected, dropped_for_balance
 
 
-def _build_challenge_dict(record: dict[str, Any], index: int) -> dict[str, Any]:
+_TOPIC_ID_PREFIX: dict[str, str] = {
+    "recursion": "rec",
+    "binary-search": "bs",
+    "arrays-memory-layout": "arr",
+    "stacks": "stk",
+    "singly-linked-lists": "ll",
+    "pointers-references": "ptr",
+}
+
+
+def _build_challenge_dict(record: dict[str, Any], index: int, *, topic: str = "recursion") -> dict[str, Any]:
     prob = record["problem"]
     sol = record["solution"]
     cand: MutationCandidate = record["candidate"]
@@ -416,11 +432,12 @@ def _build_challenge_dict(record: dict[str, Any], index: int) -> dict[str, Any]:
     lang = sol["language"]
     style = sol["style"]
 
+    prefix = _TOPIC_ID_PREFIX.get(topic, topic[:4])
     sub_slug = cand.subconcept.replace("_", "-")
     prob_slug = pid.replace("_", "-")
     style_slug = style.replace("_", "-")
     lang_slug = "py" if lang == "python" else lang
-    challenge_id = f"rec-{prob_slug}-{lang_slug}-{style_slug}-{sub_slug}-{index:02d}"
+    challenge_id = f"{prefix}-{prob_slug}-{lang_slug}-{style_slug}-{sub_slug}-{index:02d}"[:96]
 
     task_markdown = (
         f"{prob['statement'].strip()}\n\n"
@@ -511,8 +528,8 @@ async def verify_exported_challenge(challenge: dict[str, Any]) -> tuple[bool, st
         ai_wrong = normalize_output(ai_case.actual_stdout) != normalize_output(ref_out)
         if not ai_crashed and not ai_wrong:
             return False, f"{challenge['challenge_id']}: ai_code survived breaking input {inp.strip()!r}"
-        if ai_case.timed_out and not ai_case.sanitizer_triggered and ai_case.exit_code == 124 and challenge["subconcept"] != "recursive_step":
-            return False, f"{challenge['challenge_id']}: pure timeout for non-recursive_step"
+        if ai_case.timed_out and not ai_case.sanitizer_triggered and ai_case.exit_code == 124 and challenge["subconcept"] not in _TIMEOUT_SUBCONCEPTS:
+            return False, f"{challenge['challenge_id']}: pure timeout for non-timeout subconcept {challenge['subconcept']}"
 
     return True, "ok"
 
@@ -650,11 +667,19 @@ async def build_pool(
     raw_jobs: list[tuple[dict[str, Any], dict[str, Any], MutationCandidate]] = []
     seen_mut_hashes: set[tuple[str, str, str]] = set()
 
+    subconcepts = TOPIC_SUBCONCEPTS.get(topic, ALL_SUBCONCEPTS)
+    include_main = topic != "recursion"
+
     for sol in solutions:
         prob = problems.get(sol["problem_id"])
         if prob is None:
             continue
-        muts = generate_mutations(sol["code"], sol["language"])
+        muts = generate_mutations(
+            sol["code"],
+            sol["language"],
+            subconcepts=subconcepts,
+            include_main=include_main,
+        )
         for cand in muts:
             h = code_hash(cand.ai_code, sol["language"])
             dedupe_key = (sol["problem_id"], sol["language"], h)
@@ -694,7 +719,7 @@ async def build_pool(
     verify_sem = asyncio.Semaphore(4)
 
     async def _verify_final(idx: int, rec: dict[str, Any]) -> tuple[dict[str, Any], bool, str]:
-        ch = _build_challenge_dict(rec, idx + 1)
+        ch = _build_challenge_dict(rec, idx + 1, topic=topic)
         async with verify_sem:
             ok, reason = await verify_exported_challenge(ch)
         return ch, ok, reason
@@ -743,19 +768,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Build balanced, verified Bug Hunt topic pool.")
     parser.add_argument("--topic", default="recursion")
     parser.add_argument("--target", type=int, default=40)
-    parser.add_argument("--problems", type=Path, default=DEFAULT_PROBLEMS_PATH)
-    parser.add_argument("--solutions", type=Path, default=DEFAULT_SOLUTIONS_PATH)
+    parser.add_argument("--problems", type=Path, default=None)
+    parser.add_argument("--solutions", type=Path, default=None)
     parser.add_argument("--export-dir", type=Path, default=DEFAULT_EXPORT_DIR)
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
+    problems_path = args.problems or (REPO_ROOT / "data" / "topics" / args.topic / "problems.yaml")
+    solutions_path = args.solutions or (REPO_ROOT / "data" / "topics" / args.topic / "solutions.jsonl")
+
     exported, yaml_path, report_path = asyncio.run(
         build_pool(
             topic=args.topic,
             target=args.target,
-            problems_path=args.problems,
-            solutions_path=args.solutions,
+            problems_path=problems_path,
+            solutions_path=solutions_path,
             export_dir=args.export_dir,
             workers=args.workers,
             seed=args.seed,

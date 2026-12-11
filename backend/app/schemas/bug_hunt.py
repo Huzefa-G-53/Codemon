@@ -11,6 +11,14 @@ from pydantic import BaseModel, Field
 from app.services.bug_hunt_judge import BugHuntVerdictType
 from app.services.domain_types import BugClass, ErrorTag, Language
 
+BugHuntSourcePref = Literal["live", "pool", "auto"]
+
+BugHuntSourceType = Literal[
+    "live",
+    "pool",
+    "pool_fallback",
+]
+
 
 class BugHuntChallengeSummaryDTO(BaseModel):
     challenge_id: str
@@ -55,12 +63,33 @@ class BugHuntSampleTestDTO(BaseModel):
     expected_stdout: str
 
 
+class BugHuntBootstrapResponse(BaseModel):
+    challenges: list[BugHuntChallengeSummaryDTO]
+    bug_hunt_source_pref: BugHuntSourcePref = "auto"
+    live_enabled: bool = False
+
+
+class BugHuntSourcePreferenceRequest(BaseModel):
+    bug_hunt_source_pref: BugHuntSourcePref
+
+
+class BugHuntSourcePreferenceResponse(BaseModel):
+    bug_hunt_source_pref: BugHuntSourcePref
+
+
 class BugHuntAttemptCreateRequest(BaseModel):
     challenge_id: str = Field(..., min_length=1, max_length=100)
 
 
 class BugHuntAttemptRegenerateRequest(BaseModel):
     concept_slug: str = Field(..., min_length=1, max_length=100)
+    source: BugHuntSourcePref | None = None
+
+
+class BugHuntRegeneratePendingResponse(BaseModel):
+    status: Literal["generating"] = "generating"
+    job_id: str
+    concept_slug: str
 
 
 class BugHuntAttemptResponse(BaseModel):
@@ -86,6 +115,12 @@ class BugHuntAttemptResponse(BaseModel):
     started_at: datetime
     generated: bool = False
     has_pool: bool = False
+    generated_live: bool = False
+    llm_model: str | None = None
+    generation_ms: int | None = None
+    source: BugHuntSourceType = "pool"
+    prefetched: bool = False
+    fallback_notice: str | None = None
 
 
 class BugHuntProbeRequest(BaseModel):
@@ -140,6 +175,8 @@ class BugHuntAccuseResponse(BaseModel):
     bug_lines: list[int]
     bug_class: BugClass
     subconcept: str | None = None
+    solution_style: str | None = None
+    code_diff: str | None = None
     breaking_stdin: str
     explanation_markdown: str
     bkt_mastery_after: float | None = None
@@ -153,5 +190,7 @@ class BugHuntAbandonResponse(BaseModel):
     bug_lines: list[int]
     bug_class: BugClass
     subconcept: str | None = None
+    solution_style: str | None = None
+    code_diff: str | None = None
     explanation_markdown: str
     bkt_penalty_applied: bool = False

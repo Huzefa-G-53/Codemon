@@ -152,6 +152,44 @@ export function AccusePanel({
           </ReactMarkdown>
         </div>
 
+        {(accuseResult.solution_style ||
+          accuseResult.subconcept ||
+          accuseResult.code_diff) && (
+          <div className="space-y-2.5 rounded-[4px] border border-[#272E42] bg-[#0C0E14] p-4">
+            <div className="font-mono text-[11px] uppercase tracking-wider text-[#7DD3FC]">
+              How this was made
+            </div>
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+              {accuseResult.solution_style && (
+                <span className="rounded-[2px] border border-[#272E42] bg-[#141822] px-2 py-0.5 text-[#CBD5E1]">
+                  Style: {accuseResult.solution_style.replace(/_/g, " ")}
+                </span>
+              )}
+              {accuseResult.subconcept && (
+                <span className="rounded-[2px] border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-2 py-0.5 text-[#7DD3FC]">
+                  Sub-concept: {accuseResult.subconcept.replace(/_/g, " ")}
+                </span>
+              )}
+            </div>
+            {accuseResult.code_diff && (
+              <pre className="overflow-x-auto rounded-[3px] border border-[#272E42] bg-[#16181D] p-2.5 font-mono text-[11px] leading-relaxed">
+                {accuseResult.code_diff.split("\n").map((line, idx) => {
+                  const cls = line.startsWith("+") && !line.startsWith("+++")
+                    ? "text-[#FCA5A5] bg-[#EF4444]/10 block px-1"
+                    : line.startsWith("-") && !line.startsWith("---")
+                      ? "text-[#86EFAC] bg-[#15803D]/15 block px-1"
+                      : "text-[#94A3B8] block px-1";
+                  return (
+                    <span key={idx} className={cls}>
+                      {line}
+                    </span>
+                  );
+                })}
+              </pre>
+            )}
+          </div>
+        )}
+
         <button
           type="button"
           onClick={onBackToCatalog}

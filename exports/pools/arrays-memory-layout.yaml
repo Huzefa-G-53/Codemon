@@ -1,0 +1,2213 @@
+topic: arrays-memory-layout
+generated: true
+generator: llm-variants+mutation-v2
+count: 20
+bug_hunt_challenges:
+- challenge_id: arr-arr-max-adj-diff-c-slicing-or-pointer-integer-overflow-01
+  title: Maximum Adjacent Difference (Integer Overflow)
+  language: c
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), print the maximum absolute
+    difference `|a[i + 1] - a[i]|` over all adjacent pairs, or `0` if `N == 1`.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-2000000000 <= a[i] <= 2000000000`)
+
+
+    ## Output Format
+
+    Print the maximum adjacent absolute difference.'
+  ai_code: "#include <stdio.h>\n\nlong long max_diff_ptr(const int *p, int n) {\n\
+    \    if (n <= 1) {\n        return 0;\n    }\n    int best = 0;\n    for (const\
+    \ int *end = p + n - 1; p < end; p++) {\n        long long d = (long long)*(p\
+    \ + 1) - (long long)*p;\n        if (d < 0) d = -d;\n        if (d > best) best\
+    \ = d;\n    }\n    return best;\n}\n\nint main(void) {\n    int n = 0;\n    int\
+    \ a[64];\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n    for (int i\
+    \ = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return 0;\n    }\n\
+    \    printf(\"%lld\\n\", max_diff_ptr(a, n));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nlong long max_diff_ptr(const int *p,\
+    \ int n) {\n    if (n <= 1) {\n        return 0;\n    }\n    long long best =\
+    \ 0;\n    for (const int *end = p + n - 1; p < end; p++) {\n        long long\
+    \ d = (long long)*(p + 1) - (long long)*p;\n        if (d < 0) d = -d;\n     \
+    \   if (d > best) best = d;\n    }\n    return best;\n}\n\nint main(void) {\n\
+    \    int n = 0;\n    int a[64];\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return\
+    \ 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1)\
+    \ return 0;\n    }\n    printf(\"%lld\\n\", max_diff_ptr(a, n));\n    return 0;\n\
+    }\n"
+  bug_lines:
+  - 7
+  bug_class: integer_overflow
+  error_tag: logic_mismatch
+  input_spec: &id004
+    input_kind: int_list
+    max_stdin_chars: 1024
+    constraints:
+      min_length: 1
+      max_length: 50
+      min_value: -2000000000
+      max_value: 2000000000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      1 5 2 8
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      10 10 10
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      2 7 5
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2
+
+    -2000000000 2000000000
+
+    '
+  - '2
+
+    2000000000 -2000000000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Integer Overflow' logic inside the recursive function (slicing_or_pointer
+    style).
+  - 'Inspect line 7: Introduced 32-bit integer overflow (long long -> int accumulator)
+    on line 7.'
+  explanation_markdown: '**Sub-concept:** `integer_overflow` (Integer Overflow)
+
+
+    On line 7, introduced 32-bit integer overflow (long long -> int accumulator) on
+    line 7. While the visible sample inputs pass, boundary/edge inputs such as `2
+
+    -2000000000 2000000000` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:integer_overflow
+  subconcept: integer_overflow
+  problem_id: arr_max_adj_diff
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-prefix-eq-c-helper-function-loop-condition-02
+  title: Equilibrium Index Count (Loop Termination Condition)
+  language: c
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), count how many indices `i`
+    (`0 <= i < N`) have the sum of elements strictly before `i` equal to the sum strictly
+    after `i`.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-10000 <= a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print the number of equilibrium indices.'
+  ai_code: "#include <stdio.h>\n\nint count_equilibrium(const int *a, int n) {\n \
+    \   long long total = 0;\n    for (int i = 0; i < n; i++) {\n        total +=\
+    \ a[i];\n    }\n    long long left = 0;\n    int count = 0;\n    for (int i =\
+    \ 0; i + 1 < n; i++) {\n        long long right = total - left - a[i];\n     \
+    \   if (left == right) {\n            count++;\n        }\n        left += a[i];\n\
+    \    }\n    return count;\n}\n\nint main(void) {\n    int n = 0;\n    int a[64];\n\
+    \    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n    for (int i = 0; i <\
+    \ n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return 0;\n    }\n    printf(\"\
+    %d\\n\", count_equilibrium(a, n));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint count_equilibrium(const int *a, int\
+    \ n) {\n    long long total = 0;\n    for (int i = 0; i < n; i++) {\n        total\
+    \ += a[i];\n    }\n    long long left = 0;\n    int count = 0;\n    for (int i\
+    \ = 0; i < n; i++) {\n        long long right = total - left - a[i];\n       \
+    \ if (left == right) {\n            count++;\n        }\n        left += a[i];\n\
+    \    }\n    return count;\n}\n\nint main(void) {\n    int n = 0;\n    int a[64];\n\
+    \    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n    for (int i = 0; i <\
+    \ n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return 0;\n    }\n    printf(\"\
+    %d\\n\", count_equilibrium(a, n));\n    return 0;\n}\n"
+  bug_lines:
+  - 10
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec:
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 1
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5
+
+      1 2 3 2 1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 5 1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    5
+
+    '
+  - '2
+
+    0 0
+
+    '
+  - '3
+
+    2 -2 5
+
+    '
+  - '4
+
+    0 0 0 0
+
+    '
+  - '7
+
+    -7 1 5 2 -4 3 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Loop Termination Condition' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 10: Changed loop condition ''i < n; i++'' to ''i + 1 < n; i++''
+    on line 10.'
+  explanation_markdown: '**Sub-concept:** `loop_condition` (Loop Termination Condition)
+
+
+    On line 10, changed loop condition ''i < n; i++'' to ''i + 1 < n; i++'' on line
+    10. While the visible sample inputs pass, boundary/edge inputs such as `1
+
+    5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - integer-bounds
+  - subconcept:loop_condition
+  subconcept: loop_condition
+  problem_id: arr_prefix_eq
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-rotate-right-py-helper-function-empty-container-guard-03
+  title: Cyclic Right Shift by One (Empty Container Guard)
+  language: python
+  task_markdown: 'Given `N` integers (`0 <= N <= 50`), rotate the array right by 1
+    position in-place and print the result (or `EMPTY` if `N == 0`).
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`0 <= N <= 50`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers (`-10000 <= a[i]
+    <= 10000`)
+
+
+    ## Output Format
+
+    Print the rotated array as space-separated integers, or `EMPTY`.'
+  ai_code: "import sys\n\n\ndef rotate_right(arr: list[int]) -> list[int]:\n    if\
+    \ len(arr) <= 1:\n        return arr\n    last = arr[-1]\n    for i in range(len(arr)\
+    \ - 1, 0, -1):\n        arr[i] = arr[i - 1]\n    arr[0] = last\n    return arr\n\
+    \n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    arr = tokens[1 : 1 + n]\n    res = rotate_right(arr)\n\
+    \    print(\" \".join(str(x) for x in res))\n\n\nif __name__ == \"__main__\":\n\
+    \    main()\n"
+  reference_solution: "import sys\n\n\ndef rotate_right(arr: list[int]) -> list[int]:\n\
+    \    if len(arr) <= 1:\n        return arr\n    last = arr[-1]\n    for i in range(len(arr)\
+    \ - 1, 0, -1):\n        arr[i] = arr[i - 1]\n    arr[0] = last\n    return arr\n\
+    \n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    if n <= 0:\n        print(\"EMPTY\")\n        return\n\
+    \    arr = tokens[1 : 1 + n]\n    res = rotate_right(arr)\n    print(\" \".join(str(x)\
+    \ for x in res))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 17
+  bug_class: empty_container_guard
+  error_tag: logic_mismatch
+  input_spec: &id003
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      1 2 3 4
+
+      '
+    expected_stdout: '4 1 2 3
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      10 20 30
+
+      '
+    expected_stdout: '30 10 20
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      5 4 3 2 1
+
+      '
+    expected_stdout: '1 5 4 3 2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Empty Container Guard' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 17: Removed empty/boundary guard ''if n <= 0:'' near line 17.'
+  explanation_markdown: '**Sub-concept:** `empty_container_guard` (Empty Container
+    Guard)
+
+
+    On line 17, removed empty/boundary guard ''if n <= 0:'' near line 17. While the
+    visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:empty_container_guard
+  subconcept: empty_container_guard
+  problem_id: arr_rotate_right
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-second-largest-py-helper-function-init-value-04
+  title: Second Largest Distinct Element (Initial / Default State)
+  language: python
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), print the second largest distinct
+    value in the array, or `-1` if fewer than 2 distinct values exist.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`0 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print the second largest distinct integer, or `-1`.'
+  ai_code: "import sys\n\n\ndef second_largest(arr: list[int]) -> int:\n    first\
+    \ = 0\n    second = -1\n    for v in arr:\n        if v > first:\n           \
+    \ second = first\n            first = v\n        elif v < first and v > second:\n\
+    \            second = v\n    return second\n\n\ndef main() -> None:\n    tokens\
+    \ = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n    arr = tokens[1\
+    \ : 1 + n]\n    print(second_largest(arr))\n\n\nif __name__ == \"__main__\":\n\
+    \    main()\n"
+  reference_solution: "import sys\n\n\ndef second_largest(arr: list[int]) -> int:\n\
+    \    first = -1\n    second = -1\n    for v in arr:\n        if v > first:\n \
+    \           second = first\n            first = v\n        elif v < first and\
+    \ v > second:\n            second = v\n    return second\n\n\ndef main() -> None:\n\
+    \    tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n  \
+    \  arr = tokens[1 : 1 + n]\n    print(second_largest(arr))\n\n\nif __name__ ==\
+    \ \"__main__\":\n    main()\n"
+  bug_lines:
+  - 5
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: &id002
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 1
+      max_length: 50
+      min_value: 0
+      max_value: 100000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      10 20 30 40
+
+      '
+    expected_stdout: '30
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      5 1 5 3
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      8 2 6
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    7
+
+    '
+  - '4
+
+    5 5 5 5
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Initial / Default State' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 5: Changed initial bound/value (first = -1 -> 0) on line 5.'
+  explanation_markdown: '**Sub-concept:** `init_value` (Initial / Default State)
+
+
+    On line 5, changed initial bound/value (first = -1 -> 0) on line 5. While the
+    visible sample inputs pass, boundary/edge inputs such as `1
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - boundary-condition
+  - subconcept:init_value
+  subconcept: init_value
+  problem_id: arr_second_largest
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-sum-64-c-slicing-or-pointer-integer-overflow-05
+  title: 64-Bit Array Sum Accumulator (Integer Overflow)
+  language: c
+  task_markdown: 'Given `N` 32-bit signed integers (`1 <= N <= 50`, each in `[-2000000000,
+    2000000000]`), compute and print their exact 64-bit sum.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-2000000000 <= a[i] <= 2000000000`)
+
+
+    ## Output Format
+
+    Print the exact sum as a 64-bit integer.'
+  ai_code: "#include <stdio.h>\n\nlong long sum_ptr64(const int *p, int n) {\n   \
+    \ int total = 0;\n    for (const int *end = p + n; p < end; p++) {\n        total\
+    \ += *p;\n    }\n    return total;\n}\n\nint main(void) {\n    int n = 0;\n  \
+    \  int a[64];\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n    for (int\
+    \ i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return 0;\n   \
+    \ }\n    printf(\"%lld\\n\", sum_ptr64(a, n));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nlong long sum_ptr64(const int *p, int\
+    \ n) {\n    long long total = 0;\n    for (const int *end = p + n; p < end; p++)\
+    \ {\n        total += *p;\n    }\n    return total;\n}\n\nint main(void) {\n \
+    \   int n = 0;\n    int a[64];\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return\
+    \ 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1)\
+    \ return 0;\n    }\n    printf(\"%lld\\n\", sum_ptr64(a, n));\n    return 0;\n\
+    }\n"
+  bug_lines:
+  - 4
+  bug_class: integer_overflow
+  error_tag: integer_overflow
+  input_spec: &id005
+    input_kind: int_list
+    max_stdin_chars: 1024
+    constraints:
+      min_length: 1
+      max_length: 50
+      min_value: -2000000000
+      max_value: 2000000000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      -5 10 -3 8
+
+      '
+    expected_stdout: '10
+
+      '
+    is_hidden: false
+  - stdin: '2
+
+      100 200
+
+      '
+    expected_stdout: '300
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2
+
+    2000000000 2000000000
+
+    '
+  - '2
+
+    -2000000000 -2000000000
+
+    '
+  - '3
+
+    2000000000 2000000000 -2000000000
+
+    '
+  - '4
+
+    1000000000 1000000000 1000000000 1000000000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Integer Overflow' logic inside the recursive function (slicing_or_pointer
+    style).
+  - 'Inspect line 4: Introduced 32-bit integer overflow (long long -> int accumulator)
+    on line 4.'
+  explanation_markdown: '**Sub-concept:** `integer_overflow` (Integer Overflow)
+
+
+    On line 4, introduced 32-bit integer overflow (long long -> int accumulator) on
+    line 4. While the visible sample inputs pass, boundary/edge inputs such as `2
+
+    2000000000 2000000000` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - integer-bounds
+  - subconcept:integer_overflow
+  subconcept: integer_overflow
+  problem_id: arr_sum_64
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-zero-runs-py-helper-function-combine-operator-06
+  title: Contiguous Zero-Run Counter (Recursive Combine Operator)
+  language: python
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), count how many maximal contiguous
+    runs of `0`s exist in the array.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print the integer count of zero runs.'
+  ai_code: "import sys\n\n\ndef count_zero_runs(arr: list[int]) -> int:\n    runs\
+    \ = 0\n    i = 0\n    n = len(arr)\n    while i < n:\n        if arr[i] == 0:\n\
+    \            runs += 1\n            while i + 1 < n and arr[i + 1] == 0:\n   \
+    \             i += 1\n        i += 1\n    return runs\n\n\ndef main() -> None:\n\
+    \    tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n  \
+    \  arr = tokens[1 : 1 * n]\n    print(count_zero_runs(arr))\n\n\nif __name__ ==\
+    \ \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef count_zero_runs(arr: list[int]) -> int:\n\
+    \    runs = 0\n    i = 0\n    n = len(arr)\n    while i < n:\n        if arr[i]\
+    \ == 0:\n            runs += 1\n            while i + 1 < n and arr[i + 1] ==\
+    \ 0:\n                i += 1\n        i += 1\n    return runs\n\n\ndef main()\
+    \ -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n\
+    \    arr = tokens[1 : 1 + n]\n    print(count_zero_runs(arr))\n\n\nif __name__\
+    \ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 20
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: &id001
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 1
+      max_length: 50
+      min_value: -100000
+      max_value: 100000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '6
+
+      1 0 0 2 0 1
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      0 1 0 1 2
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    0
+
+    '
+  - '2
+
+    1 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Recursive Combine Operator' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 20: Changed combine operator ''+'' to ''*'' on line 20.'
+  explanation_markdown: '**Sub-concept:** `combine_operator` (Recursive Combine Operator)
+
+
+    On line 20, changed combine operator ''+'' to ''*'' on line 20. While the visible
+    sample inputs pass, boundary/edge inputs such as `1
+
+    0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:combine_operator
+  subconcept: combine_operator
+  problem_id: arr_zero_runs
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-zero-runs-c-helper-function-comparison-operator-07
+  title: Contiguous Zero-Run Counter (Comparison Operator)
+  language: c
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), count how many maximal contiguous
+    runs of `0`s exist in the array.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print the integer count of zero runs.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\nint count_zero_runs(const int\
+    \ *a, int n) {\n    int runs = 0;\n    for (int i = 0; i < n; i++) {\n       \
+    \ if (a[i] == 0) {\n            runs++;\n            while (i + 1 <= n && a[i\
+    \ + 1] == 0) {\n                i++;\n            }\n        }\n    }\n    return\
+    \ runs;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1\
+    \ || n <= 0) return 0;\n    int *a = (int *)malloc((size_t)n * sizeof(int));\n\
+    \    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return\
+    \ 0;\n    }\n    printf(\"%d\\n\", count_zero_runs(a, n));\n    free(a);\n   \
+    \ return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\nint count_zero_runs(const\
+    \ int *a, int n) {\n    int runs = 0;\n    for (int i = 0; i < n; i++) {\n   \
+    \     if (a[i] == 0) {\n            runs++;\n            while (i + 1 < n && a[i\
+    \ + 1] == 0) {\n                i++;\n            }\n        }\n    }\n    return\
+    \ runs;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1\
+    \ || n <= 0) return 0;\n    int *a = (int *)malloc((size_t)n * sizeof(int));\n\
+    \    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return\
+    \ 0;\n    }\n    printf(\"%d\\n\", count_zero_runs(a, n));\n    free(a);\n   \
+    \ return 0;\n}\n"
+  bug_lines:
+  - 9
+  bug_class: wrong_operator
+  error_tag: out_of_bounds
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '6
+
+      1 0 0 2 0 1
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      0 1 0 1 2
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    0
+
+    '
+  - '2
+
+    1 0
+
+    '
+  - '4
+
+    0 0 0 0
+
+    '
+  - '6
+
+    1 2 3 0 0 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 9: Changed comparison operator ''<'' to ''<='' on line 9.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 9, changed comparison operator ''<'' to ''<='' on line 9. While the visible
+    sample inputs pass, boundary/edge inputs such as `1
+
+    0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: arr_zero_runs
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-zero-runs-py-helper-function-out-of-bounds-08
+  title: Contiguous Zero-Run Counter (Index / Buffer Out of Bounds)
+  language: python
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), count how many maximal contiguous
+    runs of `0`s exist in the array.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print the integer count of zero runs.'
+  ai_code: "import sys\n\n\ndef count_zero_runs(arr: list[int]) -> int:\n    runs\
+    \ = 0\n    i = 0\n    n = len(arr)\n    while i < n:\n        if arr[i] == 0:\n\
+    \            runs += 1\n            while arr[i + 1] == 0:\n                i\
+    \ += 1\n        i += 1\n    return runs\n\n\ndef main() -> None:\n    tokens =\
+    \ list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n    arr = tokens[1\
+    \ : 1 + n]\n    print(count_zero_runs(arr))\n\n\nif __name__ == \"__main__\":\n\
+    \    main()\n"
+  reference_solution: "import sys\n\n\ndef count_zero_runs(arr: list[int]) -> int:\n\
+    \    runs = 0\n    i = 0\n    n = len(arr)\n    while i < n:\n        if arr[i]\
+    \ == 0:\n            runs += 1\n            while i + 1 < n and arr[i + 1] ==\
+    \ 0:\n                i += 1\n        i += 1\n    return runs\n\n\ndef main()\
+    \ -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n\
+    \    arr = tokens[1 : 1 + n]\n    print(count_zero_runs(arr))\n\n\nif __name__\
+    \ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 11
+  bug_class: out_of_bounds
+  error_tag: out_of_bounds
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '6
+
+      1 0 0 2 0 1
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      0 1 0 1 2
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    0
+
+    '
+  - '2
+
+    1 0
+
+    '
+  - '4
+
+    0 0 0 0
+
+    '
+  - '6
+
+    1 2 3 0 0 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Index / Buffer Out of Bounds' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 11: Introduced out-of-bounds access (removed i + 1 < n bounds check)
+    on line 11.'
+  explanation_markdown: '**Sub-concept:** `out_of_bounds` (Index / Buffer Out of Bounds)
+
+
+    On line 11, introduced out-of-bounds access (removed i + 1 < n bounds check) on
+    line 11. While the visible sample inputs pass, boundary/edge inputs such as `1
+
+    0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:out_of_bounds
+  subconcept: out_of_bounds
+  problem_id: arr_zero_runs
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-second-largest-c-helper-function-init-value-09
+  title: Second Largest Distinct Element (Initial / Default State)
+  language: c
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), print the second largest distinct
+    value in the array, or `-1` if fewer than 2 distinct values exist.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`0 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print the second largest distinct integer, or `-1`.'
+  ai_code: "#include <stdio.h>\n\nint second_largest(const int *a, int n) {\n    int\
+    \ first = 0;\n    int second = -1;\n    for (int i = 0; i < n; i++) {\n      \
+    \  int v = a[i];\n        if (v > first) {\n            second = first;\n    \
+    \        first = v;\n        } else if (v < first && v > second) {\n         \
+    \   second = v;\n        }\n    }\n    return second;\n}\n\nint main(void) {\n\
+    \    int n = 0;\n    int a[64];\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return\
+    \ 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1)\
+    \ return 0;\n    }\n    printf(\"%d\\n\", second_largest(a, n));\n    return 0;\n\
+    }\n"
+  reference_solution: "#include <stdio.h>\n\nint second_largest(const int *a, int\
+    \ n) {\n    int first = -1;\n    int second = -1;\n    for (int i = 0; i < n;\
+    \ i++) {\n        int v = a[i];\n        if (v > first) {\n            second\
+    \ = first;\n            first = v;\n        } else if (v < first && v > second)\
+    \ {\n            second = v;\n        }\n    }\n    return second;\n}\n\nint main(void)\
+    \ {\n    int n = 0;\n    int a[64];\n    if (scanf(\"%d\", &n) != 1 || n <= 0)\
+    \ return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i])\
+    \ != 1) return 0;\n    }\n    printf(\"%d\\n\", second_largest(a, n));\n    return\
+    \ 0;\n}\n"
+  bug_lines:
+  - 4
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id002
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      10 20 30 40
+
+      '
+    expected_stdout: '30
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      5 1 5 3
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      8 2 6
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    7
+
+    '
+  - '4
+
+    5 5 5 5
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Initial / Default State' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 4: Changed initial bound/value (first = -1 -> 0) on line 4.'
+  explanation_markdown: '**Sub-concept:** `init_value` (Initial / Default State)
+
+
+    On line 4, changed initial bound/value (first = -1 -> 0) on line 4. While the
+    visible sample inputs pass, boundary/edge inputs such as `1
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - boundary-condition
+  - subconcept:init_value
+  subconcept: init_value
+  problem_id: arr_second_largest
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-rotate-right-c-helper-function-empty-container-guard-10
+  title: Cyclic Right Shift by One (Empty Container Guard)
+  language: c
+  task_markdown: 'Given `N` integers (`0 <= N <= 50`), rotate the array right by 1
+    position in-place and print the result (or `EMPTY` if `N == 0`).
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`0 <= N <= 50`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers (`-10000 <= a[i]
+    <= 10000`)
+
+
+    ## Output Format
+
+    Print the rotated array as space-separated integers, or `EMPTY`.'
+  ai_code: "#include <stdio.h>\n\nvoid rotate_right(int *a, int n) {\n    if (n <=\
+    \ 1) {\n        return;\n    }\n    int last = a[n - 1];\n    for (int i = n -\
+    \ 1; i > 0; i--) {\n        a[i] = a[i - 1];\n    }\n    a[0] = last;\n}\n\nint\
+    \ main(void) {\n    int n = 0;\n    int a[64];\n    if (scanf(\"%d\", &n) != 1)\
+    \ return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i])\
+    \ != 1) return 0;\n    }\n    rotate_right(a, n);\n    for (int i = 0; i < n;\
+    \ i++) {\n        printf(\"%s%d\", i ? \" \" : \"\", a[i]);\n    }\n    printf(\"\
+    \\n\");\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nvoid rotate_right(int *a, int n) {\n\
+    \    if (n <= 1) {\n        return;\n    }\n    int last = a[n - 1];\n    for\
+    \ (int i = n - 1; i > 0; i--) {\n        a[i] = a[i - 1];\n    }\n    a[0] = last;\n\
+    }\n\nint main(void) {\n    int n = 0;\n    int a[64];\n    if (scanf(\"%d\", &n)\
+    \ != 1) return 0;\n    if (n <= 0) {\n        printf(\"EMPTY\\n\");\n        return\
+    \ 0;\n    }\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i])\
+    \ != 1) return 0;\n    }\n    rotate_right(a, n);\n    for (int i = 0; i < n;\
+    \ i++) {\n        printf(\"%s%d\", i ? \" \" : \"\", a[i]);\n    }\n    printf(\"\
+    \\n\");\n    return 0;\n}\n"
+  bug_lines:
+  - 18
+  bug_class: empty_container_guard
+  error_tag: logic_mismatch
+  input_spec: *id003
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      1 2 3 4
+
+      '
+    expected_stdout: '4 1 2 3
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      10 20 30
+
+      '
+    expected_stdout: '30 10 20
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      5 4 3 2 1
+
+      '
+    expected_stdout: '1 5 4 3 2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Empty Container Guard' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 18: Removed empty/boundary guard ''if (n <= 0) {'' near line 18.'
+  explanation_markdown: '**Sub-concept:** `empty_container_guard` (Empty Container
+    Guard)
+
+
+    On line 18, removed empty/boundary guard ''if (n <= 0) {'' near line 18. While
+    the visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:empty_container_guard
+  subconcept: empty_container_guard
+  problem_id: arr_rotate_right
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-zero-runs-c-index-based-loop-condition-11
+  title: Contiguous Zero-Run Counter (Loop Termination Condition)
+  language: c
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), count how many maximal contiguous
+    runs of `0`s exist in the array.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print the integer count of zero runs.'
+  ai_code: "#include <stdio.h>\n\nint count_runs_state(const int *a, int n) {\n  \
+    \  int runs = 0;\n    int in_zero = 0;\n    for (int i = 0; i + 1 < n; i++) {\n\
+    \        if (a[i] == 0) {\n            if (!in_zero) {\n                runs++;\n\
+    \                in_zero = 1;\n            }\n        } else {\n            in_zero\
+    \ = 0;\n        }\n    }\n    return runs;\n}\n\nint main(void) {\n    int n =\
+    \ 0;\n    int a[64];\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n  \
+    \  for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return\
+    \ 0;\n    }\n    printf(\"%d\\n\", count_runs_state(a, n));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint count_runs_state(const int *a, int\
+    \ n) {\n    int runs = 0;\n    int in_zero = 0;\n    for (int i = 0; i < n; i++)\
+    \ {\n        if (a[i] == 0) {\n            if (!in_zero) {\n                runs++;\n\
+    \                in_zero = 1;\n            }\n        } else {\n            in_zero\
+    \ = 0;\n        }\n    }\n    return runs;\n}\n\nint main(void) {\n    int n =\
+    \ 0;\n    int a[64];\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n  \
+    \  for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return\
+    \ 0;\n    }\n    printf(\"%d\\n\", count_runs_state(a, n));\n    return 0;\n}\n"
+  bug_lines:
+  - 6
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '6
+
+      1 0 0 2 0 1
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      0 1 0 1 2
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    0
+
+    '
+  - '2
+
+    1 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Loop Termination Condition' logic inside the recursive function
+    (index_based style).
+  - 'Inspect line 6: Changed loop condition ''i < n; i++'' to ''i + 1 < n; i++'' on
+    line 6.'
+  explanation_markdown: '**Sub-concept:** `loop_condition` (Loop Termination Condition)
+
+
+    On line 6, changed loop condition ''i < n; i++'' to ''i + 1 < n; i++'' on line
+    6. While the visible sample inputs pass, boundary/edge inputs such as `1
+
+    0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:loop_condition
+  subconcept: loop_condition
+  problem_id: arr_zero_runs
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-zero-runs-py-helper-function-comparison-operator-12
+  title: Contiguous Zero-Run Counter (Comparison Operator)
+  language: python
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), count how many maximal contiguous
+    runs of `0`s exist in the array.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print the integer count of zero runs.'
+  ai_code: "import sys\n\n\ndef count_zero_runs(arr: list[int]) -> int:\n    runs\
+    \ = 0\n    i = 0\n    n = len(arr)\n    while i < n:\n        if arr[i] == 0:\n\
+    \            runs += 1\n            while i + 1 <= n and arr[i + 1] == 0:\n  \
+    \              i += 1\n        i += 1\n    return runs\n\n\ndef main() -> None:\n\
+    \    tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n  \
+    \  arr = tokens[1 : 1 + n]\n    print(count_zero_runs(arr))\n\n\nif __name__ ==\
+    \ \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef count_zero_runs(arr: list[int]) -> int:\n\
+    \    runs = 0\n    i = 0\n    n = len(arr)\n    while i < n:\n        if arr[i]\
+    \ == 0:\n            runs += 1\n            while i + 1 < n and arr[i + 1] ==\
+    \ 0:\n                i += 1\n        i += 1\n    return runs\n\n\ndef main()\
+    \ -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n\
+    \    arr = tokens[1 : 1 + n]\n    print(count_zero_runs(arr))\n\n\nif __name__\
+    \ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 11
+  bug_class: wrong_operator
+  error_tag: out_of_bounds
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '6
+
+      1 0 0 2 0 1
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      0 1 0 1 2
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    0
+
+    '
+  - '2
+
+    1 0
+
+    '
+  - '4
+
+    0 0 0 0
+
+    '
+  - '6
+
+    1 2 3 0 0 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 11: Changed comparison operator ''<'' to ''<='' on line 11.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 11, changed comparison operator ''<'' to ''<='' on line 11. While the
+    visible sample inputs pass, boundary/edge inputs such as `1
+
+    0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: arr_zero_runs
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-zero-runs-c-helper-function-out-of-bounds-13
+  title: Contiguous Zero-Run Counter (Index / Buffer Out of Bounds)
+  language: c
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), count how many maximal contiguous
+    runs of `0`s exist in the array.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print the integer count of zero runs.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\nint count_zero_runs(const int\
+    \ *a, int n) {\n    int runs = 0;\n    for (int i = 0; i < n; i++) {\n       \
+    \ if (a[i] == 0) {\n            runs++;\n            while (a[i + 1] == 0) {\n\
+    \                i++;\n            }\n        }\n    }\n    return runs;\n}\n\n\
+    int main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return\
+    \ 0;\n    int *a = (int *)malloc((size_t)n * sizeof(int));\n    for (int i = 0;\
+    \ i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return 0;\n    }\n   \
+    \ printf(\"%d\\n\", count_zero_runs(a, n));\n    free(a);\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\nint count_zero_runs(const\
+    \ int *a, int n) {\n    int runs = 0;\n    for (int i = 0; i < n; i++) {\n   \
+    \     if (a[i] == 0) {\n            runs++;\n            while (i + 1 < n && a[i\
+    \ + 1] == 0) {\n                i++;\n            }\n        }\n    }\n    return\
+    \ runs;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1\
+    \ || n <= 0) return 0;\n    int *a = (int *)malloc((size_t)n * sizeof(int));\n\
+    \    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return\
+    \ 0;\n    }\n    printf(\"%d\\n\", count_zero_runs(a, n));\n    free(a);\n   \
+    \ return 0;\n}\n"
+  bug_lines:
+  - 9
+  bug_class: out_of_bounds
+  error_tag: out_of_bounds
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '6
+
+      1 0 0 2 0 1
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      0 1 0 1 2
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    0
+
+    '
+  - '2
+
+    1 0
+
+    '
+  - '4
+
+    0 0 0 0
+
+    '
+  - '6
+
+    1 2 3 0 0 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Index / Buffer Out of Bounds' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 9: Introduced out-of-bounds access (removed i + 1 < n bounds check)
+    on line 9.'
+  explanation_markdown: '**Sub-concept:** `out_of_bounds` (Index / Buffer Out of Bounds)
+
+
+    On line 9, introduced out-of-bounds access (removed i + 1 < n bounds check) on
+    line 9. While the visible sample inputs pass, boundary/edge inputs such as `1
+
+    0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:out_of_bounds
+  subconcept: out_of_bounds
+  problem_id: arr_zero_runs
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-zero-runs-c-helper-function-combine-operator-14
+  title: Contiguous Zero-Run Counter (Recursive Combine Operator)
+  language: c
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), count how many maximal contiguous
+    runs of `0`s exist in the array.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print the integer count of zero runs.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\nint count_zero_runs(const int\
+    \ *a, int n) {\n    int runs = 0;\n    for (int i = 0; i < n; i++) {\n       \
+    \ if (a[i] == 0) {\n            runs++;\n            while (i * 1 < n && a[i +\
+    \ 1] == 0) {\n                i++;\n            }\n        }\n    }\n    return\
+    \ runs;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1\
+    \ || n <= 0) return 0;\n    int *a = (int *)malloc((size_t)n * sizeof(int));\n\
+    \    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return\
+    \ 0;\n    }\n    printf(\"%d\\n\", count_zero_runs(a, n));\n    free(a);\n   \
+    \ return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\nint count_zero_runs(const\
+    \ int *a, int n) {\n    int runs = 0;\n    for (int i = 0; i < n; i++) {\n   \
+    \     if (a[i] == 0) {\n            runs++;\n            while (i + 1 < n && a[i\
+    \ + 1] == 0) {\n                i++;\n            }\n        }\n    }\n    return\
+    \ runs;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1\
+    \ || n <= 0) return 0;\n    int *a = (int *)malloc((size_t)n * sizeof(int));\n\
+    \    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return\
+    \ 0;\n    }\n    printf(\"%d\\n\", count_zero_runs(a, n));\n    free(a);\n   \
+    \ return 0;\n}\n"
+  bug_lines:
+  - 9
+  bug_class: wrong_operator
+  error_tag: out_of_bounds
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '6
+
+      1 0 0 2 0 1
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      0 1 0 1 2
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    0
+
+    '
+  - '2
+
+    1 0
+
+    '
+  - '4
+
+    0 0 0 0
+
+    '
+  - '6
+
+    1 2 3 0 0 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Recursive Combine Operator' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 9: Changed combine operator ''+'' to ''*'' on line 9.'
+  explanation_markdown: '**Sub-concept:** `combine_operator` (Recursive Combine Operator)
+
+
+    On line 9, changed combine operator ''+'' to ''*'' on line 9. While the visible
+    sample inputs pass, boundary/edge inputs such as `1
+
+    0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:combine_operator
+  subconcept: combine_operator
+  problem_id: arr_zero_runs
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-zero-runs-py-helper-function-loop-condition-15
+  title: Contiguous Zero-Run Counter (Loop Termination Condition)
+  language: python
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), count how many maximal contiguous
+    runs of `0`s exist in the array.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print the integer count of zero runs.'
+  ai_code: "import sys\n\n\ndef count_zero_runs(arr: list[int]) -> int:\n    runs\
+    \ = 0\n    i = 0\n    n = len(arr)\n    while i < n:\n        if arr[i] == 0:\n\
+    \            runs += 1\n            while i < n and arr[i + 1] == 0:\n       \
+    \         i += 1\n        i += 1\n    return runs\n\n\ndef main() -> None:\n \
+    \   tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n   \
+    \ arr = tokens[1 : 1 + n]\n    print(count_zero_runs(arr))\n\n\nif __name__ ==\
+    \ \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef count_zero_runs(arr: list[int]) -> int:\n\
+    \    runs = 0\n    i = 0\n    n = len(arr)\n    while i < n:\n        if arr[i]\
+    \ == 0:\n            runs += 1\n            while i + 1 < n and arr[i + 1] ==\
+    \ 0:\n                i += 1\n        i += 1\n    return runs\n\n\ndef main()\
+    \ -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n\
+    \    arr = tokens[1 : 1 + n]\n    print(count_zero_runs(arr))\n\n\nif __name__\
+    \ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 11
+  bug_class: boundary_condition
+  error_tag: out_of_bounds
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '6
+
+      1 0 0 2 0 1
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      0 1 0 1 2
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    0
+
+    '
+  - '2
+
+    1 0
+
+    '
+  - '4
+
+    0 0 0 0
+
+    '
+  - '6
+
+    1 2 3 0 0 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Loop Termination Condition' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 11: Changed loop condition ''i + 1 < n'' to ''i < n'' on line 11.'
+  explanation_markdown: '**Sub-concept:** `loop_condition` (Loop Termination Condition)
+
+
+    On line 11, changed loop condition ''i + 1 < n'' to ''i < n'' on line 11. While
+    the visible sample inputs pass, boundary/edge inputs such as `1
+
+    0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:loop_condition
+  subconcept: loop_condition
+  problem_id: arr_zero_runs
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-max-adj-diff-c-slicing-or-pointer-integer-overflow-16
+  title: Maximum Adjacent Difference (Integer Overflow)
+  language: c
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), print the maximum absolute
+    difference `|a[i + 1] - a[i]|` over all adjacent pairs, or `0` if `N == 1`.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-2000000000 <= a[i] <= 2000000000`)
+
+
+    ## Output Format
+
+    Print the maximum adjacent absolute difference.'
+  ai_code: "#include <stdio.h>\n\nlong long max_diff_ptr(const int *p, int n) {\n\
+    \    if (n <= 1) {\n        return 0;\n    }\n    long long best = 0;\n    for\
+    \ (const int *end = p + n - 1; p < end; p++) {\n        int d = (long long)*(p\
+    \ + 1) - (long long)*p;\n        if (d < 0) d = -d;\n        if (d > best) best\
+    \ = d;\n    }\n    return best;\n}\n\nint main(void) {\n    int n = 0;\n    int\
+    \ a[64];\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n    for (int i\
+    \ = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return 0;\n    }\n\
+    \    printf(\"%lld\\n\", max_diff_ptr(a, n));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nlong long max_diff_ptr(const int *p,\
+    \ int n) {\n    if (n <= 1) {\n        return 0;\n    }\n    long long best =\
+    \ 0;\n    for (const int *end = p + n - 1; p < end; p++) {\n        long long\
+    \ d = (long long)*(p + 1) - (long long)*p;\n        if (d < 0) d = -d;\n     \
+    \   if (d > best) best = d;\n    }\n    return best;\n}\n\nint main(void) {\n\
+    \    int n = 0;\n    int a[64];\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return\
+    \ 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1)\
+    \ return 0;\n    }\n    printf(\"%lld\\n\", max_diff_ptr(a, n));\n    return 0;\n\
+    }\n"
+  bug_lines:
+  - 9
+  bug_class: integer_overflow
+  error_tag: logic_mismatch
+  input_spec: *id004
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      1 5 2 8
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      10 10 10
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      2 7 5
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2
+
+    -2000000000 2000000000
+
+    '
+  - '2
+
+    2000000000 -2000000000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Integer Overflow' logic inside the recursive function (slicing_or_pointer
+    style).
+  - 'Inspect line 9: Introduced 32-bit integer overflow (long long -> int accumulator)
+    on line 9.'
+  explanation_markdown: '**Sub-concept:** `integer_overflow` (Integer Overflow)
+
+
+    On line 9, introduced 32-bit integer overflow (long long -> int accumulator) on
+    line 9. While the visible sample inputs pass, boundary/edge inputs such as `2
+
+    -2000000000 2000000000` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:integer_overflow
+  subconcept: integer_overflow
+  problem_id: arr_max_adj_diff
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-zero-runs-py-helper-function-combine-operator-17
+  title: Contiguous Zero-Run Counter (Recursive Combine Operator)
+  language: python
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), count how many maximal contiguous
+    runs of `0`s exist in the array.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print the integer count of zero runs.'
+  ai_code: "import sys\n\n\ndef count_zero_runs(arr: list[int]) -> int:\n    runs\
+    \ = 0\n    i = 0\n    n = len(arr)\n    while i < n:\n        if arr[i] == 0:\n\
+    \            runs += 1\n            while i - 1 < n and arr[i + 1] == 0:\n   \
+    \             i += 1\n        i += 1\n    return runs\n\n\ndef main() -> None:\n\
+    \    tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n  \
+    \  arr = tokens[1 : 1 + n]\n    print(count_zero_runs(arr))\n\n\nif __name__ ==\
+    \ \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef count_zero_runs(arr: list[int]) -> int:\n\
+    \    runs = 0\n    i = 0\n    n = len(arr)\n    while i < n:\n        if arr[i]\
+    \ == 0:\n            runs += 1\n            while i + 1 < n and arr[i + 1] ==\
+    \ 0:\n                i += 1\n        i += 1\n    return runs\n\n\ndef main()\
+    \ -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n\
+    \    arr = tokens[1 : 1 + n]\n    print(count_zero_runs(arr))\n\n\nif __name__\
+    \ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 11
+  bug_class: wrong_operator
+  error_tag: out_of_bounds
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '6
+
+      1 0 0 2 0 1
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      0 1 0 1 2
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    0
+
+    '
+  - '2
+
+    1 0
+
+    '
+  - '4
+
+    0 0 0 0
+
+    '
+  - '6
+
+    1 2 3 0 0 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Recursive Combine Operator' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 11: Changed combine operator ''+'' to ''-'' on line 11.'
+  explanation_markdown: '**Sub-concept:** `combine_operator` (Recursive Combine Operator)
+
+
+    On line 11, changed combine operator ''+'' to ''-'' on line 11. While the visible
+    sample inputs pass, boundary/edge inputs such as `1
+
+    0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:combine_operator
+  subconcept: combine_operator
+  problem_id: arr_zero_runs
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-sum-64-c-helper-function-integer-overflow-18
+  title: 64-Bit Array Sum Accumulator (Integer Overflow)
+  language: c
+  task_markdown: 'Given `N` 32-bit signed integers (`1 <= N <= 50`, each in `[-2000000000,
+    2000000000]`), compute and print their exact 64-bit sum.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-2000000000 <= a[i] <= 2000000000`)
+
+
+    ## Output Format
+
+    Print the exact sum as a 64-bit integer.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\nlong long array_sum64(const\
+    \ int *a, int n) {\n    int sum = 0;\n    for (int i = 0; i < n; i++) {\n    \
+    \    sum += a[i];\n    }\n    return sum;\n}\n\nint main(void) {\n    int n =\
+    \ 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n    int *a = (int *)malloc((size_t)n\
+    \ * sizeof(int));\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\"\
+    , &a[i]) != 1) return 0;\n    }\n    printf(\"%lld\\n\", array_sum64(a, n));\n\
+    \    free(a);\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\nlong long array_sum64(const\
+    \ int *a, int n) {\n    long long sum = 0;\n    for (int i = 0; i < n; i++) {\n\
+    \        sum += a[i];\n    }\n    return sum;\n}\n\nint main(void) {\n    int\
+    \ n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n    int *a = (int\
+    \ *)malloc((size_t)n * sizeof(int));\n    for (int i = 0; i < n; i++) {\n    \
+    \    if (scanf(\"%d\", &a[i]) != 1) return 0;\n    }\n    printf(\"%lld\\n\",\
+    \ array_sum64(a, n));\n    free(a);\n    return 0;\n}\n"
+  bug_lines:
+  - 5
+  bug_class: integer_overflow
+  error_tag: integer_overflow
+  input_spec: *id005
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      -5 10 -3 8
+
+      '
+    expected_stdout: '10
+
+      '
+    is_hidden: false
+  - stdin: '2
+
+      100 200
+
+      '
+    expected_stdout: '300
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2
+
+    2000000000 2000000000
+
+    '
+  - '2
+
+    -2000000000 -2000000000
+
+    '
+  - '3
+
+    2000000000 2000000000 -2000000000
+
+    '
+  - '4
+
+    1000000000 1000000000 1000000000 1000000000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Integer Overflow' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 5: Introduced 32-bit integer overflow (long long -> int accumulator)
+    on line 5.'
+  explanation_markdown: '**Sub-concept:** `integer_overflow` (Integer Overflow)
+
+
+    On line 5, introduced 32-bit integer overflow (long long -> int accumulator) on
+    line 5. While the visible sample inputs pass, boundary/edge inputs such as `2
+
+    2000000000 2000000000` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - integer-bounds
+  - subconcept:integer_overflow
+  subconcept: integer_overflow
+  problem_id: arr_sum_64
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-zero-runs-c-index-based-loop-condition-19
+  title: Contiguous Zero-Run Counter (Loop Termination Condition)
+  language: c
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), count how many maximal contiguous
+    runs of `0`s exist in the array.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print the integer count of zero runs.'
+  ai_code: "#include <stdio.h>\n\nint count_runs_state(const int *a, int n) {\n  \
+    \  int runs = 0;\n    int in_zero = 0;\n    for (int i = 0; i < n; i++) {\n  \
+    \      if (a[i] == 0) {\n            if (!in_zero) {\n                runs++;\n\
+    \                in_zero = 1;\n            }\n        } else {\n            in_zero\
+    \ = 0;\n        }\n    }\n    return runs;\n}\n\nint main(void) {\n    int n =\
+    \ 0;\n    int a[64];\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n  \
+    \  for (int i = 0; i + 1 < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return\
+    \ 0;\n    }\n    printf(\"%d\\n\", count_runs_state(a, n));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint count_runs_state(const int *a, int\
+    \ n) {\n    int runs = 0;\n    int in_zero = 0;\n    for (int i = 0; i < n; i++)\
+    \ {\n        if (a[i] == 0) {\n            if (!in_zero) {\n                runs++;\n\
+    \                in_zero = 1;\n            }\n        } else {\n            in_zero\
+    \ = 0;\n        }\n    }\n    return runs;\n}\n\nint main(void) {\n    int n =\
+    \ 0;\n    int a[64];\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n  \
+    \  for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return\
+    \ 0;\n    }\n    printf(\"%d\\n\", count_runs_state(a, n));\n    return 0;\n}\n"
+  bug_lines:
+  - 23
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '6
+
+      1 0 0 2 0 1
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      0 1 0 1 2
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    0
+
+    '
+  - '2
+
+    1 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Loop Termination Condition' logic inside the recursive function
+    (index_based style).
+  - 'Inspect line 23: Changed loop condition ''i < n; i++'' to ''i + 1 < n; i++''
+    on line 23.'
+  explanation_markdown: '**Sub-concept:** `loop_condition` (Loop Termination Condition)
+
+
+    On line 23, changed loop condition ''i < n; i++'' to ''i + 1 < n; i++'' on line
+    23. While the visible sample inputs pass, boundary/edge inputs such as `1
+
+    0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:loop_condition
+  subconcept: loop_condition
+  problem_id: arr_zero_runs
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: arr-arr-zero-runs-c-helper-function-combine-operator-20
+  title: Contiguous Zero-Run Counter (Recursive Combine Operator)
+  language: c
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), count how many maximal contiguous
+    runs of `0`s exist in the array.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-100000 <= a[i] <= 100000`)
+
+
+    ## Output Format
+
+    Print the integer count of zero runs.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\nint count_zero_runs(const int\
+    \ *a, int n) {\n    int runs = 0;\n    for (int i = 0; i < n; i++) {\n       \
+    \ if (a[i] == 0) {\n            runs++;\n            while (i - 1 < n && a[i +\
+    \ 1] == 0) {\n                i++;\n            }\n        }\n    }\n    return\
+    \ runs;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1\
+    \ || n <= 0) return 0;\n    int *a = (int *)malloc((size_t)n * sizeof(int));\n\
+    \    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return\
+    \ 0;\n    }\n    printf(\"%d\\n\", count_zero_runs(a, n));\n    free(a);\n   \
+    \ return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\nint count_zero_runs(const\
+    \ int *a, int n) {\n    int runs = 0;\n    for (int i = 0; i < n; i++) {\n   \
+    \     if (a[i] == 0) {\n            runs++;\n            while (i + 1 < n && a[i\
+    \ + 1] == 0) {\n                i++;\n            }\n        }\n    }\n    return\
+    \ runs;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1\
+    \ || n <= 0) return 0;\n    int *a = (int *)malloc((size_t)n * sizeof(int));\n\
+    \    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) return\
+    \ 0;\n    }\n    printf(\"%d\\n\", count_zero_runs(a, n));\n    free(a);\n   \
+    \ return 0;\n}\n"
+  bug_lines:
+  - 9
+  bug_class: wrong_operator
+  error_tag: out_of_bounds
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '6
+
+      1 0 0 2 0 1
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      0 1 0 1 2
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    0
+
+    '
+  - '2
+
+    1 0
+
+    '
+  - '4
+
+    0 0 0 0
+
+    '
+  - '6
+
+    1 2 3 0 0 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Recursive Combine Operator' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 9: Changed combine operator ''+'' to ''-'' on line 9.'
+  explanation_markdown: '**Sub-concept:** `combine_operator` (Recursive Combine Operator)
+
+
+    On line 9, changed combine operator ''+'' to ''-'' on line 9. While the visible
+    sample inputs pass, boundary/edge inputs such as `1
+
+    0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - index-bounds
+  - subconcept:combine_operator
+  subconcept: combine_operator
+  problem_id: arr_zero_runs
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2

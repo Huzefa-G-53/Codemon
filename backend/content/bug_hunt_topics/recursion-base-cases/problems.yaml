@@ -1,0 +1,493 @@
+# Vendored from codemon-bug-classifier / Codemon bugclf
+# Source commits: codemon-bug-classifier ee44e44, Codemon-experiments 80c905e, Codemon 12c137d
+
+topic: recursion-base-cases
+problems:
+  - problem_id: factorial
+    title: Recursive Factorial
+    difficulty_beta: -1.0
+    skill_tags:
+      - code-review
+      - base-case-guard
+      - subproblem-reduction
+    statement: |
+      Given an integer `n` (`0 <= n <= 12`), compute `n!` recursively using `0! = 1`.
+    stdin_format: |
+      - Line 1: a single integer `n` (`0 <= n <= 12`)
+    stdout_format: |
+      Print `n!` as a single integer.
+    input_spec:
+      input_kind: single_int
+      max_stdin_chars: 32
+      constraints:
+        min_value: 0
+        max_value: 12
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "1\n"
+        expected_stdout: "1\n"
+      - stdin: "3\n"
+        expected_stdout: "6\n"
+      - stdin: "5\n"
+        expected_stdout: "120\n"
+    hidden_tests:
+      - stdin: "0\n"
+        expected_stdout: "1\n"
+        edge_case: smallest_zero
+      - stdin: "2\n"
+        expected_stdout: "2\n"
+        edge_case: even_small
+      - stdin: "4\n"
+        expected_stdout: "24\n"
+        edge_case: even_medium
+      - stdin: "7\n"
+        expected_stdout: "5040\n"
+        edge_case: odd_medium
+      - stdin: "10\n"
+        expected_stdout: "3628800\n"
+        edge_case: large_even
+      - stdin: "12\n"
+        expected_stdout: "479001600\n"
+        edge_case: max_boundary
+
+  - problem_id: power
+    title: Recursive Exponentiation
+    difficulty_beta: -0.6
+    skill_tags:
+      - code-review
+      - base-case-guard
+      - subproblem-reduction
+    statement: |
+      Given two non-negative integers `base` and `exp` (`0 <= base, exp <= 12`), compute `base ** exp` recursively (with `0^0 = 1`).
+    stdin_format: |
+      - Line 1: two space-separated integers `base` and `exp` (`0 <= base, exp <= 12`)
+    stdout_format: |
+      Print `base ** exp` as a single integer.
+    input_spec:
+      input_kind: int_pair
+      max_stdin_chars: 32
+      constraints:
+        min_value: 0
+        max_value: 12
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "2 3\n"
+        expected_stdout: "8\n"
+      - stdin: "5 1\n"
+        expected_stdout: "5\n"
+      - stdin: "3 2\n"
+        expected_stdout: "9\n"
+    hidden_tests:
+      - stdin: "0 0\n"
+        expected_stdout: "1\n"
+        edge_case: zero_zero
+      - stdin: "2 0\n"
+        expected_stdout: "1\n"
+        edge_case: zero_exponent
+      - stdin: "0 5\n"
+        expected_stdout: "0\n"
+        edge_case: zero_base
+      - stdin: "1 12\n"
+        expected_stdout: "1\n"
+        edge_case: max_exponent_unit_base
+      - stdin: "2 10\n"
+        expected_stdout: "1024\n"
+        edge_case: even_exponent
+      - stdin: "3 11\n"
+        expected_stdout: "177147\n"
+        edge_case: odd_exponent
+
+  - problem_id: sum_of_digits
+    title: Recursive Sum of Digits
+    difficulty_beta: -0.5
+    skill_tags:
+      - code-review
+      - base-case-guard
+      - subproblem-reduction
+    statement: |
+      Given a non-negative integer `n` (`0 <= n <= 10^9`), compute the sum of its base-10 digits recursively.
+    stdin_format: |
+      - Line 1: a single integer `n` (`0 <= n <= 1000000000`)
+    stdout_format: |
+      Print the sum of the decimal digits of `n`.
+    input_spec:
+      input_kind: single_int
+      max_stdin_chars: 32
+      constraints:
+        min_value: 0
+        max_value: 1000000000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "5\n"
+        expected_stdout: "5\n"
+      - stdin: "123\n"
+        expected_stdout: "6\n"
+      - stdin: "4567\n"
+        expected_stdout: "22\n"
+    hidden_tests:
+      - stdin: "0\n"
+        expected_stdout: "0\n"
+        edge_case: smallest_zero
+      - stdin: "9\n"
+        expected_stdout: "9\n"
+        edge_case: single_digit_boundary
+      - stdin: "10\n"
+        expected_stdout: "1\n"
+        edge_case: two_digit_boundary_zero
+      - stdin: "105\n"
+        expected_stdout: "6\n"
+        edge_case: odd_digits_internal_zero
+      - stdin: "9081\n"
+        expected_stdout: "18\n"
+        edge_case: even_digits_internal_zero
+      - stdin: "1000000000\n"
+        expected_stdout: "1\n"
+        edge_case: max_boundary
+
+  - problem_id: reverse_string
+    title: Recursive String Reversal
+    difficulty_beta: -0.3
+    skill_tags:
+      - code-review
+      - base-case-guard
+      - string-recursion
+    statement: |
+      Given a lowercase string `s` (`1 <= len(s) <= 100`), print the reversed string using recursion.
+    stdin_format: |
+      - Line 1: lowercase string `s` (`1 <= len(s) <= 100`, characters `a-z`)
+    stdout_format: |
+      Print the reversed string `s` on a single line.
+    input_spec:
+      input_kind: string
+      max_stdin_chars: 128
+      constraints:
+        min_length: 1
+        max_length: 100
+        allowed_charset: "abcdefghijklmnopqrstuvwxyz"
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "abc\n"
+        expected_stdout: "cba\n"
+      - stdin: "hello\n"
+        expected_stdout: "olleh\n"
+      - stdin: "world\n"
+        expected_stdout: "dlrow\n"
+    hidden_tests:
+      - stdin: "a\n"
+        expected_stdout: "a\n"
+        edge_case: smallest_length_one
+      - stdin: "ab\n"
+        expected_stdout: "ba\n"
+        edge_case: even_length_two
+      - stdin: "code\n"
+        expected_stdout: "edoc\n"
+        edge_case: even_length_four
+      - stdin: "aba\n"
+        expected_stdout: "aba\n"
+        edge_case: odd_palindrome
+      - stdin: "abba\n"
+        expected_stdout: "abba\n"
+        edge_case: even_palindrome
+      - stdin: "abcdef\n"
+        expected_stdout: "fedcba\n"
+        edge_case: even_length_six
+
+  - problem_id: palindrome
+    title: Recursive Palindrome Checker
+    difficulty_beta: 0.0
+    skill_tags:
+      - code-review
+      - base-case-guard
+      - string-recursion
+    statement: |
+      Given a lowercase string `s` (`1 <= len(s) <= 100`), determine recursively whether `s` is a palindrome.
+    stdin_format: |
+      - Line 1: lowercase string `s` (`1 <= len(s) <= 100`, characters `a-z`)
+    stdout_format: |
+      Print `YES` if `s` is a palindrome, or `NO` otherwise.
+    input_spec:
+      input_kind: string
+      max_stdin_chars: 128
+      constraints:
+        min_length: 1
+        max_length: 100
+        allowed_charset: "abcdefghijklmnopqrstuvwxyz"
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "a\n"
+        expected_stdout: "YES\n"
+      - stdin: "racecar\n"
+        expected_stdout: "YES\n"
+      - stdin: "abca\n"
+        expected_stdout: "NO\n"
+    hidden_tests:
+      - stdin: "aa\n"
+        expected_stdout: "YES\n"
+        edge_case: even_length_two_palindrome
+      - stdin: "ab\n"
+        expected_stdout: "NO\n"
+        edge_case: even_length_two_non_palindrome
+      - stdin: "aba\n"
+        expected_stdout: "YES\n"
+        edge_case: odd_length_three_palindrome
+      - stdin: "abba\n"
+        expected_stdout: "YES\n"
+        edge_case: even_length_four_palindrome
+      - stdin: "abcba\n"
+        expected_stdout: "YES\n"
+        edge_case: odd_length_five_palindrome
+      - stdin: "abcda\n"
+        expected_stdout: "NO\n"
+        edge_case: inner_mismatch_odd
+
+  - problem_id: count_occurrences
+    title: Recursive Count Occurrences
+    difficulty_beta: 0.1
+    skill_tags:
+      - code-review
+      - base-case-guard
+      - array-recursion
+    statement: |
+      Given an array of `N` integers and a target integer `x`, count recursively how many times `x` appears in the array.
+    stdin_format: |
+      - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-1000 <= x <= 1000`)
+      - Line 2 (present when `N > 0`): `N` space-separated integers (`-1000 <= a[i] <= 1000`)
+    stdout_format: |
+      Print the number of occurrences of `x` in the array.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 0
+        max_length: 50
+        min_value: -1000
+        max_value: 1000
+        extra_header_ints: 1
+        extra_min_value: -1000
+        extra_max_value: 1000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "4 5\n1 5 2 5\n"
+        expected_stdout: "2\n"
+      - stdin: "3 5\n5 5 5\n"
+        expected_stdout: "3\n"
+      - stdin: "4 9\n1 2 3 4\n"
+        expected_stdout: "0\n"
+    hidden_tests:
+      - stdin: "0 5\n"
+        expected_stdout: "0\n"
+        edge_case: empty_array_zero
+      - stdin: "1 7\n7\n"
+        expected_stdout: "1\n"
+        edge_case: single_element_match
+      - stdin: "1 7\n3\n"
+        expected_stdout: "0\n"
+        edge_case: single_element_miss
+      - stdin: "5 -3\n-3 0 -3 4 -3\n"
+        expected_stdout: "3\n"
+        edge_case: odd_length_negative_boundaries
+      - stdin: "6 10\n10 1 2 3 4 10\n"
+        expected_stdout: "2\n"
+        edge_case: even_length_endpoints
+      - stdin: "2 0\n0 0\n"
+        expected_stdout: "2\n"
+        edge_case: even_length_zeros
+
+  - problem_id: array_sum
+    title: Recursive Array Sum
+    difficulty_beta: -0.4
+    skill_tags:
+      - code-review
+      - base-case-guard
+      - array-recursion
+    statement: |
+      Given an array of `N` integers (`0 <= N <= 50`), compute the sum of all elements recursively (empty array sum is `0`).
+    stdin_format: |
+      - Line 1: integer `N` (`0 <= N <= 50`)
+      - Line 2 (present when `N > 0`): `N` space-separated integers (`-1000 <= a[i] <= 1000`)
+    stdout_format: |
+      Print the sum of the array elements as a single integer.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 0
+        max_length: 50
+        min_value: -1000
+        max_value: 1000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "3\n1 2 3\n"
+        expected_stdout: "6\n"
+      - stdin: "4\n10 20 30 40\n"
+        expected_stdout: "100\n"
+      - stdin: "5\n2 4 6 8 10\n"
+        expected_stdout: "30\n"
+    hidden_tests:
+      - stdin: "0\n"
+        expected_stdout: "0\n"
+        edge_case: empty_array_zero
+      - stdin: "1\n42\n"
+        expected_stdout: "42\n"
+        edge_case: single_element
+      - stdin: "1\n-1000\n"
+        expected_stdout: "-1000\n"
+        edge_case: min_value_boundary
+      - stdin: "2\n1000 -1000\n"
+        expected_stdout: "0\n"
+        edge_case: even_length_canceling_bounds
+      - stdin: "3\n0 0 0\n"
+        expected_stdout: "0\n"
+        edge_case: odd_length_zeros
+      - stdin: "6\n-5 10 -3 8 -2 7\n"
+        expected_stdout: "15\n"
+        edge_case: even_length_mixed
+
+  - problem_id: binary_search
+    title: Recursive Binary Search
+    difficulty_beta: 0.3
+    skill_tags:
+      - code-review
+      - base-case-guard
+      - divide-and-conquer
+    statement: |
+      Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and a target `x`, find the 0-based index of `x` using recursive binary search, or print `-1` if not found.
+    stdin_format: |
+      - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+      - Line 2 (present when `N > 0`): `N` strictly increasing integers (`-10000 <= a[i] <= 10000`)
+    stdout_format: |
+      Print the 0-based index of `x` if present, or `-1` otherwise.
+    input_spec:
+      input_kind: int_list
+      max_stdin_chars: 512
+      constraints:
+        min_length: 0
+        max_length: 50
+        min_value: -10000
+        max_value: 10000
+        sorted: true
+        distinct: true
+        extra_header_ints: 1
+        extra_min_value: -10000
+        extra_max_value: 10000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "5 30\n10 20 30 40 50\n"
+        expected_stdout: "2\n"
+      - stdin: "5 20\n10 20 30 40 50\n"
+        expected_stdout: "1\n"
+      - stdin: "5 10\n10 20 30 40 50\n"
+        expected_stdout: "0\n"
+    hidden_tests:
+      - stdin: "0 5\n"
+        expected_stdout: "-1\n"
+        edge_case: empty_array_zero
+      - stdin: "1 7\n7\n"
+        expected_stdout: "0\n"
+        edge_case: single_element_match
+      - stdin: "1 5\n7\n"
+        expected_stdout: "-1\n"
+        edge_case: single_element_miss
+      - stdin: "6 2\n2 4 6 8 10 12\n"
+        expected_stdout: "0\n"
+        edge_case: even_length_left_boundary
+      - stdin: "6 12\n2 4 6 8 10 12\n"
+        expected_stdout: "5\n"
+        edge_case: even_length_right_boundary
+      - stdin: "5 25\n10 20 30 40 50\n"
+        expected_stdout: "-1\n"
+        edge_case: odd_length_internal_miss
+
+  - problem_id: fibonacci
+    title: Recursive Fibonacci
+    difficulty_beta: -0.2
+    skill_tags:
+      - code-review
+      - base-case-guard
+      - subproblem-reduction
+    statement: |
+      Given an integer `n` (`0 <= n <= 25`), compute the `n`-th Fibonacci number recursively where `F(0) = 0`, `F(1) = 1`, and `F(n) = F(n - 1) + F(n - 2)` for `n >= 2`.
+    stdin_format: |
+      - Line 1: a single integer `n` (`0 <= n <= 25`)
+    stdout_format: |
+      Print `F(n)` as a single integer.
+    input_spec:
+      input_kind: single_int
+      max_stdin_chars: 32
+      constraints:
+        min_value: 0
+        max_value: 25
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "1\n"
+        expected_stdout: "1\n"
+      - stdin: "5\n"
+        expected_stdout: "5\n"
+      - stdin: "7\n"
+        expected_stdout: "13\n"
+    hidden_tests:
+      - stdin: "0\n"
+        expected_stdout: "0\n"
+        edge_case: smallest_zero
+      - stdin: "2\n"
+        expected_stdout: "1\n"
+        edge_case: even_small
+      - stdin: "3\n"
+        expected_stdout: "2\n"
+        edge_case: odd_small
+      - stdin: "10\n"
+        expected_stdout: "55\n"
+        edge_case: even_medium
+      - stdin: "15\n"
+        expected_stdout: "610\n"
+        edge_case: odd_medium
+      - stdin: "25\n"
+        expected_stdout: "75025\n"
+        edge_case: max_boundary
+
+  - problem_id: gcd
+    title: Recursive Euclidean GCD
+    difficulty_beta: 0.0
+    skill_tags:
+      - code-review
+      - base-case-guard
+      - subproblem-reduction
+    statement: |
+      Given two non-negative integers `a` and `b` (`0 <= a, b <= 100000`), compute their greatest common divisor recursively using Euclid's algorithm (with `gcd(0, 0) = 0`).
+    stdin_format: |
+      - Line 1: two space-separated integers `a` and `b` (`0 <= a, b <= 100000`)
+    stdout_format: |
+      Print `gcd(a, b)` as a single integer.
+    input_spec:
+      input_kind: int_pair
+      max_stdin_chars: 32
+      constraints:
+        min_value: 0
+        max_value: 100000
+    comparison_mode: exact
+    visible_tests:
+      - stdin: "12 8\n"
+        expected_stdout: "4\n"
+      - stdin: "25 15\n"
+        expected_stdout: "5\n"
+      - stdin: "14 21\n"
+        expected_stdout: "7\n"
+    hidden_tests:
+      - stdin: "0 0\n"
+        expected_stdout: "0\n"
+        edge_case: both_zero
+      - stdin: "0 9\n"
+        expected_stdout: "9\n"
+        edge_case: first_zero
+      - stdin: "9 0\n"
+        expected_stdout: "9\n"
+        edge_case: second_zero
+      - stdin: "17 13\n"
+        expected_stdout: "1\n"
+        edge_case: coprime_primes
+      - stdin: "48 48\n"
+        expected_stdout: "48\n"
+        edge_case: equal_inputs
+      - stdin: "100000 75000\n"
+        expected_stdout: "25000\n"
+        edge_case: max_boundary

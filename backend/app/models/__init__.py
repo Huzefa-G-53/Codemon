@@ -1,5 +1,9 @@
 from app.models.arena import ArenaMatchRound, ArenaRankedMatch
-from app.models.bug_hunt import BugHuntAttempt, BugHuntProbe
+from app.models.bug_hunt import (
+    BugHuntAttempt,
+    BugHuntGeneratedChallenge,
+    BugHuntProbe,
+)
 from app.models.cognitive import (
     AttemptLog,
     BattleMatch,
@@ -33,5 +37,6 @@ __all__ = [
     "ArenaRankedMatch",
     "ArenaMatchRound",
     "BugHuntAttempt",
+    "BugHuntGeneratedChallenge",
     "BugHuntProbe",
 ]

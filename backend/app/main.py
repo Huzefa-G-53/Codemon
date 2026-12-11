@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import async_session_factory
+from app.services.bug_hunt_live_service import shutdown_live_generation_tasks
 from app.services.demo_seed import ensure_demo_users_seeded
 from app.services.guest_cleanup import run_periodic_guest_cleanup
 from app.services.mentor_service import MentorLLMClient
@@ -48,6 +49,7 @@ async def lifespan(app: FastAPI):
         for bg_task in (prewarm_task, guest_cleanup_task):
             if bg_task is not None and not bg_task.done():
                 bg_task.cancel()
+        await shutdown_live_generation_tasks()
         await mentor_client.close()
 
 

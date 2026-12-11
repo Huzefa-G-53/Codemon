@@ -1,0 +1,1289 @@
+topic: singly-linked-lists
+generated: true
+generator: llm-variants+mutation-v2
+count: 10
+bug_hunt_challenges:
+- challenge_id: ll-ll-dedup-sorted-py-helper-function-empty-container-guard-01
+  title: Deduplicate Sorted Linked List (Empty Container Guard)
+  language: python
+  task_markdown: 'Given `N` sorted integers (`0 <= N <= 50`), build a singly linked
+    list, remove duplicate values so each distinct integer appears once, and print
+    the list (or `EMPTY` if `N == 0`).
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`0 <= N <= 50`)
+
+    - Line 2 (present when `N > 0`): `N` sorted integers (`-10000 <= val <= 10000`)
+
+
+    ## Output Format
+
+    Print the deduplicated space-separated values, or `EMPTY`.'
+  ai_code: "import sys\n\n\nclass Node:\n    def __init__(self, val: int, nxt: \"\
+    Node | None\" = None) -> None:\n        self.val = val\n        self.next = nxt\n\
+    \n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    head = None\n    tail = None\n    for x in tokens[1 :\
+    \ 1 + n]:\n        node = Node(x)\n        if head is None:\n            head\
+    \ = tail = node\n        else:\n            assert tail is not None\n        \
+    \    tail.next = node\n            tail = node\n\n    cur = head\n    while cur\
+    \ is not None and cur.next is not None:\n        if cur.val == cur.next.val:\n\
+    \            cur.next = cur.next.next\n        else:\n            cur = cur.next\n\
+    \n    out: list[str] = []\n    cur = head\n    while cur is not None:\n      \
+    \  out.append(str(cur.val))\n        cur = cur.next\n    print(\" \".join(out))\n\
+    \n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\nclass Node:\n    def __init__(self, val: int,\
+    \ nxt: \"Node | None\" = None) -> None:\n        self.val = val\n        self.next\
+    \ = nxt\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    if n <= 0:\n        print(\"EMPTY\")\n        return\n\
+    \    head = None\n    tail = None\n    for x in tokens[1 : 1 + n]:\n        node\
+    \ = Node(x)\n        if head is None:\n            head = tail = node\n      \
+    \  else:\n            assert tail is not None\n            tail.next = node\n\
+    \            tail = node\n\n    cur = head\n    while cur is not None and cur.next\
+    \ is not None:\n        if cur.val == cur.next.val:\n            cur.next = cur.next.next\n\
+    \        else:\n            cur = cur.next\n\n    out: list[str] = []\n    cur\
+    \ = head\n    while cur is not None:\n        out.append(str(cur.val))\n     \
+    \   cur = cur.next\n    print(\" \".join(out))\n\n\nif __name__ == \"__main__\"\
+    :\n    main()\n"
+  bug_lines:
+  - 13
+  bug_class: empty_container_guard
+  error_tag: logic_mismatch
+  input_spec: &id001
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+      sorted: true
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      1 1 2 3
+
+      '
+    expected_stdout: '1 2 3
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 2
+
+      '
+    expected_stdout: '1 2
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      4 5 6
+
+      '
+    expected_stdout: '4 5 6
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Empty Container Guard' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 13: Removed empty/boundary guard ''if n <= 0:'' near line 13.'
+  explanation_markdown: '**Sub-concept:** `empty_container_guard` (Empty Container
+    Guard)
+
+
+    On line 13, removed empty/boundary guard ''if n <= 0:'' near line 13. While the
+    visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - node-traversal
+  - subconcept:empty_container_guard
+  subconcept: empty_container_guard
+  problem_id: ll_dedup_sorted
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ll-ll-delete-val-c-helper-function-comparison-operator-02
+  title: Delete All Nodes With Target Value (Comparison Operator)
+  language: c
+  task_markdown: 'Given `N` integers (`0 <= N <= 50`) and a target value `x`, build
+    a singly linked list, delete and free every node with `val == x`, and print the
+    remaining values (or `EMPTY` if none remain).
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers
+
+
+    ## Output Format
+
+    Print the remaining space-separated values, or `EMPTY`.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n   \
+    \ int val;\n    struct Node *next;\n} Node;\n\nint main(void) {\n    int n = 0,\
+    \ target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return 0;\n    Node\
+    \ *head = NULL;\n    Node *tail = NULL;\n    for (int i = 0; i < n; i++) {\n \
+    \       int x = 0;\n        if (scanf(\"%d\", &x) != 1) return 0;\n        Node\
+    \ *node = (Node *)malloc(sizeof(Node));\n        node->val = x;\n        node->next\
+    \ = NULL;\n        if (!head) {\n            head = tail = node;\n        } else\
+    \ {\n            tail->next = node;\n            tail = node;\n        }\n   \
+    \ }\n    Node dummy = {0, head};\n    Node *prev = &dummy;\n    for (Node *cur\
+    \ = head; cur == NULL; ) {\n        Node *nxt = cur->next;\n        if (cur->val\
+    \ == target) {\n            prev->next = nxt;\n            free(cur);\n      \
+    \  } else {\n            prev = cur;\n        }\n        cur = nxt;\n    }\n \
+    \   if (dummy.next == NULL) {\n        printf(\"EMPTY\\n\");\n        return 0;\n\
+    \    }\n    for (Node *p = dummy.next; p != NULL; ) {\n        printf(\"%d%s\"\
+    , p->val, p->next ? \" \" : \"\");\n        Node *nxt = p->next;\n        free(p);\n\
+    \        p = nxt;\n    }\n    printf(\"\\n\");\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node\
+    \ {\n    int val;\n    struct Node *next;\n} Node;\n\nint main(void) {\n    int\
+    \ n = 0, target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return 0;\n\
+    \    Node *head = NULL;\n    Node *tail = NULL;\n    for (int i = 0; i < n; i++)\
+    \ {\n        int x = 0;\n        if (scanf(\"%d\", &x) != 1) return 0;\n     \
+    \   Node *node = (Node *)malloc(sizeof(Node));\n        node->val = x;\n     \
+    \   node->next = NULL;\n        if (!head) {\n            head = tail = node;\n\
+    \        } else {\n            tail->next = node;\n            tail = node;\n\
+    \        }\n    }\n    Node dummy = {0, head};\n    Node *prev = &dummy;\n   \
+    \ for (Node *cur = head; cur != NULL; ) {\n        Node *nxt = cur->next;\n  \
+    \      if (cur->val == target) {\n            prev->next = nxt;\n            free(cur);\n\
+    \        } else {\n            prev = cur;\n        }\n        cur = nxt;\n  \
+    \  }\n    if (dummy.next == NULL) {\n        printf(\"EMPTY\\n\");\n        return\
+    \ 0;\n    }\n    for (Node *p = dummy.next; p != NULL; ) {\n        printf(\"\
+    %d%s\", p->val, p->next ? \" \" : \"\");\n        Node *nxt = p->next;\n     \
+    \   free(p);\n        p = nxt;\n    }\n    printf(\"\\n\");\n    return 0;\n}\n"
+  bug_lines:
+  - 29
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: &id004
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+      extra_header_ints: 1
+      extra_min_value: -10000
+      extra_max_value: 10000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3 9
+
+      1 2 3
+
+      '
+    expected_stdout: '1 2 3
+
+      '
+    is_hidden: false
+  - stdin: '4 8
+
+      1 2 3 4
+
+      '
+    expected_stdout: '1 2 3 4
+
+      '
+    is_hidden: false
+  - stdin: '2 0
+
+      5 6
+
+      '
+    expected_stdout: '5 6
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 5
+
+    '
+  - '1 5
+
+    5
+
+    '
+  - '3 5
+
+    5 5 5
+
+    '
+  - '4 1
+
+    1 1 2 3
+
+    '
+  - '4 4
+
+    1 2 4 4
+
+    '
+  - '5 0
+
+    0 1 0 2 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 29: Changed comparison operator ''!='' to ''=='' on line 29.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 29, changed comparison operator ''!='' to ''=='' on line 29. While the
+    visible sample inputs pass, boundary/edge inputs such as `0 5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - node-traversal
+  - memory-safety
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: ll_delete_val
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ll-ll-filter-negative-c-helper-function-use-after-free-03
+  title: Filter Negative List Nodes (Use-After-Free / Dangling Scope)
+  language: c
+  task_markdown: 'Given `N` integers (`0 <= N <= 50`), build a singly linked list,
+    delete and free every node whose value is strictly negative (`val < 0`), and print
+    the sum of the remaining node values.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`0 <= N <= 50`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers (`-100000 <= val
+    <= 100000`)
+
+
+    ## Output Format
+
+    Print the integer sum of non-negative nodes (`0` if empty).'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n   \
+    \ int val;\n    struct Node *next;\n} Node;\n\nint main(void) {\n    int n = 0;\n\
+    \    if (scanf(\"%d\", &n) != 1) return 0;\n    Node *head = NULL;\n    Node *tail\
+    \ = NULL;\n    for (int i = 0; i < n; i++) {\n        int x = 0;\n        if (scanf(\"\
+    %d\", &x) != 1) return 0;\n        Node *node = (Node *)malloc(sizeof(Node));\n\
+    \        node->val = x;\n        node->next = NULL;\n        if (!head) {\n  \
+    \          head = tail = node;\n        } else {\n            tail->next = node;\n\
+    \            tail = node;\n        }\n    }\n    Node dummy = {0, head};\n   \
+    \ Node *prev = &dummy;\n    for (Node *cur = head; cur != NULL; cur = cur->next)\
+    \ {\n        if (cur->val < 0) {\n            prev->next = cur->next;\n      \
+    \      free(cur);\n        } else {\n            prev = cur;\n        }\n    }\n\
+    \    long long sum = 0;\n    for (Node *cur = dummy.next; cur != NULL; ) {\n \
+    \       sum += cur->val;\n        Node *nxt = cur->next;\n        free(cur);\n\
+    \        cur = nxt;\n    }\n    printf(\"%lld\\n\", sum);\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node\
+    \ {\n    int val;\n    struct Node *next;\n} Node;\n\nint main(void) {\n    int\
+    \ n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    Node *head = NULL;\n\
+    \    Node *tail = NULL;\n    for (int i = 0; i < n; i++) {\n        int x = 0;\n\
+    \        if (scanf(\"%d\", &x) != 1) return 0;\n        Node *node = (Node *)malloc(sizeof(Node));\n\
+    \        node->val = x;\n        node->next = NULL;\n        if (!head) {\n  \
+    \          head = tail = node;\n        } else {\n            tail->next = node;\n\
+    \            tail = node;\n        }\n    }\n    Node dummy = {0, head};\n   \
+    \ Node *prev = &dummy;\n    for (Node *cur = head; cur != NULL; ) {\n        Node\
+    \ *nxt = cur->next;\n        if (cur->val < 0) {\n            prev->next = nxt;\n\
+    \            free(cur);\n        } else {\n            prev = cur;\n        }\n\
+    \        cur = nxt;\n    }\n    long long sum = 0;\n    for (Node *cur = dummy.next;\
+    \ cur != NULL; ) {\n        sum += cur->val;\n        Node *nxt = cur->next;\n\
+    \        free(cur);\n        cur = nxt;\n    }\n    printf(\"%lld\\n\", sum);\n\
+    \    return 0;\n}\n"
+  bug_lines:
+  - 29
+  - 31
+  - 36
+  bug_class: use_after_free
+  error_tag: memory_corruption
+  input_spec: &id003
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -100000
+      max_value: 100000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3
+
+      4 1 5
+
+      '
+    expected_stdout: '10
+
+      '
+    is_hidden: false
+  - stdin: '2
+
+      0 7
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      10 20 0 5
+
+      '
+    expected_stdout: '35
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    -1
+
+    '
+  - '2
+
+    5 -1
+
+    '
+  - '3
+
+    -5 -2 -9
+
+    '
+  - '4
+
+    -1 3 -4 6
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Use-After-Free / Dangling Scope' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 29: Moved cur = cur->next into for-loop increment after free(cur)
+    near line 29.'
+  explanation_markdown: '**Sub-concept:** `use_after_free` (Use-After-Free / Dangling
+    Scope)
+
+
+    On line 29, moved cur = cur->next into for-loop increment after free(cur) near
+    line 29. While the visible sample inputs pass, boundary/edge inputs such as `1
+
+    -1` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - node-traversal
+  - memory-safety
+  - subconcept:use_after_free
+  subconcept: use_after_free
+  problem_id: ll_filter_negative
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ll-ll-middle-node-py-helper-function-loop-condition-04
+  title: Middle Node Value (Loop Termination Condition)
+  language: python
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), build a singly linked list
+    and print the value of the middle node using slow/fast pointers (for even `N`,
+    print the second middle node at index `N // 2`).
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-10000 <= val <= 10000`)
+
+
+    ## Output Format
+
+    Print the middle node value.'
+  ai_code: "import sys\n\n\nclass Node:\n    def __init__(self, val: int, nxt: \"\
+    Node | None\" = None) -> None:\n        self.val = val\n        self.next = nxt\n\
+    \n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    head = None\n    tail = None\n    for x in tokens[1 :\
+    \ 1 + n]:\n        node = Node(x)\n        if head is None:\n            head\
+    \ = tail = node\n        else:\n            assert tail is not None\n        \
+    \    tail.next = node\n            tail = node\n\n    slow = head\n    fast =\
+    \ head\n    while fast.next is not None:\n        assert slow is not None\n  \
+    \      slow = slow.next\n        fast = fast.next.next\n    assert slow is not\
+    \ None\n    print(slow.val)\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\nclass Node:\n    def __init__(self, val: int,\
+    \ nxt: \"Node | None\" = None) -> None:\n        self.val = val\n        self.next\
+    \ = nxt\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    head = None\n    tail = None\n    for x in tokens[1 :\
+    \ 1 + n]:\n        node = Node(x)\n        if head is None:\n            head\
+    \ = tail = node\n        else:\n            assert tail is not None\n        \
+    \    tail.next = node\n            tail = node\n\n    slow = head\n    fast =\
+    \ head\n    while fast is not None and fast.next is not None:\n        assert\
+    \ slow is not None\n        slow = slow.next\n        fast = fast.next.next\n\
+    \    assert slow is not None\n    print(slow.val)\n\n\nif __name__ == \"__main__\"\
+    :\n    main()\n"
+  bug_lines:
+  - 26
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: &id002
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 1
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3
+
+      10 20 30
+
+      '
+    expected_stdout: '20
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      1 2 3 4 5
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '7
+
+      -3 -2 -1 0 1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2
+
+    5 8
+
+    '
+  - '4
+
+    1 2 3 4
+
+    '
+  - '6
+
+    1 2 3 4 5 6
+
+    '
+  - '2
+
+    -10000 10000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Loop Termination Condition' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 26: Changed loop condition ''fast is not None and fast.next is not
+    None'' to ''fast.next is not None'' on line 26.'
+  explanation_markdown: '**Sub-concept:** `loop_condition` (Loop Termination Condition)
+
+
+    On line 26, changed loop condition ''fast is not none and fast.next is not none''
+    to ''fast.next is not none'' on line 26. While the visible sample inputs pass,
+    boundary/edge inputs such as `2
+
+    5 8` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.1
+  skill_tags:
+  - code-review
+  - node-traversal
+  - subconcept:loop_condition
+  subconcept: loop_condition
+  problem_id: ll_middle_node
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ll-ll-reverse-py-helper-function-empty-container-guard-05
+  title: Reverse Singly Linked List (Empty Container Guard)
+  language: python
+  task_markdown: 'Given `N` integers (`0 <= N <= 50`), build a singly linked list,
+    reverse it in-place, and print the values space-separated (or `EMPTY` if `N ==
+    0`).
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`0 <= N <= 50`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers (`-10000 <= val
+    <= 10000`)
+
+
+    ## Output Format
+
+    Print the reversed values space-separated, or `EMPTY`.'
+  ai_code: "import sys\n\n\nclass Node:\n    def __init__(self, val: int, nxt: \"\
+    Node | None\" = None) -> None:\n        self.val = val\n        self.next = nxt\n\
+    \n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    head = None\n    tail = None\n    for x in tokens[1 :\
+    \ 1 + n]:\n        node = Node(x)\n        if head is None:\n            head\
+    \ = tail = node\n        else:\n            assert tail is not None\n        \
+    \    tail.next = node\n            tail = node\n\n    prev = None\n    cur = head\n\
+    \    while cur is not None:\n        nxt = cur.next\n        cur.next = prev\n\
+    \        prev = cur\n        cur = nxt\n\n    out: list[str] = []\n    p = prev\n\
+    \    while p is not None:\n        out.append(str(p.val))\n        p = p.next\n\
+    \    print(\" \".join(out))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\nclass Node:\n    def __init__(self, val: int,\
+    \ nxt: \"Node | None\" = None) -> None:\n        self.val = val\n        self.next\
+    \ = nxt\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    if n <= 0:\n        print(\"EMPTY\")\n        return\n\
+    \    head = None\n    tail = None\n    for x in tokens[1 : 1 + n]:\n        node\
+    \ = Node(x)\n        if head is None:\n            head = tail = node\n      \
+    \  else:\n            assert tail is not None\n            tail.next = node\n\
+    \            tail = node\n\n    prev = None\n    cur = head\n    while cur is\
+    \ not None:\n        nxt = cur.next\n        cur.next = prev\n        prev = cur\n\
+    \        cur = nxt\n\n    out: list[str] = []\n    p = prev\n    while p is not\
+    \ None:\n        out.append(str(p.val))\n        p = p.next\n    print(\" \".join(out))\n\
+    \n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 13
+  bug_class: empty_container_guard
+  error_tag: logic_mismatch
+  input_spec:
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '3 2 1
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      10 20 30 40
+
+      '
+    expected_stdout: '40 30 20 10
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      5 4 3 2 1
+
+      '
+    expected_stdout: '1 2 3 4 5
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Empty Container Guard' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 13: Removed empty/boundary guard ''if n <= 0:'' near line 13.'
+  explanation_markdown: '**Sub-concept:** `empty_container_guard` (Empty Container
+    Guard)
+
+
+    On line 13, removed empty/boundary guard ''if n <= 0:'' near line 13. While the
+    visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - node-traversal
+  - subconcept:empty_container_guard
+  subconcept: empty_container_guard
+  problem_id: ll_reverse
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ll-ll-dedup-sorted-c-helper-function-duplicate-handling-06
+  title: Deduplicate Sorted Linked List (Duplicate Element Handling)
+  language: c
+  task_markdown: 'Given `N` sorted integers (`0 <= N <= 50`), build a singly linked
+    list, remove duplicate values so each distinct integer appears once, and print
+    the list (or `EMPTY` if `N == 0`).
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`0 <= N <= 50`)
+
+    - Line 2 (present when `N > 0`): `N` sorted integers (`-10000 <= val <= 10000`)
+
+
+    ## Output Format
+
+    Print the deduplicated space-separated values, or `EMPTY`.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n   \
+    \ int val;\n    struct Node *next;\n} Node;\n\nint main(void) {\n    int n = 0;\n\
+    \    if (scanf(\"%d\", &n) != 1) return 0;\n    if (n <= 0) {\n        printf(\"\
+    EMPTY\\n\");\n        return 0;\n    }\n    Node *head = NULL;\n    Node *tail\
+    \ = NULL;\n    for (int i = 0; i < n; i++) {\n        int x = 0;\n        if (scanf(\"\
+    %d\", &x) != 1) return 0;\n        Node *node = (Node *)malloc(sizeof(Node));\n\
+    \        node->val = x;\n        node->next = NULL;\n        if (!head) {\n  \
+    \          head = tail = node;\n        } else {\n            tail->next = node;\n\
+    \            tail = node;\n        }\n    }\n    Node *cur = head;\n    while\
+    \ (cur && cur->next) {\n        if (cur->val == cur->next->val) {\n          \
+    \  Node *dup = cur->next;\n            cur->next = dup->next;\n            free(dup);\n\
+    \        }\n        cur = cur->next;\n    }\n    for (Node *p = head; p != NULL;\
+    \ ) {\n        printf(\"%d%s\", p->val, p->next ? \" \" : \"\");\n        Node\
+    \ *nxt = p->next;\n        free(p);\n        p = nxt;\n    }\n    printf(\"\\\
+    n\");\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node\
+    \ {\n    int val;\n    struct Node *next;\n} Node;\n\nint main(void) {\n    int\
+    \ n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    if (n <= 0) {\n     \
+    \   printf(\"EMPTY\\n\");\n        return 0;\n    }\n    Node *head = NULL;\n\
+    \    Node *tail = NULL;\n    for (int i = 0; i < n; i++) {\n        int x = 0;\n\
+    \        if (scanf(\"%d\", &x) != 1) return 0;\n        Node *node = (Node *)malloc(sizeof(Node));\n\
+    \        node->val = x;\n        node->next = NULL;\n        if (!head) {\n  \
+    \          head = tail = node;\n        } else {\n            tail->next = node;\n\
+    \            tail = node;\n        }\n    }\n    Node *cur = head;\n    while\
+    \ (cur && cur->next) {\n        if (cur->val == cur->next->val) {\n          \
+    \  Node *dup = cur->next;\n            cur->next = dup->next;\n            free(dup);\n\
+    \        } else {\n            cur = cur->next;\n        }\n    }\n    for (Node\
+    \ *p = head; p != NULL; ) {\n        printf(\"%d%s\", p->val, p->next ? \" \"\
+    \ : \"\");\n        Node *nxt = p->next;\n        free(p);\n        p = nxt;\n\
+    \    }\n    printf(\"\\n\");\n    return 0;\n}\n"
+  bug_lines:
+  - 37
+  - 38
+  bug_class: duplicate_handling
+  error_tag: logic_mismatch
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      1 1 2 3
+
+      '
+    expected_stdout: '1 2 3
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 2
+
+      '
+    expected_stdout: '1 2
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      4 5 6
+
+      '
+    expected_stdout: '4 5 6
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '3
+
+    1 1 1
+
+    '
+  - '4
+
+    2 2 2 3
+
+    '
+  - '5
+
+    -5 -5 -5 0 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Duplicate Element Handling' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 37: Unconditionally advanced ''cur = cur->next'' after deleting
+    duplicate on line 37.'
+  explanation_markdown: '**Sub-concept:** `duplicate_handling` (Duplicate Element
+    Handling)
+
+
+    On line 37, unconditionally advanced ''cur = cur->next'' after deleting duplicate
+    on line 37. While the visible sample inputs pass, boundary/edge inputs such as
+    `3
+
+    1 1 1` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - node-traversal
+  - subconcept:duplicate_handling
+  subconcept: duplicate_handling
+  problem_id: ll_dedup_sorted
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ll-ll-middle-node-c-helper-function-loop-condition-07
+  title: Middle Node Value (Loop Termination Condition)
+  language: c
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), build a singly linked list
+    and print the value of the middle node using slow/fast pointers (for even `N`,
+    print the second middle node at index `N // 2`).
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-10000 <= val <= 10000`)
+
+
+    ## Output Format
+
+    Print the middle node value.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n   \
+    \ int val;\n    struct Node *next;\n} Node;\n\nint main(void) {\n    int n = 0;\n\
+    \    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n    Node *head = NULL;\n\
+    \    Node *tail = NULL;\n    for (int i = 0; i < n; i++) {\n        int x = 0;\n\
+    \        if (scanf(\"%d\", &x) != 1) return 0;\n        Node *node = (Node *)malloc(sizeof(Node));\n\
+    \        node->val = x;\n        node->next = NULL;\n        if (!head) {\n  \
+    \          head = tail = node;\n        } else {\n            tail->next = node;\n\
+    \            tail = node;\n        }\n    }\n    Node *slow = head;\n    Node\
+    \ *fast = head;\n    while (fast->next != NULL) {\n        slow = slow->next;\n\
+    \        fast = fast->next->next;\n    }\n    printf(\"%d\\n\", slow->val);\n\
+    \    for (Node *p = head; p != NULL; ) {\n        Node *nxt = p->next;\n     \
+    \   free(p);\n        p = nxt;\n    }\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node\
+    \ {\n    int val;\n    struct Node *next;\n} Node;\n\nint main(void) {\n    int\
+    \ n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n    Node *head\
+    \ = NULL;\n    Node *tail = NULL;\n    for (int i = 0; i < n; i++) {\n       \
+    \ int x = 0;\n        if (scanf(\"%d\", &x) != 1) return 0;\n        Node *node\
+    \ = (Node *)malloc(sizeof(Node));\n        node->val = x;\n        node->next\
+    \ = NULL;\n        if (!head) {\n            head = tail = node;\n        } else\
+    \ {\n            tail->next = node;\n            tail = node;\n        }\n   \
+    \ }\n    Node *slow = head;\n    Node *fast = head;\n    while (fast != NULL &&\
+    \ fast->next != NULL) {\n        slow = slow->next;\n        fast = fast->next->next;\n\
+    \    }\n    printf(\"%d\\n\", slow->val);\n    for (Node *p = head; p != NULL;\
+    \ ) {\n        Node *nxt = p->next;\n        free(p);\n        p = nxt;\n    }\n\
+    \    return 0;\n}\n"
+  bug_lines:
+  - 29
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id002
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3
+
+      10 20 30
+
+      '
+    expected_stdout: '20
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      1 2 3 4 5
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '7
+
+      -3 -2 -1 0 1 2 3
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2
+
+    5 8
+
+    '
+  - '4
+
+    1 2 3 4
+
+    '
+  - '6
+
+    1 2 3 4 5 6
+
+    '
+  - '2
+
+    -10000 10000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Loop Termination Condition' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 29: Changed loop condition ''fast != NULL && fast->next != NULL''
+    to ''fast->next != NULL'' on line 29.'
+  explanation_markdown: '**Sub-concept:** `loop_condition` (Loop Termination Condition)
+
+
+    On line 29, changed loop condition ''fast != null && fast->next != null'' to ''fast->next
+    != null'' on line 29. While the visible sample inputs pass, boundary/edge inputs
+    such as `2
+
+    5 8` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.1
+  skill_tags:
+  - code-review
+  - node-traversal
+  - subconcept:loop_condition
+  subconcept: loop_condition
+  problem_id: ll_middle_node
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ll-ll-filter-negative-c-helper-function-comparison-operator-08
+  title: Filter Negative List Nodes (Comparison Operator)
+  language: c
+  task_markdown: 'Given `N` integers (`0 <= N <= 50`), build a singly linked list,
+    delete and free every node whose value is strictly negative (`val < 0`), and print
+    the sum of the remaining node values.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`0 <= N <= 50`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers (`-100000 <= val
+    <= 100000`)
+
+
+    ## Output Format
+
+    Print the integer sum of non-negative nodes (`0` if empty).'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n   \
+    \ int val;\n    struct Node *next;\n} Node;\n\nint main(void) {\n    int n = 0;\n\
+    \    if (scanf(\"%d\", &n) != 1) return 0;\n    Node *head = NULL;\n    Node *tail\
+    \ = NULL;\n    for (int i = 0; i < n; i++) {\n        int x = 0;\n        if (scanf(\"\
+    %d\", &x) != 1) return 0;\n        Node *node = (Node *)malloc(sizeof(Node));\n\
+    \        node->val = x;\n        node->next = NULL;\n        if (!head) {\n  \
+    \          head = tail = node;\n        } else {\n            tail->next = node;\n\
+    \            tail = node;\n        }\n    }\n    Node dummy = {0, head};\n   \
+    \ Node *prev = &dummy;\n    for (Node *cur = head; cur == NULL; ) {\n        Node\
+    \ *nxt = cur->next;\n        if (cur->val < 0) {\n            prev->next = nxt;\n\
+    \            free(cur);\n        } else {\n            prev = cur;\n        }\n\
+    \        cur = nxt;\n    }\n    long long sum = 0;\n    for (Node *cur = dummy.next;\
+    \ cur != NULL; ) {\n        sum += cur->val;\n        Node *nxt = cur->next;\n\
+    \        free(cur);\n        cur = nxt;\n    }\n    printf(\"%lld\\n\", sum);\n\
+    \    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node\
+    \ {\n    int val;\n    struct Node *next;\n} Node;\n\nint main(void) {\n    int\
+    \ n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    Node *head = NULL;\n\
+    \    Node *tail = NULL;\n    for (int i = 0; i < n; i++) {\n        int x = 0;\n\
+    \        if (scanf(\"%d\", &x) != 1) return 0;\n        Node *node = (Node *)malloc(sizeof(Node));\n\
+    \        node->val = x;\n        node->next = NULL;\n        if (!head) {\n  \
+    \          head = tail = node;\n        } else {\n            tail->next = node;\n\
+    \            tail = node;\n        }\n    }\n    Node dummy = {0, head};\n   \
+    \ Node *prev = &dummy;\n    for (Node *cur = head; cur != NULL; ) {\n        Node\
+    \ *nxt = cur->next;\n        if (cur->val < 0) {\n            prev->next = nxt;\n\
+    \            free(cur);\n        } else {\n            prev = cur;\n        }\n\
+    \        cur = nxt;\n    }\n    long long sum = 0;\n    for (Node *cur = dummy.next;\
+    \ cur != NULL; ) {\n        sum += cur->val;\n        Node *nxt = cur->next;\n\
+    \        free(cur);\n        cur = nxt;\n    }\n    printf(\"%lld\\n\", sum);\n\
+    \    return 0;\n}\n"
+  bug_lines:
+  - 29
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: *id003
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3
+
+      4 1 5
+
+      '
+    expected_stdout: '10
+
+      '
+    is_hidden: false
+  - stdin: '2
+
+      0 7
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      10 20 0 5
+
+      '
+    expected_stdout: '35
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  - '1
+
+    -1
+
+    '
+  - '2
+
+    5 -1
+
+    '
+  - '3
+
+    -5 -2 -9
+
+    '
+  - '4
+
+    -1 3 -4 6
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 29: Changed comparison operator ''!='' to ''=='' on line 29.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 29, changed comparison operator ''!='' to ''=='' on line 29. While the
+    visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - node-traversal
+  - memory-safety
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: ll_filter_negative
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ll-ll-delete-val-c-helper-function-use-after-free-09
+  title: Delete All Nodes With Target Value (Use-After-Free / Dangling Scope)
+  language: c
+  task_markdown: 'Given `N` integers (`0 <= N <= 50`) and a target value `x`, build
+    a singly linked list, delete and free every node with `val == x`, and print the
+    remaining values (or `EMPTY` if none remain).
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers
+
+
+    ## Output Format
+
+    Print the remaining space-separated values, or `EMPTY`.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n   \
+    \ int val;\n    struct Node *next;\n} Node;\n\nint main(void) {\n    int n = 0,\
+    \ target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return 0;\n    Node\
+    \ *head = NULL;\n    Node *tail = NULL;\n    for (int i = 0; i < n; i++) {\n \
+    \       int x = 0;\n        if (scanf(\"%d\", &x) != 1) return 0;\n        Node\
+    \ *node = (Node *)malloc(sizeof(Node));\n        node->val = x;\n        node->next\
+    \ = NULL;\n        if (!head) {\n            head = tail = node;\n        } else\
+    \ {\n            tail->next = node;\n            tail = node;\n        }\n   \
+    \ }\n    Node dummy = {0, head};\n    Node *prev = &dummy;\n    for (Node *cur\
+    \ = head; cur != NULL; cur = cur->next) {\n        if (cur->val == target) {\n\
+    \            prev->next = cur->next;\n            free(cur);\n        } else {\n\
+    \            prev = cur;\n        }\n    }\n    if (dummy.next == NULL) {\n  \
+    \      printf(\"EMPTY\\n\");\n        return 0;\n    }\n    for (Node *p = dummy.next;\
+    \ p != NULL; ) {\n        printf(\"%d%s\", p->val, p->next ? \" \" : \"\");\n\
+    \        Node *nxt = p->next;\n        free(p);\n        p = nxt;\n    }\n   \
+    \ printf(\"\\n\");\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node\
+    \ {\n    int val;\n    struct Node *next;\n} Node;\n\nint main(void) {\n    int\
+    \ n = 0, target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return 0;\n\
+    \    Node *head = NULL;\n    Node *tail = NULL;\n    for (int i = 0; i < n; i++)\
+    \ {\n        int x = 0;\n        if (scanf(\"%d\", &x) != 1) return 0;\n     \
+    \   Node *node = (Node *)malloc(sizeof(Node));\n        node->val = x;\n     \
+    \   node->next = NULL;\n        if (!head) {\n            head = tail = node;\n\
+    \        } else {\n            tail->next = node;\n            tail = node;\n\
+    \        }\n    }\n    Node dummy = {0, head};\n    Node *prev = &dummy;\n   \
+    \ for (Node *cur = head; cur != NULL; ) {\n        Node *nxt = cur->next;\n  \
+    \      if (cur->val == target) {\n            prev->next = nxt;\n            free(cur);\n\
+    \        } else {\n            prev = cur;\n        }\n        cur = nxt;\n  \
+    \  }\n    if (dummy.next == NULL) {\n        printf(\"EMPTY\\n\");\n        return\
+    \ 0;\n    }\n    for (Node *p = dummy.next; p != NULL; ) {\n        printf(\"\
+    %d%s\", p->val, p->next ? \" \" : \"\");\n        Node *nxt = p->next;\n     \
+    \   free(p);\n        p = nxt;\n    }\n    printf(\"\\n\");\n    return 0;\n}\n"
+  bug_lines:
+  - 29
+  - 31
+  - 36
+  bug_class: use_after_free
+  error_tag: memory_corruption
+  input_spec: *id004
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3 9
+
+      1 2 3
+
+      '
+    expected_stdout: '1 2 3
+
+      '
+    is_hidden: false
+  - stdin: '4 8
+
+      1 2 3 4
+
+      '
+    expected_stdout: '1 2 3 4
+
+      '
+    is_hidden: false
+  - stdin: '2 0
+
+      5 6
+
+      '
+    expected_stdout: '5 6
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 5
+
+    5
+
+    '
+  - '3 5
+
+    5 5 5
+
+    '
+  - '4 1
+
+    1 1 2 3
+
+    '
+  - '4 4
+
+    1 2 4 4
+
+    '
+  - '5 0
+
+    0 1 0 2 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Use-After-Free / Dangling Scope' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 29: Moved cur = cur->next into for-loop increment after free(cur)
+    near line 29.'
+  explanation_markdown: '**Sub-concept:** `use_after_free` (Use-After-Free / Dangling
+    Scope)
+
+
+    On line 29, moved cur = cur->next into for-loop increment after free(cur) near
+    line 29. While the visible sample inputs pass, boundary/edge inputs such as `1
+    5
+
+    5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - node-traversal
+  - memory-safety
+  - subconcept:use_after_free
+  subconcept: use_after_free
+  problem_id: ll_delete_val
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ll-ll-dedup-sorted-py-helper-function-duplicate-handling-10
+  title: Deduplicate Sorted Linked List (Duplicate Element Handling)
+  language: python
+  task_markdown: 'Given `N` sorted integers (`0 <= N <= 50`), build a singly linked
+    list, remove duplicate values so each distinct integer appears once, and print
+    the list (or `EMPTY` if `N == 0`).
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`0 <= N <= 50`)
+
+    - Line 2 (present when `N > 0`): `N` sorted integers (`-10000 <= val <= 10000`)
+
+
+    ## Output Format
+
+    Print the deduplicated space-separated values, or `EMPTY`.'
+  ai_code: "import sys\n\n\nclass Node:\n    def __init__(self, val: int, nxt: \"\
+    Node | None\" = None) -> None:\n        self.val = val\n        self.next = nxt\n\
+    \n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    if n <= 0:\n        print(\"EMPTY\")\n        return\n\
+    \    head = None\n    tail = None\n    for x in tokens[1 : 1 + n]:\n        node\
+    \ = Node(x)\n        if head is None:\n            head = tail = node\n      \
+    \  else:\n            assert tail is not None\n            tail.next = node\n\
+    \            tail = node\n\n    cur = head\n    while cur is not None and cur.next\
+    \ is not None:\n        if cur.val == cur.next.val:\n            cur.next = cur.next.next\n\
+    \        cur = cur.next\n\n    out: list[str] = []\n    cur = head\n    while\
+    \ cur is not None:\n        out.append(str(cur.val))\n        cur = cur.next\n\
+    \    print(\" \".join(out))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\nclass Node:\n    def __init__(self, val: int,\
+    \ nxt: \"Node | None\" = None) -> None:\n        self.val = val\n        self.next\
+    \ = nxt\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    if n <= 0:\n        print(\"EMPTY\")\n        return\n\
+    \    head = None\n    tail = None\n    for x in tokens[1 : 1 + n]:\n        node\
+    \ = Node(x)\n        if head is None:\n            head = tail = node\n      \
+    \  else:\n            assert tail is not None\n            tail.next = node\n\
+    \            tail = node\n\n    cur = head\n    while cur is not None and cur.next\
+    \ is not None:\n        if cur.val == cur.next.val:\n            cur.next = cur.next.next\n\
+    \        else:\n            cur = cur.next\n\n    out: list[str] = []\n    cur\
+    \ = head\n    while cur is not None:\n        out.append(str(cur.val))\n     \
+    \   cur = cur.next\n    print(\" \".join(out))\n\n\nif __name__ == \"__main__\"\
+    :\n    main()\n"
+  bug_lines:
+  - 31
+  bug_class: duplicate_handling
+  error_tag: logic_mismatch
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      1 1 2 3
+
+      '
+    expected_stdout: '1 2 3
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      1 2 2
+
+      '
+    expected_stdout: '1 2
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      4 5 6
+
+      '
+    expected_stdout: '4 5 6
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '3
+
+    1 1 1
+
+    '
+  - '4
+
+    2 2 2 3
+
+    '
+  - '5
+
+    -5 -5 -5 0 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Duplicate Element Handling' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 31: Unconditionally advanced ''cur = cur.next'' after deleting duplicate
+    on line 31.'
+  explanation_markdown: '**Sub-concept:** `duplicate_handling` (Duplicate Element
+    Handling)
+
+
+    On line 31, unconditionally advanced ''cur = cur.next'' after deleting duplicate
+    on line 31. While the visible sample inputs pass, boundary/edge inputs such as
+    `3
+
+    1 1 1` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - node-traversal
+  - subconcept:duplicate_handling
+  subconcept: duplicate_handling
+  problem_id: ll_dedup_sorted
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2

@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
@@ -9,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Literal
+from typing import Any, Callable, Literal
 from uuid import uuid4
 
 from app.core.config import settings
@@ -22,6 +23,7 @@ from app.schemas.workspace import (
     WorkspaceTraceResponse,
 )
 from app.services.domain_types import (
+    ErrorTag,
     ExecutionResult,
     Language,
     SandboxInfraError,
@@ -811,6 +813,412 @@ async def execute_code(
             memory_limit_mb=memory_limit_mb,
             sanitize=sanitize,
         )
+
+
+@dataclass(frozen=True)
+class BatchedCandidateInput:
+    candidate_id: str
+    source_code: str
+
+
+@dataclass(frozen=True)
+class BatchedCaseOutcome:
+    passed: bool
+    kind: Literal["pass", "wrong_output", "crash", "timeout"]
+    error_tag: ErrorTag | None
+    stdout: str
+    stderr: str
+
+
+@dataclass(frozen=True)
+class BatchedCandidateOutcome:
+    candidate_id: str
+    compiled: bool
+    compile_stderr: str = ""
+    visible_passed: bool = False
+    visible_outcomes: list[BatchedCaseOutcome] = field(default_factory=list)
+    hidden_outcomes: list[BatchedCaseOutcome] = field(default_factory=list)
+
+
+_BATCH_EVAL_DRIVER = """
+import json, os, subprocess, sys
+
+def norm(text):
+    return "\\n".join(line.rstrip() for line in text.replace("\\r\\n", "\\n").split("\\n")).strip("\\n")
+
+payload = json.loads(sys.stdin.read())
+lang = payload["language"]
+candidates = payload["candidates"]
+visible_tests = payload["visible_tests"]
+hidden_tests = payload["hidden_tests"]
+stop_on_visible_fail = bool(payload.get("stop_on_visible_fail", True))
+run_hidden_on_visible_fail = bool(payload.get("run_hidden_on_visible_fail", False))
+per_case_timeout = float(payload.get("per_case_timeout_s", 1.5))
+
+def run_cases(cmd, cases, stop_early):
+    out = []
+    all_ok = True
+    for tc in cases:
+        try:
+            p = subprocess.run(
+                cmd,
+                input=tc["stdin"],
+                capture_output=True,
+                text=True,
+                timeout=per_case_timeout,
+            )
+            stdout = (p.stdout or "")[:65536]
+            stderr = (p.stderr or "")[:16384]
+            rc = int(p.returncode)
+            timed_out = False
+        except subprocess.TimeoutExpired as exc:
+            out_b = exc.stdout or b""
+            err_b = exc.stderr or b""
+            stdout = (out_b.decode("utf-8", errors="replace") if isinstance(out_b, bytes) else str(out_b))[:65536]
+            stderr = (err_b.decode("utf-8", errors="replace") if isinstance(err_b, bytes) else str(err_b))[:16384]
+            rc = 124
+            timed_out = True
+        passed = (not timed_out) and (rc == 0) and (norm(stdout) == norm(tc["expected_stdout"]))
+        out.append({
+            "rc": rc,
+            "stdout": stdout,
+            "stderr": stderr,
+            "timed_out": timed_out,
+            "passed": passed,
+        })
+        if not passed:
+            all_ok = False
+            if stop_early:
+                break
+    return all_ok, out
+
+report = []
+for idx, cand in enumerate(candidates):
+    cid = cand["id"]
+    code = cand["code"]
+    src_path = f"/tmp/cand_{idx}.c" if lang == "c" else f"/tmp/cand_{idx}.py"
+    bin_path = f"/tmp/cand_{idx}.out"
+    with open(src_path, "w", encoding="utf-8", newline="\\n") as f:
+        f.write(code)
+    if lang == "c":
+        comp = subprocess.run(
+            [
+                "gcc", "-O1", "-g", "-std=c17",
+                "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
+                src_path, "-o", bin_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10.0,
+        )
+        if comp.returncode != 0:
+            report.append({
+                "id": cid,
+                "compiled": False,
+                "compile_stderr": (comp.stderr or "")[:4000],
+                "visible_passed": False,
+                "visible_results": [],
+                "hidden_results": [],
+            })
+            for p in (src_path, bin_path):
+                if os.path.exists(p):
+                    os.remove(p)
+            continue
+        cmd = [bin_path]
+    else:
+        try:
+            compile(code, src_path, "exec")
+        except SyntaxError as exc:
+            report.append({
+                "id": cid,
+                "compiled": False,
+                "compile_stderr": f"SyntaxError: {exc}",
+                "visible_passed": False,
+                "visible_results": [],
+                "hidden_results": [],
+            })
+            if os.path.exists(src_path):
+                os.remove(src_path)
+            continue
+        cmd = ["python3", "-I", src_path]
+
+    vis_ok, vis_res = run_cases(cmd, visible_tests, stop_on_visible_fail)
+    hid_res = []
+    if vis_ok or run_hidden_on_visible_fail:
+        _, hid_res = run_cases(cmd, hidden_tests, False)
+
+    report.append({
+        "id": cid,
+        "compiled": True,
+        "compile_stderr": "",
+        "visible_passed": vis_ok,
+        "visible_results": vis_res,
+        "hidden_results": hid_res,
+    })
+    for p in (src_path, bin_path):
+        if os.path.exists(p):
+            os.remove(p)
+
+print(json.dumps({"candidates": report}))
+""".strip()
+
+
+def _classify_batched_case(
+    raw: dict[str, Any],
+    expected_stdout: str,
+    *,
+    language: Language,
+    outputs_match_fn: Callable[[str, str], bool] | None = None,
+) -> BatchedCaseOutcome:
+    timed_out = bool(raw.get("timed_out", False))
+    stdout = str(raw.get("stdout", ""))
+    stderr = str(raw.get("stderr", ""))
+    rc = int(raw.get("rc", 0))
+
+    if timed_out:
+        return BatchedCaseOutcome(
+            passed=False,
+            kind="timeout",
+            error_tag="infinite_loop",
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+    san_tag, _ = detect_sanitizer_fault(stderr)
+    if san_tag is not None or rc != 0:
+        err_tag = classify_error(
+            language=language,
+            phase="run",
+            stderr=stderr,
+            exit_code=rc,
+            timed_out=False,
+        )
+        return BatchedCaseOutcome(
+            passed=False,
+            kind="crash",
+            error_tag=err_tag,
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+    matched = (
+        outputs_match_fn(stdout, expected_stdout)
+        if outputs_match_fn is not None
+        else normalize_output(stdout) == normalize_output(expected_stdout)
+    )
+    if not matched:
+        return BatchedCaseOutcome(
+            passed=False,
+            kind="wrong_output",
+            error_tag="logic_mismatch",
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+    return BatchedCaseOutcome(
+        passed=True,
+        kind="pass",
+        error_tag=None,
+        stdout=stdout,
+        stderr=stderr,
+    )
+
+
+async def evaluate_candidates_batched(
+    language: Language,
+    candidates: list[BatchedCandidateInput],
+    visible_tests: list[TestCaseSpec],
+    hidden_tests: list[TestCaseSpec],
+    *,
+    stop_on_visible_fail: bool = True,
+    run_hidden_on_visible_fail: bool = False,
+    per_case_timeout_s: float = 1.5,
+    wall_timeout_s: float = 16.0,
+    outputs_match_fn: Callable[[str, str], bool] | None = None,
+) -> list[BatchedCandidateOutcome]:
+    """Compile and evaluate multiple candidates across visible + hidden tests in ONE isolated sandbox."""
+    if not candidates:
+        return []
+
+    if settings.SANDBOX_MODE == "mock":
+        outcomes: list[BatchedCandidateOutcome] = []
+        for cand in candidates:
+            vis_res = _execute_mock(
+                cand.source_code,
+                visible_tests,
+                time_limit_ms=int(per_case_timeout_s * 1000),
+            )
+            if vis_res.phase == "compile":
+                outcomes.append(
+                    BatchedCandidateOutcome(
+                        candidate_id=cand.candidate_id,
+                        compiled=False,
+                        compile_stderr=vis_res.stderr,
+                    )
+                )
+                continue
+            vis_outcomes = [
+                BatchedCaseOutcome(
+                    passed=r.passed,
+                    kind=(
+                        "pass"
+                        if r.passed
+                        else ("timeout" if vis_res.timed_out else "wrong_output")
+                    ),
+                    error_tag=None if r.passed else "logic_mismatch",
+                    stdout=r.actual_stdout,
+                    stderr=r.stderr,
+                )
+                for r in vis_res.test_results
+            ]
+            vis_ok = vis_res.passed
+            hid_outcomes: list[BatchedCaseOutcome] = []
+            if vis_ok or run_hidden_on_visible_fail:
+                hid_res = _execute_mock(
+                    cand.source_code,
+                    hidden_tests,
+                    time_limit_ms=int(per_case_timeout_s * 1000),
+                )
+                hid_outcomes = [
+                    BatchedCaseOutcome(
+                        passed=r.passed,
+                        kind=(
+                            "pass"
+                            if r.passed
+                            else ("timeout" if hid_res.timed_out else "wrong_output")
+                        ),
+                        error_tag=None if r.passed else "logic_mismatch",
+                        stdout=r.actual_stdout,
+                        stderr=r.stderr,
+                    )
+                    for r in hid_res.test_results
+                ]
+            outcomes.append(
+                BatchedCandidateOutcome(
+                    candidate_id=cand.candidate_id,
+                    compiled=True,
+                    visible_passed=vis_ok,
+                    visible_outcomes=vis_outcomes,
+                    hidden_outcomes=hid_outcomes,
+                )
+            )
+        return outcomes
+
+    payload = json.dumps(
+        {
+            "language": language,
+            "candidates": [
+                {"id": c.candidate_id, "code": c.source_code} for c in candidates
+            ],
+            "visible_tests": [
+                {"stdin": tc.stdin, "expected_stdout": tc.expected_stdout}
+                for tc in visible_tests
+            ],
+            "hidden_tests": [
+                {"stdin": tc.stdin, "expected_stdout": tc.expected_stdout}
+                for tc in hidden_tests
+            ],
+            "stop_on_visible_fail": stop_on_visible_fail,
+            "run_hidden_on_visible_fail": run_hidden_on_visible_fail,
+            "per_case_timeout_s": per_case_timeout_s,
+        }
+    ).encode("utf-8")
+
+    async with _SANDBOX_SEMAPHORE:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            container_name = f"codemon_batch_{uuid4().hex[:12]}"
+            cmd = _build_docker_run_cmd(
+                container_name=container_name,
+                host_workspace_dir=Path(tmpdir).as_posix(),
+                memory_limit_mb=256 if language == "c" else 192,
+                sanitize=(language == "c"),
+                language=language,
+                entrypoint_cmd=["python3", "-I", "-c", _BATCH_EVAL_DRIVER],
+            )
+            exit_code, stdout_text, stderr_text, timed_out, _, _ = (
+                await _run_bounded_subprocess(
+                    cmd,
+                    stdin_bytes=payload,
+                    wall_timeout_sec=max(4.0, wall_timeout_s),
+                    max_output_bytes=MAX_OUTPUT_BYTES * 4,
+                    container_name=container_name,
+                )
+            )
+
+    if timed_out:
+        raise SandboxInfraError("Batched sandbox evaluation timed out")
+    if exit_code != 0 or not stdout_text.strip():
+        raise SandboxInfraError(
+            f"Batched sandbox failed (exit {exit_code}): {stderr_text.strip()[:400]}"
+        )
+
+    last_line = stdout_text.strip().splitlines()[-1]
+    try:
+        parsed = json.loads(last_line)
+    except json.JSONDecodeError as exc:
+        raise SandboxInfraError(
+            f"Invalid batched sandbox JSON: {last_line[:200]}"
+        ) from exc
+
+    raw_by_id = {
+        str(item["id"]): item for item in (parsed.get("candidates") or [])
+    }
+    results: list[BatchedCandidateOutcome] = []
+    for cand in candidates:
+        item = raw_by_id.get(cand.candidate_id)
+        if item is None:
+            results.append(
+                BatchedCandidateOutcome(
+                    candidate_id=cand.candidate_id,
+                    compiled=False,
+                    compile_stderr="Missing candidate result from sandbox",
+                )
+            )
+            continue
+        if not item.get("compiled"):
+            results.append(
+                BatchedCandidateOutcome(
+                    candidate_id=cand.candidate_id,
+                    compiled=False,
+                    compile_stderr=_scrub_host_paths(str(item.get("compile_stderr", ""))),
+                )
+            )
+            continue
+        vis_raw = list(item.get("visible_results") or [])
+        hid_raw = list(item.get("hidden_results") or [])
+        vis_outcomes = [
+            _classify_batched_case(
+                raw_tc,
+                visible_tests[i].expected_stdout,
+                language=language,
+                outputs_match_fn=outputs_match_fn,
+            )
+            for i, raw_tc in enumerate(vis_raw)
+            if i < len(visible_tests)
+        ]
+        hid_outcomes = [
+            _classify_batched_case(
+                raw_tc,
+                hidden_tests[i].expected_stdout,
+                language=language,
+                outputs_match_fn=outputs_match_fn,
+            )
+            for i, raw_tc in enumerate(hid_raw)
+            if i < len(hidden_tests)
+        ]
+        vis_ok = len(vis_outcomes) == len(visible_tests) and all(
+            o.passed for o in vis_outcomes
+        )
+        results.append(
+            BatchedCandidateOutcome(
+                candidate_id=cand.candidate_id,
+                compiled=True,
+                visible_passed=vis_ok,
+                visible_outcomes=vis_outcomes,
+                hidden_outcomes=hid_outcomes,
+            )
+        )
+    return results
 
 
 # ---------------------------------------------------------------------------

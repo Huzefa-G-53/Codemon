@@ -220,6 +220,9 @@ class PackBugHuntChallengeSpec(BaseModel):
     solution_style: str | None = None
     generated: bool = False
     generator: str | None = None
+    generated_live: bool = False
+    llm_model: str | None = None
+    generation_ms: int | None = None
 
     @model_validator(mode="after")
     def _validate_bug_hunt_fields(self) -> "PackBugHuntChallengeSpec":

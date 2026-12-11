@@ -1,0 +1,1074 @@
+topic: pointers-references
+generated: true
+generator: llm-variants+mutation-v2
+count: 10
+bug_hunt_challenges:
+- challenge_id: ptr-ptr-abs-val-c-helper-function-use-after-free-01
+  title: Pointer-Bound Absolute Value (Use-After-Free / Dangling Scope)
+  language: c
+  task_markdown: 'Given a single integer `x` (`-100000 <= x <= 100000`), compute and
+    print `|x|` using a pointer/reference to the magnitude value.
+
+
+    ## Input Format
+
+    - Line 1: single integer `x` (`-100000 <= x <= 100000`)
+
+
+    ## Output Format
+
+    Print `|x|`.'
+  ai_code: "#include <stdio.h>\n\nint main(void) {\n    int x = 0;\n    if (scanf(\"\
+    %d\", &x) != 1) return 0;\n    int *ptr = &x;\n    if (x < 0) { int mag = -x;\
+    \ ptr = &mag; }\n    printf(\"%d\\n\", *ptr);\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint main(void) {\n    int x = 0;\n  \
+    \  if (scanf(\"%d\", &x) != 1) return 0;\n    int mag = x < 0 ? -x : x;\n    int\
+    \ *ptr = &mag;\n    printf(\"%d\\n\", *ptr);\n    return 0;\n}\n"
+  bug_lines:
+  - 6
+  - 7
+  bug_class: use_after_free
+  error_tag: memory_corruption
+  input_spec:
+    input_kind: single_int
+    max_stdin_chars: 32
+    constraints:
+      min_value: -100000
+      max_value: 100000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '0
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  - stdin: '42
+
+      '
+    expected_stdout: '42
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '-1
+
+    '
+  - '-5
+
+    '
+  - '-42
+
+    '
+  - '-100000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Use-After-Free / Dangling Scope' logic inside the recursive function
+    (helper_function style).
+  - 'Inspect line 6: Scoped ''mag'' inside if-block while keeping ''ptr = &mag'' dangling
+    on lines 6-7.'
+  explanation_markdown: '**Sub-concept:** `use_after_free` (Use-After-Free / Dangling
+    Scope)
+
+
+    On line 6, scoped ''mag'' inside if-block while keeping ''ptr = &mag'' dangling
+    on lines 6-7. While the visible sample inputs pass, boundary/edge inputs such
+    as `-1` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.2
+  skill_tags:
+  - code-review
+  - dangling-pointer-guard
+  - memory-safety
+  - subconcept:use_after_free
+  subconcept: use_after_free
+  problem_id: ptr_abs_val
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ptr-ptr-dedup-sorted-len-py-index-based-empty-container-guard-02
+  title: Unique Count in Sorted Array via Two Pointers (Empty Container Guard)
+  language: python
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`), compact unique
+    elements to the front in-place using two pointers and print the count of unique
+    elements.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`0 <= N <= 50`)
+
+    - Line 2 (present when `N > 0`): `N` sorted integers (`-10000 <= a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print the count of unique elements.'
+  ai_code: "import sys\n\n\ndef unique_count(arr: list[int]) -> int:\n    write =\
+    \ 1\n    for read in range(1, len(arr)):\n        if arr[read] != arr[write -\
+    \ 1]:\n            arr[write] = arr[read]\n            write += 1\n    return\
+    \ write\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    arr = tokens[1 : 1 + n]\n    print(unique_count(arr))\n\
+    \n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef unique_count(arr: list[int]) -> int:\n\
+    \    if not arr:\n        return 0\n    write = 1\n    for read in range(1, len(arr)):\n\
+    \        if arr[read] != arr[write - 1]:\n            arr[write] = arr[read]\n\
+    \            write += 1\n    return write\n\n\ndef main() -> None:\n    tokens\
+    \ = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n    arr = tokens[1\
+    \ : 1 + n]\n    print(unique_count(arr))\n\n\nif __name__ == \"__main__\":\n \
+    \   main()\n"
+  bug_lines:
+  - 5
+  bug_class: empty_container_guard
+  error_tag: logic_mismatch
+  input_spec:
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+      sorted: true
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      1 1 2 3
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      1 2 3 4 5
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      2 2 2
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Empty Container Guard' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 5: Removed empty/boundary guard ''if not arr:'' near line 5.'
+  explanation_markdown: '**Sub-concept:** `empty_container_guard` (Empty Container
+    Guard)
+
+
+    On line 5, removed empty/boundary guard ''if not arr:'' near line 5. While the
+    visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - pointer-traversal
+  - subconcept:empty_container_guard
+  subconcept: empty_container_guard
+  problem_id: ptr_dedup_sorted_len
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ptr-ptr-remove-value-c-slicing-or-pointer-comparison-operator-03
+  title: In-Place Compaction via Read/Write Pointers (Comparison Operator)
+  language: c
+  task_markdown: 'Given `N` integers (`0 <= N <= 50`) and a value `x`, overwrite elements
+    not equal to `x` at the front of the array using read/write pointers and print
+    the resulting count `k` (and if `k == 0`, print `0`).
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers
+
+
+    ## Output Format
+
+    Print the new length `k`.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\nint remove_val(int *arr, int\
+    \ n, int target) {\n    int *write = arr;\n    const int *end = arr + n;\n   \
+    \ for (const int *read = arr; read < end; read++) {\n        if (*read < target)\
+    \ {\n            *write++ = *read;\n        }\n    }\n    return (int)(write -\
+    \ arr);\n}\n\nint main(void) {\n    int n = 0, target = 0;\n    if (scanf(\"%d\
+    \ %d\", &n, &target) != 2) return 0;\n    int *arr = n > 0 ? (int *)malloc((size_t)n\
+    \ * sizeof(int)) : NULL;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"\
+    %d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", remove_val(arr, n,\
+    \ target));\n    free(arr);\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\nint remove_val(int\
+    \ *arr, int n, int target) {\n    int *write = arr;\n    const int *end = arr\
+    \ + n;\n    for (const int *read = arr; read < end; read++) {\n        if (*read\
+    \ != target) {\n            *write++ = *read;\n        }\n    }\n    return (int)(write\
+    \ - arr);\n}\n\nint main(void) {\n    int n = 0, target = 0;\n    if (scanf(\"\
+    %d %d\", &n, &target) != 2) return 0;\n    int *arr = n > 0 ? (int *)malloc((size_t)n\
+    \ * sizeof(int)) : NULL;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"\
+    %d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", remove_val(arr, n,\
+    \ target));\n    free(arr);\n    return 0;\n}\n"
+  bug_lines:
+  - 8
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec:
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+      extra_header_ints: 1
+      extra_min_value: -10000
+      extra_max_value: 10000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4 3
+
+      3 2 2 3
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 5
+
+      1 2 3 4 5
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: '3 9
+
+      1 2 3
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2 0
+
+    0 1
+
+    '
+  - '4 -1
+
+    -1 0 -1 2
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (slicing_or_pointer
+    style).
+  - 'Inspect line 8: Changed comparison operator ''!='' to ''<'' on line 8.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 8, changed comparison operator ''!='' to ''<'' on line 8. While the visible
+    sample inputs pass, boundary/edge inputs such as `2 0
+
+    0 1` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - pointer-traversal
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: ptr_remove_value
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ptr-ptr-reverse-array-py-index-based-empty-container-guard-04
+  title: Two-Pointer In-Place Array Reverse (Empty Container Guard)
+  language: python
+  task_markdown: 'Given `N` integers (`0 <= N <= 50`), reverse the array in-place
+    using `left` and `right` pointers and print the elements (or `EMPTY` if `N ==
+    0`).
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`0 <= N <= 50`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers (`-10000 <= a[i]
+    <= 10000`)
+
+
+    ## Output Format
+
+    Print the reversed space-separated integers, or `EMPTY`.'
+  ai_code: "import sys\n\n\ndef reverse_in_place(arr: list[int]) -> list[int]:\n \
+    \   l = 0\n    r = len(arr) - 1\n    while l < r:\n        arr[l], arr[r] = arr[r],\
+    \ arr[l]\n        l += 1\n        r -= 1\n    return arr\n\n\ndef main() -> None:\n\
+    \    tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n  \
+    \  arr = tokens[1 : 1 + n]\n    res = reverse_in_place(arr)\n    print(\" \".join(str(x)\
+    \ for x in res))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef reverse_in_place(arr: list[int]) -> list[int]:\n\
+    \    l = 0\n    r = len(arr) - 1\n    while l < r:\n        arr[l], arr[r] = arr[r],\
+    \ arr[l]\n        l += 1\n        r -= 1\n    return arr\n\n\ndef main() -> None:\n\
+    \    tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n  \
+    \  if n <= 0:\n        print(\"EMPTY\")\n        return\n    arr = tokens[1 :\
+    \ 1 + n]\n    res = reverse_in_place(arr)\n    print(\" \".join(str(x) for x in\
+    \ res))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 17
+  bug_class: empty_container_guard
+  error_tag: logic_mismatch
+  input_spec:
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '3 2 1
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '50 40 30 20 10
+
+      '
+    is_hidden: false
+  - stdin: '1
+
+      7
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Empty Container Guard' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 17: Removed empty/boundary guard ''if n <= 0:'' near line 17.'
+  explanation_markdown: '**Sub-concept:** `empty_container_guard` (Empty Container
+    Guard)
+
+
+    On line 17, removed empty/boundary guard ''if n <= 0:'' near line 17. While the
+    visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.2
+  skill_tags:
+  - code-review
+  - pointer-traversal
+  - subconcept:empty_container_guard
+  subconcept: empty_container_guard
+  problem_id: ptr_reverse_array
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ptr-ptr-swap-min-max-c-slicing-or-pointer-aliasing-mutation-05
+  title: Swap Min and Max via Pointers (Pointer / Reference Aliasing)
+  language: c
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), find the first minimum element
+    and the first maximum element, swap them in-place via pointers, and print the
+    resulting array.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-10000 <= a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print the `N` space-separated integers after swapping.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\nvoid swap_vals(int *a, int\
+    \ *b) {\n    *a ^= *b;\n    *b ^= *a;\n    *a ^= *b;\n}\n\nint main(void) {\n\
+    \    int n = 0;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n    int\
+    \ *arr = (int *)malloc((size_t)n * sizeof(int));\n    for (int i = 0; i < n; i++)\
+    \ {\n        if (scanf(\"%d\", &arr[i]) != 1) return 0;\n    }\n    int min_idx\
+    \ = 0;\n    int max_idx = 0;\n    for (int i = 1; i < n; i++) {\n        if (arr[i]\
+    \ < arr[min_idx]) min_idx = i;\n        if (arr[i] > arr[max_idx]) max_idx = i;\n\
+    \    }\n    swap_vals(&arr[min_idx], &arr[max_idx]);\n    for (int i = 0; i <\
+    \ n; i++) {\n        printf(\"%s%d\", i ? \" \" : \"\", arr[i]);\n    }\n    printf(\"\
+    \\n\");\n    free(arr);\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\nvoid swap_vals(int\
+    \ *a, int *b) {\n    if (a == b) {\n        return;\n    }\n    int tmp = *a;\n\
+    \    *a = *b;\n    *b = tmp;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"\
+    %d\", &n) != 1 || n <= 0) return 0;\n    int *arr = (int *)malloc((size_t)n *\
+    \ sizeof(int));\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\",\
+    \ &arr[i]) != 1) return 0;\n    }\n    int min_idx = 0;\n    int max_idx = 0;\n\
+    \    for (int i = 1; i < n; i++) {\n        if (arr[i] < arr[min_idx]) min_idx\
+    \ = i;\n        if (arr[i] > arr[max_idx]) max_idx = i;\n    }\n    swap_vals(&arr[min_idx],\
+    \ &arr[max_idx]);\n    for (int i = 0; i < n; i++) {\n        printf(\"%s%d\"\
+    , i ? \" \" : \"\", arr[i]);\n    }\n    printf(\"\\n\");\n    free(arr);\n  \
+    \  return 0;\n}\n"
+  bug_lines:
+  - 5
+  - 6
+  - 7
+  bug_class: aliasing_mutation
+  error_tag: logic_mismatch
+  input_spec: &id002
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 1
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      3 1 4 2
+
+      '
+    expected_stdout: '3 4 1 2
+
+      '
+    is_hidden: false
+  - stdin: '2
+
+      10 5
+
+      '
+    expected_stdout: '5 10
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      2 8 1
+
+      '
+    expected_stdout: '2 1 8
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1
+
+    5
+
+    '
+  - '3
+
+    4 4 4
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Pointer / Reference Aliasing' logic inside the recursive function
+    (slicing_or_pointer style).
+  - 'Inspect line 5: Replaced temp swap with unguarded XOR swap near line 5 (breaks
+    when a == b).'
+  explanation_markdown: '**Sub-concept:** `aliasing_mutation` (Pointer / Reference
+    Aliasing)
+
+
+    On line 5, replaced temp swap with unguarded xor swap near line 5 (breaks when
+    a == b). While the visible sample inputs pass, boundary/edge inputs such as `1
+
+    5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - address-aliasing
+  - subconcept:aliasing_mutation
+  subconcept: aliasing_mutation
+  problem_id: ptr_swap_min_max
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ptr-ptr-two-sum-sorted-py-index-based-off-by-one-06
+  title: Sorted Two-Sum via Two Pointers (Off-by-One Bound or Slice)
+  language: python
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and a target
+    `x`, determine using two pointers whether two distinct indices `i < j` exist with
+    `a[i] + a[j] == x`. Print `YES` or `NO`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-20000 <= x <= 20000`)
+
+    - Line 2 (present when `N > 0`): `N` sorted integers (`-10000 <= a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print `YES` or `NO`.'
+  ai_code: "import sys\n\n\ndef has_two_sum(arr: list[int], target: int) -> bool:\n\
+    \    l = 0\n    r = len(arr) - 2\n    while l < r:\n        total = arr[l] + arr[r]\n\
+    \        if total == target:\n            return True\n        if total < target:\n\
+    \            l += 1\n        else:\n            r -= 1\n    return False\n\n\n\
+    def main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n \
+    \   n, target = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(\"\
+    YES\" if has_two_sum(arr, target) else \"NO\")\n\n\nif __name__ == \"__main__\"\
+    :\n    main()\n"
+  reference_solution: "import sys\n\n\ndef has_two_sum(arr: list[int], target: int)\
+    \ -> bool:\n    l = 0\n    r = len(arr) - 1\n    while l < r:\n        total =\
+    \ arr[l] + arr[r]\n        if total == target:\n            return True\n    \
+    \    if total < target:\n            l += 1\n        else:\n            r -= 1\n\
+    \    return False\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, target = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(\"\
+    YES\" if has_two_sum(arr, target) else \"NO\")\n\n\nif __name__ == \"__main__\"\
+    :\n    main()\n"
+  bug_lines:
+  - 6
+  bug_class: off_by_one
+  error_tag: logic_mismatch
+  input_spec: &id001
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+      sorted: true
+      extra_header_ints: 1
+      extra_min_value: -20000
+      extra_max_value: 20000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4 9
+
+      2 7 11 15
+
+      '
+    expected_stdout: 'YES
+
+      '
+    is_hidden: false
+  - stdin: '4 10
+
+      1 2 3 4
+
+      '
+    expected_stdout: 'NO
+
+      '
+    is_hidden: false
+  - stdin: '5 8
+
+      1 2 4 4 9
+
+      '
+    expected_stdout: 'YES
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2 0
+
+    -5 5
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Off-by-One Bound or Slice' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 6: Introduced off-by-one bound (len(x) - 1 -> len(x) - 2) on line
+    6.'
+  explanation_markdown: '**Sub-concept:** `off_by_one` (Off-by-One Bound or Slice)
+
+
+    On line 6, introduced off-by-one bound (len(x) - 1 -> len(x) - 2) on line 6. While
+    the visible sample inputs pass, boundary/edge inputs such as `2 0
+
+    -5 5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - pointer-traversal
+  - subconcept:off_by_one
+  subconcept: off_by_one
+  problem_id: ptr_two_sum_sorted
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ptr-ptr-two-sum-sorted-c-slicing-or-pointer-loop-condition-07
+  title: Sorted Two-Sum via Two Pointers (Loop Termination Condition)
+  language: c
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and a target
+    `x`, determine using two pointers whether two distinct indices `i < j` exist with
+    `a[i] + a[j] == x`. Print `YES` or `NO`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-20000 <= x <= 20000`)
+
+    - Line 2 (present when `N > 0`): `N` sorted integers (`-10000 <= a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print `YES` or `NO`.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\nint has_two_sum(const int *arr,\
+    \ int n, int target) {\n    if (n <= 1) {\n        return 0;\n    }\n    const\
+    \ int *l = arr;\n    const int *r = arr + n - 1;\n    while (l < r) {\n      \
+    \  int sum = *l + *r;\n        if (sum == target) {\n            return 1;\n \
+    \       }\n        if (sum < target) {\n            l++;\n        } else {\n \
+    \           r--;\n        }\n    }\n    return 0;\n}\n\nint main(void) {\n   \
+    \ int n = 0, target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return 0;\n\
+    \    int *arr = n > 0 ? (int *)malloc((size_t)n * sizeof(int)) : NULL;\n    for\
+    \ (int i = 1; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) != 1) return 0;\n\
+    \    }\n    printf(\"%s\\n\", has_two_sum(arr, n, target) ? \"YES\" : \"NO\");\n\
+    \    free(arr);\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\nint has_two_sum(const\
+    \ int *arr, int n, int target) {\n    if (n <= 1) {\n        return 0;\n    }\n\
+    \    const int *l = arr;\n    const int *r = arr + n - 1;\n    while (l < r) {\n\
+    \        int sum = *l + *r;\n        if (sum == target) {\n            return\
+    \ 1;\n        }\n        if (sum < target) {\n            l++;\n        } else\
+    \ {\n            r--;\n        }\n    }\n    return 0;\n}\n\nint main(void) {\n\
+    \    int n = 0, target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return\
+    \ 0;\n    int *arr = n > 0 ? (int *)malloc((size_t)n * sizeof(int)) : NULL;\n\
+    \    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) != 1) return\
+    \ 0;\n    }\n    printf(\"%s\\n\", has_two_sum(arr, n, target) ? \"YES\" : \"\
+    NO\");\n    free(arr);\n    return 0;\n}\n"
+  bug_lines:
+  - 28
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4 9
+
+      2 7 11 15
+
+      '
+    expected_stdout: 'YES
+
+      '
+    is_hidden: false
+  - stdin: '4 10
+
+      1 2 3 4
+
+      '
+    expected_stdout: 'NO
+
+      '
+    is_hidden: false
+  - stdin: '5 8
+
+      1 2 4 4 9
+
+      '
+    expected_stdout: 'YES
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2 0
+
+    -5 5
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Loop Termination Condition' logic inside the recursive function
+    (slicing_or_pointer style).
+  - 'Inspect line 28: Changed loop condition ''i = 0; i < n; i++'' to ''i = 1; i <
+    n; i++'' on line 28.'
+  explanation_markdown: '**Sub-concept:** `loop_condition` (Loop Termination Condition)
+
+
+    On line 28, changed loop condition ''i = 0; i < n; i++'' to ''i = 1; i < n; i++''
+    on line 28. While the visible sample inputs pass, boundary/edge inputs such as
+    `2 0
+
+    -5 5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - pointer-traversal
+  - subconcept:loop_condition
+  subconcept: loop_condition
+  problem_id: ptr_two_sum_sorted
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ptr-ptr-swap-min-max-py-helper-function-comparison-operator-08
+  title: Swap Min and Max via Pointers (Comparison Operator)
+  language: python
+  task_markdown: 'Given `N` integers (`1 <= N <= 50`), find the first minimum element
+    and the first maximum element, swap them in-place via pointers, and print the
+    resulting array.
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`1 <= N <= 50`)
+
+    - Line 2: `N` space-separated integers (`-10000 <= a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print the `N` space-separated integers after swapping.'
+  ai_code: "import sys\n\n\ndef swap_min_max(arr: list[int]) -> list[int]:\n    if\
+    \ not arr:\n        return arr\n    min_idx = 0\n    max_idx = 0\n    for i in\
+    \ range(1, len(arr)):\n        if arr[i] <= arr[min_idx]:\n            min_idx\
+    \ = i\n        if arr[i] > arr[max_idx]:\n            max_idx = i\n    arr[min_idx],\
+    \ arr[max_idx] = arr[max_idx], arr[min_idx]\n    return arr\n\n\ndef main() ->\
+    \ None:\n    tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n\
+    \    arr = tokens[1 : 1 + n]\n    res = swap_min_max(arr)\n    print(\" \".join(str(x)\
+    \ for x in res))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef swap_min_max(arr: list[int]) -> list[int]:\n\
+    \    if not arr:\n        return arr\n    min_idx = 0\n    max_idx = 0\n    for\
+    \ i in range(1, len(arr)):\n        if arr[i] < arr[min_idx]:\n            min_idx\
+    \ = i\n        if arr[i] > arr[max_idx]:\n            max_idx = i\n    arr[min_idx],\
+    \ arr[max_idx] = arr[max_idx], arr[min_idx]\n    return arr\n\n\ndef main() ->\
+    \ None:\n    tokens = list(map(int, sys.stdin.read().split()))\n    n = tokens[0]\n\
+    \    arr = tokens[1 : 1 + n]\n    res = swap_min_max(arr)\n    print(\" \".join(str(x)\
+    \ for x in res))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 10
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: *id002
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4
+
+      3 1 4 2
+
+      '
+    expected_stdout: '3 4 1 2
+
+      '
+    is_hidden: false
+  - stdin: '2
+
+      10 5
+
+      '
+    expected_stdout: '5 10
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      2 8 1
+
+      '
+    expected_stdout: '2 1 8
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '3
+
+    1 1 2
+
+    '
+  - '4
+
+    -5 0 -5 10
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 10: Changed comparison operator ''<'' to ''<='' on line 10.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 10, changed comparison operator ''<'' to ''<='' on line 10. While the
+    visible sample inputs pass, boundary/edge inputs such as `3
+
+    1 1 2` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - address-aliasing
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: ptr_swap_min_max
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ptr-ptr-two-sum-sorted-py-index-based-loop-condition-09
+  title: Sorted Two-Sum via Two Pointers (Loop Termination Condition)
+  language: python
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and a target
+    `x`, determine using two pointers whether two distinct indices `i < j` exist with
+    `a[i] + a[j] == x`. Print `YES` or `NO`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-20000 <= x <= 20000`)
+
+    - Line 2 (present when `N > 0`): `N` sorted integers (`-10000 <= a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print `YES` or `NO`.'
+  ai_code: "import sys\n\n\ndef has_two_sum(arr: list[int], target: int) -> bool:\n\
+    \    l = 0\n    r = len(arr) - 1\n    while l <= r:\n        total = arr[l] +\
+    \ arr[r]\n        if total == target:\n            return True\n        if total\
+    \ < target:\n            l += 1\n        else:\n            r -= 1\n    return\
+    \ False\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, target = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(\"\
+    YES\" if has_two_sum(arr, target) else \"NO\")\n\n\nif __name__ == \"__main__\"\
+    :\n    main()\n"
+  reference_solution: "import sys\n\n\ndef has_two_sum(arr: list[int], target: int)\
+    \ -> bool:\n    l = 0\n    r = len(arr) - 1\n    while l < r:\n        total =\
+    \ arr[l] + arr[r]\n        if total == target:\n            return True\n    \
+    \    if total < target:\n            l += 1\n        else:\n            r -= 1\n\
+    \    return False\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, target = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(\"\
+    YES\" if has_two_sum(arr, target) else \"NO\")\n\n\nif __name__ == \"__main__\"\
+    :\n    main()\n"
+  bug_lines:
+  - 7
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4 9
+
+      2 7 11 15
+
+      '
+    expected_stdout: 'YES
+
+      '
+    is_hidden: false
+  - stdin: '4 10
+
+      1 2 3 4
+
+      '
+    expected_stdout: 'NO
+
+      '
+    is_hidden: false
+  - stdin: '5 8
+
+      1 2 4 4 9
+
+      '
+    expected_stdout: 'YES
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 10
+
+    5
+
+    '
+  - '2 6
+
+    3 4
+
+    '
+  - '3 4
+
+    2 5 6
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Loop Termination Condition' logic inside the recursive function
+    (index_based style).
+  - 'Inspect line 7: Changed loop condition ''l < r'' to ''l <= r'' on line 7.'
+  explanation_markdown: '**Sub-concept:** `loop_condition` (Loop Termination Condition)
+
+
+    On line 7, changed loop condition ''l < r'' to ''l <= r'' on line 7. While the
+    visible sample inputs pass, boundary/edge inputs such as `1 10
+
+    5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - pointer-traversal
+  - subconcept:loop_condition
+  subconcept: loop_condition
+  problem_id: ptr_two_sum_sorted
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: ptr-ptr-two-sum-sorted-c-slicing-or-pointer-off-by-one-10
+  title: Sorted Two-Sum via Two Pointers (Off-by-One Bound or Slice)
+  language: c
+  task_markdown: 'Given a sorted array of `N` integers (`0 <= N <= 50`) and a target
+    `x`, determine using two pointers whether two distinct indices `i < j` exist with
+    `a[i] + a[j] == x`. Print `YES` or `NO`.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-20000 <= x <= 20000`)
+
+    - Line 2 (present when `N > 0`): `N` sorted integers (`-10000 <= a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print `YES` or `NO`.'
+  ai_code: "#include <stdio.h>\n#include <stdlib.h>\n\nint has_two_sum(const int *arr,\
+    \ int n, int target) {\n    if (n <= 1) {\n        return 0;\n    }\n    const\
+    \ int *l = arr;\n    const int *r = arr + n - 2;\n    while (l < r) {\n      \
+    \  int sum = *l + *r;\n        if (sum == target) {\n            return 1;\n \
+    \       }\n        if (sum < target) {\n            l++;\n        } else {\n \
+    \           r--;\n        }\n    }\n    return 0;\n}\n\nint main(void) {\n   \
+    \ int n = 0, target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return 0;\n\
+    \    int *arr = n > 0 ? (int *)malloc((size_t)n * sizeof(int)) : NULL;\n    for\
+    \ (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) != 1) return 0;\n\
+    \    }\n    printf(\"%s\\n\", has_two_sum(arr, n, target) ? \"YES\" : \"NO\");\n\
+    \    free(arr);\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <stdlib.h>\n\nint has_two_sum(const\
+    \ int *arr, int n, int target) {\n    if (n <= 1) {\n        return 0;\n    }\n\
+    \    const int *l = arr;\n    const int *r = arr + n - 1;\n    while (l < r) {\n\
+    \        int sum = *l + *r;\n        if (sum == target) {\n            return\
+    \ 1;\n        }\n        if (sum < target) {\n            l++;\n        } else\
+    \ {\n            r--;\n        }\n    }\n    return 0;\n}\n\nint main(void) {\n\
+    \    int n = 0, target = 0;\n    if (scanf(\"%d %d\", &n, &target) != 2) return\
+    \ 0;\n    int *arr = n > 0 ? (int *)malloc((size_t)n * sizeof(int)) : NULL;\n\
+    \    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) != 1) return\
+    \ 0;\n    }\n    printf(\"%s\\n\", has_two_sum(arr, n, target) ? \"YES\" : \"\
+    NO\");\n    free(arr);\n    return 0;\n}\n"
+  bug_lines:
+  - 9
+  bug_class: off_by_one
+  error_tag: logic_mismatch
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4 9
+
+      2 7 11 15
+
+      '
+    expected_stdout: 'YES
+
+      '
+    is_hidden: false
+  - stdin: '4 10
+
+      1 2 3 4
+
+      '
+    expected_stdout: 'NO
+
+      '
+    is_hidden: false
+  - stdin: '5 8
+
+      1 2 4 4 9
+
+      '
+    expected_stdout: 'YES
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2 0
+
+    -5 5
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Off-by-One Bound or Slice' logic inside the recursive function (slicing_or_pointer
+    style).
+  - 'Inspect line 9: Introduced off-by-one bound (n - 1 -> n - 2) on line 9.'
+  explanation_markdown: '**Sub-concept:** `off_by_one` (Off-by-One Bound or Slice)
+
+
+    On line 9, introduced off-by-one bound (n - 1 -> n - 2) on line 9. While the visible
+    sample inputs pass, boundary/edge inputs such as `2 0
+
+    -5 5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - pointer-traversal
+  - subconcept:off_by_one
+  subconcept: off_by_one
+  problem_id: ptr_two_sum_sorted
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2

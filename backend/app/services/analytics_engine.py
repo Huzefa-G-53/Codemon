@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.bug_hunt import BugHuntAttempt
+from app.models.bug_hunt import BugHuntAttempt, BugHuntGeneratedChallenge
 from app.models.cognitive import AttemptLog, LearnerBktState, UserSkillState
 from app.models.concept import ConceptNode, Question
 from app.models.user import User
@@ -355,13 +355,36 @@ async def compute_analytics_overview(
     loc_hits = 0
     class_hits = 0
     clean_solves = 0
+    missing_cids = [
+        r.challenge_id
+        for r in bh_completed
+        if get_bug_hunt_challenge(r.challenge_id) is None
+    ]
+    gen_by_cid: dict[str, BugHuntGeneratedChallenge] = {}
+    if missing_cids:
+        gen_rows = (
+            await db.execute(
+                select(BugHuntGeneratedChallenge).where(
+                    BugHuntGeneratedChallenge.challenge_id.in_(missing_cids)
+                )
+            )
+        ).scalars().all()
+        gen_by_cid = {g.challenge_id: g for g in gen_rows}
+
     for r in bh_completed:
         ch_entry = get_bug_hunt_challenge(r.challenge_id)
-        if ch_entry is None:
+        if ch_entry is not None:
+            _, _, ch_spec = ch_entry
+            bug_lines = list(ch_spec.bug_lines)
+            bug_class = ch_spec.bug_class
+        elif r.challenge_id in gen_by_cid:
+            g = gen_by_cid[r.challenge_id]
+            bug_lines = list(g.bug_lines_json or [])
+            bug_class = g.bug_class
+        else:
             continue
-        _, _, ch_spec = ch_entry
-        located_ok = r.located_line is not None and int(r.located_line) in ch_spec.bug_lines
-        class_ok = r.bug_class_guess is not None and r.bug_class_guess == ch_spec.bug_class
+        located_ok = r.located_line is not None and int(r.located_line) in bug_lines
+        class_ok = r.bug_class_guess is not None and r.bug_class_guess == bug_class
         if located_ok:
             loc_hits += 1
         if class_ok:

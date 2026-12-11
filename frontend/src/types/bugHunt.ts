@@ -128,6 +128,29 @@ export interface BugHuntChallengeSummary {
   has_pool?: boolean;
 }
 
+export type BugHuntSourcePref = "live" | "pool" | "auto";
+
+export type BugHuntSource = "live" | "pool" | "pool_fallback";
+
+export interface BugHuntBootstrap {
+  challenges: BugHuntChallengeSummary[];
+  bug_hunt_source_pref: BugHuntSourcePref;
+  live_enabled: boolean;
+}
+
+export type BugHuntLiveStage =
+  | "queued"
+  | "writing_code"
+  | "planting_bug"
+  | "verifying"
+  | "ready"
+  | "fallback";
+
+export interface BugHuntLiveStageEntry {
+  stage: BugHuntLiveStage;
+  elapsed_ms: number;
+}
+
 export interface BugHuntAttempt {
   attempt_id: string;
   challenge_id: string;
@@ -151,6 +174,12 @@ export interface BugHuntAttempt {
   started_at: string;
   generated?: boolean;
   has_pool?: boolean;
+  generated_live?: boolean;
+  llm_model?: string | null;
+  generation_ms?: number | null;
+  source?: BugHuntSource;
+  prefetched?: boolean;
+  fallback_notice?: string | null;
 }
 
 export interface BugHuntProbeVerdict {
@@ -196,6 +225,8 @@ export interface BugHuntAccuseResponse {
   bug_lines: number[];
   bug_class: BugClass;
   subconcept?: string | null;
+  solution_style?: string | null;
+  code_diff?: string | null;
   breaking_stdin: string;
   explanation_markdown: string;
   bkt_mastery_after: number | null;
@@ -209,6 +240,8 @@ export interface BugHuntAbandonResponse {
   bug_lines: number[];
   bug_class: BugClass;
   subconcept?: string | null;
+  solution_style?: string | null;
+  code_diff?: string | null;
   explanation_markdown: string;
   bkt_penalty_applied: boolean;
 }

@@ -459,11 +459,22 @@ def test_score_bug_hunt_attempt_table(
 
 def test_bug_hunt_topic_pool_loaded_and_curated_unchanged() -> None:
     pools = load_bug_hunt_pools()
-    assert "recursion-base-cases" in pools
+    expected_topics = {
+        "recursion-base-cases",
+        "binary-search",
+        "arrays-memory-layout",
+        "stacks",
+        "singly-linked-lists",
+        "pointers-references",
+    }
+    assert expected_topics.issubset(set(pools.keys()))
+    for slug in expected_topics:
+        assert has_bug_hunt_pool(slug) is True
+        assert len(get_bug_hunt_pool(slug)) == len(pools[slug])
+        assert len(pools[slug]) >= 6
+
     rec_pool = pools["recursion-base-cases"]
     assert len(rec_pool) >= 30
-    assert has_bug_hunt_pool("recursion-base-cases") is True
-    assert len(get_bug_hunt_pool("recursion-base-cases")) == len(rec_pool)
 
     # Curated list excludes generated challenges by default
     curated = list_bug_hunt_challenges()
@@ -471,10 +482,11 @@ def test_bug_hunt_topic_pool_loaded_and_curated_unchanged() -> None:
     assert len(curated) >= 12
 
     # include_generated=True includes both curated and pool challenges
+    total_pool = sum(len(items) for items in pools.values())
     all_bh = list_bug_hunt_challenges(include_generated=True)
-    assert len(all_bh) == len(curated) + len(rec_pool)
+    assert len(all_bh) == len(curated) + total_pool
 
-    # Balance invariant holds on loaded pool
+    # Balance invariant holds on loaded recursion pool
     from collections import Counter
 
     sub_counts = Counter(ch.subconcept for ch in rec_pool)

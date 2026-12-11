@@ -17,6 +17,7 @@ import yaml
 
 from bugclf.fallback_solutions import FALLBACK_SOLUTIONS, STYLES
 from bugclf.sandbox import SandboxTestCase, run_in_sandbox
+from bugclf.topic_solutions import TOPIC_FALLBACK_SOLUTIONS
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PROBLEMS_PATH = REPO_ROOT / "data" / "topics" / "recursion" / "problems.yaml"
@@ -189,10 +190,12 @@ async def generate_and_verify_solutions(
     sem = asyncio.Semaphore(max_concurrency)
 
     candidates: list[tuple[dict[str, Any], str, str, str, str]] = []
+    topic_fallbacks = FALLBACK_SOLUTIONS if topic == "recursion" else TOPIC_FALLBACK_SOLUTIONS.get(topic, {})
     for prob in problems:
         pid = prob["problem_id"]
         for lang in ("python", "c"):
-            for style in STYLES:
+            styles_for_lang = STYLES if topic == "recursion" else tuple(topic_fallbacks.get(pid, {}).get(lang, {}).keys())
+            for style in styles_for_lang:
                 code: str | None = None
                 used_model = "fallback-reference"
                 if client is not None:
@@ -200,7 +203,7 @@ async def generate_and_verify_solutions(
                     if code:
                         used_model = model_name
                 if code is None:
-                    code = FALLBACK_SOLUTIONS.get(pid, {}).get(lang, {}).get(style)
+                    code = topic_fallbacks.get(pid, {}).get(lang, {}).get(style)
                     used_model = "fallback-reference"
                 if code:
                     candidates.append((prob, lang, style, used_model, code))
@@ -218,7 +221,7 @@ async def generate_and_verify_solutions(
         if not res.passed:
             # If an LLM solution failed tests, fall back to the hand-written reference for this slot
             if used_model != "fallback-reference":
-                fb_code = FALLBACK_SOLUTIONS.get(prob["problem_id"], {}).get(lang, {}).get(style)
+                fb_code = topic_fallbacks.get(prob["problem_id"], {}).get(lang, {}).get(style)
                 if fb_code:
                     async with sem:
                         fb_res = await run_in_sandbox(lang, fb_code, cases, sanitize=True, stop_on_fail=True)
@@ -270,22 +273,25 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(description="Generate and verify multi-style recursion solutions.")
     parser.add_argument("--topic", default="recursion")
-    parser.add_argument("--problems", type=Path, default=DEFAULT_PROBLEMS_PATH)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUTPUT_PATH)
+    parser.add_argument("--problems", type=Path, default=None)
+    parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--no-llm", action="store_true", help="Skip LLM gateway and use hand-written fallbacks.")
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
 
+    problems_path = args.problems or (REPO_ROOT / "data" / "topics" / args.topic / "problems.yaml")
+    out_path = args.out or (REPO_ROOT / "data" / "topics" / args.topic / "solutions.jsonl")
+
     kept = asyncio.run(
         generate_and_verify_solutions(
             topic=args.topic,
-            problems_path=args.problems,
-            output_path=args.out,
+            problems_path=problems_path,
+            output_path=out_path,
             use_llm=not args.no_llm,
             max_concurrency=args.workers,
         )
     )
-    print(f"Verified and cached {len(kept)} solution variants -> {args.out}")
+    print(f"Verified and cached {len(kept)} solution variants -> {out_path}")
 
 
 if __name__ == "__main__":

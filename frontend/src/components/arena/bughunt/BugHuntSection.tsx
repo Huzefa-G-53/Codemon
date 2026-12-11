@@ -10,15 +10,21 @@ import {
   Sparkles,
 } from "lucide-react";
 import {
-  fetchBugHuntChallenges,
+  fetchBugHuntBootstrap,
   regenerateBugHuntAttempt,
+  saveBugHuntSourcePreference,
   startBugHuntAttempt,
 } from "@/lib/api";
 import type {
   BugHuntAttempt,
   BugHuntChallengeSummary,
+  BugHuntLiveStage,
+  BugHuntLiveStageEntry,
+  BugHuntSourcePref,
 } from "@/types/bugHunt";
 import { BugHuntBoard } from "@/components/arena/bughunt/BugHuntBoard";
+import { BugHuntSourceControl } from "@/components/arena/bughunt/BugHuntSourceControl";
+import { LiveGenerationCard } from "@/components/arena/bughunt/LiveGenerationCard";
 
 interface BugHuntSectionProps {
   onTelemetryRefresh?: () => void | Promise<void>;
@@ -41,14 +47,20 @@ export function BugHuntSection({ onTelemetryRefresh }: BugHuntSectionProps) {
   const [loading, setLoading] = useState(true);
   const [startingId, setStartingId] = useState<string | null>(null);
   const [regenerating, setRegenerating] = useState(false);
+  const [liveStage, setLiveStage] = useState<BugHuntLiveStage | null>(null);
+  const [liveStages, setLiveStages] = useState<BugHuntLiveStageEntry[]>([]);
+  const [sourcePref, setSourcePref] = useState<BugHuntSourcePref>("auto");
+  const [liveEnabled, setLiveEnabled] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const loadCatalog = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const items = await fetchBugHuntChallenges();
-      setChallenges(items);
+      const boot = await fetchBugHuntBootstrap();
+      setChallenges(boot.challenges);
+      setSourcePref(boot.bug_hunt_source_pref);
+      setLiveEnabled(boot.live_enabled);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to load Bug Hunt catalog",
@@ -60,10 +72,12 @@ export function BugHuntSection({ onTelemetryRefresh }: BugHuntSectionProps) {
 
   useEffect(() => {
     let active = true;
-    void fetchBugHuntChallenges()
-      .then((items) => {
+    void fetchBugHuntBootstrap()
+      .then((boot) => {
         if (!active) return;
-        setChallenges(items);
+        setChallenges(boot.challenges);
+        setSourcePref(boot.bug_hunt_source_pref);
+        setLiveEnabled(boot.live_enabled);
         setErrorMsg(null);
       })
       .catch((err) => {
@@ -122,11 +136,29 @@ export function BugHuntSection({ onTelemetryRefresh }: BugHuntSectionProps) {
     }
   };
 
+  const handleChangeSourcePref = (next: BugHuntSourcePref) => {
+    setSourcePref(next);
+    void saveBugHuntSourcePreference(next).catch(() => {
+      // Keep UI responsive; next regenerate still sends explicit source
+    });
+  };
+
   const handleRegenerate = async (conceptSlug: string) => {
     setRegenerating(true);
+    const effectiveMode: BugHuntSourcePref = liveEnabled ? sourcePref : "pool";
+    if (effectiveMode !== "pool") {
+      setLiveStage("queued");
+    }
+    setLiveStages([]);
     setErrorMsg(null);
     try {
-      const nextAttempt = await regenerateBugHuntAttempt(conceptSlug);
+      const nextAttempt = await regenerateBugHuntAttempt(conceptSlug, {
+        source: effectiveMode,
+        onStage: (stage, stages) => {
+          setLiveStage(stage);
+          setLiveStages(stages);
+        },
+      });
       setActiveAttempt(nextAttempt);
     } catch (err) {
       setErrorMsg(
@@ -136,6 +168,8 @@ export function BugHuntSection({ onTelemetryRefresh }: BugHuntSectionProps) {
       );
     } finally {
       setRegenerating(false);
+      setLiveStage(null);
+      setLiveStages([]);
     }
   };
 
@@ -161,6 +195,11 @@ export function BugHuntSection({ onTelemetryRefresh }: BugHuntSectionProps) {
         }}
         onRegenerate={() => void handleRegenerate(activeAttempt.concept_slug)}
         busyRegenerate={regenerating}
+        liveStage={liveStage}
+        liveStages={liveStages}
+        sourcePref={sourcePref}
+        liveEnabled={liveEnabled}
+        onChangeSourcePref={handleChangeSourcePref}
         onCompleted={async () => {
           if (onTelemetryRefresh) {
             await onTelemetryRefresh();
@@ -239,19 +278,31 @@ export function BugHuntSection({ onTelemetryRefresh }: BugHuntSectionProps) {
             ))}
           </div>
 
-          {filteredPoolConcept && (
-            <button
-              type="button"
-              disabled={regenerating}
-              onClick={() => void handleRegenerate(filteredPoolConcept)}
-              className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-3 py-1 font-mono text-xs text-[#BAE6FD] transition-colors hover:bg-[#38BDF8]/20 disabled:opacity-50"
-            >
-              {regenerating && <Loader2 className="h-3 w-3 animate-spin" />}
-              New code ↻
-            </button>
-          )}
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            <BugHuntSourceControl
+              value={sourcePref}
+              liveEnabled={liveEnabled}
+              onChange={handleChangeSourcePref}
+              layoutId="bughunt-catalog-source-tabs"
+            />
+            {filteredPoolConcept && (
+              <button
+                type="button"
+                disabled={regenerating}
+                onClick={() => void handleRegenerate(filteredPoolConcept)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-3 py-1.5 font-mono text-xs text-[#BAE6FD] transition-colors hover:bg-[#38BDF8]/20 disabled:opacity-50"
+              >
+                {regenerating && <Loader2 className="h-3 w-3 animate-spin" />}
+                New code ↻
+              </button>
+            )}
+          </div>
         </div>
       </section>
+
+      {regenerating && liveStage && (
+        <LiveGenerationCard currentStage={liveStage} stages={liveStages} />
+      )}
 
       {errorMsg && (
         <div
