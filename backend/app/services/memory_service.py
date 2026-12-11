@@ -23,7 +23,7 @@ from app.models.cognitive import (
 from app.models.concept import ConceptNode
 from app.models.user import User
 from app.services.bkt_engine import MASTERY_THRESHOLD, compute_effective_mastery
-from app.services.fsrs_engine import compute_retrievability
+from app.services.fsrs_engine import is_skill_due_review
 
 MemoryCategory = Literal["learning_style", "strengths", "focus_areas", "coding_habits"]
 VALID_MEMORY_CATEGORIES: frozenset[str] = frozenset(
@@ -315,12 +315,7 @@ async def _gather_memory_signals(db: AsyncSession, user: User) -> dict[str, Any]
         .all()
     )
     for sk in skill_rows:
-        retrievability = compute_retrievability(
-            sk.fsrs_stability, sk.last_practiced_at, now=now
-        )
-        if sk.next_review_at is not None and (
-            sk.next_review_at.replace(tzinfo=timezone.utc) <= now or retrievability < 0.80
-        ):
+        if is_skill_due_review(sk, now=now):
             c_title = concepts[next((cid for cid, c in concepts.items() if c.slug == sk.concept_slug), None)].title if any(c.slug == sk.concept_slug for c in concepts.values()) else sk.concept_slug
             if c_title not in due_reviews:
                 due_reviews.append(c_title)

@@ -206,3 +206,11 @@ async def test_profile_me_memory_refresh_and_delete(
     del_data = ok_del.json()
     assert del_data["ok"] is True
     assert len(del_data["ai_memory"]["items"]) == len(refreshed["items"]) - 1
+
+    # Kabir has seeded UserSkillState rows: profile/me and memory/refresh must handle FSRS retrievability cleanly
+    kabir_headers = auth_headers(by_user["kabir"])
+    kabir_prof = await client.get("/api/v1/profile/me", headers=kabir_headers)
+    assert kabir_prof.status_code == 200
+    assert any(c["is_due_review"] for c in kabir_prof.json()["unlocked_concepts"])
+    kabir_ref = await client.post("/api/v1/profile/memory/refresh", headers=kabir_headers)
+    assert kabir_ref.status_code == 200

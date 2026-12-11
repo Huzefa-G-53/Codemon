@@ -82,6 +82,36 @@ def compute_retrievability(elapsed_days: float, stability: float) -> float:
     return max(0.0, min(1.0, r))
 
 
+def is_skill_due_review(
+    skill: UserSkillState,
+    *,
+    now: datetime | None = None,
+    threshold: float = 0.80,
+) -> bool:
+    """Return True when a UserSkillState row is due by schedule or FSRS retrievability."""
+    ts = now or datetime.now(timezone.utc)
+    stability = float(skill.fsrs_stability or 0.0)
+    if skill.last_practiced_at is not None and stability > 0.0:
+        last_ts = (
+            skill.last_practiced_at
+            if skill.last_practiced_at.tzinfo is not None
+            else skill.last_practiced_at.replace(tzinfo=timezone.utc)
+        )
+        elapsed_days = max(0.0, (ts - last_ts).total_seconds() / 86400.0)
+        retrievability = compute_retrievability(elapsed_days, stability)
+    else:
+        retrievability = 0.0 if int(skill.attempts or 0) == 0 else 1.0
+
+    if skill.next_review_at is None:
+        return False
+    next_ts = (
+        skill.next_review_at
+        if skill.next_review_at.tzinfo is not None
+        else skill.next_review_at.replace(tzinfo=timezone.utc)
+    )
+    return next_ts <= ts or retrievability < threshold
+
+
 def update_fsrs_state(
     state: UserSkillState,
     grade: int,

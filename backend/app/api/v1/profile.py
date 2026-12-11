@@ -31,7 +31,7 @@ from app.models.cognitive import (
 )
 from app.models.concept import ConceptNode, PrerequisiteEdge, Question
 from app.models.user import User
-from app.services.fsrs_engine import compute_retrievability
+from app.services.fsrs_engine import compute_retrievability, is_skill_due_review
 from app.services.learner_action_router import PrescribedAction, route_next_action
 from app.services.memory_service import (
     EXTERNAL_MEMORY_EXPORT_PROMPT,
@@ -553,12 +553,7 @@ async def get_profile_me(
     )
     due_slugs: set[str] = set()
     for sk in skill_rows:
-        retrievability = compute_retrievability(
-            sk.fsrs_stability, sk.last_practiced_at, now=now
-        )
-        if sk.next_review_at is not None and (
-            sk.next_review_at.replace(tzinfo=timezone.utc) <= now or retrievability < 0.80
-        ):
+        if is_skill_due_review(sk, now=now):
             due_slugs.add(sk.concept_slug)
 
     unlocked_concepts: list[UnlockedConceptDTO] = []
