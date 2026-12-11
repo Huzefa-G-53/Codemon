@@ -20,6 +20,9 @@ from app.services.domain_types import (
 )
 
 DEFAULT_TRACKS_DIR = Path(__file__).resolve().parents[2] / "content" / "tracks"
+DEFAULT_BUG_HUNT_POOLS_DIR = (
+    Path(__file__).resolve().parents[2] / "content" / "bug_hunt_pools"
+)
 
 
 DEFAULT_DIFFICULTY_BETA_MAP: dict[int, float] = {
@@ -212,6 +215,11 @@ class PackBugHuntChallengeSpec(BaseModel):
     explanation_markdown: str = Field(..., min_length=1)
     difficulty_beta: float = Field(default=0.4, ge=-2.0, le=2.0)
     skill_tags: list[str] = Field(default_factory=lambda: ["code-review"])
+    subconcept: str | None = None
+    problem_id: str | None = None
+    solution_style: str | None = None
+    generated: bool = False
+    generator: str | None = None
 
     @model_validator(mode="after")
     def _validate_bug_hunt_fields(self) -> "PackBugHuntChallengeSpec":
@@ -363,8 +371,50 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     return raw
 
 
-def load_track(track_dir: Path) -> CurriculumPackSpec:
-    """Load and validate a single curriculum track directory."""
+class BugHuntPoolPackSpec(BaseModel):
+    """Schema for per-topic generated Bug Hunt pool YAML files."""
+
+    topic: str = Field(..., min_length=1)
+    generated: bool = True
+    generator: str | None = None
+    count: int | None = None
+    bug_hunt_challenges: list[PackBugHuntChallengeSpec] = Field(default_factory=list)
+
+
+def load_bug_hunt_pools(
+    pools_dir: Path | None = None,
+) -> dict[str, list[PackBugHuntChallengeSpec]]:
+    """Load and validate all per-topic Bug Hunt pool YAML files under content/bug_hunt_pools/."""
+    root = pools_dir or DEFAULT_BUG_HUNT_POOLS_DIR
+    if not root.is_dir():
+        return {}
+
+    pools: dict[str, list[PackBugHuntChallengeSpec]] = {}
+    seen_ids: set[str] = set()
+    for path in sorted(root.glob("*.yaml")):
+        raw = _read_yaml(path)
+        spec = BugHuntPoolPackSpec.model_validate(raw)
+        bucket = pools.setdefault(spec.topic, [])
+        for bh in spec.bug_hunt_challenges:
+            if bh.challenge_id in seen_ids:
+                raise ValueError(
+                    f"Duplicate BugHunt challenge_id '{bh.challenge_id}' in pool {path}"
+                )
+            seen_ids.add(bh.challenge_id)
+            if not bh.generated:
+                bh = bh.model_copy(
+                    update={"generated": True, "generator": bh.generator or spec.generator}
+                )
+            bucket.append(bh)
+    return pools
+
+
+def load_track(
+    track_dir: Path,
+    *,
+    pools_dir: Path | None = None,
+) -> CurriculumPackSpec:
+    """Load and validate a single curriculum track directory (and any matching Bug Hunt pools)."""
     manifest_path = track_dir / "track.yaml"
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Missing track manifest: {manifest_path}")
@@ -372,6 +422,11 @@ def load_track(track_dir: Path) -> CurriculumPackSpec:
     manifest = TrackManifestSpec.model_validate(_read_yaml(manifest_path))
     concepts_dir = track_dir / "concepts"
     raw_concepts: list[PackConceptSpec] = []
+
+    effective_pools_dir = pools_dir
+    if effective_pools_dir is None and track_dir.parent.resolve() == DEFAULT_TRACKS_DIR.resolve():
+        effective_pools_dir = DEFAULT_BUG_HUNT_POOLS_DIR
+    topic_pools = load_bug_hunt_pools(effective_pools_dir) if effective_pools_dir is not None else {}
 
     for slug in manifest.concepts:
         concept_path = concepts_dir / f"{slug}.yaml"
@@ -384,6 +439,16 @@ def load_track(track_dir: Path) -> CurriculumPackSpec:
             raise ValueError(
                 f"Concept slug mismatch in {concept_path}: expected '{slug}', got '{concept.slug}'"
             )
+        pool_items = topic_pools.get(slug, [])
+        if pool_items:
+            existing_ids = {bh.challenge_id for bh in concept.bug_hunt_challenges}
+            for item in pool_items:
+                if item.challenge_id in existing_ids:
+                    raise ValueError(
+                        f"Duplicate BugHunt challenge_id '{item.challenge_id}' between concept '{slug}' and pool"
+                    )
+                existing_ids.add(item.challenge_id)
+            concept.bug_hunt_challenges.extend(pool_items)
         raw_concepts.append(concept)
 
     ordered, edges = topological_sort_concepts(raw_concepts)
@@ -647,12 +712,32 @@ def _bug_hunt_by_id_index() -> dict[str, tuple[str, str, PackBugHuntChallengeSpe
 
 def list_bug_hunt_challenges(
     concept_slug: str | None = None,
+    *,
+    include_generated: bool = False,
 ) -> list[tuple[str, str, PackBugHuntChallengeSpec]]:
-    """Return all Bug Hunt challenges as (concept_slug, concept_title, spec), optionally filtered."""
+    """Return Bug Hunt challenges as (concept_slug, concept_title, spec), optionally filtered."""
     items = _bug_hunt_challenges_index()
+    if not include_generated:
+        items = [item for item in items if not item[2].generated]
     if concept_slug:
         return [item for item in items if item[0] == concept_slug]
     return list(items)
+
+
+def get_bug_hunt_pool(
+    concept_slug: str,
+) -> list[tuple[str, str, PackBugHuntChallengeSpec]]:
+    """Return all generated pool Bug Hunt challenges for a given concept_slug."""
+    return [
+        item
+        for item in _bug_hunt_challenges_index()
+        if item[0] == concept_slug and item[2].generated
+    ]
+
+
+def has_bug_hunt_pool(concept_slug: str) -> bool:
+    """Return True if a generated Bug Hunt topic pool exists for concept_slug."""
+    return bool(get_bug_hunt_pool(concept_slug))
 
 
 def get_bug_hunt_challenge(

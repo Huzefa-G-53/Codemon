@@ -9,7 +9,11 @@ import {
   ShieldAlert,
   Sparkles,
 } from "lucide-react";
-import { fetchBugHuntChallenges, startBugHuntAttempt } from "@/lib/api";
+import {
+  fetchBugHuntChallenges,
+  regenerateBugHuntAttempt,
+  startBugHuntAttempt,
+} from "@/lib/api";
 import type {
   BugHuntAttempt,
   BugHuntChallengeSummary,
@@ -36,6 +40,7 @@ export function BugHuntSection({ onTelemetryRefresh }: BugHuntSectionProps) {
   );
   const [loading, setLoading] = useState(true);
   const [startingId, setStartingId] = useState<string | null>(null);
+  const [regenerating, setRegenerating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const loadCatalog = useCallback(async () => {
@@ -117,6 +122,34 @@ export function BugHuntSection({ onTelemetryRefresh }: BugHuntSectionProps) {
     }
   };
 
+  const handleRegenerate = async (conceptSlug: string) => {
+    setRegenerating(true);
+    setErrorMsg(null);
+    try {
+      const nextAttempt = await regenerateBugHuntAttempt(conceptSlug);
+      setActiveAttempt(nextAttempt);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Failed to regenerate Bug Hunt challenge",
+      );
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
+  const filteredPoolConcept = useMemo(() => {
+    if (conceptFilter !== "all") {
+      const match = challenges.find(
+        (c) => c.concept_slug === conceptFilter && c.has_pool,
+      );
+      return match ? match.concept_slug : null;
+    }
+    const firstPool = challenges.find((c) => c.has_pool);
+    return firstPool ? firstPool.concept_slug : null;
+  }, [challenges, conceptFilter]);
+
   if (activeAttempt) {
     return (
       <BugHuntBoard
@@ -126,6 +159,8 @@ export function BugHuntSection({ onTelemetryRefresh }: BugHuntSectionProps) {
           setActiveAttempt(null);
           void loadCatalog();
         }}
+        onRegenerate={() => void handleRegenerate(activeAttempt.concept_slug)}
+        busyRegenerate={regenerating}
         onCompleted={async () => {
           if (onTelemetryRefresh) {
             await onTelemetryRefresh();
@@ -203,6 +238,18 @@ export function BugHuntSection({ onTelemetryRefresh }: BugHuntSectionProps) {
               </button>
             ))}
           </div>
+
+          {filteredPoolConcept && (
+            <button
+              type="button"
+              disabled={regenerating}
+              onClick={() => void handleRegenerate(filteredPoolConcept)}
+              className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-3 py-1 font-mono text-xs text-[#BAE6FD] transition-colors hover:bg-[#38BDF8]/20 disabled:opacity-50"
+            >
+              {regenerating && <Loader2 className="h-3 w-3 animate-spin" />}
+              New code ↻
+            </button>
+          )}
         </div>
       </section>
 

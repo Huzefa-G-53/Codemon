@@ -21,6 +21,7 @@ from app.schemas.bug_hunt import (
     BugHuntAccuseRequest,
     BugHuntAccuseResponse,
     BugHuntAttemptCreateRequest,
+    BugHuntAttemptRegenerateRequest,
     BugHuntAttemptResponse,
     BugHuntChallengeSummaryDTO,
     BugHuntConstraintsDTO,
@@ -46,8 +47,11 @@ from app.services.mistake_classifier import ErrorCategory, build_diagnostic_even
 from app.services.pack_loader import (
     PackBugHuntChallengeSpec,
     get_bug_hunt_challenge,
+    get_bug_hunt_pool,
+    has_bug_hunt_pool,
     list_bug_hunt_challenges,
 )
+from app.services.pool_selector import select_next
 
 bug_hunt_router = APIRouter(prefix="/bug-hunt", tags=["bug-hunt"])
 
@@ -226,6 +230,74 @@ async def _apply_bug_hunt_bkt_and_cognitive(
     return bkt_after, skill_deltas
 
 
+def _sanitize_public_skill_tags(tags: list[str]) -> list[str]:
+    """Never expose internal subconcept tags in pre-completion public DTOs."""
+    return [t for t in tags if not str(t).startswith("subconcept:")]
+
+
+def _public_challenge_title(ch: PackBugHuntChallengeSpec) -> str:
+    """Strip any parenthetical sub-concept suffix on generated challenge titles."""
+    if ch.generated and " (" in ch.title and ch.title.endswith(")"):
+        return ch.title.rsplit(" (", 1)[0].strip()
+    return ch.title
+
+
+async def _start_attempt_for_challenge(
+    db: AsyncSession,
+    *,
+    current_user: User,
+    concept_slug: str,
+    concept_title: str,
+    ch: PackBugHuntChallengeSpec,
+) -> BugHuntAttemptResponse:
+    now = datetime.now(timezone.utc)
+    attempt = BugHuntAttempt(
+        user_id=current_user.id,
+        challenge_id=ch.challenge_id,
+        concept_slug=concept_slug,
+        mode="practice",
+        status="in_progress",
+        probes_used=0,
+        hints_used=0,
+        started_at=now,
+    )
+    db.add(attempt)
+    await db.commit()
+    await db.refresh(attempt)
+
+    return BugHuntAttemptResponse(
+        attempt_id=attempt.id,
+        challenge_id=ch.challenge_id,
+        concept_slug=concept_slug,
+        concept_title=concept_title,
+        title=_public_challenge_title(ch),
+        language=ch.language,
+        status="in_progress",
+        task_markdown=ch.task_markdown,
+        ai_code=ch.ai_code,
+        input_spec=BugHuntInputSpecDTO(
+            input_kind=ch.input_spec.input_kind,
+            max_stdin_chars=ch.input_spec.max_stdin_chars,
+            constraints=BugHuntConstraintsDTO(**ch.input_spec.constraints.model_dump()),
+        ),
+        comparison_mode=ch.comparison_mode,
+        sample_tests=[
+            BugHuntSampleTestDTO(stdin=tc.stdin, expected_stdout=tc.expected_stdout)
+            for tc in ch.sample_tests
+        ],
+        probe_budget=PROBE_BUDGET,
+        probes_used=0,
+        probes_remaining=PROBE_BUDGET,
+        hints_used=0,
+        total_hints=len(ch.hint_ladder),
+        hints_revealed=[],
+        can_accuse=False,
+        started_at=attempt.started_at,
+        generated=bool(ch.generated),
+        has_pool=has_bug_hunt_pool(concept_slug),
+    )
+
+
 @bug_hunt_router.get("/challenges", response_model=list[BugHuntChallengeSummaryDTO])
 async def list_bug_hunt_catalog(
     concept_slug: str | None = Query(default=None),
@@ -255,13 +327,15 @@ async def list_bug_hunt_catalog(
             challenge_id=ch.challenge_id,
             concept_slug=slug,
             concept_title=title,
-            title=ch.title,
+            title=_public_challenge_title(ch),
             language=ch.language,
             difficulty_beta=float(ch.difficulty_beta),
-            skill_tags=list(ch.skill_tags),
+            skill_tags=_sanitize_public_skill_tags(list(ch.skill_tags)),
             input_kind=ch.input_spec.input_kind,
             user_best_score=best_by_id.get(ch.challenge_id),
             user_solved=(ch.challenge_id in best_by_id),
+            generated=bool(ch.generated),
+            has_pool=has_bug_hunt_pool(slug),
         )
         for slug, title, ch in items
     ]
@@ -279,49 +353,67 @@ async def create_bug_hunt_attempt(
 ) -> BugHuntAttemptResponse:
     """Start a new solo Bug Hunt attempt for a challenge without leaking oracle/answers."""
     concept_slug, concept_title, ch = _load_challenge_or_404(payload.challenge_id)
-    now = datetime.now(timezone.utc)
-    attempt = BugHuntAttempt(
-        user_id=current_user.id,
-        challenge_id=ch.challenge_id,
-        concept_slug=concept_slug,
-        mode="practice",
-        status="in_progress",
-        probes_used=0,
-        hints_used=0,
-        started_at=now,
-    )
-    db.add(attempt)
-    await db.commit()
-    await db.refresh(attempt)
-
-    return BugHuntAttemptResponse(
-        attempt_id=attempt.id,
-        challenge_id=ch.challenge_id,
+    return await _start_attempt_for_challenge(
+        db,
+        current_user=current_user,
         concept_slug=concept_slug,
         concept_title=concept_title,
-        title=ch.title,
-        language=ch.language,
-        status="in_progress",
-        task_markdown=ch.task_markdown,
-        ai_code=ch.ai_code,
-        input_spec=BugHuntInputSpecDTO(
-            input_kind=ch.input_spec.input_kind,
-            max_stdin_chars=ch.input_spec.max_stdin_chars,
-            constraints=BugHuntConstraintsDTO(**ch.input_spec.constraints.model_dump()),
-        ),
-        comparison_mode=ch.comparison_mode,
-        sample_tests=[
-            BugHuntSampleTestDTO(stdin=tc.stdin, expected_stdout=tc.expected_stdout)
-            for tc in ch.sample_tests
-        ],
-        probe_budget=PROBE_BUDGET,
-        probes_used=0,
-        probes_remaining=PROBE_BUDGET,
-        hints_used=0,
-        total_hints=len(ch.hint_ladder),
-        hints_revealed=[],
-        can_accuse=False,
-        started_at=attempt.started_at,
+        ch=ch,
+    )
+
+
+@bug_hunt_router.post(
+    "/attempts/regenerate",
+    response_model=BugHuntAttemptResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def regenerate_bug_hunt_attempt(
+    payload: BugHuntAttemptRegenerateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_authenticated_user),
+) -> BugHuntAttemptResponse:
+    """Select and start a new Bug Hunt attempt from the topic's generated pool."""
+    pool_entries = get_bug_hunt_pool(payload.concept_slug)
+    if not pool_entries:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No Bug Hunt pool found for concept '{payload.concept_slug}'",
+        )
+
+    prior_cids = (
+        await db.execute(
+            select(BugHuntAttempt.challenge_id)
+            .where(
+                BugHuntAttempt.user_id == current_user.id,
+                BugHuntAttempt.concept_slug == payload.concept_slug,
+            )
+            .order_by(BugHuntAttempt.started_at.asc(), BugHuntAttempt.id.asc())
+        )
+    ).scalars().all()
+
+    seen_ids = list(prior_cids)
+    recent_subconcepts: list[str] = []
+    for cid in seen_ids:
+        entry = get_bug_hunt_challenge(cid)
+        if entry is not None and entry[2].subconcept:
+            recent_subconcepts.append(entry[2].subconcept)
+
+    pool_items = [
+        {
+            "challenge_id": bh.challenge_id,
+            "subconcept": bh.subconcept,
+            "problem_id": bh.problem_id,
+        }
+        for _, _, bh in pool_entries
+    ]
+    chosen = select_next(pool_items, seen_ids, recent_subconcepts[-3:])
+    concept_slug, concept_title, ch = _load_challenge_or_404(str(chosen["challenge_id"]))
+    return await _start_attempt_for_challenge(
+        db,
+        current_user=current_user,
+        concept_slug=concept_slug,
+        concept_title=concept_title,
+        ch=ch,
     )
 
 
@@ -562,6 +654,7 @@ async def accuse_bug_hunt_attempt(
         ),
         bug_lines=list(ch.bug_lines),
         bug_class=ch.bug_class,
+        subconcept=ch.subconcept,
         breaking_stdin=attempt.breaking_stdin,
         explanation_markdown=ch.explanation_markdown,
         bkt_mastery_after=bkt_after,
@@ -623,6 +716,7 @@ async def abandon_bug_hunt_attempt(
         revealed_breaking_input=ch.known_breaking_inputs[0],
         bug_lines=list(ch.bug_lines),
         bug_class=ch.bug_class,
+        subconcept=ch.subconcept,
         explanation_markdown=ch.explanation_markdown,
         bkt_penalty_applied=bkt_penalty_applied,
     )

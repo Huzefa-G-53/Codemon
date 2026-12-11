@@ -2451,6 +2451,23 @@ export async function startBugHuntAttempt(
   return (await response.json()) as BugHuntAttempt;
 }
 
+export async function regenerateBugHuntAttempt(
+  conceptSlug: string,
+): Promise<BugHuntAttempt> {
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/v1/bug-hunt/attempts/regenerate`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ concept_slug: conceptSlug }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response));
+  }
+  return (await response.json()) as BugHuntAttempt;
+}
+
 export async function probeBugHuntAttempt(
   attemptId: string,
   stdin: string,

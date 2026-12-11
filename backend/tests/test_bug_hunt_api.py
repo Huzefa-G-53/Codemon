@@ -116,6 +116,7 @@ def _assert_no_answer_leaks(payload_obj: object, challenge_id: str) -> None:
         "reference_solution",
         "bug_lines",
         "bug_class",
+        "subconcept",
         "known_breaking_inputs",
         "explanation_markdown",
     ):
@@ -439,3 +440,116 @@ async def test_bug_hunt_probe_budget_abandon_and_503_zero_persistence(
         headers=headers,
     )
     assert seventh.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_bug_hunt_regenerate_pool_diversity_and_no_spoilers(
+    bh_env,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regenerate uses pool_selector, respects last-3 subconcepts, and hides subconcept until completion."""
+    client, session_factory, user, _other_user, _concept = bh_env
+    headers = auth_headers(user.id)
+
+    # Seed recursion-base-cases ConceptNode so BKT/accuse works cleanly
+    async with session_factory() as seed_db:
+        async with seed_db.begin():
+            seed_db.add(
+                ConceptNode(
+                    slug="recursion-base-cases",
+                    title="Recursion & Base Case Termination",
+                    description="Recursion and base cases",
+                    difficulty_tier=3,
+                    mastery_threshold=0.80,
+                    bkt_p_l0=0.25,
+                    bkt_p_t=0.08,
+                    bkt_p_g=0.15,
+                    bkt_p_s=0.10,
+                )
+            )
+
+    # Curated catalog stays unchanged (no generated items flooded into list), exposes has_pool flag
+    cat_res = await client.get("/api/v1/bug-hunt/challenges", headers=headers)
+    assert cat_res.status_code == 200
+    catalog = cat_res.json()
+    assert all(not item["generated"] for item in catalog)
+    rec_items = [item for item in catalog if item["concept_slug"] == "recursion-base-cases"]
+    assert len(rec_items) >= 2
+    assert all(item["has_pool"] is True for item in rec_items)
+    arr_items = [item for item in catalog if item["concept_slug"] == "arrays-memory-layout"]
+    assert all(item["has_pool"] is False for item in arr_items)
+
+    # Concept without pool -> 404
+    no_pool_res = await client.post(
+        "/api/v1/bug-hunt/attempts/regenerate",
+        json={"concept_slug": "arrays-memory-layout"},
+        headers=headers,
+    )
+    assert no_pool_res.status_code == 404
+
+    # Regenerate 6 times: unseen ids, never repeating last 3 subconcepts, zero spoilers before completion
+    seen_cids: list[str] = []
+    seen_subconcepts: list[str] = []
+    attempt_ids: list[str] = []
+
+    for _ in range(6):
+        regen_res = await client.post(
+            "/api/v1/bug-hunt/attempts/regenerate",
+            json={"concept_slug": "recursion-base-cases"},
+            headers=headers,
+        )
+        assert regen_res.status_code == 201
+        data = regen_res.json()
+        cid = data["challenge_id"]
+        assert cid not in seen_cids
+        assert data["generated"] is True
+        assert data["has_pool"] is True
+        _assert_no_answer_leaks(data, cid)
+
+        entry = get_bug_hunt_challenge(cid)
+        assert entry is not None
+        _, _, spec = entry
+        assert spec.subconcept is not None
+        assert spec.subconcept not in seen_subconcepts[-3:]
+        # Public title must not reveal the subconcept label
+        assert "(" not in data["title"]
+
+        seen_cids.append(cid)
+        seen_subconcepts.append(spec.subconcept)
+        attempt_ids.append(data["attempt_id"])
+
+    # Probe + accuse on the last regenerated attempt: subconcept revealed ONLY after accusation
+    last_cid = seen_cids[-1]
+    last_att_id = attempt_ids[-1]
+    _, _, last_spec = get_bug_hunt_challenge(last_cid)  # type: ignore[misc]
+
+    brk_res = await client.post(
+        f"/api/v1/bug-hunt/attempts/{last_att_id}/probe",
+        json={"stdin": last_spec.known_breaking_inputs[0]},
+        headers=headers,
+    )
+    assert brk_res.status_code == 200
+    brk_json = brk_res.json()
+    assert brk_json["verdict"] in ("BROKEN_OUTPUT", "BROKEN_CRASH", "BROKEN_TIMEOUT")
+    _assert_no_answer_leaks(brk_json, last_cid)
+
+    acc_res = await client.post(
+        f"/api/v1/bug-hunt/attempts/{last_att_id}/accuse",
+        json={"line": last_spec.bug_lines[0], "bug_class": last_spec.bug_class},
+        headers=headers,
+    )
+    assert acc_res.status_code == 200
+    acc_json = acc_res.json()
+    assert acc_json["subconcept"] == last_spec.subconcept
+    assert acc_json["bug_lines"] == list(last_spec.bug_lines)
+    assert "reference_solution" not in json.dumps(acc_json)
+
+    # Abandon on another regenerated attempt also reveals subconcept
+    ab_res = await client.post(
+        f"/api/v1/bug-hunt/attempts/{attempt_ids[0]}/abandon",
+        headers=headers,
+    )
+    assert ab_res.status_code == 200
+    ab_json = ab_res.json()
+    first_spec = get_bug_hunt_challenge(seen_cids[0])[2]  # type: ignore[index]
+    assert ab_json["subconcept"] == first_spec.subconcept

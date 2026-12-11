@@ -23,6 +23,8 @@ class BugHuntChallengeSummaryDTO(BaseModel):
     input_kind: Literal["int_list", "int_pair", "single_int", "string", "matrix_2d"]
     user_best_score: int | None = None
     user_solved: bool = False
+    generated: bool = False
+    has_pool: bool = False
 
 
 class BugHuntConstraintsDTO(BaseModel):
@@ -57,6 +59,10 @@ class BugHuntAttemptCreateRequest(BaseModel):
     challenge_id: str = Field(..., min_length=1, max_length=100)
 
 
+class BugHuntAttemptRegenerateRequest(BaseModel):
+    concept_slug: str = Field(..., min_length=1, max_length=100)
+
+
 class BugHuntAttemptResponse(BaseModel):
     attempt_id: UUID
     challenge_id: str
@@ -78,6 +84,8 @@ class BugHuntAttemptResponse(BaseModel):
     hints_revealed: list[str]
     can_accuse: bool
     started_at: datetime
+    generated: bool = False
+    has_pool: bool = False
 
 
 class BugHuntProbeRequest(BaseModel):
@@ -131,6 +139,7 @@ class BugHuntAccuseResponse(BaseModel):
     score_breakdown: BugHuntScoreBreakdownDTO
     bug_lines: list[int]
     bug_class: BugClass
+    subconcept: str | None = None
     breaking_stdin: str
     explanation_markdown: str
     bkt_mastery_after: float | None = None
@@ -143,5 +152,6 @@ class BugHuntAbandonResponse(BaseModel):
     revealed_breaking_input: str
     bug_lines: list[int]
     bug_class: BugClass
+    subconcept: str | None = None
     explanation_markdown: str
     bkt_penalty_applied: bool = False

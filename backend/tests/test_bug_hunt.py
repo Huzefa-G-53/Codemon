@@ -22,8 +22,11 @@ from app.services.pack_loader import (
     PackQuestionSpec,
     PackTestCaseSpec,
     TrackManifestSpec,
+    get_bug_hunt_pool,
+    has_bug_hunt_pool,
     list_bug_hunt_challenges,
     load_all_tracks,
+    load_bug_hunt_pools,
 )
 from app.services.sandbox_runner import execute_code
 
@@ -452,3 +455,28 @@ def test_score_bug_hunt_attempt_table(
     assert res.class_points == expected_cls
     assert res.minimal_bonus == expected_min
     assert res.final_score == expected_final
+
+
+def test_bug_hunt_topic_pool_loaded_and_curated_unchanged() -> None:
+    pools = load_bug_hunt_pools()
+    assert "recursion-base-cases" in pools
+    rec_pool = pools["recursion-base-cases"]
+    assert len(rec_pool) >= 30
+    assert has_bug_hunt_pool("recursion-base-cases") is True
+    assert len(get_bug_hunt_pool("recursion-base-cases")) == len(rec_pool)
+
+    # Curated list excludes generated challenges by default
+    curated = list_bug_hunt_challenges()
+    assert all(not ch.generated for _, _, ch in curated)
+    assert len(curated) >= 12
+
+    # include_generated=True includes both curated and pool challenges
+    all_bh = list_bug_hunt_challenges(include_generated=True)
+    assert len(all_bh) == len(curated) + len(rec_pool)
+
+    # Balance invariant holds on loaded pool
+    from collections import Counter
+
+    sub_counts = Counter(ch.subconcept for ch in rec_pool)
+    assert len(sub_counts) >= 6
+    assert all(cnt <= 0.20 * len(rec_pool) + 1e-9 for cnt in sub_counts.values())

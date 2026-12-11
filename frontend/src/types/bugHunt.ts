@@ -124,6 +124,8 @@ export interface BugHuntChallengeSummary {
   input_kind: BugHuntInputKind;
   user_best_score: number | null;
   user_solved: boolean;
+  generated?: boolean;
+  has_pool?: boolean;
 }
 
 export interface BugHuntAttempt {
@@ -147,6 +149,8 @@ export interface BugHuntAttempt {
   hints_revealed: string[];
   can_accuse: boolean;
   started_at: string;
+  generated?: boolean;
+  has_pool?: boolean;
 }
 
 export interface BugHuntProbeVerdict {
@@ -191,6 +195,7 @@ export interface BugHuntAccuseResponse {
   score_breakdown: BugHuntScoreBreakdown;
   bug_lines: number[];
   bug_class: BugClass;
+  subconcept?: string | null;
   breaking_stdin: string;
   explanation_markdown: string;
   bkt_mastery_after: number | null;
@@ -203,6 +208,7 @@ export interface BugHuntAbandonResponse {
   revealed_breaking_input: string;
   bug_lines: number[];
   bug_class: BugClass;
+  subconcept?: string | null;
   explanation_markdown: string;
   bkt_penalty_applied: boolean;
 }

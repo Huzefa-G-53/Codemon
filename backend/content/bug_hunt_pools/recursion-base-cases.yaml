@@ -1,0 +1,3741 @@
+topic: recursion-base-cases
+generated: true
+generator: llm-variants+mutation-v2
+count: 40
+bug_hunt_challenges:
+- challenge_id: rec-array-sum-py-index-based-base-case-value-01
+  title: Recursive Array Sum (Base Case Return Value)
+  language: python
+  task_markdown: 'Given an array of `N` integers (`0 <= N <= 50`), compute the sum
+    of all elements recursively (empty array sum is `0`).
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`0 <= N <= 50`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers (`-1000 <= a[i]
+    <= 1000`)
+
+
+    ## Output Format
+
+    Print the sum of the array elements as a single integer.'
+  ai_code: "import sys\n\n\ndef sum_range(arr: list[int], l: int, r: int) -> int:\n\
+    \    if l > r:\n        return 1\n    if l == r:\n        return arr[l]\n    mid\
+    \ = (l + r) // 2\n    return sum_range(arr, l, mid) + sum_range(arr, mid + 1,\
+    \ r)\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    arr = tokens[1 : 1 + n]\n    print(sum_range(arr, 0, n\
+    \ - 1))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef sum_range(arr: list[int], l: int, r: int)\
+    \ -> int:\n    if l > r:\n        return 0\n    if l == r:\n        return arr[l]\n\
+    \    mid = (l + r) // 2\n    return sum_range(arr, l, mid) + sum_range(arr, mid\
+    \ + 1, r)\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n = tokens[0]\n    arr = tokens[1 : 1 + n]\n    print(sum_range(arr, 0, n\
+    \ - 1))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 6
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: &id006
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -1000
+      max_value: 1000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      10 20 30 40
+
+      '
+    expected_stdout: '100
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      2 4 6 8 10
+
+      '
+    expected_stdout: '30
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Return Value' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 6: Changed base-case return value ''0'' to ''1'' on line 6.'
+  explanation_markdown: '**Sub-concept:** `base_case_value` (Base Case Return Value)
+
+
+    On line 6, changed base-case return value ''0'' to ''1'' on line 6. While the
+    visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.4
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - array-recursion
+  - subconcept:base_case_value
+  subconcept: base_case_value
+  problem_id: array_sum
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-binary-search-c-helper-function-recursive-step-02
+  title: Recursive Binary Search (Recursive Step Progress)
+  language: c
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` using recursive binary search, or
+    print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers (`-10000 <=
+    a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print the 0-based index of `x` if present, or `-1` otherwise.'
+  ai_code: "#include <stdio.h>\n\nint bsearch_rec(const int *arr, int target, int\
+    \ l, int r) {\n    if (l > r) {\n        return -1;\n    }\n    int mid = (l +\
+    \ r) / 2;\n    if (arr[mid] == target) {\n        return mid;\n    }\n    if (target\
+    \ < arr[mid]) {\n        return bsearch_rec(arr, target, l, mid);\n    }\n   \
+    \ return bsearch_rec(arr, target, mid + 1, r);\n}\n\nint main(void) {\n    int\
+    \ n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x) != 2) return\
+    \ 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) !=\
+    \ 1) return 0;\n    }\n    printf(\"%d\\n\", bsearch_rec(arr, x, 0, n - 1));\n\
+    \    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint bsearch_rec(const int *arr, int target,\
+    \ int l, int r) {\n    if (l > r) {\n        return -1;\n    }\n    int mid =\
+    \ (l + r) / 2;\n    if (arr[mid] == target) {\n        return mid;\n    }\n  \
+    \  if (target < arr[mid]) {\n        return bsearch_rec(arr, target, l, mid -\
+    \ 1);\n    }\n    return bsearch_rec(arr, target, mid + 1, r);\n}\n\nint main(void)\
+    \ {\n    int n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x)\
+    \ != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\"\
+    , &arr[i]) != 1) return 0;\n    }\n    printf(\"%d\\n\", bsearch_rec(arr, x, 0,\
+    \ n - 1));\n    return 0;\n}\n"
+  bug_lines:
+  - 12
+  bug_class: missing_base_case
+  error_tag: recursion_overflow
+  input_spec: &id001
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -10000
+      max_value: 10000
+      sorted: true
+      distinct: true
+      extra_header_ints: 1
+      extra_min_value: -10000
+      extra_max_value: 10000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 10
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 5
+
+    7
+
+    '
+  - '5 25
+
+    10 20 30 40 50
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Recursive Step Progress' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 12: Modified recursive step (mid - 1 -> mid) on line 12.'
+  explanation_markdown: '**Sub-concept:** `recursive_step` (Recursive Step Progress)
+
+
+    On line 12, modified recursive step (mid - 1 -> mid) on line 12. While the visible
+    sample inputs pass, boundary/edge inputs such as `1 5
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - divide-and-conquer
+  - subconcept:recursive_step
+  subconcept: recursive_step
+  problem_id: binary_search
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-count-occurrences-c-accumulator-param-comparison-operator-03
+  title: Recursive Count Occurrences (Comparison Operator)
+  language: c
+  task_markdown: 'Given an array of `N` integers and a target integer `x`, count recursively
+    how many times `x` appears in the array.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-1000 <= x <= 1000`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers (`-1000 <= a[i]
+    <= 1000`)
+
+
+    ## Output Format
+
+    Print the number of occurrences of `x` in the array.'
+  ai_code: "#include <stdio.h>\n\nint count_acc(const int *arr, int idx, int n, int\
+    \ x, int acc) {\n    if (idx >= n) {\n        return acc;\n    }\n    int next_acc\
+    \ = (arr[idx] >= x) ? acc + 1 : acc;\n    return count_acc(arr, idx + 1, n, x,\
+    \ next_acc);\n}\n\nint main(void) {\n    int n = 0, x = 0;\n    int arr[64];\n\
+    \    if (scanf(\"%d %d\", &n, &x) != 2) return 0;\n    for (int i = 0; i < n;\
+    \ i++) {\n        if (scanf(\"%d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"\
+    %d\\n\", count_acc(arr, 0, n, x, 0));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint count_acc(const int *arr, int idx,\
+    \ int n, int x, int acc) {\n    if (idx >= n) {\n        return acc;\n    }\n\
+    \    int next_acc = (arr[idx] == x) ? acc + 1 : acc;\n    return count_acc(arr,\
+    \ idx + 1, n, x, next_acc);\n}\n\nint main(void) {\n    int n = 0, x = 0;\n  \
+    \  int arr[64];\n    if (scanf(\"%d %d\", &n, &x) != 2) return 0;\n    for (int\
+    \ i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) != 1) return 0;\n \
+    \   }\n    printf(\"%d\\n\", count_acc(arr, 0, n, x, 0));\n    return 0;\n}\n"
+  bug_lines:
+  - 7
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: &id003
+    input_kind: int_list
+    max_stdin_chars: 512
+    constraints:
+      min_length: 0
+      max_length: 50
+      min_value: -1000
+      max_value: 1000
+      extra_header_ints: 1
+      extra_min_value: -1000
+      extra_max_value: 1000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4 5
+
+      1 5 2 5
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3 5
+
+      5 5 5
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '4 9
+
+      1 2 3 4
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '5 -3
+
+    -3 0 -3 4 -3
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 7: Changed comparison operator ''=='' to ''>='' on line 7.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 7, changed comparison operator ''=='' to ''>='' on line 7. While the visible
+    sample inputs pass, boundary/edge inputs such as `5 -3
+
+    -3 0 -3 4 -3` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - array-recursion
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: count_occurrences
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-factorial-py-slicing-or-pointer-missing-guard-04
+  title: Recursive Factorial (Missing Edge/Empty Guard)
+  language: python
+  task_markdown: 'Given an integer `n` (`0 <= n <= 12`), compute `n!` recursively
+    using `0! = 1`.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 12`)
+
+
+    ## Output Format
+
+    Print `n!` as a single integer.'
+  ai_code: "import sys\n\n\ndef factorial_split(lo: int, hi: int) -> int:\n    if\
+    \ lo == hi:\n        return lo\n    mid = (lo + hi) // 2\n    return factorial_split(lo,\
+    \ mid) * factorial_split(mid + 1, hi)\n\n\ndef main() -> None:\n    n = int(sys.stdin.read().strip())\n\
+    \    print(factorial_split(1, n))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef factorial_split(lo: int, hi: int) -> int:\n\
+    \    if lo > hi:\n        return 1\n    if lo == hi:\n        return lo\n    mid\
+    \ = (lo + hi) // 2\n    return factorial_split(lo, mid) * factorial_split(mid\
+    \ + 1, hi)\n\n\ndef main() -> None:\n    n = int(sys.stdin.read().strip())\n \
+    \   print(factorial_split(1, n))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 5
+  bug_class: empty_container_guard
+  error_tag: recursion_overflow
+  input_spec: &id005
+    input_kind: single_int
+    max_stdin_chars: 32
+    constraints:
+      min_value: 0
+      max_value: 12
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      '
+    expected_stdout: '120
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Missing Edge/Empty Guard' logic inside the recursive function (slicing_or_pointer
+    style).
+  - 'Inspect line 5: Removed edge/empty-input guard ''if lo > hi:'' near line 5.'
+  explanation_markdown: '**Sub-concept:** `missing_guard` (Missing Edge/Empty Guard)
+
+
+    On line 5, removed edge/empty-input guard ''if lo > hi:'' near line 5. While the
+    visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -1.0
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:missing_guard
+  subconcept: missing_guard
+  problem_id: factorial
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-fibonacci-py-accumulator-param-combine-operator-05
+  title: Recursive Fibonacci (Recursive Combine Operator)
+  language: python
+  task_markdown: 'Given an integer `n` (`0 <= n <= 25`), compute the `n`-th Fibonacci
+    number recursively where `F(0) = 0`, `F(1) = 1`, and `F(n) = F(n - 1) + F(n -
+    2)` for `n >= 2`.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 25`)
+
+
+    ## Output Format
+
+    Print `F(n)` as a single integer.'
+  ai_code: "import sys\n\n\ndef fib_acc(n: int, a: int, b: int) -> int:\n    if n\
+    \ == 0:\n        return a\n    if n == 1:\n        return b\n    return fib_acc(n\
+    \ - 1, b, a - b)\n\n\ndef main() -> None:\n    n = int(sys.stdin.read().strip())\n\
+    \    print(fib_acc(n, 0, 1))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef fib_acc(n: int, a: int, b: int) -> int:\n\
+    \    if n == 0:\n        return a\n    if n == 1:\n        return b\n    return\
+    \ fib_acc(n - 1, b, a + b)\n\n\ndef main() -> None:\n    n = int(sys.stdin.read().strip())\n\
+    \    print(fib_acc(n, 0, 1))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 9
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: &id004
+    input_kind: single_int
+    max_stdin_chars: 32
+    constraints:
+      min_value: 0
+      max_value: 25
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '7
+
+      '
+    expected_stdout: '13
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2
+
+    '
+  - '10
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Recursive Combine Operator' logic inside the recursive function
+    (accumulator_param style).
+  - 'Inspect line 9: Changed combine operator ''+'' to ''-'' on line 9.'
+  explanation_markdown: '**Sub-concept:** `combine_operator` (Recursive Combine Operator)
+
+
+    On line 9, changed combine operator ''+'' to ''-'' on line 9. While the visible
+    sample inputs pass, boundary/edge inputs such as `2` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.2
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:combine_operator
+  subconcept: combine_operator
+  problem_id: fibonacci
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-gcd-c-slicing-or-pointer-base-case-condition-06
+  title: Recursive Euclidean GCD (Base Case Condition)
+  language: c
+  task_markdown: 'Given two non-negative integers `a` and `b` (`0 <= a, b <= 100000`),
+    compute their greatest common divisor recursively using Euclid''s algorithm (with
+    `gcd(0, 0) = 0`).
+
+
+    ## Input Format
+
+    - Line 1: two space-separated integers `a` and `b` (`0 <= a, b <= 100000`)
+
+
+    ## Output Format
+
+    Print `gcd(a, b)` as a single integer.'
+  ai_code: "#include <stdio.h>\n\nint gcd_stein(int a, int b) {\n    if (a == 0) {\n\
+    \        return b;\n    }\n    if (b < 0) {\n        return a;\n    }\n    if\
+    \ (a % 2 == 0 && b % 2 == 0) {\n        return 2 * gcd_stein(a / 2, b / 2);\n\
+    \    }\n    if (a % 2 == 0) {\n        return gcd_stein(a / 2, b);\n    }\n  \
+    \  if (b % 2 == 0) {\n        return gcd_stein(a, b / 2);\n    }\n    if (a >=\
+    \ b) {\n        return gcd_stein((a - b) / 2, b);\n    }\n    return gcd_stein(a,\
+    \ (b - a) / 2);\n}\n\nint main(void) {\n    int a = 0, b = 0;\n    if (scanf(\"\
+    %d %d\", &a, &b) != 2) return 0;\n    printf(\"%d\\n\", gcd_stein(a, b));\n  \
+    \  return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint gcd_stein(int a, int b) {\n    if\
+    \ (a == 0) {\n        return b;\n    }\n    if (b == 0) {\n        return a;\n\
+    \    }\n    if (a % 2 == 0 && b % 2 == 0) {\n        return 2 * gcd_stein(a /\
+    \ 2, b / 2);\n    }\n    if (a % 2 == 0) {\n        return gcd_stein(a / 2, b);\n\
+    \    }\n    if (b % 2 == 0) {\n        return gcd_stein(a, b / 2);\n    }\n  \
+    \  if (a >= b) {\n        return gcd_stein((a - b) / 2, b);\n    }\n    return\
+    \ gcd_stein(a, (b - a) / 2);\n}\n\nint main(void) {\n    int a = 0, b = 0;\n \
+    \   if (scanf(\"%d %d\", &a, &b) != 2) return 0;\n    printf(\"%d\\n\", gcd_stein(a,\
+    \ b));\n    return 0;\n}\n"
+  bug_lines:
+  - 7
+  bug_class: boundary_condition
+  error_tag: recursion_overflow
+  input_spec: &id002
+    input_kind: int_pair
+    max_stdin_chars: 32
+    constraints:
+      min_value: 0
+      max_value: 100000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '12 8
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: '25 15
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '14 21
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '9 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Condition' logic inside the recursive function (slicing_or_pointer
+    style).
+  - 'Inspect line 7: Changed base-case condition operator ''=='' to ''<'' on line
+    7.'
+  explanation_markdown: '**Sub-concept:** `base_case_condition` (Base Case Condition)
+
+
+    On line 7, changed base-case condition operator ''=='' to ''<'' on line 7. While
+    the visible sample inputs pass, boundary/edge inputs such as `9 0` expose the
+    defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:base_case_condition
+  subconcept: base_case_condition
+  problem_id: gcd
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-palindrome-c-helper-function-base-case-condition-07
+  title: Recursive Palindrome Checker (Base Case Condition)
+  language: c
+  task_markdown: 'Given a lowercase string `s` (`1 <= len(s) <= 100`), determine recursively
+    whether `s` is a palindrome.
+
+
+    ## Input Format
+
+    - Line 1: lowercase string `s` (`1 <= len(s) <= 100`, characters `a-z`)
+
+
+    ## Output Format
+
+    Print `YES` if `s` is a palindrome, or `NO` otherwise.'
+  ai_code: "#include <stdio.h>\n#include <string.h>\n\nint check_pal(const char *s,\
+    \ int l, int r) {\n    if (l == r) {\n        return 1;\n    }\n    if (s[l] !=\
+    \ s[r]) {\n        return 0;\n    }\n    return check_pal(s, l + 1, r - 1);\n\
+    }\n\nint main(void) {\n    char s[256];\n    if (scanf(\"%255s\", s) != 1) return\
+    \ 0;\n    printf(\"%s\\n\", check_pal(s, 0, (int)strlen(s) - 1) ? \"YES\" : \"\
+    NO\");\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <string.h>\n\nint check_pal(const\
+    \ char *s, int l, int r) {\n    if (l >= r) {\n        return 1;\n    }\n    if\
+    \ (s[l] != s[r]) {\n        return 0;\n    }\n    return check_pal(s, l + 1, r\
+    \ - 1);\n}\n\nint main(void) {\n    char s[256];\n    if (scanf(\"%255s\", s)\
+    \ != 1) return 0;\n    printf(\"%s\\n\", check_pal(s, 0, (int)strlen(s) - 1) ?\
+    \ \"YES\" : \"NO\");\n    return 0;\n}\n"
+  bug_lines:
+  - 5
+  bug_class: boundary_condition
+  error_tag: memory_corruption
+  input_spec: &id008
+    input_kind: string
+    max_stdin_chars: 128
+    constraints:
+      min_length: 1
+      max_length: 100
+      allowed_charset: abcdefghijklmnopqrstuvwxyz
+  comparison_mode: exact
+  sample_tests:
+  - stdin: 'a
+
+      '
+    expected_stdout: 'YES
+
+      '
+    is_hidden: false
+  - stdin: 'racecar
+
+      '
+    expected_stdout: 'YES
+
+      '
+    is_hidden: false
+  - stdin: 'abca
+
+      '
+    expected_stdout: 'NO
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - 'aa
+
+    '
+  - 'abba
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Condition' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 5: Changed base-case condition operator ''>='' to ''=='' on line
+    5.'
+  explanation_markdown: '**Sub-concept:** `base_case_condition` (Base Case Condition)
+
+
+    On line 5, changed base-case condition operator ''>='' to ''=='' on line 5. While
+    the visible sample inputs pass, boundary/edge inputs such as `aa` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - string-recursion
+  - subconcept:base_case_condition
+  subconcept: base_case_condition
+  problem_id: palindrome
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-power-py-slicing-or-pointer-missing-guard-08
+  title: Recursive Exponentiation (Missing Edge/Empty Guard)
+  language: python
+  task_markdown: 'Given two non-negative integers `base` and `exp` (`0 <= base, exp
+    <= 12`), compute `base ** exp` recursively (with `0^0 = 1`).
+
+
+    ## Input Format
+
+    - Line 1: two space-separated integers `base` and `exp` (`0 <= base, exp <= 12`)
+
+
+    ## Output Format
+
+    Print `base ** exp` as a single integer.'
+  ai_code: "import sys\n\n\ndef fast_power(base: int, exp: int) -> int:\n    if exp\
+    \ == 1:\n        return base\n    half = fast_power(base, exp // 2)\n    if exp\
+    \ % 2 == 0:\n        return half * half\n    return base * half * half\n\n\ndef\
+    \ main() -> None:\n    base, exp = map(int, sys.stdin.read().split())\n    print(fast_power(base,\
+    \ exp))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef fast_power(base: int, exp: int) -> int:\n\
+    \    if exp == 0:\n        return 1\n    if exp == 1:\n        return base\n \
+    \   half = fast_power(base, exp // 2)\n    if exp % 2 == 0:\n        return half\
+    \ * half\n    return base * half * half\n\n\ndef main() -> None:\n    base, exp\
+    \ = map(int, sys.stdin.read().split())\n    print(fast_power(base, exp))\n\n\n\
+    if __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 5
+  bug_class: empty_container_guard
+  error_tag: recursion_overflow
+  input_spec: &id007
+    input_kind: int_pair
+    max_stdin_chars: 32
+    constraints:
+      min_value: 0
+      max_value: 12
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '2 3
+
+      '
+    expected_stdout: '8
+
+      '
+    is_hidden: false
+  - stdin: '5 1
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '3 2
+
+      '
+    expected_stdout: '9
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 0
+
+    '
+  - '2 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Missing Edge/Empty Guard' logic inside the recursive function (slicing_or_pointer
+    style).
+  - 'Inspect line 5: Removed edge/empty-input guard ''if exp == 0:'' near line 5.'
+  explanation_markdown: '**Sub-concept:** `missing_guard` (Missing Edge/Empty Guard)
+
+
+    On line 5, removed edge/empty-input guard ''if exp == 0:'' near line 5. While
+    the visible sample inputs pass, boundary/edge inputs such as `0 0` expose the
+    defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.6
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:missing_guard
+  subconcept: missing_guard
+  problem_id: power
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-reverse-string-c-helper-function-base-case-condition-09
+  title: Recursive String Reversal (Base Case Condition)
+  language: c
+  task_markdown: 'Given a lowercase string `s` (`1 <= len(s) <= 100`), print the reversed
+    string using recursion.
+
+
+    ## Input Format
+
+    - Line 1: lowercase string `s` (`1 <= len(s) <= 100`, characters `a-z`)
+
+
+    ## Output Format
+
+    Print the reversed string `s` on a single line.'
+  ai_code: "#include <stdio.h>\n#include <string.h>\n\nvoid reverse_swap(char *s,\
+    \ int l, int r) {\n    if (l == r) {\n        return;\n    }\n    char tmp = s[l];\n\
+    \    s[l] = s[r];\n    s[r] = tmp;\n    reverse_swap(s, l + 1, r - 1);\n}\n\n\
+    int main(void) {\n    char s[256];\n    if (scanf(\"%255s\", s) != 1) return 0;\n\
+    \    reverse_swap(s, 0, (int)strlen(s) - 1);\n    printf(\"%s\\n\", s);\n    return\
+    \ 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n#include <string.h>\n\nvoid reverse_swap(char\
+    \ *s, int l, int r) {\n    if (l >= r) {\n        return;\n    }\n    char tmp\
+    \ = s[l];\n    s[l] = s[r];\n    s[r] = tmp;\n    reverse_swap(s, l + 1, r - 1);\n\
+    }\n\nint main(void) {\n    char s[256];\n    if (scanf(\"%255s\", s) != 1) return\
+    \ 0;\n    reverse_swap(s, 0, (int)strlen(s) - 1);\n    printf(\"%s\\n\", s);\n\
+    \    return 0;\n}\n"
+  bug_lines:
+  - 5
+  bug_class: boundary_condition
+  error_tag: memory_corruption
+  input_spec: &id010
+    input_kind: string
+    max_stdin_chars: 128
+    constraints:
+      min_length: 1
+      max_length: 100
+      allowed_charset: abcdefghijklmnopqrstuvwxyz
+  comparison_mode: exact
+  sample_tests:
+  - stdin: 'abc
+
+      '
+    expected_stdout: 'cba
+
+      '
+    is_hidden: false
+  - stdin: 'hello
+
+      '
+    expected_stdout: 'olleh
+
+      '
+    is_hidden: false
+  - stdin: 'world
+
+      '
+    expected_stdout: 'dlrow
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - 'ab
+
+    '
+  - 'abba
+
+    '
+  - 'code
+
+    '
+  - 'abcdef
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Condition' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 5: Changed base-case condition operator ''>='' to ''=='' on line
+    5.'
+  explanation_markdown: '**Sub-concept:** `base_case_condition` (Base Case Condition)
+
+
+    On line 5, changed base-case condition operator ''>='' to ''=='' on line 5. While
+    the visible sample inputs pass, boundary/edge inputs such as `ab` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.3
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - string-recursion
+  - subconcept:base_case_condition
+  subconcept: base_case_condition
+  problem_id: reverse_string
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-sum-of-digits-py-helper-function-base-case-condition-10
+  title: Recursive Sum of Digits (Base Case Condition)
+  language: python
+  task_markdown: 'Given a non-negative integer `n` (`0 <= n <= 10^9`), compute the
+    sum of its base-10 digits recursively.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 1000000000`)
+
+
+    ## Output Format
+
+    Print the sum of the decimal digits of `n`.'
+  ai_code: "import sys\n\n\ndef digit_sum(n: int) -> int:\n    if n <= 10:\n     \
+    \   return n\n    return (n % 10) + digit_sum(n // 10)\n\n\ndef main() -> None:\n\
+    \    n = int(sys.stdin.read().strip())\n    print(digit_sum(n))\n\n\nif __name__\
+    \ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef digit_sum(n: int) -> int:\n    if n < 10:\n\
+    \        return n\n    return (n % 10) + digit_sum(n // 10)\n\n\ndef main() ->\
+    \ None:\n    n = int(sys.stdin.read().strip())\n    print(digit_sum(n))\n\n\n\
+    if __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 5
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: &id009
+    input_kind: single_int
+    max_stdin_chars: 32
+    constraints:
+      min_value: 0
+      max_value: 1000000000
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '123
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '4567
+
+      '
+    expected_stdout: '22
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '10
+
+    '
+  - '105
+
+    '
+  - '1000000000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Condition' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 5: Changed base-case condition operator ''<'' to ''<='' on line
+    5.'
+  explanation_markdown: '**Sub-concept:** `base_case_condition` (Base Case Condition)
+
+
+    On line 5, changed base-case condition operator ''<'' to ''<='' on line 5. While
+    the visible sample inputs pass, boundary/edge inputs such as `10` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.5
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:base_case_condition
+  subconcept: base_case_condition
+  problem_id: sum_of_digits
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-binary-search-py-slicing-or-pointer-missing-return-11
+  title: Recursive Binary Search (Missing Return on Recursive Call)
+  language: python
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` using recursive binary search, or
+    print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers (`-10000 <=
+    a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print the 0-based index of `x` if present, or `-1` otherwise.'
+  ai_code: "import sys\n\n\ndef bsearch_slice(arr: list[int], target: int, offset:\
+    \ int) -> int:\n    if not arr:\n        return -1\n    mid = len(arr) // 2\n\
+    \    if arr[mid] == target:\n        return offset + mid\n    if target < arr[mid]:\n\
+    \        return bsearch_slice(arr[:mid], target, offset)\n    bsearch_slice(arr[mid\
+    \ + 1 :], target, offset + mid + 1)\n\n\ndef main() -> None:\n    tokens = list(map(int,\
+    \ sys.stdin.read().split()))\n    n, x = tokens[0], tokens[1]\n    arr = tokens[2\
+    \ : 2 + n]\n    print(bsearch_slice(arr, x, 0))\n\n\nif __name__ == \"__main__\"\
+    :\n    main()\n"
+  reference_solution: "import sys\n\n\ndef bsearch_slice(arr: list[int], target: int,\
+    \ offset: int) -> int:\n    if not arr:\n        return -1\n    mid = len(arr)\
+    \ // 2\n    if arr[mid] == target:\n        return offset + mid\n    if target\
+    \ < arr[mid]:\n        return bsearch_slice(arr[:mid], target, offset)\n    return\
+    \ bsearch_slice(arr[mid + 1 :], target, offset + mid + 1)\n\n\ndef main() -> None:\n\
+    \    tokens = list(map(int, sys.stdin.read().split()))\n    n, x = tokens[0],\
+    \ tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(bsearch_slice(arr, x, 0))\n\
+    \n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 12
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 10
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '6 12
+
+    2 4 6 8 10 12
+
+    '
+  - '5 25
+
+    10 20 30 40 50
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Missing Return on Recursive Call' logic inside the recursive function
+    (slicing_or_pointer style).
+  - 'Inspect line 12: Dropped ''return'' before recursive call to ''bsearch_slice''
+    on line 12.'
+  explanation_markdown: '**Sub-concept:** `missing_return` (Missing Return on Recursive
+    Call)
+
+
+    On line 12, dropped ''return'' before recursive call to ''bsearch_slice'' on line
+    12. While the visible sample inputs pass, boundary/edge inputs such as `6 12
+
+    2 4 6 8 10 12` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - divide-and-conquer
+  - subconcept:missing_return
+  subconcept: missing_return
+  problem_id: binary_search
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-binary-search-c-index-based-off-by-one-12
+  title: Recursive Binary Search (Off-by-One Bound or Slice)
+  language: c
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` using recursive binary search, or
+    print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers (`-10000 <=
+    a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print the 0-based index of `x` if present, or `-1` otherwise.'
+  ai_code: "#include <stdio.h>\n\nint bsearch_idx(const int *arr, int target, int\
+    \ lo, int hi) {\n    if (lo > hi) {\n        return -1;\n    }\n    int mid =\
+    \ lo + (hi - lo) / 2;\n    if (arr[mid] < target) {\n        return bsearch_idx(arr,\
+    \ target, mid + 1, hi);\n    }\n    if (arr[mid] > target) {\n        return bsearch_idx(arr,\
+    \ target, lo, mid - 1);\n    }\n    return mid;\n}\n\nint main(void) {\n    int\
+    \ n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x) != 2) return\
+    \ 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) !=\
+    \ 1) return 0;\n    }\n    printf(\"%d\\n\", bsearch_idx(arr, x, 0, n - 2));\n\
+    \    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint bsearch_idx(const int *arr, int target,\
+    \ int lo, int hi) {\n    if (lo > hi) {\n        return -1;\n    }\n    int mid\
+    \ = lo + (hi - lo) / 2;\n    if (arr[mid] < target) {\n        return bsearch_idx(arr,\
+    \ target, mid + 1, hi);\n    }\n    if (arr[mid] > target) {\n        return bsearch_idx(arr,\
+    \ target, lo, mid - 1);\n    }\n    return mid;\n}\n\nint main(void) {\n    int\
+    \ n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x) != 2) return\
+    \ 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) !=\
+    \ 1) return 0;\n    }\n    printf(\"%d\\n\", bsearch_idx(arr, x, 0, n - 1));\n\
+    \    return 0;\n}\n"
+  bug_lines:
+  - 24
+  bug_class: off_by_one
+  error_tag: logic_mismatch
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 10
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 7
+
+    7
+
+    '
+  - '6 12
+
+    2 4 6 8 10 12
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Off-by-One Bound or Slice' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 24: Introduced off-by-one bound (n - 1 -> n - 2) on line 24.'
+  explanation_markdown: '**Sub-concept:** `off_by_one` (Off-by-One Bound or Slice)
+
+
+    On line 24, introduced off-by-one bound (n - 1 -> n - 2) on line 24. While the
+    visible sample inputs pass, boundary/edge inputs such as `1 7
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - divide-and-conquer
+  - subconcept:off_by_one
+  subconcept: off_by_one
+  problem_id: binary_search
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-gcd-c-index-based-base-case-value-13
+  title: Recursive Euclidean GCD (Base Case Return Value)
+  language: c
+  task_markdown: 'Given two non-negative integers `a` and `b` (`0 <= a, b <= 100000`),
+    compute their greatest common divisor recursively using Euclid''s algorithm (with
+    `gcd(0, 0) = 0`).
+
+
+    ## Input Format
+
+    - Line 1: two space-separated integers `a` and `b` (`0 <= a, b <= 100000`)
+
+
+    ## Output Format
+
+    Print `gcd(a, b)` as a single integer.'
+  ai_code: "#include <stdio.h>\n\nint gcd_branch(int a, int b) {\n    if (a == 0)\
+    \ {\n        return b;\n    }\n    if (b == 0) {\n        return a;\n    }\n \
+    \   if (a == b) {\n        return 0;\n    }\n    if (a > b) {\n        return\
+    \ gcd_branch(a % b, b);\n    }\n    return gcd_branch(a, b % a);\n}\n\nint main(void)\
+    \ {\n    int a = 0, b = 0;\n    if (scanf(\"%d %d\", &a, &b) != 2) return 0;\n\
+    \    printf(\"%d\\n\", gcd_branch(a, b));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint gcd_branch(int a, int b) {\n    if\
+    \ (a == 0) {\n        return b;\n    }\n    if (b == 0) {\n        return a;\n\
+    \    }\n    if (a == b) {\n        return a;\n    }\n    if (a > b) {\n      \
+    \  return gcd_branch(a % b, b);\n    }\n    return gcd_branch(a, b % a);\n}\n\n\
+    int main(void) {\n    int a = 0, b = 0;\n    if (scanf(\"%d %d\", &a, &b) != 2)\
+    \ return 0;\n    printf(\"%d\\n\", gcd_branch(a, b));\n    return 0;\n}\n"
+  bug_lines:
+  - 11
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id002
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '12 8
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: '25 15
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '14 21
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '48 48
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Return Value' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 11: Changed base-case return value ''a'' to ''0'' on line 11.'
+  explanation_markdown: '**Sub-concept:** `base_case_value` (Base Case Return Value)
+
+
+    On line 11, changed base-case return value ''a'' to ''0'' on line 11. While the
+    visible sample inputs pass, boundary/edge inputs such as `48 48` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:base_case_value
+  subconcept: base_case_value
+  problem_id: gcd
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-count-occurrences-py-accumulator-param-comparison-operator-14
+  title: Recursive Count Occurrences (Comparison Operator)
+  language: python
+  task_markdown: 'Given an array of `N` integers and a target integer `x`, count recursively
+    how many times `x` appears in the array.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-1000 <= x <= 1000`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers (`-1000 <= a[i]
+    <= 1000`)
+
+
+    ## Output Format
+
+    Print the number of occurrences of `x` in the array.'
+  ai_code: "import sys\n\n\ndef count_acc(arr: list[int], idx: int, x: int, acc: int)\
+    \ -> int:\n    if idx >= len(arr):\n        return acc\n    next_acc = acc + 1\
+    \ if arr[idx] >= x else acc\n    return count_acc(arr, idx + 1, x, next_acc)\n\
+    \n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(count_acc(arr,\
+    \ 0, x, 0))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef count_acc(arr: list[int], idx: int, x:\
+    \ int, acc: int) -> int:\n    if idx >= len(arr):\n        return acc\n    next_acc\
+    \ = acc + 1 if arr[idx] == x else acc\n    return count_acc(arr, idx + 1, x, next_acc)\n\
+    \n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(count_acc(arr,\
+    \ 0, x, 0))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 7
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: *id003
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4 5
+
+      1 5 2 5
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3 5
+
+      5 5 5
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '4 9
+
+      1 2 3 4
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '5 -3
+
+    -3 0 -3 4 -3
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 7: Changed comparison operator ''=='' to ''>='' on line 7.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 7, changed comparison operator ''=='' to ''>='' on line 7. While the visible
+    sample inputs pass, boundary/edge inputs such as `5 -3
+
+    -3 0 -3 4 -3` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - array-recursion
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: count_occurrences
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-fibonacci-c-accumulator-param-combine-operator-15
+  title: Recursive Fibonacci (Recursive Combine Operator)
+  language: c
+  task_markdown: 'Given an integer `n` (`0 <= n <= 25`), compute the `n`-th Fibonacci
+    number recursively where `F(0) = 0`, `F(1) = 1`, and `F(n) = F(n - 1) + F(n -
+    2)` for `n >= 2`.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 25`)
+
+
+    ## Output Format
+
+    Print `F(n)` as a single integer.'
+  ai_code: "#include <stdio.h>\n\nlong long fib_acc(int n, long long a, long long\
+    \ b) {\n    if (n == 0) {\n        return a;\n    }\n    if (n == 1) {\n     \
+    \   return b;\n    }\n    return fib_acc(n - 1, b, a - b);\n}\n\nint main(void)\
+    \ {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    printf(\"\
+    %lld\\n\", fib_acc(n, 0, 1));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nlong long fib_acc(int n, long long a,\
+    \ long long b) {\n    if (n == 0) {\n        return a;\n    }\n    if (n == 1)\
+    \ {\n        return b;\n    }\n    return fib_acc(n - 1, b, a + b);\n}\n\nint\
+    \ main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n  \
+    \  printf(\"%lld\\n\", fib_acc(n, 0, 1));\n    return 0;\n}\n"
+  bug_lines:
+  - 10
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: *id004
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '7
+
+      '
+    expected_stdout: '13
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '2
+
+    '
+  - '10
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Recursive Combine Operator' logic inside the recursive function
+    (accumulator_param style).
+  - 'Inspect line 10: Changed combine operator ''+'' to ''-'' on line 10.'
+  explanation_markdown: '**Sub-concept:** `combine_operator` (Recursive Combine Operator)
+
+
+    On line 10, changed combine operator ''+'' to ''-'' on line 10. While the visible
+    sample inputs pass, boundary/edge inputs such as `2` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.2
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:combine_operator
+  subconcept: combine_operator
+  problem_id: fibonacci
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-binary-search-py-index-based-off-by-one-16
+  title: Recursive Binary Search (Off-by-One Bound or Slice)
+  language: python
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` using recursive binary search, or
+    print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers (`-10000 <=
+    a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print the 0-based index of `x` if present, or `-1` otherwise.'
+  ai_code: "import sys\n\n\ndef bsearch_idx(arr: list[int], target: int, lo: int,\
+    \ hi: int) -> int:\n    if lo > hi:\n        return -1\n    mid = lo + (hi - lo)\
+    \ // 2\n    if arr[mid] < target:\n        return bsearch_idx(arr, target, mid\
+    \ + 1, hi)\n    if arr[mid] > target:\n        return bsearch_idx(arr, target,\
+    \ lo, mid - 1)\n    return mid\n\n\ndef main() -> None:\n    tokens = list(map(int,\
+    \ sys.stdin.read().split()))\n    n, x = tokens[0], tokens[1]\n    arr = tokens[2\
+    \ : 2 + n]\n    print(bsearch_idx(arr, x, 0, n - 2))\n\n\nif __name__ == \"__main__\"\
+    :\n    main()\n"
+  reference_solution: "import sys\n\n\ndef bsearch_idx(arr: list[int], target: int,\
+    \ lo: int, hi: int) -> int:\n    if lo > hi:\n        return -1\n    mid = lo\
+    \ + (hi - lo) // 2\n    if arr[mid] < target:\n        return bsearch_idx(arr,\
+    \ target, mid + 1, hi)\n    if arr[mid] > target:\n        return bsearch_idx(arr,\
+    \ target, lo, mid - 1)\n    return mid\n\n\ndef main() -> None:\n    tokens =\
+    \ list(map(int, sys.stdin.read().split()))\n    n, x = tokens[0], tokens[1]\n\
+    \    arr = tokens[2 : 2 + n]\n    print(bsearch_idx(arr, x, 0, n - 1))\n\n\nif\
+    \ __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 19
+  bug_class: off_by_one
+  error_tag: logic_mismatch
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 10
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 7
+
+    7
+
+    '
+  - '6 12
+
+    2 4 6 8 10 12
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Off-by-One Bound or Slice' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 19: Introduced off-by-one bound (n - 1 -> n - 2) on line 19.'
+  explanation_markdown: '**Sub-concept:** `off_by_one` (Off-by-One Bound or Slice)
+
+
+    On line 19, introduced off-by-one bound (n - 1 -> n - 2) on line 19. While the
+    visible sample inputs pass, boundary/edge inputs such as `1 7
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - divide-and-conquer
+  - subconcept:off_by_one
+  subconcept: off_by_one
+  problem_id: binary_search
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-binary-search-py-accumulator-param-recursive-step-17
+  title: Recursive Binary Search (Recursive Step Progress)
+  language: python
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` using recursive binary search, or
+    print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers (`-10000 <=
+    a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print the 0-based index of `x` if present, or `-1` otherwise.'
+  ai_code: "import sys\n\n\ndef bsearch_acc(arr: list[int], target: int, l: int, r:\
+    \ int, found: int) -> int:\n    if found != -1:\n        return found\n    if\
+    \ l > r:\n        return -1\n    mid = (l + r) // 2\n    if arr[mid] == target:\n\
+    \        return bsearch_acc(arr, target, l, r, mid)\n    if target < arr[mid]:\n\
+    \        return bsearch_acc(arr, target, l, mid, -1)\n    return bsearch_acc(arr,\
+    \ target, mid + 1, r, -1)\n\n\ndef main() -> None:\n    tokens = list(map(int,\
+    \ sys.stdin.read().split()))\n    n, x = tokens[0], tokens[1]\n    arr = tokens[2\
+    \ : 2 + n]\n    print(bsearch_acc(arr, x, 0, n - 1, -1))\n\n\nif __name__ == \"\
+    __main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef bsearch_acc(arr: list[int], target: int,\
+    \ l: int, r: int, found: int) -> int:\n    if found != -1:\n        return found\n\
+    \    if l > r:\n        return -1\n    mid = (l + r) // 2\n    if arr[mid] ==\
+    \ target:\n        return bsearch_acc(arr, target, l, r, mid)\n    if target <\
+    \ arr[mid]:\n        return bsearch_acc(arr, target, l, mid - 1, -1)\n    return\
+    \ bsearch_acc(arr, target, mid + 1, r, -1)\n\n\ndef main() -> None:\n    tokens\
+    \ = list(map(int, sys.stdin.read().split()))\n    n, x = tokens[0], tokens[1]\n\
+    \    arr = tokens[2 : 2 + n]\n    print(bsearch_acc(arr, x, 0, n - 1, -1))\n\n\
+    \nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 13
+  bug_class: missing_base_case
+  error_tag: recursion_overflow
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 10
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 5
+
+    7
+
+    '
+  - '5 25
+
+    10 20 30 40 50
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Recursive Step Progress' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 13: Modified recursive step (mid - 1 -> mid) on line 13.'
+  explanation_markdown: '**Sub-concept:** `recursive_step` (Recursive Step Progress)
+
+
+    On line 13, modified recursive step (mid - 1 -> mid) on line 13. While the visible
+    sample inputs pass, boundary/edge inputs such as `1 5
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - divide-and-conquer
+  - subconcept:recursive_step
+  subconcept: recursive_step
+  problem_id: binary_search
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-factorial-c-slicing-or-pointer-missing-guard-18
+  title: Recursive Factorial (Missing Edge/Empty Guard)
+  language: c
+  task_markdown: 'Given an integer `n` (`0 <= n <= 12`), compute `n!` recursively
+    using `0! = 1`.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 12`)
+
+
+    ## Output Format
+
+    Print `n!` as a single integer.'
+  ai_code: "#include <stdio.h>\n\nlong long factorial_split(int lo, int hi) {\n  \
+    \  if (lo == hi) {\n        return lo;\n    }\n    int mid = (lo + hi) / 2;\n\
+    \    return factorial_split(lo, mid) * factorial_split(mid + 1, hi);\n}\n\nint\
+    \ main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n  \
+    \  printf(\"%lld\\n\", factorial_split(1, n));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nlong long factorial_split(int lo, int\
+    \ hi) {\n    if (lo > hi) {\n        return 1;\n    }\n    if (lo == hi) {\n \
+    \       return lo;\n    }\n    int mid = (lo + hi) / 2;\n    return factorial_split(lo,\
+    \ mid) * factorial_split(mid + 1, hi);\n}\n\nint main(void) {\n    int n = 0;\n\
+    \    if (scanf(\"%d\", &n) != 1) return 0;\n    printf(\"%lld\\n\", factorial_split(1,\
+    \ n));\n    return 0;\n}\n"
+  bug_lines:
+  - 4
+  bug_class: empty_container_guard
+  error_tag: recursion_overflow
+  input_spec: *id005
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      '
+    expected_stdout: '120
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Missing Edge/Empty Guard' logic inside the recursive function (slicing_or_pointer
+    style).
+  - 'Inspect line 4: Removed edge/empty-input guard ''if (lo > hi) {'' near line 4.'
+  explanation_markdown: '**Sub-concept:** `missing_guard` (Missing Edge/Empty Guard)
+
+
+    On line 4, removed edge/empty-input guard ''if (lo > hi) {'' near line 4. While
+    the visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -1.0
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:missing_guard
+  subconcept: missing_guard
+  problem_id: factorial
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-array-sum-c-index-based-base-case-value-19
+  title: Recursive Array Sum (Base Case Return Value)
+  language: c
+  task_markdown: 'Given an array of `N` integers (`0 <= N <= 50`), compute the sum
+    of all elements recursively (empty array sum is `0`).
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`0 <= N <= 50`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers (`-1000 <= a[i]
+    <= 1000`)
+
+
+    ## Output Format
+
+    Print the sum of the array elements as a single integer.'
+  ai_code: "#include <stdio.h>\n\nlong long sum_range(const int *arr, int l, int r)\
+    \ {\n    if (l > r) {\n        return 1;\n    }\n    if (l == r) {\n        return\
+    \ arr[l];\n    }\n    int mid = (l + r) / 2;\n    return sum_range(arr, l, mid)\
+    \ + sum_range(arr, mid + 1, r);\n}\n\nint main(void) {\n    int n = 0;\n    int\
+    \ arr[64];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i <\
+    \ n; i++) {\n        if (scanf(\"%d\", &arr[i]) != 1) return 0;\n    }\n    printf(\"\
+    %lld\\n\", sum_range(arr, 0, n - 1));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nlong long sum_range(const int *arr, int\
+    \ l, int r) {\n    if (l > r) {\n        return 0;\n    }\n    if (l == r) {\n\
+    \        return arr[l];\n    }\n    int mid = (l + r) / 2;\n    return sum_range(arr,\
+    \ l, mid) + sum_range(arr, mid + 1, r);\n}\n\nint main(void) {\n    int n = 0;\n\
+    \    int arr[64];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i =\
+    \ 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) != 1) return 0;\n    }\n\
+    \    printf(\"%lld\\n\", sum_range(arr, 0, n - 1));\n    return 0;\n}\n"
+  bug_lines:
+  - 5
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id006
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      10 20 30 40
+
+      '
+    expected_stdout: '100
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      2 4 6 8 10
+
+      '
+    expected_stdout: '30
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Return Value' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 5: Changed base-case return value ''0'' to ''1'' on line 5.'
+  explanation_markdown: '**Sub-concept:** `base_case_value` (Base Case Return Value)
+
+
+    On line 5, changed base-case return value ''0'' to ''1'' on line 5. While the
+    visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.4
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - array-recursion
+  - subconcept:base_case_value
+  subconcept: base_case_value
+  problem_id: array_sum
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-gcd-py-accumulator-param-combine-operator-20
+  title: Recursive Euclidean GCD (Recursive Combine Operator)
+  language: python
+  task_markdown: 'Given two non-negative integers `a` and `b` (`0 <= a, b <= 100000`),
+    compute their greatest common divisor recursively using Euclid''s algorithm (with
+    `gcd(0, 0) = 0`).
+
+
+    ## Input Format
+
+    - Line 1: two space-separated integers `a` and `b` (`0 <= a, b <= 100000`)
+
+
+    ## Output Format
+
+    Print `gcd(a, b)` as a single integer.'
+  ai_code: "import sys\n\n\ndef gcd_acc(a: int, b: int, mult: int) -> int:\n    if\
+    \ a == 0:\n        return b + mult\n    if b == 0:\n        return a * mult\n\
+    \    if a % 2 == 0 and b % 2 == 0:\n        return gcd_acc(a // 2, b // 2, mult\
+    \ * 2)\n    return gcd_acc(b, a % b, mult)\n\n\ndef main() -> None:\n    a, b\
+    \ = map(int, sys.stdin.read().split())\n    print(gcd_acc(a, b, 1))\n\n\nif __name__\
+    \ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef gcd_acc(a: int, b: int, mult: int) -> int:\n\
+    \    if a == 0:\n        return b * mult\n    if b == 0:\n        return a * mult\n\
+    \    if a % 2 == 0 and b % 2 == 0:\n        return gcd_acc(a // 2, b // 2, mult\
+    \ * 2)\n    return gcd_acc(b, a % b, mult)\n\n\ndef main() -> None:\n    a, b\
+    \ = map(int, sys.stdin.read().split())\n    print(gcd_acc(a, b, 1))\n\n\nif __name__\
+    \ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 6
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: *id002
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '12 8
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: '25 15
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '14 21
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 0
+
+    '
+  - '0 9
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Recursive Combine Operator' logic inside the recursive function
+    (accumulator_param style).
+  - 'Inspect line 6: Changed combine operator ''*'' to ''+'' on line 6.'
+  explanation_markdown: '**Sub-concept:** `combine_operator` (Recursive Combine Operator)
+
+
+    On line 6, changed combine operator ''*'' to ''+'' on line 6. While the visible
+    sample inputs pass, boundary/edge inputs such as `0 0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:combine_operator
+  subconcept: combine_operator
+  problem_id: gcd
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-power-c-helper-function-missing-guard-21
+  title: Recursive Exponentiation (Missing Edge/Empty Guard)
+  language: c
+  task_markdown: 'Given two non-negative integers `base` and `exp` (`0 <= base, exp
+    <= 12`), compute `base ** exp` recursively (with `0^0 = 1`).
+
+
+    ## Input Format
+
+    - Line 1: two space-separated integers `base` and `exp` (`0 <= base, exp <= 12`)
+
+
+    ## Output Format
+
+    Print `base ** exp` as a single integer.'
+  ai_code: "#include <stdio.h>\n\nlong long power(long long base, int exp) {\n   \
+    \ if (exp == 1) {\n        return base;\n    }\n    return base * power(base,\
+    \ exp - 1);\n}\n\nint main(void) {\n    long long base = 0;\n    int exp = 0;\n\
+    \    if (scanf(\"%lld %d\", &base, &exp) != 2) return 0;\n    printf(\"%lld\\\
+    n\", power(base, exp));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nlong long power(long long base, int exp)\
+    \ {\n    if (exp == 0) {\n        return 1;\n    }\n    if (exp == 1) {\n    \
+    \    return base;\n    }\n    return base * power(base, exp - 1);\n}\n\nint main(void)\
+    \ {\n    long long base = 0;\n    int exp = 0;\n    if (scanf(\"%lld %d\", &base,\
+    \ &exp) != 2) return 0;\n    printf(\"%lld\\n\", power(base, exp));\n    return\
+    \ 0;\n}\n"
+  bug_lines:
+  - 4
+  bug_class: empty_container_guard
+  error_tag: recursion_overflow
+  input_spec: *id007
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '2 3
+
+      '
+    expected_stdout: '8
+
+      '
+    is_hidden: false
+  - stdin: '5 1
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '3 2
+
+      '
+    expected_stdout: '9
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 0
+
+    '
+  - '2 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Missing Edge/Empty Guard' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 4: Removed edge/empty-input guard ''if (exp == 0) {'' near line
+    4.'
+  explanation_markdown: '**Sub-concept:** `missing_guard` (Missing Edge/Empty Guard)
+
+
+    On line 4, removed edge/empty-input guard ''if (exp == 0) {'' near line 4. While
+    the visible sample inputs pass, boundary/edge inputs such as `0 0` expose the
+    defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.6
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:missing_guard
+  subconcept: missing_guard
+  problem_id: power
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-factorial-py-index-based-base-case-value-22
+  title: Recursive Factorial (Base Case Return Value)
+  language: python
+  task_markdown: 'Given an integer `n` (`0 <= n <= 12`), compute `n!` recursively
+    using `0! = 1`.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 12`)
+
+
+    ## Output Format
+
+    Print `n!` as a single integer.'
+  ai_code: "import sys\n\n\ndef prod_range(lo: int, hi: int) -> int:\n    if lo >\
+    \ hi:\n        return 0\n    if lo == hi:\n        return lo\n    return lo *\
+    \ prod_range(lo + 1, hi)\n\n\ndef main() -> None:\n    n = int(sys.stdin.read().strip())\n\
+    \    print(prod_range(1, n))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef prod_range(lo: int, hi: int) -> int:\n\
+    \    if lo > hi:\n        return 1\n    if lo == hi:\n        return lo\n    return\
+    \ lo * prod_range(lo + 1, hi)\n\n\ndef main() -> None:\n    n = int(sys.stdin.read().strip())\n\
+    \    print(prod_range(1, n))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 6
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id005
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      '
+    expected_stdout: '120
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Return Value' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 6: Changed base-case return value ''1'' to ''0'' on line 6.'
+  explanation_markdown: '**Sub-concept:** `base_case_value` (Base Case Return Value)
+
+
+    On line 6, changed base-case return value ''1'' to ''0'' on line 6. While the
+    visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -1.0
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:base_case_value
+  subconcept: base_case_value
+  problem_id: factorial
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-gcd-c-accumulator-param-combine-operator-23
+  title: Recursive Euclidean GCD (Recursive Combine Operator)
+  language: c
+  task_markdown: 'Given two non-negative integers `a` and `b` (`0 <= a, b <= 100000`),
+    compute their greatest common divisor recursively using Euclid''s algorithm (with
+    `gcd(0, 0) = 0`).
+
+
+    ## Input Format
+
+    - Line 1: two space-separated integers `a` and `b` (`0 <= a, b <= 100000`)
+
+
+    ## Output Format
+
+    Print `gcd(a, b)` as a single integer.'
+  ai_code: "#include <stdio.h>\n\nint gcd_acc(int a, int b, int mult) {\n    if (a\
+    \ == 0) {\n        return b + mult;\n    }\n    if (b == 0) {\n        return\
+    \ a * mult;\n    }\n    if (a % 2 == 0 && b % 2 == 0) {\n        return gcd_acc(a\
+    \ / 2, b / 2, mult * 2);\n    }\n    return gcd_acc(b, a % b, mult);\n}\n\nint\
+    \ main(void) {\n    int a = 0, b = 0;\n    if (scanf(\"%d %d\", &a, &b) != 2)\
+    \ return 0;\n    printf(\"%d\\n\", gcd_acc(a, b, 1));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint gcd_acc(int a, int b, int mult) {\n\
+    \    if (a == 0) {\n        return b * mult;\n    }\n    if (b == 0) {\n     \
+    \   return a * mult;\n    }\n    if (a % 2 == 0 && b % 2 == 0) {\n        return\
+    \ gcd_acc(a / 2, b / 2, mult * 2);\n    }\n    return gcd_acc(b, a % b, mult);\n\
+    }\n\nint main(void) {\n    int a = 0, b = 0;\n    if (scanf(\"%d %d\", &a, &b)\
+    \ != 2) return 0;\n    printf(\"%d\\n\", gcd_acc(a, b, 1));\n    return 0;\n}\n"
+  bug_lines:
+  - 5
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: *id002
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '12 8
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: '25 15
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '14 21
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 0
+
+    '
+  - '0 9
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Recursive Combine Operator' logic inside the recursive function
+    (accumulator_param style).
+  - 'Inspect line 5: Changed combine operator ''*'' to ''+'' on line 5.'
+  explanation_markdown: '**Sub-concept:** `combine_operator` (Recursive Combine Operator)
+
+
+    On line 5, changed combine operator ''*'' to ''+'' on line 5. While the visible
+    sample inputs pass, boundary/edge inputs such as `0 0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:combine_operator
+  subconcept: combine_operator
+  problem_id: gcd
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-palindrome-py-helper-function-base-case-condition-24
+  title: Recursive Palindrome Checker (Base Case Condition)
+  language: python
+  task_markdown: 'Given a lowercase string `s` (`1 <= len(s) <= 100`), determine recursively
+    whether `s` is a palindrome.
+
+
+    ## Input Format
+
+    - Line 1: lowercase string `s` (`1 <= len(s) <= 100`, characters `a-z`)
+
+
+    ## Output Format
+
+    Print `YES` if `s` is a palindrome, or `NO` otherwise.'
+  ai_code: "import sys\n\n\ndef check_pal(s: str, l: int, r: int) -> bool:\n    if\
+    \ l == r:\n        return True\n    if s[l] != s[r]:\n        return False\n \
+    \   return check_pal(s, l + 1, r - 1)\n\n\ndef main() -> None:\n    s = sys.stdin.read().strip()\n\
+    \    print(\"YES\" if check_pal(s, 0, len(s) - 1) else \"NO\")\n\n\nif __name__\
+    \ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef check_pal(s: str, l: int, r: int) -> bool:\n\
+    \    if l >= r:\n        return True\n    if s[l] != s[r]:\n        return False\n\
+    \    return check_pal(s, l + 1, r - 1)\n\n\ndef main() -> None:\n    s = sys.stdin.read().strip()\n\
+    \    print(\"YES\" if check_pal(s, 0, len(s) - 1) else \"NO\")\n\n\nif __name__\
+    \ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 5
+  bug_class: boundary_condition
+  error_tag: out_of_bounds
+  input_spec: *id008
+  comparison_mode: exact
+  sample_tests:
+  - stdin: 'a
+
+      '
+    expected_stdout: 'YES
+
+      '
+    is_hidden: false
+  - stdin: 'racecar
+
+      '
+    expected_stdout: 'YES
+
+      '
+    is_hidden: false
+  - stdin: 'abca
+
+      '
+    expected_stdout: 'NO
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - 'aa
+
+    '
+  - 'abba
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Condition' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 5: Changed base-case condition operator ''>='' to ''=='' on line
+    5.'
+  explanation_markdown: '**Sub-concept:** `base_case_condition` (Base Case Condition)
+
+
+    On line 5, changed base-case condition operator ''>='' to ''=='' on line 5. While
+    the visible sample inputs pass, boundary/edge inputs such as `aa` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - string-recursion
+  - subconcept:base_case_condition
+  subconcept: base_case_condition
+  problem_id: palindrome
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-count-occurrences-py-slicing-or-pointer-missing-guard-25
+  title: Recursive Count Occurrences (Missing Edge/Empty Guard)
+  language: python
+  task_markdown: 'Given an array of `N` integers and a target integer `x`, count recursively
+    how many times `x` appears in the array.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-1000 <= x <= 1000`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers (`-1000 <= a[i]
+    <= 1000`)
+
+
+    ## Output Format
+
+    Print the number of occurrences of `x` in the array.'
+  ai_code: "import sys\n\n\ndef count_slice(arr: list[int], x: int) -> int:\n    if\
+    \ len(arr) == 1:\n        return 1 if arr[0] == x else 0\n    hit = 1 if arr[0]\
+    \ == x else 0\n    return hit + count_slice(arr[1:], x)\n\n\ndef main() -> None:\n\
+    \    tokens = list(map(int, sys.stdin.read().split()))\n    n, x = tokens[0],\
+    \ tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(count_slice(arr, x))\n\n\n\
+    if __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef count_slice(arr: list[int], x: int) ->\
+    \ int:\n    if not arr:\n        return 0\n    if len(arr) == 1:\n        return\
+    \ 1 if arr[0] == x else 0\n    hit = 1 if arr[0] == x else 0\n    return hit +\
+    \ count_slice(arr[1:], x)\n\n\ndef main() -> None:\n    tokens = list(map(int,\
+    \ sys.stdin.read().split()))\n    n, x = tokens[0], tokens[1]\n    arr = tokens[2\
+    \ : 2 + n]\n    print(count_slice(arr, x))\n\n\nif __name__ == \"__main__\":\n\
+    \    main()\n"
+  bug_lines:
+  - 5
+  bug_class: empty_container_guard
+  error_tag: out_of_bounds
+  input_spec: *id003
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4 5
+
+      1 5 2 5
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3 5
+
+      5 5 5
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '4 9
+
+      1 2 3 4
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 5
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Missing Edge/Empty Guard' logic inside the recursive function (slicing_or_pointer
+    style).
+  - 'Inspect line 5: Removed edge/empty-input guard ''if not arr:'' near line 5.'
+  explanation_markdown: '**Sub-concept:** `missing_guard` (Missing Edge/Empty Guard)
+
+
+    On line 5, removed edge/empty-input guard ''if not arr:'' near line 5. While the
+    visible sample inputs pass, boundary/edge inputs such as `0 5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - array-recursion
+  - subconcept:missing_guard
+  subconcept: missing_guard
+  problem_id: count_occurrences
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-power-c-slicing-or-pointer-base-case-value-26
+  title: Recursive Exponentiation (Base Case Return Value)
+  language: c
+  task_markdown: 'Given two non-negative integers `base` and `exp` (`0 <= base, exp
+    <= 12`), compute `base ** exp` recursively (with `0^0 = 1`).
+
+
+    ## Input Format
+
+    - Line 1: two space-separated integers `base` and `exp` (`0 <= base, exp <= 12`)
+
+
+    ## Output Format
+
+    Print `base ** exp` as a single integer.'
+  ai_code: "#include <stdio.h>\n\nlong long fast_power(long long base, int exp) {\n\
+    \    if (exp == 0) {\n        return 0;\n    }\n    if (exp == 1) {\n        return\
+    \ base;\n    }\n    long long half = fast_power(base, exp / 2);\n    if (exp %\
+    \ 2 == 0) {\n        return half * half;\n    }\n    return base * half * half;\n\
+    }\n\nint main(void) {\n    long long base = 0;\n    int exp = 0;\n    if (scanf(\"\
+    %lld %d\", &base, &exp) != 2) return 0;\n    printf(\"%lld\\n\", fast_power(base,\
+    \ exp));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nlong long fast_power(long long base,\
+    \ int exp) {\n    if (exp == 0) {\n        return 1;\n    }\n    if (exp == 1)\
+    \ {\n        return base;\n    }\n    long long half = fast_power(base, exp /\
+    \ 2);\n    if (exp % 2 == 0) {\n        return half * half;\n    }\n    return\
+    \ base * half * half;\n}\n\nint main(void) {\n    long long base = 0;\n    int\
+    \ exp = 0;\n    if (scanf(\"%lld %d\", &base, &exp) != 2) return 0;\n    printf(\"\
+    %lld\\n\", fast_power(base, exp));\n    return 0;\n}\n"
+  bug_lines:
+  - 5
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id007
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '2 3
+
+      '
+    expected_stdout: '8
+
+      '
+    is_hidden: false
+  - stdin: '5 1
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '3 2
+
+      '
+    expected_stdout: '9
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 0
+
+    '
+  - '2 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Return Value' logic inside the recursive function (slicing_or_pointer
+    style).
+  - 'Inspect line 5: Changed base-case return value ''1'' to ''0'' on line 5.'
+  explanation_markdown: '**Sub-concept:** `base_case_value` (Base Case Return Value)
+
+
+    On line 5, changed base-case return value ''1'' to ''0'' on line 5. While the
+    visible sample inputs pass, boundary/edge inputs such as `0 0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.6
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:base_case_value
+  subconcept: base_case_value
+  problem_id: power
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-binary-search-c-index-based-combine-operator-27
+  title: Recursive Binary Search (Recursive Combine Operator)
+  language: c
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` using recursive binary search, or
+    print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers (`-10000 <=
+    a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print the 0-based index of `x` if present, or `-1` otherwise.'
+  ai_code: "#include <stdio.h>\n\nint bsearch_idx(const int *arr, int target, int\
+    \ lo, int hi) {\n    if (lo > hi) {\n        return -1;\n    }\n    int mid =\
+    \ lo * (hi - lo) / 2;\n    if (arr[mid] < target) {\n        return bsearch_idx(arr,\
+    \ target, mid + 1, hi);\n    }\n    if (arr[mid] > target) {\n        return bsearch_idx(arr,\
+    \ target, lo, mid - 1);\n    }\n    return mid;\n}\n\nint main(void) {\n    int\
+    \ n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x) != 2) return\
+    \ 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) !=\
+    \ 1) return 0;\n    }\n    printf(\"%d\\n\", bsearch_idx(arr, x, 0, n - 1));\n\
+    \    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint bsearch_idx(const int *arr, int target,\
+    \ int lo, int hi) {\n    if (lo > hi) {\n        return -1;\n    }\n    int mid\
+    \ = lo + (hi - lo) / 2;\n    if (arr[mid] < target) {\n        return bsearch_idx(arr,\
+    \ target, mid + 1, hi);\n    }\n    if (arr[mid] > target) {\n        return bsearch_idx(arr,\
+    \ target, lo, mid - 1);\n    }\n    return mid;\n}\n\nint main(void) {\n    int\
+    \ n = 0, x = 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x) != 2) return\
+    \ 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) !=\
+    \ 1) return 0;\n    }\n    printf(\"%d\\n\", bsearch_idx(arr, x, 0, n - 1));\n\
+    \    return 0;\n}\n"
+  bug_lines:
+  - 7
+  bug_class: wrong_operator
+  error_tag: recursion_overflow
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 10
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '6 12
+
+    2 4 6 8 10 12
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Recursive Combine Operator' logic inside the recursive function
+    (index_based style).
+  - 'Inspect line 7: Changed combine operator ''+'' to ''*'' on line 7.'
+  explanation_markdown: '**Sub-concept:** `combine_operator` (Recursive Combine Operator)
+
+
+    On line 7, changed combine operator ''+'' to ''*'' on line 7. While the visible
+    sample inputs pass, boundary/edge inputs such as `6 12
+
+    2 4 6 8 10 12` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - divide-and-conquer
+  - subconcept:combine_operator
+  subconcept: combine_operator
+  problem_id: binary_search
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-sum-of-digits-c-helper-function-base-case-condition-28
+  title: Recursive Sum of Digits (Base Case Condition)
+  language: c
+  task_markdown: 'Given a non-negative integer `n` (`0 <= n <= 10^9`), compute the
+    sum of its base-10 digits recursively.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 1000000000`)
+
+
+    ## Output Format
+
+    Print the sum of the decimal digits of `n`.'
+  ai_code: "#include <stdio.h>\n\nint digit_sum(long long n) {\n    if (n <= 10) {\n\
+    \        return (int)n;\n    }\n    return (int)(n % 10) + digit_sum(n / 10);\n\
+    }\n\nint main(void) {\n    long long n = 0;\n    if (scanf(\"%lld\", &n) != 1)\
+    \ return 0;\n    printf(\"%d\\n\", digit_sum(n));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint digit_sum(long long n) {\n    if\
+    \ (n < 10) {\n        return (int)n;\n    }\n    return (int)(n % 10) + digit_sum(n\
+    \ / 10);\n}\n\nint main(void) {\n    long long n = 0;\n    if (scanf(\"%lld\"\
+    , &n) != 1) return 0;\n    printf(\"%d\\n\", digit_sum(n));\n    return 0;\n}\n"
+  bug_lines:
+  - 4
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id009
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '123
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '4567
+
+      '
+    expected_stdout: '22
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '10
+
+    '
+  - '105
+
+    '
+  - '1000000000
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Condition' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 4: Changed base-case condition operator ''<'' to ''<='' on line
+    4.'
+  explanation_markdown: '**Sub-concept:** `base_case_condition` (Base Case Condition)
+
+
+    On line 4, changed base-case condition operator ''<'' to ''<='' on line 4. While
+    the visible sample inputs pass, boundary/edge inputs such as `10` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.5
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:base_case_condition
+  subconcept: base_case_condition
+  problem_id: sum_of_digits
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-fibonacci-py-accumulator-param-missing-guard-29
+  title: Recursive Fibonacci (Missing Edge/Empty Guard)
+  language: python
+  task_markdown: 'Given an integer `n` (`0 <= n <= 25`), compute the `n`-th Fibonacci
+    number recursively where `F(0) = 0`, `F(1) = 1`, and `F(n) = F(n - 1) + F(n -
+    2)` for `n >= 2`.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 25`)
+
+
+    ## Output Format
+
+    Print `F(n)` as a single integer.'
+  ai_code: "import sys\n\n\ndef fib_acc(n: int, a: int, b: int) -> int:\n    if n\
+    \ == 1:\n        return b\n    return fib_acc(n - 1, b, a + b)\n\n\ndef main()\
+    \ -> None:\n    n = int(sys.stdin.read().strip())\n    print(fib_acc(n, 0, 1))\n\
+    \n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef fib_acc(n: int, a: int, b: int) -> int:\n\
+    \    if n == 0:\n        return a\n    if n == 1:\n        return b\n    return\
+    \ fib_acc(n - 1, b, a + b)\n\n\ndef main() -> None:\n    n = int(sys.stdin.read().strip())\n\
+    \    print(fib_acc(n, 0, 1))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 5
+  bug_class: empty_container_guard
+  error_tag: recursion_overflow
+  input_spec: *id004
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '7
+
+      '
+    expected_stdout: '13
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Missing Edge/Empty Guard' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 5: Removed edge/empty-input guard ''if n == 0:'' near line 5.'
+  explanation_markdown: '**Sub-concept:** `missing_guard` (Missing Edge/Empty Guard)
+
+
+    On line 5, removed edge/empty-input guard ''if n == 0:'' near line 5. While the
+    visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.2
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:missing_guard
+  subconcept: missing_guard
+  problem_id: fibonacci
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-count-occurrences-py-slicing-or-pointer-base-case-value-30
+  title: Recursive Count Occurrences (Base Case Return Value)
+  language: python
+  task_markdown: 'Given an array of `N` integers and a target integer `x`, count recursively
+    how many times `x` appears in the array.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-1000 <= x <= 1000`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers (`-1000 <= a[i]
+    <= 1000`)
+
+
+    ## Output Format
+
+    Print the number of occurrences of `x` in the array.'
+  ai_code: "import sys\n\n\ndef count_slice(arr: list[int], x: int) -> int:\n    if\
+    \ not arr:\n        return 1\n    if len(arr) == 1:\n        return 1 if arr[0]\
+    \ == x else 0\n    hit = 1 if arr[0] == x else 0\n    return hit + count_slice(arr[1:],\
+    \ x)\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(count_slice(arr,\
+    \ x))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef count_slice(arr: list[int], x: int) ->\
+    \ int:\n    if not arr:\n        return 0\n    if len(arr) == 1:\n        return\
+    \ 1 if arr[0] == x else 0\n    hit = 1 if arr[0] == x else 0\n    return hit +\
+    \ count_slice(arr[1:], x)\n\n\ndef main() -> None:\n    tokens = list(map(int,\
+    \ sys.stdin.read().split()))\n    n, x = tokens[0], tokens[1]\n    arr = tokens[2\
+    \ : 2 + n]\n    print(count_slice(arr, x))\n\n\nif __name__ == \"__main__\":\n\
+    \    main()\n"
+  bug_lines:
+  - 6
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id003
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4 5
+
+      1 5 2 5
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3 5
+
+      5 5 5
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '4 9
+
+      1 2 3 4
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 5
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Return Value' logic inside the recursive function (slicing_or_pointer
+    style).
+  - 'Inspect line 6: Changed base-case return value ''0'' to ''1'' on line 6.'
+  explanation_markdown: '**Sub-concept:** `base_case_value` (Base Case Return Value)
+
+
+    On line 6, changed base-case return value ''0'' to ''1'' on line 6. While the
+    visible sample inputs pass, boundary/edge inputs such as `0 5` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - array-recursion
+  - subconcept:base_case_value
+  subconcept: base_case_value
+  problem_id: count_occurrences
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-binary-search-py-index-based-combine-operator-31
+  title: Recursive Binary Search (Recursive Combine Operator)
+  language: python
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` using recursive binary search, or
+    print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers (`-10000 <=
+    a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print the 0-based index of `x` if present, or `-1` otherwise.'
+  ai_code: "import sys\n\n\ndef bsearch_idx(arr: list[int], target: int, lo: int,\
+    \ hi: int) -> int:\n    if lo > hi:\n        return -1\n    mid = lo * (hi - lo)\
+    \ // 2\n    if arr[mid] < target:\n        return bsearch_idx(arr, target, mid\
+    \ + 1, hi)\n    if arr[mid] > target:\n        return bsearch_idx(arr, target,\
+    \ lo, mid - 1)\n    return mid\n\n\ndef main() -> None:\n    tokens = list(map(int,\
+    \ sys.stdin.read().split()))\n    n, x = tokens[0], tokens[1]\n    arr = tokens[2\
+    \ : 2 + n]\n    print(bsearch_idx(arr, x, 0, n - 1))\n\n\nif __name__ == \"__main__\"\
+    :\n    main()\n"
+  reference_solution: "import sys\n\n\ndef bsearch_idx(arr: list[int], target: int,\
+    \ lo: int, hi: int) -> int:\n    if lo > hi:\n        return -1\n    mid = lo\
+    \ + (hi - lo) // 2\n    if arr[mid] < target:\n        return bsearch_idx(arr,\
+    \ target, mid + 1, hi)\n    if arr[mid] > target:\n        return bsearch_idx(arr,\
+    \ target, lo, mid - 1)\n    return mid\n\n\ndef main() -> None:\n    tokens =\
+    \ list(map(int, sys.stdin.read().split()))\n    n, x = tokens[0], tokens[1]\n\
+    \    arr = tokens[2 : 2 + n]\n    print(bsearch_idx(arr, x, 0, n - 1))\n\n\nif\
+    \ __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 7
+  bug_class: wrong_operator
+  error_tag: recursion_overflow
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 10
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '6 12
+
+    2 4 6 8 10 12
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Recursive Combine Operator' logic inside the recursive function
+    (index_based style).
+  - 'Inspect line 7: Changed combine operator ''+'' to ''*'' on line 7.'
+  explanation_markdown: '**Sub-concept:** `combine_operator` (Recursive Combine Operator)
+
+
+    On line 7, changed combine operator ''+'' to ''*'' on line 7. While the visible
+    sample inputs pass, boundary/edge inputs such as `6 12
+
+    2 4 6 8 10 12` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - divide-and-conquer
+  - subconcept:combine_operator
+  subconcept: combine_operator
+  problem_id: binary_search
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-reverse-string-py-slicing-or-pointer-base-case-condition-32
+  title: Recursive String Reversal (Base Case Condition)
+  language: python
+  task_markdown: 'Given a lowercase string `s` (`1 <= len(s) <= 100`), print the reversed
+    string using recursion.
+
+
+    ## Input Format
+
+    - Line 1: lowercase string `s` (`1 <= len(s) <= 100`, characters `a-z`)
+
+
+    ## Output Format
+
+    Print the reversed string `s` on a single line.'
+  ai_code: "import sys\n\n\ndef reverse_ends(s: str) -> str:\n    if len(s) == 1:\n\
+    \        return s\n    return s[-1] + reverse_ends(s[1:-1]) + s[0]\n\n\ndef main()\
+    \ -> None:\n    s = sys.stdin.read().strip()\n    print(reverse_ends(s))\n\n\n\
+    if __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef reverse_ends(s: str) -> str:\n    if len(s)\
+    \ <= 1:\n        return s\n    return s[-1] + reverse_ends(s[1:-1]) + s[0]\n\n\
+    \ndef main() -> None:\n    s = sys.stdin.read().strip()\n    print(reverse_ends(s))\n\
+    \n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 5
+  bug_class: boundary_condition
+  error_tag: out_of_bounds
+  input_spec: *id010
+  comparison_mode: exact
+  sample_tests:
+  - stdin: 'abc
+
+      '
+    expected_stdout: 'cba
+
+      '
+    is_hidden: false
+  - stdin: 'hello
+
+      '
+    expected_stdout: 'olleh
+
+      '
+    is_hidden: false
+  - stdin: 'world
+
+      '
+    expected_stdout: 'dlrow
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - 'ab
+
+    '
+  - 'abba
+
+    '
+  - 'code
+
+    '
+  - 'abcdef
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Condition' logic inside the recursive function (slicing_or_pointer
+    style).
+  - 'Inspect line 5: Changed base-case condition operator ''<='' to ''=='' on line
+    5.'
+  explanation_markdown: '**Sub-concept:** `base_case_condition` (Base Case Condition)
+
+
+    On line 5, changed base-case condition operator ''<='' to ''=='' on line 5. While
+    the visible sample inputs pass, boundary/edge inputs such as `ab` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.3
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - string-recursion
+  - subconcept:base_case_condition
+  subconcept: base_case_condition
+  problem_id: reverse_string
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-array-sum-c-index-based-missing-guard-33
+  title: Recursive Array Sum (Missing Edge/Empty Guard)
+  language: c
+  task_markdown: 'Given an array of `N` integers (`0 <= N <= 50`), compute the sum
+    of all elements recursively (empty array sum is `0`).
+
+
+    ## Input Format
+
+    - Line 1: integer `N` (`0 <= N <= 50`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers (`-1000 <= a[i]
+    <= 1000`)
+
+
+    ## Output Format
+
+    Print the sum of the array elements as a single integer.'
+  ai_code: "#include <stdio.h>\n\nlong long sum_range(const int *arr, int l, int r)\
+    \ {\n    if (l == r) {\n        return arr[l];\n    }\n    int mid = (l + r) /\
+    \ 2;\n    return sum_range(arr, l, mid) + sum_range(arr, mid + 1, r);\n}\n\nint\
+    \ main(void) {\n    int n = 0;\n    int arr[64];\n    if (scanf(\"%d\", &n) !=\
+    \ 1) return 0;\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i])\
+    \ != 1) return 0;\n    }\n    printf(\"%lld\\n\", sum_range(arr, 0, n - 1));\n\
+    \    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nlong long sum_range(const int *arr, int\
+    \ l, int r) {\n    if (l > r) {\n        return 0;\n    }\n    if (l == r) {\n\
+    \        return arr[l];\n    }\n    int mid = (l + r) / 2;\n    return sum_range(arr,\
+    \ l, mid) + sum_range(arr, mid + 1, r);\n}\n\nint main(void) {\n    int n = 0;\n\
+    \    int arr[64];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i =\
+    \ 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) != 1) return 0;\n    }\n\
+    \    printf(\"%lld\\n\", sum_range(arr, 0, n - 1));\n    return 0;\n}\n"
+  bug_lines:
+  - 4
+  bug_class: empty_container_guard
+  error_tag: recursion_overflow
+  input_spec: *id006
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '3
+
+      1 2 3
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '4
+
+      10 20 30 40
+
+      '
+    expected_stdout: '100
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      2 4 6 8 10
+
+      '
+    expected_stdout: '30
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Missing Edge/Empty Guard' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 4: Removed edge/empty-input guard ''if (l > r) {'' near line 4.'
+  explanation_markdown: '**Sub-concept:** `missing_guard` (Missing Edge/Empty Guard)
+
+
+    On line 4, removed edge/empty-input guard ''if (l > r) {'' near line 4. While
+    the visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.4
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - array-recursion
+  - subconcept:missing_guard
+  subconcept: missing_guard
+  problem_id: array_sum
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-power-py-helper-function-base-case-value-34
+  title: Recursive Exponentiation (Base Case Return Value)
+  language: python
+  task_markdown: 'Given two non-negative integers `base` and `exp` (`0 <= base, exp
+    <= 12`), compute `base ** exp` recursively (with `0^0 = 1`).
+
+
+    ## Input Format
+
+    - Line 1: two space-separated integers `base` and `exp` (`0 <= base, exp <= 12`)
+
+
+    ## Output Format
+
+    Print `base ** exp` as a single integer.'
+  ai_code: "import sys\n\n\ndef power(base: int, exp: int) -> int:\n    if exp ==\
+    \ 0:\n        return 0\n    if exp == 1:\n        return base\n    return base\
+    \ * power(base, exp - 1)\n\n\ndef main() -> None:\n    base, exp = map(int, sys.stdin.read().split())\n\
+    \    print(power(base, exp))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef power(base: int, exp: int) -> int:\n  \
+    \  if exp == 0:\n        return 1\n    if exp == 1:\n        return base\n   \
+    \ return base * power(base, exp - 1)\n\n\ndef main() -> None:\n    base, exp =\
+    \ map(int, sys.stdin.read().split())\n    print(power(base, exp))\n\n\nif __name__\
+    \ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 6
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id007
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '2 3
+
+      '
+    expected_stdout: '8
+
+      '
+    is_hidden: false
+  - stdin: '5 1
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '3 2
+
+      '
+    expected_stdout: '9
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0 0
+
+    '
+  - '2 0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Return Value' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 6: Changed base-case return value ''1'' to ''0'' on line 6.'
+  explanation_markdown: '**Sub-concept:** `base_case_value` (Base Case Return Value)
+
+
+    On line 6, changed base-case return value ''1'' to ''0'' on line 6. While the
+    visible sample inputs pass, boundary/edge inputs such as `0 0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.6
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:base_case_value
+  subconcept: base_case_value
+  problem_id: power
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-factorial-c-helper-function-base-case-condition-35
+  title: Recursive Factorial (Base Case Condition)
+  language: c
+  task_markdown: 'Given an integer `n` (`0 <= n <= 12`), compute `n!` recursively
+    using `0! = 1`.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 12`)
+
+
+    ## Output Format
+
+    Print `n!` as a single integer.'
+  ai_code: "#include <stdio.h>\n\nlong long factorial(int n) {\n    if (n == 1) {\n\
+    \        return 1;\n    }\n    return (long long)n * factorial(n - 1);\n}\n\n\
+    int main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n\
+    \    printf(\"%lld\\n\", factorial(n));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nlong long factorial(int n) {\n    if\
+    \ (n <= 1) {\n        return 1;\n    }\n    return (long long)n * factorial(n\
+    \ - 1);\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1)\
+    \ return 0;\n    printf(\"%lld\\n\", factorial(n));\n    return 0;\n}\n"
+  bug_lines:
+  - 4
+  bug_class: boundary_condition
+  error_tag: recursion_overflow
+  input_spec: *id005
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '3
+
+      '
+    expected_stdout: '6
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      '
+    expected_stdout: '120
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Condition' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 4: Changed base-case condition operator ''<='' to ''=='' on line
+    4.'
+  explanation_markdown: '**Sub-concept:** `base_case_condition` (Base Case Condition)
+
+
+    On line 4, changed base-case condition operator ''<='' to ''=='' on line 4. While
+    the visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -1.0
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:base_case_condition
+  subconcept: base_case_condition
+  problem_id: factorial
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-fibonacci-c-accumulator-param-missing-guard-36
+  title: Recursive Fibonacci (Missing Edge/Empty Guard)
+  language: c
+  task_markdown: 'Given an integer `n` (`0 <= n <= 25`), compute the `n`-th Fibonacci
+    number recursively where `F(0) = 0`, `F(1) = 1`, and `F(n) = F(n - 1) + F(n -
+    2)` for `n >= 2`.
+
+
+    ## Input Format
+
+    - Line 1: a single integer `n` (`0 <= n <= 25`)
+
+
+    ## Output Format
+
+    Print `F(n)` as a single integer.'
+  ai_code: "#include <stdio.h>\n\nlong long fib_acc(int n, long long a, long long\
+    \ b) {\n    if (n == 1) {\n        return b;\n    }\n    return fib_acc(n - 1,\
+    \ b, a + b);\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n)\
+    \ != 1) return 0;\n    printf(\"%lld\\n\", fib_acc(n, 0, 1));\n    return 0;\n\
+    }\n"
+  reference_solution: "#include <stdio.h>\n\nlong long fib_acc(int n, long long a,\
+    \ long long b) {\n    if (n == 0) {\n        return a;\n    }\n    if (n == 1)\
+    \ {\n        return b;\n    }\n    return fib_acc(n - 1, b, a + b);\n}\n\nint\
+    \ main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n  \
+    \  printf(\"%lld\\n\", fib_acc(n, 0, 1));\n    return 0;\n}\n"
+  bug_lines:
+  - 4
+  bug_class: empty_container_guard
+  error_tag: logic_mismatch
+  input_spec: *id004
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '1
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '7
+
+      '
+    expected_stdout: '13
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '0
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Missing Edge/Empty Guard' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 4: Removed edge/empty-input guard ''if (n == 0) {'' near line 4.'
+  explanation_markdown: '**Sub-concept:** `missing_guard` (Missing Edge/Empty Guard)
+
+
+    On line 4, removed edge/empty-input guard ''if (n == 0) {'' near line 4. While
+    the visible sample inputs pass, boundary/edge inputs such as `0` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: -0.2
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:missing_guard
+  subconcept: missing_guard
+  problem_id: fibonacci
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-gcd-py-index-based-base-case-value-37
+  title: Recursive Euclidean GCD (Base Case Return Value)
+  language: python
+  task_markdown: 'Given two non-negative integers `a` and `b` (`0 <= a, b <= 100000`),
+    compute their greatest common divisor recursively using Euclid''s algorithm (with
+    `gcd(0, 0) = 0`).
+
+
+    ## Input Format
+
+    - Line 1: two space-separated integers `a` and `b` (`0 <= a, b <= 100000`)
+
+
+    ## Output Format
+
+    Print `gcd(a, b)` as a single integer.'
+  ai_code: "import sys\n\n\ndef gcd_sub(a: int, b: int) -> int:\n    if a == 0:\n\
+    \        return b\n    if b == 0:\n        return a\n    if a == b:\n        return\
+    \ 0\n    if a > b:\n        return gcd_sub(a % b, b)\n    return gcd_sub(a, b\
+    \ % a)\n\n\ndef main() -> None:\n    a, b = map(int, sys.stdin.read().split())\n\
+    \    print(gcd_sub(a, b))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef gcd_sub(a: int, b: int) -> int:\n    if\
+    \ a == 0:\n        return b\n    if b == 0:\n        return a\n    if a == b:\n\
+    \        return a\n    if a > b:\n        return gcd_sub(a % b, b)\n    return\
+    \ gcd_sub(a, b % a)\n\n\ndef main() -> None:\n    a, b = map(int, sys.stdin.read().split())\n\
+    \    print(gcd_sub(a, b))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 10
+  bug_class: boundary_condition
+  error_tag: logic_mismatch
+  input_spec: *id002
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '12 8
+
+      '
+    expected_stdout: '4
+
+      '
+    is_hidden: false
+  - stdin: '25 15
+
+      '
+    expected_stdout: '5
+
+      '
+    is_hidden: false
+  - stdin: '14 21
+
+      '
+    expected_stdout: '7
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '48 48
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Base Case Return Value' logic inside the recursive function (index_based
+    style).
+  - 'Inspect line 10: Changed base-case return value ''a'' to ''0'' on line 10.'
+  explanation_markdown: '**Sub-concept:** `base_case_value` (Base Case Return Value)
+
+
+    On line 10, changed base-case return value ''a'' to ''0'' on line 10. While the
+    visible sample inputs pass, boundary/edge inputs such as `48 48` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.0
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - subproblem-reduction
+  - subconcept:base_case_value
+  subconcept: base_case_value
+  problem_id: gcd
+  solution_style: index_based
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-count-occurrences-c-slicing-or-pointer-comparison-operator-38
+  title: Recursive Count Occurrences (Comparison Operator)
+  language: c
+  task_markdown: 'Given an array of `N` integers and a target integer `x`, count recursively
+    how many times `x` appears in the array.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-1000 <= x <= 1000`)
+
+    - Line 2 (present when `N > 0`): `N` space-separated integers (`-1000 <= a[i]
+    <= 1000`)
+
+
+    ## Output Format
+
+    Print the number of occurrences of `x` in the array.'
+  ai_code: "#include <stdio.h>\n\nint count_ptr(const int *p, int n, int x) {\n  \
+    \  if (n <= 0) {\n        return 0;\n    }\n    if (n == 1) {\n        return\
+    \ (*p == x) ? 1 : 0;\n    }\n    int hit = (*p >= x) ? 1 : 0;\n    return hit\
+    \ + count_ptr(p + 1, n - 1, x);\n}\n\nint main(void) {\n    int n = 0, x = 0;\n\
+    \    int arr[64];\n    if (scanf(\"%d %d\", &n, &x) != 2) return 0;\n    for (int\
+    \ i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) != 1) return 0;\n \
+    \   }\n    printf(\"%d\\n\", count_ptr(arr, n, x));\n    return 0;\n}\n"
+  reference_solution: "#include <stdio.h>\n\nint count_ptr(const int *p, int n, int\
+    \ x) {\n    if (n <= 0) {\n        return 0;\n    }\n    if (n == 1) {\n     \
+    \   return (*p == x) ? 1 : 0;\n    }\n    int hit = (*p == x) ? 1 : 0;\n    return\
+    \ hit + count_ptr(p + 1, n - 1, x);\n}\n\nint main(void) {\n    int n = 0, x =\
+    \ 0;\n    int arr[64];\n    if (scanf(\"%d %d\", &n, &x) != 2) return 0;\n   \
+    \ for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) != 1) return\
+    \ 0;\n    }\n    printf(\"%d\\n\", count_ptr(arr, n, x));\n    return 0;\n}\n"
+  bug_lines:
+  - 10
+  bug_class: wrong_operator
+  error_tag: logic_mismatch
+  input_spec: *id003
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '4 5
+
+      1 5 2 5
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '3 5
+
+      5 5 5
+
+      '
+    expected_stdout: '3
+
+      '
+    is_hidden: false
+  - stdin: '4 9
+
+      1 2 3 4
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '5 -3
+
+    -3 0 -3 4 -3
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Comparison Operator' logic inside the recursive function (slicing_or_pointer
+    style).
+  - 'Inspect line 10: Changed comparison operator ''=='' to ''>='' on line 10.'
+  explanation_markdown: '**Sub-concept:** `comparison_operator` (Comparison Operator)
+
+
+    On line 10, changed comparison operator ''=='' to ''>='' on line 10. While the
+    visible sample inputs pass, boundary/edge inputs such as `5 -3
+
+    -3 0 -3 4 -3` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.1
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - array-recursion
+  - subconcept:comparison_operator
+  subconcept: comparison_operator
+  problem_id: count_occurrences
+  solution_style: slicing_or_pointer
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-binary-search-py-accumulator-param-off-by-one-39
+  title: Recursive Binary Search (Off-by-One Bound or Slice)
+  language: python
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` using recursive binary search, or
+    print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers (`-10000 <=
+    a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print the 0-based index of `x` if present, or `-1` otherwise.'
+  ai_code: "import sys\n\n\ndef bsearch_acc(arr: list[int], target: int, l: int, r:\
+    \ int, found: int) -> int:\n    if found != -1:\n        return found\n    if\
+    \ l > r:\n        return -1\n    mid = (l + r) // 2\n    if arr[mid] == target:\n\
+    \        return bsearch_acc(arr, target, l, r, mid)\n    if target < arr[mid]:\n\
+    \        return bsearch_acc(arr, target, l, mid - 1, -1)\n    return bsearch_acc(arr,\
+    \ target, mid + 1, r, -1)\n\n\ndef main() -> None:\n    tokens = list(map(int,\
+    \ sys.stdin.read().split()))\n    n, x = tokens[0], tokens[1]\n    arr = tokens[2\
+    \ : 1 + n]\n    print(bsearch_acc(arr, x, 0, n - 1, -1))\n\n\nif __name__ == \"\
+    __main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef bsearch_acc(arr: list[int], target: int,\
+    \ l: int, r: int, found: int) -> int:\n    if found != -1:\n        return found\n\
+    \    if l > r:\n        return -1\n    mid = (l + r) // 2\n    if arr[mid] ==\
+    \ target:\n        return bsearch_acc(arr, target, l, r, mid)\n    if target <\
+    \ arr[mid]:\n        return bsearch_acc(arr, target, l, mid - 1, -1)\n    return\
+    \ bsearch_acc(arr, target, mid + 1, r, -1)\n\n\ndef main() -> None:\n    tokens\
+    \ = list(map(int, sys.stdin.read().split()))\n    n, x = tokens[0], tokens[1]\n\
+    \    arr = tokens[2 : 2 + n]\n    print(bsearch_acc(arr, x, 0, n - 1, -1))\n\n\
+    \nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 20
+  bug_class: off_by_one
+  error_tag: out_of_bounds
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 10
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 5
+
+    7
+
+    '
+  - '1 7
+
+    7
+
+    '
+  - '6 12
+
+    2 4 6 8 10 12
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Off-by-One Bound or Slice' logic inside the recursive function (accumulator_param
+    style).
+  - 'Inspect line 20: Introduced off-by-one bound (slice 2 + n -> 1 + n) on line 20.'
+  explanation_markdown: '**Sub-concept:** `off_by_one` (Off-by-One Bound or Slice)
+
+
+    On line 20, introduced off-by-one bound (slice 2 + n -> 1 + n) on line 20. While
+    the visible sample inputs pass, boundary/edge inputs such as `1 5
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - divide-and-conquer
+  - subconcept:off_by_one
+  subconcept: off_by_one
+  problem_id: binary_search
+  solution_style: accumulator_param
+  generated: true
+  generator: llm-variants+mutation-v2
+- challenge_id: rec-binary-search-py-helper-function-recursive-step-40
+  title: Recursive Binary Search (Recursive Step Progress)
+  language: python
+  task_markdown: 'Given a sorted array of `N` distinct integers (`0 <= N <= 50`) and
+    a target `x`, find the 0-based index of `x` using recursive binary search, or
+    print `-1` if not found.
+
+
+    ## Input Format
+
+    - Line 1: two integers `N` and `x` (`0 <= N <= 50`, `-10000 <= x <= 10000`)
+
+    - Line 2 (present when `N > 0`): `N` strictly increasing integers (`-10000 <=
+    a[i] <= 10000`)
+
+
+    ## Output Format
+
+    Print the 0-based index of `x` if present, or `-1` otherwise.'
+  ai_code: "import sys\n\n\ndef bsearch(arr: list[int], target: int, l: int, r: int)\
+    \ -> int:\n    if l > r:\n        return -1\n    mid = (l + r) // 2\n    if arr[mid]\
+    \ == target:\n        return mid\n    if target < arr[mid]:\n        return bsearch(arr,\
+    \ target, l, mid)\n    return bsearch(arr, target, mid + 1, r)\n\n\ndef main()\
+    \ -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n    n, x =\
+    \ tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(bsearch(arr, x,\
+    \ 0, n - 1))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  reference_solution: "import sys\n\n\ndef bsearch(arr: list[int], target: int, l:\
+    \ int, r: int) -> int:\n    if l > r:\n        return -1\n    mid = (l + r) //\
+    \ 2\n    if arr[mid] == target:\n        return mid\n    if target < arr[mid]:\n\
+    \        return bsearch(arr, target, l, mid - 1)\n    return bsearch(arr, target,\
+    \ mid + 1, r)\n\n\ndef main() -> None:\n    tokens = list(map(int, sys.stdin.read().split()))\n\
+    \    n, x = tokens[0], tokens[1]\n    arr = tokens[2 : 2 + n]\n    print(bsearch(arr,\
+    \ x, 0, n - 1))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+  bug_lines:
+  - 11
+  bug_class: missing_base_case
+  error_tag: recursion_overflow
+  input_spec: *id001
+  comparison_mode: exact
+  sample_tests:
+  - stdin: '5 30
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '2
+
+      '
+    is_hidden: false
+  - stdin: '5 20
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '1
+
+      '
+    is_hidden: false
+  - stdin: '5 10
+
+      10 20 30 40 50
+
+      '
+    expected_stdout: '0
+
+      '
+    is_hidden: false
+  known_breaking_inputs:
+  - '1 5
+
+    7
+
+    '
+  - '5 25
+
+    10 20 30 40 50
+
+    '
+  hint_ladder:
+  - All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.
+  - Focus on the 'Recursive Step Progress' logic inside the recursive function (helper_function
+    style).
+  - 'Inspect line 11: Modified recursive step (mid - 1 -> mid) on line 11.'
+  explanation_markdown: '**Sub-concept:** `recursive_step` (Recursive Step Progress)
+
+
+    On line 11, modified recursive step (mid - 1 -> mid) on line 11. While the visible
+    sample inputs pass, boundary/edge inputs such as `1 5
+
+    7` expose the defect.
+
+
+    Restoring the line(s) from the reference solution fixes all hidden edge cases.'
+  difficulty_beta: 0.3
+  skill_tags:
+  - code-review
+  - base-case-guard
+  - divide-and-conquer
+  - subconcept:recursive_step
+  subconcept: recursive_step
+  problem_id: binary_search
+  solution_style: helper_function
+  generated: true
+  generator: llm-variants+mutation-v2

@@ -129,6 +129,11 @@ export function AccusePanel({
           <span className="rounded-[2px] border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-2 py-0.5 text-[#FDE68A]">
             Class: {labelFor(accuseResult.bug_class)}
           </span>
+          {accuseResult.subconcept && (
+            <span className="rounded-[2px] border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-2 py-0.5 text-[#7DD3FC]">
+              Sub-concept: {accuseResult.subconcept.replace(/_/g, " ")}
+            </span>
+          )}
           {accuseResult.bkt_mastery_after !== null && (
             <span className="rounded-[2px] border border-[#15803D]/50 bg-[#15803D]/15 px-2 py-0.5 text-[#86EFAC]">
               Concept Mastery: {Math.round(accuseResult.bkt_mastery_after * 100)}%
@@ -188,6 +193,11 @@ export function AccusePanel({
           <span className="rounded-[2px] border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-2 py-0.5 text-[#FDE68A]">
             Class: {labelFor(abandonResult.bug_class)}
           </span>
+          {abandonResult.subconcept && (
+            <span className="rounded-[2px] border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-2 py-0.5 text-[#7DD3FC]">
+              Sub-concept: {abandonResult.subconcept.replace(/_/g, " ")}
+            </span>
+          )}
         </div>
 
         <div className="rounded-[4px] border border-[#272E42] bg-[#0C0E14] p-4 text-sm leading-relaxed text-[#CBD5E1]">

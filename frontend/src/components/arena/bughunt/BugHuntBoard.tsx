@@ -52,6 +52,8 @@ interface BugHuntBoardProps {
   attempt: BugHuntAttempt;
   onBackToCatalog: () => void;
   onCompleted?: () => void | Promise<void>;
+  onRegenerate?: () => void | Promise<void>;
+  busyRegenerate?: boolean;
 }
 
 type MonacoEditorInstance = Parameters<OnMount>[0];
@@ -61,6 +63,8 @@ export function BugHuntBoard({
   attempt,
   onBackToCatalog,
   onCompleted,
+  onRegenerate,
+  busyRegenerate = false,
 }: BugHuntBoardProps) {
   const [status, setStatus] = useState(attempt.status);
   const [probesUsed, setProbesUsed] = useState(attempt.probes_used);
@@ -260,6 +264,11 @@ export function BugHuntBoard({
               <span className="rounded-[2px] border border-[#272E42] bg-[#0C0E14] px-2 py-0.5 font-mono text-[11px] text-[#94A3B8]">
                 {LANG_BADGE[attempt.language] ?? attempt.language}
               </span>
+              {attempt.generated && (
+                <span className="rounded-[2px] border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-[#7DD3FC]">
+                  auto-generated
+                </span>
+              )}
             </div>
             <h2 className="text-base font-semibold tracking-tight text-[#F8FAFC]">
               {attempt.title}
@@ -268,6 +277,22 @@ export function BugHuntBoard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onRegenerate && (
+            <button
+              type="button"
+              disabled={busyAction || busyRegenerate || !attempt.has_pool}
+              title={
+                attempt.has_pool
+                  ? "Serve a new challenge from this topic pool"
+                  : "No generated pool available for this concept"
+              }
+              onClick={() => void onRegenerate()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-3 py-1.5 font-mono text-xs text-[#BAE6FD] transition-colors hover:bg-[#38BDF8]/20 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {busyRegenerate && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              New code ↻
+            </button>
+          )}
           <button
             type="button"
             disabled={busyAction || finished || hintsRemaining === 0}
