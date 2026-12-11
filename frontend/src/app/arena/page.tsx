@@ -1194,7 +1194,13 @@ export default function BossArenaPage() {
         eloRating={lobby?.elo_rating ?? null}
       />
 
-      <main className="relative z-10 mx-auto max-w-[1440px] px-4 pt-24 pb-12 sm:px-8 lg:px-12">
+      <main
+        className={`relative z-10 mx-auto px-4 pt-24 pb-12 ${
+          arenaSection === "bughunt" && !battle && !pvpRoom
+            ? "max-w-[1800px] sm:px-6 lg:px-8"
+            : "max-w-[1440px] sm:px-8 lg:px-12"
+        }`}
+      >
         {errorBanner && (
           <div
             role="alert"

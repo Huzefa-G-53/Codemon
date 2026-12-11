@@ -313,7 +313,7 @@ export function BugHuntBoard({
       {/* 3-Column Obsidian Workbench (stacks vertically on mobile) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* LEFT: Task Statement + Input-Format Card + Sample Tests + Hints */}
-        <div className="min-w-0 space-y-4 lg:col-span-4">
+        <div className="min-w-0 space-y-4 lg:col-span-3">
           <div className="rounded-[4px] border border-[#272E42] bg-[#141822] p-4">
             <div className="font-mono text-[11px] uppercase tracking-wider text-[#94A3B8]">
               Specification
@@ -382,7 +382,7 @@ export function BugHuntBoard({
         </div>
 
         {/* CENTER: Read-Only Monaco Dark Syntax Island with Gutter Line Selection */}
-        <div className="min-w-0 lg:col-span-4">
+        <div className="min-w-0 lg:col-span-5 xl:col-span-6">
           <div className="flex h-full flex-col overflow-hidden rounded-[4px] border border-[#2A2D36] bg-[#16181D]">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2D36] bg-[#272A34] px-3.5 py-2.5">
               <div className="flex items-center gap-2">
@@ -397,9 +397,9 @@ export function BugHuntBoard({
               </span>
             </div>
 
-            <div className="min-h-[380px] flex-1">
+            <div className="min-h-[460px] flex-1">
               <Editor
-                height="460px"
+                height="540px"
                 theme="codemon-dark"
                 beforeMount={ensureCodemonMonacoThemes}
                 language={MONACO_LANG[attempt.language] ?? attempt.language}
@@ -409,7 +409,11 @@ export function BugHuntBoard({
                   readOnly: true,
                   domReadOnly: true,
                   lineNumbers: "on",
+                  lineNumbersMinChars: 3,
+                  folding: false,
                   glyphMargin: true,
+                  wordWrap: "on",
+                  wrappingIndent: "indent",
                   minimap: { enabled: false },
                   fontSize: 13.5,
                   automaticLayout: true,
@@ -434,7 +438,7 @@ export function BugHuntBoard({
         </div>
 
         {/* RIGHT: ProbeConsole + AccusePanel */}
-        <div className="min-w-0 space-y-4 lg:col-span-4">
+        <div className="min-w-0 space-y-4 lg:col-span-4 xl:col-span-3">
           <ProbeConsole
             inputSpec={attempt.input_spec}
             stdin={stdin}
