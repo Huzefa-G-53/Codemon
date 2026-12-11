@@ -7,7 +7,8 @@ _SANITIZER_PATTERNS: list[tuple[ErrorTag, re.Pattern[str]]] = [
         "out_of_bounds",
         re.compile(
             r"AddressSanitizer:\s*(?:heap-buffer-overflow|stack-buffer-overflow|global-buffer-overflow)"
-            r"|runtime error:\s*index\s+.+?\s+out of bounds",
+            r"|runtime error:\s*index\s+.+?\s+out of bounds"
+            r"|runtime error:\s*(?:load of|store to|member access within)\s+address\s+.+?\s+with insufficient space",
             re.IGNORECASE,
         ),
     ),
@@ -114,6 +115,7 @@ _ERROR_PATTERNS: list[tuple[ErrorTag, tuple[str, ...]]] = [
             "std::out_of_range",
             "out of range",
             "array subscript",
+            "with insufficient space for an object of type",
         ),
     ),
     (

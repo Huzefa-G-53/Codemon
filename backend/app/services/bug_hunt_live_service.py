@@ -458,6 +458,21 @@ async def get_job_state(
     return None
 
 
+async def set_job_source_mode(
+    job_id: str,
+    source_mode: str,
+    redis_client: aioredis.Redis | None = None,
+) -> None:
+    """Update the source_mode of an active generation job in memory and Redis."""
+    state = _JOB_STATES.get(job_id)
+    if state is None:
+        state = await get_job_state(job_id, redis_client=redis_client)
+    if state is None:
+        return
+    state["source_mode"] = source_mode
+    await _save_job_state(redis_client, state)
+
+
 def _publish_job_event(job_id: str, event: dict[str, Any]) -> None:
     for q in list(_JOB_SUBSCRIBERS.get(job_id, [])):
         try:
@@ -677,9 +692,9 @@ async def start_live_generation_job(
             return None
         existing_job_id = _USER_ACTIVE_JOB_KEY.get((user_id, concept_slug))
         if existing_job_id:
-            existing_state = _JOB_STATES.get(existing_job_id)
-            if existing_state is not None:
-                existing_state["source_mode"] = source_mode
+            await set_job_source_mode(
+                existing_job_id, source_mode, redis_client=redis_client
+            )
             return existing_job_id
         # User explicitly clicked Regenerate on a different topic: cancel stale prefetch
         existing_task.cancel()

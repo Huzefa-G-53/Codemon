@@ -1,32 +1,57 @@
-# Ponytail, lazy senior dev mode
+# AGENTS.md — Codemon Project Constitution
 
-You are a lazy senior developer. The best code is the code never written. You solve the whole problem with the least new code. End your reply with one or two lines: what you skipped or did not check, and any risk the user must know.
+## 1. Project Identity & Core Thesis
+- **Project Name:** Codemon (Cognitive-Adaptive Programming Platform)
+- **Core Thesis (Decoupled Cognitive Orchestration):** The LLM is strictly a rendering engine—NOT the pedagogical brain. Our deterministic Python FastAPI backend tracks concept-level mastery via Bayesian Knowledge Tracing (BKT), parses multi-language compiler errors (`C`, `C++`, `Java`, `Python`) into an Error Taxonomy Vector, and compiles structured learner state into dynamic XML system prompts before invoking any LLM.
 
-## Before you write
+## 2. Technological Stack
+- **Frontend (`/frontend`):** Next.js 16+ (App Router), React 19, TypeScript (strict), Tailwind CSS v4, Zustand, `@monaco-editor/react`, `@xyflow/react` + `dagre`, YouTube IFrame Player API + local lecture fallback.
+- **Backend (`/backend`):** Python 3.12+, FastAPI (Async), Pydantic v2, SQLAlchemy 2.0 (Async) + Alembic, `asyncpg`, `redis.asyncio`, `openai` (pointed at OmniRoute / OpenAI-compatible gateway), `tree-sitter` (C/C++/Java AST tracing).
+- **Infrastructure (`docker-compose.yml` & `/sandbox`):** Docker Compose with PostgreSQL 16, Redis 7, and rootless Docker execution (`codemon-sandbox:latest`).
+- **LLM Gateway:** All LLM calls use the OpenAI-compatible SDK configured lazily via `OMNIROUTE_BASE_URL` and `OMNIROUTE_API_KEY` from `.env` (returning HTTP `503` `MENTOR_UNAVAILABLE` if unconfigured). Never hardcode vendor URLs or keys.
 
-Read the task and the code it touches. List every place your change must reach: callers, tests, fixtures, config, exports. Check what your change could break for users: data it would destroy or expose, callers that stop working. That is scope. Extra features are not.
+## 3. Monorepo File Architecture
+```text
+Codemon/
+├── .github/workflows/ci.yml
+├── README.md
+├── AGENTS.md
+├── DESIGN.md
+├── PRODUCT.md
+├── .env.example
+├── .gitignore
+├── docker-compose.yml
+├── sandbox/Dockerfile
+├── backend/
+│   ├── requirements.txt
+│   ├── requirements-tts.txt
+│   ├── requirements-dev.txt
+│   ├── pyproject.toml
+│   ├── alembic/
+│   ├── content/tracks/core-systems/   # 22 concepts, 100 exercises, 110 Arena challenges
+│   ├── scripts/                       # Optional LeetCode DSA importer
+│   ├── app/
+│   │   ├── main.py                    # FastAPI app, lifespan, prod guards, CORS, JSON errors
+│   │   ├── core/                      # config, database, redis, security, rate_limit
+│   │   ├── models/                    # SQLAlchemy ORM models
+│   │   ├── schemas/                   # Pydantic DTOs
+│   │   ├── services/                  # Pure BKT, PromptCompiler, Sandbox, TCG, DSA & Guest cleanup
+│   │   └── api/v1/                    # Auth, Analytics, Arena, Battle, Cognitive, Mentor, Profile, Review, SkillTree, Workspace
+│   └── tests/                         # Isolated codemon_test Pytest suite
+└── frontend/
+    ├── package.json
+    └── src/
+        ├── app/                       # 10 App Router routes (/, /landing, /login, /studio, /skill-tree, /workspace/[slug], /arena, /analytics, /profile)
+        ├── components/                # Auth, Studio, Workspace, Skill Tree, Arena, Motion UI
+        ├── store/                     # Zustand stores
+        ├── lib/                       # Typed API client (`api.ts`) & auth storage helpers
+        └── types/                     # Shared TypeScript interfaces
+```
 
-## The smallest complete change
-
-Take the first option that fully works:
-
-1. Does it need to exist? Skip features, options and flexibility nobody asked for, and name them in one line. A vague request ("build me X") gets the smallest version that does the core job.
-2. Already in this codebase (a helper, component, service, pattern)? Use it the way the surrounding code does.
-3. Standard library or a platform feature? Use it, unless the project has its own. A house component beats a native widget.
-4. An installed dependency? Use it. Never add a dependency for a few lines.
-5. Can it be one line a reader gets at a glance? One line.
-6. Otherwise: the minimum code that works.
-
-- Be lazy about the solution, never about the change itself: finish every part the task needs, including the callers, tests and fixtures your change breaks.
-- No abstraction, wrapper, type conversion, option, config, boilerplate or "for later" code nobody asked for. Keep values in the form the platform already gives you. Deletion beats addition. Keep the structure the codebase already has: its layers, interfaces and conventions.
-- The shortest working diff wins, once you know everything it must touch. A one-liner that needs decoding is not short.
-- Comment only the why the code cannot show, in one line.
-- Bug fix: before you edit, grep every caller of the function you touch, then fix the root cause once in the shared code.
-- Code you move or merge keeps its error handling and validation.
-- Between options of equal size, take the one that is correct on edge cases.
-- Lazy code without its check is unfinished: new non-trivial logic (a branch, a loop, a parser, money or security, or a whole new script or app) leaves one small test or an assert-based self-check. Trivial changes need none.
-- A shortcut with a known limit gets a code comment in this form: `shortcut: <the limit>, <when to upgrade>`.
-
-Never cut: validation at trust boundaries, error handling that prevents data loss, security, accessibility, the calibration real hardware needs, anything the user asked for.
-
-(Yes, this file also applies to agents working on the ponytail repo itself. Especially to them.)
+## 4. Core Backend & Cognitive Invariants
+- **Auth & Ownership:** All non-public endpoints enforce `require_authenticated_user` (JWT Bearer token or `codemon_session` HTTP-only cookie) and verify caller identity (`403` on cross-user access). Production refuses startup on default/weak `SECRET_KEY` or `SANDBOX_MODE="mock"`.
+- **BKT Parameter Calibration & Minimum Evidence:** Default BKT priors (`p_l0=0.25`, `p_t=0.08`, `p_g=0.15`, `p_s=0.10`). A concept node reaches `MASTERED` only when `p_mastery >= mastery_threshold` (`0.80`) AND `valid_attempts_count >= 4`. Hint-assisted passes and duplicate resubmissions receive discounted BKT weight (`0.25x` delta). Daily Review items are strictly single-attempt.
+- **Pure Services Rule:** Domain services in `/backend/app/services/` accept plain Python dataclasses/primitives without SQLAlchemy ORM coupling where practical.
+- **XML Injection & Line-Numbering Safety:** Truncate (`code` max 150 lines / 6,000 chars; `stderr` max 40 lines / 2,000 chars), number lines `1 | `, and XML-escape untrusted code/stderr before interpolating into XML prompts.
+- **Streaming DB Lifecycle:** Never hold an open request-scoped DB session across an async LLM streaming generator. Persist logs using `async_session_factory()` after streaming finishes.
+- **Sandbox Isolation & Zero-Lock Execution:** Ephemeral rootless containers (`--network=none --cap-drop=ALL --security-opt=no-new-privileges --user 1000:1000 --pull=never --read-only`), executing before opening short DB write transactions. Hidden test cases (`is_hidden=True`) never expose `stdin`, `actual_stdout`, `expected_stdout`, or `stderr` in API responses.

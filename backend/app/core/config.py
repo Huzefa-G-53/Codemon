@@ -46,8 +46,8 @@ class Settings(BaseSettings):
     SANDBOX_DOCKER_IMAGE: str = "codemon-sandbox:latest"
     SANDBOX_MAX_OUTPUT_CHARS: int = 16384
     SANDBOX_MAX_CONCURRENT: int = 4
-    BUG_HUNT_LIVE_ENABLED: bool = False
-    BUG_HUNT_LIVE_DEADLINE_S: float = 20.0
+    BUG_HUNT_LIVE_ENABLED: bool = True
+    BUG_HUNT_LIVE_DEADLINE_S: float = 35.0
     BUG_HUNT_LIVE_MAX_CONCURRENT: int = 2
     BUG_HUNT_LIVE_MODEL: str | None = None
     CODEMON_UNLOCK_ALL_NODES: bool = False

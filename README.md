@@ -1,4 +1,5 @@
 # Codemon
+# Codemon
 
 Codemon is a local-first, cognitive-adaptive programming studio and competitive arena for mastering C17, C++17, Python, and Java fundamentals—pairing deterministic Bayesian Knowledge Tracing (BKT) and runtime error classification with an interactive Learn/Practice workspace, prerequisite Skill Tree DAG, and 1v1 Boss & PvP Arena.
 

@@ -107,7 +107,7 @@ const INTERACTIVE_MODES = [
       "●  Variables & Control Flow       94%  MASTERED",
       "●  Arrays & Contiguous Memory     86%  MASTERED",
       "◐  Functions & Call Stack         62%  ACTIVE",
-      "○  Recursion & Base Cases          0%  AVAILABLE",
+      "○  Recursion & Base Cases          0%  UNLOCKED",
       "○  Hash Tables                     0%  LOCKED",
       "○  Graph Traversal (BFS / DFS)     0%  LOCKED",
     ],
@@ -135,7 +135,7 @@ const FAQ_TABS: Record<string, Array<{ q: string; a: string }>> = {
     },
     {
       q: "Can I test out of chapters I already know?",
-      a: "Yes. Any available node in the Skill Tree offers a Diagnostic Test-Out.",
+      a: "Yes. Any unlocked node in the Skill Tree offers a Diagnostic Test-Out.",
     },
   ],
   Sandbox: [

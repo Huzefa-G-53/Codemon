@@ -325,15 +325,19 @@ async def test_auth_impersonation_idor_demo_prod_block_and_login_throttle(
                     is_guest=False,
                 )
             )
-            db.add(
-                User(
-                    id=uuid.uuid4(),
-                    username="huzaifa",
-                    email="huzaifa_demo_check@example.com",
-                    password_hash=None,
-                    is_guest=False,
+            existing_huzaifa = (
+                await db.execute(select(User).where(User.username == "huzaifa"))
+            ).scalar_one_or_none()
+            if existing_huzaifa is None:
+                db.add(
+                    User(
+                        id=uuid.uuid4(),
+                        username="huzaifa",
+                        email="huzaifa_demo_check@example.com",
+                        password_hash=None,
+                        is_guest=False,
+                    )
                 )
-            )
             await db.commit()
     except Exception:
         await engine.dispose()

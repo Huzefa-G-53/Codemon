@@ -111,6 +111,7 @@ DEMO_ACCOUNTS: tuple[DemoUserSpec, ...] = (
 DEMO_USERNAMES: frozenset[str] = frozenset(spec.username for spec in DEMO_ACCOUNTS)
 
 _USER_DDL_PG: tuple[str, ...] = (
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255)",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name VARCHAR(80) NOT NULL DEFAULT ''",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS tagline VARCHAR(240) NOT NULL DEFAULT ''",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS unlock_all BOOLEAN NOT NULL DEFAULT FALSE",

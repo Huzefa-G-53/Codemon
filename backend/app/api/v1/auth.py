@@ -29,16 +29,18 @@ from app.core.security import (
     verify_password,
 )
 from app.models.cognitive import LearnerBktState
-from app.models.concept import ConceptNode
+from app.models.concept import ConceptNode, PrerequisiteEdge
 from app.models.user import User
 from app.services.bkt_engine import default_error_counts
 from app.services.demo_seed import (
     DEMO_ACCOUNTS,
     DEMO_USERNAMES,
+    ensure_auth_and_memory_schema,
     ensure_demo_users_seeded,
     ensure_huzaifa_full_unlock,
 )
 from app.services.domain_types import PersonaId
+from app.services.memory_service import ensure_initial_user_memory
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -82,26 +84,61 @@ class DemoUserCardDTO(BaseModel):
 
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_USERNAME_RE = re.compile(r"^[a-z0-9_-]{3,24}$")
+_SUPPORTED_LANGUAGES = frozenset({"cpp", "python", "c", "java"})
 
 
 class RegisterRequest(BaseModel):
-    username: str = Field(..., min_length=2, max_length=50)
-    email: str = Field(..., min_length=3, max_length=255)
+    username: str = Field(..., min_length=3, max_length=24)
+    display_name: str | None = Field(default=None, max_length=60)
+    email: str | None = Field(default=None, max_length=255)
     password: str = Field(..., min_length=6, max_length=128)
+    tagline: str = Field(default="", max_length=240)
+    default_language: str = Field(default="cpp", max_length=16)
+
+    @field_validator("username")
+    @classmethod
+    def _validate_username(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if not _USERNAME_RE.match(cleaned):
+            raise ValueError(
+                "Username must be 3–24 characters using letters, numbers, '_' or '-'."
+            )
+        return cleaned
+
+    @field_validator("display_name")
+    @classmethod
+    def _validate_display_name(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned or len(cleaned) > 60:
+            raise ValueError("Display name must be between 1 and 60 characters.")
+        return cleaned
 
     @field_validator("email")
     @classmethod
-    def _validate_email_format(cls, v: str) -> str:
+    def _validate_email_format(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
         cleaned = v.strip().lower()
+        if not cleaned:
+            return None
         if not _EMAIL_RE.match(cleaned):
             raise ValueError("Invalid email address")
         return cleaned
+
+    @field_validator("default_language")
+    @classmethod
+    def _validate_default_language(cls, v: str) -> str:
+        cleaned = (v or "cpp").strip().lower()
+        return cleaned if cleaned in _SUPPORTED_LANGUAGES else "cpp"
 
 
 class LoginRequest(BaseModel):
     username: str | None = Field(default=None, min_length=1, max_length=255)
     username_or_email: str | None = Field(default=None, min_length=1, max_length=255)
-    password: str | None = Field(default=None, min_length=1, max_length=128)
+    password: str | None = Field(default=None, max_length=128)
 
 
 def _set_session_cookie(response: Response, token: str) -> None:
@@ -144,9 +181,31 @@ def _to_user_dto(user: User) -> AuthUserDTO:
 
 
 async def _seed_baseline_bkt_states(db: AsyncSession, user_id: UUID) -> None:
-    """Initialize baseline LearnerBktState rows across all seeded ConceptNodes for a new user."""
-    concepts = (await db.execute(select(ConceptNode))).scalars().all()
+    """Initialize baseline LearnerBktState rows across curriculum concepts, prioritizing root nodes."""
+    concepts = list(
+        (
+            await db.execute(
+                select(ConceptNode).order_by(
+                    ConceptNode.difficulty_tier.asc(), ConceptNode.slug.asc()
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not concepts:
+        return
+
+    child_ids = set(
+        (await db.execute(select(PrerequisiteEdge.child_node_id))).scalars().all()
+    )
+    root_ids = {c.id for c in concepts if c.id not in child_ids}
+    if not root_ids:
+        min_tier = min(c.difficulty_tier for c in concepts)
+        root_ids = {c.id for c in concepts if c.difficulty_tier == min_tier}
+
     for concept in concepts:
+        is_entry = concept.id in root_ids
         db.add(
             LearnerBktState(
                 user_id=user_id,
@@ -156,7 +215,7 @@ async def _seed_baseline_bkt_states(db: AsyncSession, user_id: UUID) -> None:
                 consecutive_failures=0,
                 valid_attempts_count=0,
                 transfer_passes_count=0,
-                preferred_pedagogy="analogy_first",
+                preferred_pedagogy="analogy_first" if is_entry else "step_trace",
             )
         )
 
@@ -171,35 +230,52 @@ async def register_user(
     response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> AuthTokenResponse:
-    """Register a new learner account, seed baseline BKT states, and set HTTP-only session cookie."""
-    username = payload.username.strip()
-    email = payload.email.strip().lower()
+    """Register a new learner account, unlock root concepts, seed memory, and issue session."""
+    await ensure_auth_and_memory_schema(db)
 
-    existing = (
+    username = payload.username
+    display_name = payload.display_name or username
+    email = payload.email or f"{username}@learner.codemon.local"
+    tagline = payload.tagline.strip()
+
+    existing_username = (
         await db.execute(
-            select(User).where(
-                or_(
-                    func.lower(User.username) == username.lower(),
-                    func.lower(User.email) == email,
-                )
-            )
+            select(User).where(func.lower(User.username) == username.lower())
         )
     ).scalar_one_or_none()
-    if existing is not None:
+    if existing_username is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Username or email is already registered",
+            detail="Username is already taken",
+        )
+
+    existing_email = (
+        await db.execute(select(User).where(func.lower(User.email) == email.lower()))
+    ).scalar_one_or_none()
+    if existing_email is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email is already registered",
         )
 
     user = User(
         username=username,
+        display_name=display_name,
         email=email,
+        tagline=tagline,
         password_hash=hash_password(payload.password),
         is_guest=False,
+        unlock_all=False,
+        default_language=payload.default_language or "cpp",
+        elo_rating=1200,
+        xp=0,
+        streak_days=0,
+        mentor_persona="study_buddy",
     )
     db.add(user)
     await db.flush()
     await _seed_baseline_bkt_states(db, user.id)
+    await ensure_initial_user_memory(db, user)
     await db.commit()
     await db.refresh(user)
 
@@ -289,22 +365,25 @@ async def login_user(
         await record_sliding_window_hit(redis_client, key=throttle_key, window_sec=900.0)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid demo username or credentials",
+            detail="Invalid username or password",
         )
 
-    if payload.password:
-        if not verify_password(payload.password, user.password_hash):
+    supplied_password = payload.password if payload.password else None
+    if user.password_hash is not None:
+        if not supplied_password or not verify_password(supplied_password, user.password_hash):
             await record_sliding_window_hit(redis_client, key=throttle_key, window_sec=900.0)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid username/email or password",
+                detail="Invalid username or password",
             )
-    elif user.password_hash is not None:
-        await record_sliding_window_hit(redis_client, key=throttle_key, window_sec=900.0)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Password required for this account",
-        )
+    elif supplied_password:
+        # Demo/passwordless accounts have no password set; reject non-empty password mismatches cleanly if invalid
+        if settings.ENV == "production" or user.is_guest or user.username.lower() not in DEMO_USERNAMES:
+            await record_sliding_window_hit(redis_client, key=throttle_key, window_sec=900.0)
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid username or password",
+            )
     elif settings.ENV == "production" or user.is_guest or user.username.lower() not in DEMO_USERNAMES:
         await record_sliding_window_hit(redis_client, key=throttle_key, window_sec=900.0)
         raise HTTPException(

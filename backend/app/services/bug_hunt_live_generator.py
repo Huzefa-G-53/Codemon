@@ -12,9 +12,11 @@ import random
 import re
 import time
 from typing import Any, Literal
+from urllib.parse import urlparse
 from uuid import uuid4
 from xml.sax.saxutils import escape as xml_escape
 
+import httpx
 from openai import AsyncOpenAI
 import redis.asyncio as aioredis
 
@@ -47,6 +49,8 @@ MAX_PROMPT_STDERR_LINES = 40
 MAX_PROMPT_STDERR_CHARS = 2000
 SOLUTION_CACHE_TTL_SECONDS = 86400
 _BUG_MARKER_RE = re.compile(r"\b(?:TODO|FIXME|BUG)\b", re.IGNORECASE)
+_THINK_BLOCK_RE = re.compile(r"<think>.*?(?:</think>|$)", re.DOTALL | re.IGNORECASE)
+_ANY_FENCE_RE = re.compile(r"```[a-zA-Z0-9_+-]*\s*\n(.*?)```", re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -116,8 +120,11 @@ def _format_xml_stderr(stderr: str) -> str:
 
 
 def _sanitize_llm_code(raw_content: str) -> str | None:
-    """Strip markdown fences, enforce 6,000-char cap, and reject bug markers."""
-    cleaned = strip_code_fences(raw_content or "")
+    """Strip reasoning tags and markdown fences, enforce 6,000-char cap, and reject bug markers."""
+    without_think = _THINK_BLOCK_RE.sub("", raw_content or "").strip()
+    fence_match = _ANY_FENCE_RE.search(without_think)
+    candidate = fence_match.group(1) if fence_match else without_think
+    cleaned = strip_code_fences(candidate)
     if not cleaned.strip():
         return None
     if len(cleaned) > MAX_CODE_CHARS:
@@ -125,6 +132,16 @@ def _sanitize_llm_code(raw_content: str) -> str | None:
     if _BUG_MARKER_RE.search(cleaned):
         return None
     return cleaned
+
+
+def _build_llm_http_client(base_url: str, timeout_s: float) -> httpx.AsyncClient:
+    """Bypass ambient HTTP(S)_PROXY env vars for local OmniRoute gateways."""
+    host = (urlparse(base_url).hostname or "").lower()
+    is_local = host in {"localhost", "127.0.0.1", "::1"}
+    return httpx.AsyncClient(
+        trust_env=not is_local,
+        timeout=max(2.0, float(timeout_s)),
+    )
 
 
 _NON_RECURSIVE_STYLE_GUIDANCE: dict[str, str] = {
@@ -268,7 +285,7 @@ async def _call_llm_completion(
                 {"role": "user", "content": prompt},
             ],
             temperature=0.35,
-            max_tokens=1000,
+            max_tokens=2000,
         ),
         timeout=max(0.5, timeout_s),
     )
@@ -355,9 +372,10 @@ def _build_generated_challenge(
         for tc in problem.visible_tests
     ]
     first_line = candidate.bug_lines[0]
+    fn_kind = "recursive function" if problem.topic == "recursion-base-cases" else "helper function"
     hint_ladder = [
         "All visible sample cases pass, so test smaller, empty, zero, or boundary inputs.",
-        f"Focus on the '{candidate.subconcept_label}' logic inside the recursive function ({style} style).",
+        f"Focus on the '{candidate.subconcept_label}' logic inside the {fn_kind} ({style} style).",
         f"Inspect line {first_line}: {candidate.description}.",
     ]
     explanation_markdown = (
@@ -447,9 +465,10 @@ async def generate_live_challenge(
         return max(0.0, deadline_ts - time.monotonic())
 
     created_client: AsyncOpenAI | None = None
+    created_http_client: httpx.AsyncClient | None = None
 
     async def _pipeline() -> GeneratedChallenge | None:
-        nonlocal created_client
+        nonlocal created_client, created_http_client
         problems = load_topic_problems(concept_slug)
         if not problems:
             await _emit("fallback", reason="no_topic_problems")
@@ -546,10 +565,13 @@ async def generate_live_challenge(
                 if not base_url or _is_placeholder_key(api_key):
                     await _emit("fallback", reason="llm_unconfigured")
                     return None
+                req_timeout = max(2.0, _remaining_s())
+                created_http_client = _build_llm_http_client(base_url, req_timeout)
                 created_client = AsyncOpenAI(
                     base_url=base_url,
                     api_key=api_key,
-                    timeout=max(2.0, _remaining_s()),
+                    timeout=req_timeout,
+                    http_client=created_http_client,
                 )
                 client = created_client
 
@@ -734,5 +756,10 @@ async def generate_live_challenge(
         if created_client is not None:
             try:
                 await created_client.close()
+            except Exception:
+                pass
+        if created_http_client is not None:
+            try:
+                await created_http_client.aclose()
             except Exception:
                 pass

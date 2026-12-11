@@ -140,4 +140,55 @@ describe("useAuthStore and authStorage session lifecycle", () => {
     storage.setItem(ACTIVE_USER_STORAGE_KEY, "{broken-json");
     assert.equal(getStoredActiveUser(), null);
   });
+
+  it("isolates code drafts, UI preferences, and chat threads per username", async () => {
+    const { useAuthStore } = await import("../store/useAuthStore");
+    const {
+      flushPendingDrafts,
+      getDraft,
+      readCachedChatThread,
+      readUserUiState,
+      saveDraft,
+      writeCachedChatThread,
+      writeUserUiState,
+    } = await import("../lib/persistence");
+
+    useAuthStore.getState().setActiveUser({
+      id: "u-grace",
+      username: "grace",
+      display_name: "Grace",
+      unlock_all: false,
+      default_language: "cpp",
+      elo_rating: 1200,
+      xp: 0,
+    });
+    saveDraft("learn:pointers:cpp", "int x = 1;", "grace", false);
+    writeUserUiState({ arenaSection: "dsa", language: "cpp" });
+    writeCachedChatThread(
+      "teach:pointers",
+      [{ id: "m1", role: "user", content: "Explain pointers" }],
+      { m1: "Pointers store memory addresses." },
+    );
+    flushPendingDrafts();
+
+    // Switch to another user — drafts/ui/chat remain isolated to Grace
+    useAuthStore.getState().setActiveUser({
+      id: "u-ada",
+      username: "ada",
+      display_name: "Ada",
+      unlock_all: false,
+      default_language: "python",
+      elo_rating: 1200,
+      xp: 0,
+    });
+    assert.equal(getDraft("learn:pointers:cpp"), null);
+    assert.equal(readUserUiState().arenaSection, undefined);
+    assert.equal(readCachedChatThread("teach:pointers"), null);
+
+    saveDraft("learn:pointers:cpp", "int y = 2;", "ada", true);
+    assert.equal(getDraft("learn:pointers:cpp", "grace"), "int x = 1;");
+    assert.equal(getDraft("learn:pointers:cpp", "ada"), "int y = 2;");
+    assert.equal(readUserUiState("grace").arenaSection, "dsa");
+    assert.equal(readCachedChatThread("teach:pointers", "grace")?.messages.length, 1);
+  });
 });

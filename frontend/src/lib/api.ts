@@ -196,10 +196,28 @@ export async function fetchCurrentUser(): Promise<AuthUser | null> {
   return (await response.json()) as AuthUser;
 }
 
+function persistAuthResponse(data: AuthTokenResponse): void {
+  setStoredAuthToken(data.access_token);
+  setStoredActiveUser({
+    id: data.user.id,
+    username: data.user.username,
+    display_name: data.user.display_name || data.user.username,
+    tagline: data.user.tagline || "",
+    unlock_all: Boolean(data.user.unlock_all),
+    default_language: data.user.default_language || "cpp",
+    elo_rating: data.user.elo_rating,
+    xp: data.user.xp ?? 0,
+    is_guest: data.user.is_guest,
+  });
+}
+
 export async function registerUser(payload: {
   username: string;
-  email: string;
+  display_name?: string;
+  email?: string;
   password: string;
+  tagline?: string;
+  default_language?: string;
 }): Promise<AuthTokenResponse> {
   const response = await apiFetch(`${API_BASE_URL}/api/v1/auth/register`, {
     method: "POST",
@@ -210,24 +228,29 @@ export async function registerUser(payload: {
     throw new Error(await parseErrorDetail(response));
   }
   const data = (await response.json()) as AuthTokenResponse;
-  setStoredAuthToken(data.access_token);
+  persistAuthResponse(data);
   return data;
 }
 
 export async function loginUser(payload: {
-  username_or_email: string;
-  password: string;
+  username?: string;
+  username_or_email?: string;
+  password?: string | null;
 }): Promise<AuthTokenResponse> {
   const response = await apiFetch(`${API_BASE_URL}/api/v1/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      username: payload.username,
+      username_or_email: payload.username_or_email,
+      ...(payload.password ? { password: payload.password } : {}),
+    }),
   });
   if (!response.ok) {
     throw new Error(await parseErrorDetail(response));
   }
   const data = (await response.json()) as AuthTokenResponse;
-  setStoredAuthToken(data.access_token);
+  persistAuthResponse(data);
   return data;
 }
 
@@ -255,28 +278,7 @@ export async function fetchDemoUsers(): Promise<DemoUserCard[]> {
 }
 
 export async function demoLogin(username: string): Promise<AuthTokenResponse> {
-  const response = await apiFetch(`${API_BASE_URL}/api/v1/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username }),
-  });
-  if (!response.ok) {
-    throw new Error(await parseErrorDetail(response));
-  }
-  const data = (await response.json()) as AuthTokenResponse;
-  setStoredAuthToken(data.access_token);
-  setStoredActiveUser({
-    id: data.user.id,
-    username: data.user.username,
-    display_name: data.user.display_name || data.user.username,
-    tagline: data.user.tagline || "",
-    unlock_all: Boolean(data.user.unlock_all),
-    default_language: data.user.default_language || "cpp",
-    elo_rating: data.user.elo_rating,
-    xp: data.user.xp ?? 0,
-    is_guest: data.user.is_guest,
-  });
-  return data;
+  return loginUser({ username });
 }
 
 export async function logoutUser(): Promise<void> {
@@ -2547,42 +2549,55 @@ export async function regenerateBugHuntAttempt(
     const reader = sseResp.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const blocks = buffer.split("\n\n");
-      buffer = blocks.pop() ?? "";
-      for (const block of blocks) {
-        let eventName = "message";
-        const dataLines: string[] = [];
-        for (const line of block.split("\n")) {
-          if (line.startsWith("event:")) {
-            eventName = line.slice(6).trim();
-          } else if (line.startsWith("data:")) {
-            dataLines.push(line.slice(5).trim());
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const blocks = buffer.split("\n\n");
+        buffer = blocks.pop() ?? "";
+        for (const block of blocks) {
+          let eventName = "message";
+          const dataLines: string[] = [];
+          for (const line of block.split("\n")) {
+            if (line.startsWith("event:")) {
+              eventName = line.slice(6).trim();
+            } else if (line.startsWith("data:")) {
+              dataLines.push(line.slice(5).trim());
+            }
+          }
+          if (dataLines.length === 0) continue;
+          const parsed = JSON.parse(dataLines.join("\n")) as {
+            stage?: BugHuntLiveStage;
+            stages?: BugHuntLiveStageEntry[];
+            elapsed_ms?: number;
+            attempt?: BugHuntAttempt;
+            detail?: string;
+          };
+          if (eventName === "stage" && parsed.stage && options?.onStage) {
+            options.onStage(
+              parsed.stage,
+              parsed.stages ?? [],
+              parsed.elapsed_ms ?? 0,
+            );
+          } else if (eventName === "complete" && parsed.attempt) {
+            return parsed.attempt;
+          } else if (eventName === "error") {
+            throw new Error(parsed.detail || "Live challenge generation failed");
           }
         }
-        if (dataLines.length === 0) continue;
-        const parsed = JSON.parse(dataLines.join("\n")) as {
-          stage?: BugHuntLiveStage;
-          stages?: BugHuntLiveStageEntry[];
-          elapsed_ms?: number;
-          attempt?: BugHuntAttempt;
-          detail?: string;
-        };
-        if (eventName === "stage" && parsed.stage && options?.onStage) {
-          options.onStage(
-            parsed.stage,
-            parsed.stages ?? [],
-            parsed.elapsed_ms ?? 0,
-          );
-        } else if (eventName === "complete" && parsed.attempt) {
-          return parsed.attempt;
-        } else if (eventName === "error") {
-          throw new Error(parsed.detail || "Live challenge generation failed");
-        }
       }
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        err.message &&
+        err.message !== "Failed to fetch" &&
+        !err.message.toLowerCase().includes("network") &&
+        !err.message.toLowerCase().includes("aborted")
+      ) {
+        throw err;
+      }
+      // Fall back to snapshot poll if SSE stream interrupted prematurely
     }
   }
 

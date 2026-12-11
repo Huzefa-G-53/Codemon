@@ -24,6 +24,18 @@ import {
   type SpeechErrorInfo,
 } from "@/lib/api";
 import {
+  flushPendingDrafts,
+  getDraft,
+  onActiveUserSwitch,
+  readCachedChatThread,
+  readUserUiState,
+  removeDraft,
+  saveDraft,
+  writeCachedChatThread,
+  writeUserUiState,
+} from "@/lib/persistence";
+import { getStoredActiveUsername } from "@/lib/authStorage";
+import {
   extractCompleteSentences,
   sanitizeForSpeech,
 } from "@/lib/speechSanitizer";
@@ -87,41 +99,37 @@ export interface CardEvolutionEvent {
   unlockedPassive: string;
 }
 
-const STORAGE_PREFIX = "codemon:code:";
-const LANG_STORAGE_PREFIX = "codemon:lang:";
 const SOLVED_STORAGE_KEY = "codemon:solved_questions";
-const MENTOR_MINIMIZED_KEY = "codemon:mentor_minimized";
-const MENTOR_AUTOSPEAK_KEY = "codemon:mentor_autospeak";
-const MENTOR_PERSONA_KEY = "codemon:mentor_persona";
+
+function currentPersistenceUsername(user?: { username?: string | null } | null): string | null {
+  const fromUser = user?.username?.trim();
+  if (fromUser) return fromUser;
+  return getStoredActiveUsername();
+}
 
 function isValidLanguage(raw: string | null | undefined): raw is Language {
   return raw === "c" || raw === "cpp" || raw === "java" || raw === "python";
 }
 
-function getLangStorageKey(
+function getLangContextKey(
   conceptSlug: string,
   stage: WorkspaceStage,
   questionId: string,
 ): string {
   return stage === "learn"
-    ? `${LANG_STORAGE_PREFIX}${conceptSlug}:learn`
-    : `${LANG_STORAGE_PREFIX}${conceptSlug}:practice:${questionId}`;
+    ? `${conceptSlug}:learn`
+    : `${conceptSlug}:practice:${questionId}`;
 }
 
 function readPersistedLanguage(
   conceptSlug: string,
   stage: WorkspaceStage,
   questionId: string,
+  username?: string | null,
 ): Language | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(
-      getLangStorageKey(conceptSlug, stage, questionId),
-    );
-    return isValidLanguage(raw) ? raw : null;
-  } catch {
-    return null;
-  }
+  const ui = readUserUiState(username);
+  const raw = ui.langByContext?.[getLangContextKey(conceptSlug, stage, questionId)];
+  return isValidLanguage(raw) ? raw : null;
 }
 
 function writePersistedLanguage(
@@ -129,16 +137,17 @@ function writePersistedLanguage(
   stage: WorkspaceStage,
   questionId: string,
   lang: Language,
+  username?: string | null,
 ): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(
-      getLangStorageKey(conceptSlug, stage, questionId),
-      lang,
-    );
-  } catch {
-    // Ignore storage errors
-  }
+  writeUserUiState(
+    {
+      language: lang,
+      langByContext: {
+        [getLangContextKey(conceptSlug, stage, questionId)]: lang,
+      },
+    },
+    username,
+  );
 }
 
 function isValidPersona(raw: string | null | undefined): raw is MentorPersonaId {
@@ -150,23 +159,13 @@ function isValidPersona(raw: string | null | undefined): raw is MentorPersonaId 
   );
 }
 
-function readStoredPersona(): MentorPersonaId {
-  if (typeof window === "undefined") return "study_buddy";
-  try {
-    const raw = window.localStorage.getItem(MENTOR_PERSONA_KEY);
-    return isValidPersona(raw) ? raw : "study_buddy";
-  } catch {
-    return "study_buddy";
-  }
+function readStoredPersona(username?: string | null): MentorPersonaId {
+  const raw = readUserUiState(username).persona;
+  return isValidPersona(raw) ? raw : "study_buddy";
 }
 
-function writeStoredPersona(persona: MentorPersonaId): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(MENTOR_PERSONA_KEY, persona);
-  } catch {
-    // Ignore storage errors
-  }
+function writeStoredPersona(persona: MentorPersonaId, username?: string | null): void {
+  writeUserUiState({ persona }, username);
 }
 
 export type SpeechStatus =
@@ -227,25 +226,55 @@ function waitForRetry(ms: number, sessionId: number): Promise<boolean> {
   });
 }
 
-function readBoolStorage(key: string, fallback: boolean): boolean {
-  if (typeof window === "undefined") return fallback;
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (raw === "true") return true;
-    if (raw === "false") return false;
-    return fallback;
-  } catch {
-    return fallback;
-  }
+function persistActiveChatThread(state: {
+  user: DemoUser | null;
+  conceptSlug: string;
+  stageByConcept: Record<string, WorkspaceStage>;
+  messages: ChatMessage[];
+  speechScriptsByMessageId: Record<string, string>;
+}): void {
+  if (!state.conceptSlug) return;
+  const stage: WorkspaceStage = state.stageByConcept[state.conceptSlug] ?? "learn";
+  const mode: MentorMode = stage === "learn" ? "teach" : "coach";
+  const uname = currentPersistenceUsername(state.user);
+  writeCachedChatThread(
+    `${mode}:${state.conceptSlug}`,
+    state.messages,
+    state.speechScriptsByMessageId,
+    uname,
+  );
 }
 
-function writeBoolStorage(key: string, value: boolean): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(key, value ? "true" : "false");
-  } catch {
-    // Ignore storage errors
+function loadCachedChatThreadForStage(
+  slug: string,
+  stage: WorkspaceStage,
+  username?: string | null,
+): { messages: ChatMessage[]; speechScriptsByMessageId: Record<string, string> } {
+  const mode: MentorMode = stage === "learn" ? "teach" : "coach";
+  const cached = readCachedChatThread<ChatMessage>(`${mode}:${slug}`, username);
+  if (cached && cached.messages.length > 0) {
+    return {
+      messages: cached.messages,
+      speechScriptsByMessageId: cached.speechScriptsByMessageId,
+    };
   }
+  if (stage === "practice") {
+    return {
+      messages: [
+        {
+          id: `notice-${Date.now()}`,
+          role: "assistant",
+          mode: "coach",
+          isNotice: true,
+          content:
+            "Switched to Practice Mode — Mentor is now in Socratic Coach mode and won't give away Q1–Q4 solutions.",
+          timestamp: new Date().toISOString(),
+        },
+      ],
+      speechScriptsByMessageId: {},
+    };
+  }
+  return { messages: [], speechScriptsByMessageId: {} };
 }
 
 // Persistent singleton Web Audio PCM stream player (survives panel minimize; zero OS speechSynthesis)
@@ -676,37 +705,33 @@ export function getActiveCodeKey(
   if (stage === "learn") {
     return `learn:${conceptSlug}:${language}`;
   }
-  return `${activeQuestionId}:${language}`;
+  return `practice:${conceptSlug}:${activeQuestionId || "default"}:${language}`;
 }
 
-function readPersistedCode(key: string): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(`${STORAGE_PREFIX}${key}`);
-  } catch {
-    return null;
-  }
+function readPersistedCode(key: string, username?: string | null): string | null {
+  return getDraft(key, username);
 }
 
-function writePersistedCode(key: string, code: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(`${STORAGE_PREFIX}${key}`, code);
-  } catch {
-    // Ignore localStorage quota/privacy errors
-  }
+function writePersistedCode(
+  key: string,
+  code: string,
+  username?: string | null,
+  immediate = false,
+): number | null {
+  return saveDraft(key, code, username, immediate);
 }
 
 function resolveLearnCode(
   conceptSlug: string,
   lang: Language,
   existingMap: Record<string, string>,
+  username?: string | null,
 ): { key: string; code: string } {
-  const key = `learn:${conceptSlug}:${lang}`;
+  const key = getActiveCodeKey("learn", conceptSlug, "", lang);
   if (existingMap[key] !== undefined) {
     return { key, code: existingMap[key] };
   }
-  const saved = readPersistedCode(key);
+  const saved = readPersistedCode(key, username);
   if (saved !== null) {
     return { key, code: saved };
   }
@@ -718,19 +743,22 @@ function pickPreferredLanguage(
   fallback: Language = "cpp",
 ): Language {
   if (!supported || supported.length === 0) return fallback;
+  if (supported.includes(fallback)) return fallback;
   return supported.includes("cpp") ? "cpp" : supported[0];
 }
 
 function resolveQuestionCode(
+  conceptSlug: string,
   question: QuestionSummary,
   lang: Language,
   existingMap: Record<string, string>,
+  username?: string | null,
 ): { key: string; code: string } {
-  const key = `${question.id}:${lang}`;
+  const key = getActiveCodeKey("practice", conceptSlug, question.id, lang);
   if (existingMap[key] !== undefined) {
     return { key, code: existingMap[key] };
   }
-  const saved = readPersistedCode(key);
+  const saved = readPersistedCode(key, username);
   if (saved !== null) {
     return { key, code: saved };
   }
@@ -751,6 +779,7 @@ interface WorkspaceState {
   language: Language;
   activeLanguage: Language;
   codeByKey: Record<string, string>;
+  draftSavedAt: number | null;
   solvedQuestionIds: Record<string, boolean>;
   selectedOptionIndex: number | null;
   optionFeedbackByQuestion: Record<
@@ -926,6 +955,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   language: "cpp",
   activeLanguage: "cpp",
   codeByKey: {},
+  draftSavedAt: null,
   solvedQuestionIds: {},
   selectedOptionIndex: null,
   optionFeedbackByQuestion: {},
@@ -998,6 +1028,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       stageByConcept: {},
       activeQuestionId: "",
       solvedQuestionIds: {},
+      draftSavedAt: null,
       cognitiveState: null,
       lastExecution: null,
       lastEvaluation: null,
@@ -1032,16 +1063,20 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     slug: string,
     options?: { stage?: WorkspaceStage; questionId?: string },
   ) => {
+    flushPendingDrafts();
     if (activeChatAbort) {
       activeChatAbort.abort();
       activeChatAbort = null;
     }
     cancelSpeechQueue();
 
+    const preUname = getStoredActiveUsername();
+    const uiState = readUserUiState(preUname);
     const initialStage: WorkspaceStage =
       options?.stage === "practice" || options?.stage === "learn"
         ? options.stage
-        : "learn";
+        : (uiState.stageByConcept?.[slug] ?? "learn");
+    const restoredChat = loadCachedChatThreadForStage(slug, initialStage, preUname);
 
     set((state) => {
       const cachedTrace = state.traceByConcept[slug];
@@ -1054,9 +1089,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         },
         solvedQuestionIds: readSolvedQuestions(),
         selectedOptionIndex: null,
-        isMentorMinimized: readBoolStorage(MENTOR_MINIMIZED_KEY, false),
-        isVoiceAutoSpeak: readBoolStorage(MENTOR_AUTOSPEAK_KEY, true),
-        activePersona: readStoredPersona(),
+        isMentorMinimized: uiState.isMentorMinimized ?? false,
+        isVoiceAutoSpeak: uiState.isVoiceAutoSpeak ?? true,
+        activePersona: readStoredPersona(preUname),
         speechStatus: "idle",
         speechError: null,
         speechQueueProgress: { current: 0, total: 0, skippedCount: 0 },
@@ -1064,6 +1099,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         activeSpeechMessageId: null,
         isFetchingSpeechScript: false,
         lastSpokenScript: null,
+        speechScriptsByMessageId: restoredChat.speechScriptsByMessageId,
         activeBeatMessageId: null,
         activeBeatIndex: 0,
         errorBanner: null,
@@ -1081,20 +1117,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         isProblemSidebarCollapsed: false,
         lastExecution: null,
         lastEvaluation: null,
-        messages:
-          initialStage === "practice"
-            ? [
-              {
-                id: `notice-${Date.now()}`,
-                role: "assistant",
-                mode: "coach",
-                isNotice: true,
-                content:
-                  "Switched to Practice Mode — Mentor is now in Socratic Coach mode and won't give away Q1–Q4 solutions.",
-                timestamp: new Date().toISOString(),
-              },
-            ]
-            : [],
+        draftSavedAt: null,
+        messages: restoredChat.messages,
         streamingBuffer: "",
         isStreamingChat: false,
       };
@@ -1106,8 +1130,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         fetchConceptWorkspace(slug),
         fetchCurrentUser().catch(() => null),
       ]);
+      const activeUname = currentPersistenceUsername(currentAuthUser ?? user);
+      const userUi = readUserUiState(activeUname);
       if (isValidPersona(currentAuthUser?.mentor_persona)) {
-        writeStoredPersona(currentAuthUser.mentor_persona);
+        writeStoredPersona(currentAuthUser.mentor_persona, activeUname);
         set({ activePersona: currentAuthUser.mentor_persona });
       }
       const cognitiveState = await fetchCognitiveState(user.id, slug);
@@ -1115,13 +1141,28 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const requestedQuestion = options?.questionId
         ? conceptData.questions.find((q) => q.id === options.questionId)
         : undefined;
-      const targetQuestion = requestedQuestion ?? conceptData.questions[0];
+      const savedExerciseId = userUi.activeExerciseByConcept?.[slug];
+      const savedQuestion = savedExerciseId
+        ? conceptData.questions.find((q) => q.id === savedExerciseId)
+        : undefined;
+      const targetQuestion =
+        requestedQuestion ?? savedQuestion ?? conceptData.questions[0];
       const activeQuestionId = targetQuestion ? targetQuestion.id : "";
-      const storedLang = readPersistedLanguage(slug, initialStage, activeQuestionId);
+      const storedLang = readPersistedLanguage(
+        slug,
+        initialStage,
+        activeQuestionId,
+        activeUname,
+      );
+      const preferredUserLang: Language = isValidLanguage(
+        currentAuthUser?.default_language ?? user.default_language,
+      )
+        ? ((currentAuthUser?.default_language ?? user.default_language) as Language)
+        : "cpp";
       const defaultLang: Language =
         initialStage === "learn"
-          ? "cpp"
-          : pickPreferredLanguage(targetQuestion?.supported_languages, "cpp");
+          ? preferredUserLang
+          : pickPreferredLanguage(targetQuestion?.supported_languages, preferredUserLang);
       const language: Language =
         storedLang &&
           (initialStage === "learn" ||
@@ -1131,17 +1172,32 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           : defaultLang;
 
       const nextCodeByKey: Record<string, string> = { ...get().codeByKey };
-      const learnResolved = resolveLearnCode(slug, language, nextCodeByKey);
+      const learnResolved = resolveLearnCode(slug, language, nextCodeByKey, activeUname);
       nextCodeByKey[learnResolved.key] = learnResolved.code;
 
       if (targetQuestion) {
         const qResolved = resolveQuestionCode(
+          slug,
           targetQuestion,
           language,
           nextCodeByKey,
+          activeUname,
         );
         nextCodeByKey[qResolved.key] = qResolved.code;
       }
+
+      writeUserUiState(
+        {
+          activeConceptSlug: slug,
+          activeStage: initialStage,
+          stageByConcept: { [slug]: initialStage },
+          ...(activeQuestionId
+            ? { activeExerciseByConcept: { [slug]: activeQuestionId } }
+            : {}),
+          language,
+        },
+        activeUname,
+      );
 
       set({
         user,
@@ -1178,19 +1234,23 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   setStage: (stage: WorkspaceStage) => {
+    const state = get();
     const {
+      user,
       conceptSlug,
       conceptData,
       stageByConcept,
       activeQuestionId,
       language,
       codeByKey,
-      messages,
-    } = get();
+    } = state;
     if (!conceptSlug) return;
 
     const prevStage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
     if (prevStage === stage) return;
+
+    flushPendingDrafts();
+    persistActiveChatThread(state);
 
     if (activeChatAbort) {
       activeChatAbort.abort();
@@ -1198,14 +1258,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
     cancelSpeechQueue();
 
+    const uname = currentPersistenceUsername(user);
     const nextCodeByKey = { ...codeByKey };
     const storedForStage = readPersistedLanguage(
       conceptSlug,
       stage,
       activeQuestionId,
+      uname,
     );
     let nextLanguage: Language = storedForStage ?? language;
-    const nextMessages = [...messages];
+    const restoredTargetChat = loadCachedChatThreadForStage(conceptSlug, stage, uname);
 
     if (stage === "practice") {
       const activeQuestion = conceptData?.questions.find(
@@ -1216,34 +1278,32 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           ? nextLanguage
           : pickPreferredLanguage(activeQuestion.supported_languages, "cpp");
         const resolved = resolveQuestionCode(
+          conceptSlug,
           activeQuestion,
           nextLanguage,
           nextCodeByKey,
+          uname,
         );
         nextCodeByKey[resolved.key] = resolved.code;
-      }
-
-      const practiceNotice =
-        "Switched to Practice Mode — Mentor is now in Socratic Coach mode and won't give away Q1–Q4 solutions.";
-      const lastMessage = nextMessages[nextMessages.length - 1];
-      if (prevStage === "learn" && lastMessage?.content !== practiceNotice) {
-        nextMessages.push({
-          id: `notice-${Date.now()}`,
-          role: "assistant",
-          mode: "coach",
-          isNotice: true,
-          content: practiceNotice,
-          timestamp: new Date().toISOString(),
-        });
       }
     } else {
       const resolved = resolveLearnCode(
         conceptSlug,
         nextLanguage,
         nextCodeByKey,
+        uname,
       );
       nextCodeByKey[resolved.key] = resolved.code;
     }
+
+    writeUserUiState(
+      {
+        activeStage: stage,
+        stageByConcept: { [conceptSlug]: stage },
+        language: nextLanguage,
+      },
+      uname,
+    );
 
     set({
       stageByConcept: {
@@ -1253,8 +1313,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       language: nextLanguage,
       activeLanguage: nextLanguage,
       codeByKey: nextCodeByKey,
-      messages: nextMessages,
+      messages: restoredTargetChat.messages,
+      speechScriptsByMessageId: restoredTargetChat.speechScriptsByMessageId,
       lastExecution: null,
+      draftSavedAt: null,
       isTraceOpen: false,
       isMemoryTraceOpen: false,
       isStreamingChat: false,
@@ -1264,6 +1326,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   selectQuestion: (questionId: string) => {
     const {
+      user,
       conceptData,
       conceptSlug,
       stageByConcept,
@@ -1276,6 +1339,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const target = conceptData.questions.find((q) => q.id === questionId);
     if (!target) return;
 
+    flushPendingDrafts();
+    const uname = currentPersistenceUsername(user);
+
     const questionChanged = activeQuestionId !== questionId;
     if (questionChanged) {
       if (activeChatAbort) {
@@ -1286,7 +1352,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
 
     const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
-    const storedForQ = readPersistedLanguage(conceptSlug, stage, questionId);
+    const storedForQ = readPersistedLanguage(conceptSlug, stage, questionId, uname);
     const preferredLang = storedForQ ?? language;
     const nextLang: Language =
       stage === "practice" && !target.supported_languages.includes(preferredLang)
@@ -1295,9 +1361,23 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
     const nextCodeByKey = { ...codeByKey };
     if (stage === "practice") {
-      const resolved = resolveQuestionCode(target, nextLang, nextCodeByKey);
+      const resolved = resolveQuestionCode(
+        conceptSlug,
+        target,
+        nextLang,
+        nextCodeByKey,
+        uname,
+      );
       nextCodeByKey[resolved.key] = resolved.code;
     }
+
+    writeUserUiState(
+      {
+        activeExerciseByConcept: { [conceptSlug]: questionId },
+        language: nextLang,
+      },
+      uname,
+    );
 
     set({
       activeQuestionId: questionId,
@@ -1305,6 +1385,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       language: nextLang,
       activeLanguage: nextLang,
       lastExecution: null,
+      draftSavedAt: null,
       codeByKey: nextCodeByKey,
       questionOpenedAt: Date.now(),
       keystrokeCount: 0,
@@ -1426,6 +1507,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   setLanguage: (lang: Language) => {
     const {
+      user,
       conceptSlug,
       conceptData,
       stageByConcept,
@@ -1434,6 +1516,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     } = get();
     if (!conceptData || !conceptSlug) return;
 
+    flushPendingDrafts();
+    const uname = currentPersistenceUsername(user);
     const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
     if (stage === "practice") {
       const activeQuestion = conceptData.questions.find(
@@ -1445,11 +1529,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       ) {
         return;
       }
-      const resolved = resolveQuestionCode(activeQuestion, lang, codeByKey);
-      writePersistedLanguage(conceptSlug, stage, activeQuestionId, lang);
+      const resolved = resolveQuestionCode(
+        conceptSlug,
+        activeQuestion,
+        lang,
+        codeByKey,
+        uname,
+      );
+      writePersistedLanguage(conceptSlug, stage, activeQuestionId, lang, uname);
       set({
         language: lang,
         activeLanguage: lang,
+        draftSavedAt: null,
         codeByKey: {
           ...codeByKey,
           [resolved.key]: resolved.code,
@@ -1458,11 +1549,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       return;
     }
 
-    const resolved = resolveLearnCode(conceptSlug, lang, codeByKey);
-    writePersistedLanguage(conceptSlug, stage, activeQuestionId, lang);
+    const resolved = resolveLearnCode(conceptSlug, lang, codeByKey, uname);
+    writePersistedLanguage(conceptSlug, stage, activeQuestionId, lang, uname);
     set({
       language: lang,
       activeLanguage: lang,
+      draftSavedAt: null,
       codeByKey: {
         ...codeByKey,
         [resolved.key]: resolved.code,
@@ -1471,15 +1563,20 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   updateCode: (code: string) => {
-    const { conceptSlug, stageByConcept, activeQuestionId, language, codeByKey } =
+    const { user, conceptSlug, stageByConcept, activeQuestionId, language, codeByKey } =
       get();
     if (!conceptSlug) return;
     const stage: WorkspaceStage = stageByConcept[conceptSlug] ?? "learn";
     if (stage === "practice" && !activeQuestionId) return;
 
     const key = getActiveCodeKey(stage, conceptSlug, activeQuestionId, language);
-    writePersistedCode(key, code);
+    const savedAt = writePersistedCode(
+      key,
+      code,
+      currentPersistenceUsername(user),
+    );
     set({
+      draftSavedAt: savedAt,
       codeByKey: {
         ...codeByKey,
         [key]: code,
@@ -1544,6 +1641,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   resetStarterCode: () => {
     const {
+      user,
       conceptSlug,
       conceptData,
       stageByConcept,
@@ -1564,11 +1662,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         (q) => q.id === activeQuestionId,
       );
       if (!activeQuestion) return;
-      starter = activeQuestion.starter_code_json[language] ?? "";
+      starter = activeQuestion.starter_code_json[language] ?? LEARN_TEMPLATES[language] ?? "";
     }
 
-    writePersistedCode(key, starter);
+    removeDraft(key, currentPersistenceUsername(user));
     set({
+      draftSavedAt: null,
       codeByKey: {
         ...codeByKey,
         [key]: starter,
@@ -1582,15 +1681,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   loadExampleIntoEditor: (code: string, detectedLang?: Language) => {
-    const { conceptSlug, stageByConcept, language, codeByKey } = get();
+    const { user, conceptSlug, stageByConcept, language, codeByKey } = get();
     if (!conceptSlug) return;
 
+    const uname = currentPersistenceUsername(user);
     const targetLang: Language = isValidLanguage(detectedLang)
       ? detectedLang
       : language;
-    const key = `learn:${conceptSlug}:${targetLang}`;
-    writePersistedCode(key, code);
-    writePersistedLanguage(conceptSlug, "learn", "", targetLang);
+    const key = getActiveCodeKey("learn", conceptSlug, "", targetLang);
+    const savedAt = writePersistedCode(key, code, uname, true);
+    writePersistedLanguage(conceptSlug, "learn", "", targetLang, uname);
 
     set({
       stageByConcept: {
@@ -1599,6 +1699,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       },
       language: targetLang,
       activeLanguage: targetLang,
+      draftSavedAt: savedAt,
       isScratchpadOpen: true,
       lastExecution: null,
       codeByKey: {
@@ -1925,7 +2026,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   dismissCardEvolution: () => set({ cardEvolution: null }),
 
   setMentorMinimized: (minimized: boolean) => {
-    writeBoolStorage(MENTOR_MINIMIZED_KEY, minimized);
+    writeUserUiState({ isMentorMinimized: minimized }, currentPersistenceUsername(get().user));
     set((state) => ({
       isMentorMinimized: minimized,
       hasUnreadCrashAlert: minimized ? state.hasUnreadCrashAlert : false,
@@ -1933,7 +2034,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   setVoiceAutoSpeak: (enabled: boolean) => {
-    writeBoolStorage(MENTOR_AUTOSPEAK_KEY, enabled);
+    writeUserUiState({ isVoiceAutoSpeak: enabled }, currentPersistenceUsername(get().user));
     if (!enabled) {
       cancelSpeechQueue("muted");
       set({
@@ -1952,7 +2053,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   setMentorPersona: (persona: MentorPersonaId) => {
     cancelSpeechQueue("persona_switch");
-    writeStoredPersona(persona);
+    writeStoredPersona(persona, currentPersistenceUsername(get().user));
     set({
       activePersona: persona,
       speechStatus: "idle",
@@ -2722,6 +2823,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
             streamingBuffer: "",
             isFetchingSpeechScript: false,
           }));
+          persistActiveChatThread(get());
           syncIdleIfFinished();
           activeChatAbort = null;
         },
@@ -2742,3 +2844,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     );
   },
 }));
+
+onActiveUserSwitch(() => {
+  useWorkspaceStore.getState().resetForUserSwitch();
+});

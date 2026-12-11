@@ -1264,3 +1264,63 @@ async def _mock_exec_from_python_eval(
         passed=all_ok,
         test_results=tc_results,
     )
+
+
+def test_sanitize_llm_code_strips_think_blocks_and_prose() -> None:
+    """Reasoning <think> blocks and prose around fenced code must be stripped cleanly."""
+    from app.services.bug_hunt_live_generator import _sanitize_llm_code
+
+    raw = (
+        "<think>Let me carefully plan a clean recursive Python solution...</think>\n"
+        "Here is the solution:\n"
+        "```python\n"
+        "def fib(n: int) -> int:\n"
+        "    return n if n <= 1 else fib(n - 1) + fib(n - 2)\n"
+        "```\n"
+        "Hope that helps!\n"
+    )
+    cleaned = _sanitize_llm_code(raw)
+    assert cleaned is not None
+    assert "<think>" not in cleaned
+    assert "Here is the solution" not in cleaned
+    assert cleaned.startswith("def fib(n: int) -> int:")
+    assert _sanitize_llm_code("<think>thinking</think>\n# BUG: oops\nprint(1)\n") is None
+
+
+@pytest.mark.asyncio
+async def test_build_llm_http_client_bypasses_proxy_for_localhost() -> None:
+    """Localhost OmniRoute gateways must disable trust_env to avoid proxy 403 errors."""
+    from app.services.bug_hunt_live_generator import _build_llm_http_client
+
+    local_client = _build_llm_http_client("http://localhost:20128/v1", 15.0)
+    remote_client = _build_llm_http_client("https://api.example.com/v1", 15.0)
+    try:
+        assert local_client._trust_env is False
+        assert remote_client._trust_env is True
+    finally:
+        await local_client.aclose()
+        await remote_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_set_job_source_mode_updates_in_flight_job_copy() -> None:
+    """set_job_source_mode updates the real job state rather than a get_job_state copy."""
+    redis = _FakeRedis()
+    job_id = "job-source-mode-check"
+    await bug_hunt_live_service._save_job_state(
+        redis,  # type: ignore[arg-type]
+        {
+            "job_id": job_id,
+            "status": "generating",
+            "source_mode": "auto",
+        },
+    )
+    await bug_hunt_live_service.set_job_source_mode(
+        job_id, "live", redis_client=redis  # type: ignore[arg-type]
+    )
+    updated = await bug_hunt_live_service.get_job_state(
+        job_id, redis_client=redis  # type: ignore[arg-type]
+    )
+    assert updated is not None
+    assert updated["source_mode"] == "live"
+    bug_hunt_live_service._JOB_STATES.pop(job_id, None)

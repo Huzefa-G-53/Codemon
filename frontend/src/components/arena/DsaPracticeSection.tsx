@@ -15,6 +15,8 @@ import {
   fetchArenaDsaProblems,
   type ArenaDsaProblemsListResponse,
 } from "@/lib/api";
+import { readUserUiState, writeUserUiState } from "@/lib/persistence";
+import { useAuthStore } from "@/store/useAuthStore";
 import { DsaSolverView } from "@/components/arena/DsaSolverView";
 
 interface DsaPracticeSectionProps {
@@ -28,21 +30,73 @@ export function DsaPracticeSection({
   userId,
   onTelemetryRefresh,
 }: DsaPracticeSectionProps) {
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
-  const [difficulty, setDifficulty] = useState<string>("all");
-  const [tag, setTag] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const activeUsername = useAuthStore((s) => s.activeUser?.username ?? null);
+  return (
+    <DsaPracticeSectionInner
+      key={activeUsername ?? "__anon__"}
+      activeUsername={activeUsername}
+      userId={userId}
+      onTelemetryRefresh={onTelemetryRefresh}
+    />
+  );
+}
+
+function DsaPracticeSectionInner({
+  activeUsername,
+  userId,
+  onTelemetryRefresh,
+}: DsaPracticeSectionProps & { activeUsername: string | null }) {
+  const [initialUi] = useState(() => readUserUiState(activeUsername));
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(
+    () => initialUi.dsaSelectedSlug ?? null,
+  );
+  const [difficulty, setDifficulty] = useState<string>(
+    () => initialUi.dsaFilters?.difficulty ?? "all",
+  );
+  const [tag, setTag] = useState<string>(() => initialUi.dsaFilters?.tag ?? "all");
+  const [statusFilter, setStatusFilter] = useState<string>(
+    () => initialUi.dsaFilters?.statusFilter ?? "all",
+  );
+  const [searchInput, setSearchInput] = useState(
+    () => initialUi.dsaFilters?.searchInput ?? "",
+  );
+  const [debouncedSearch, setDebouncedSearch] = useState(
+    () => initialUi.dsaFilters?.searchInput ?? "",
+  );
+  const [page, setPage] = useState(() =>
+    initialUi.dsaFilters?.page && initialUi.dsaFilters.page >= 1
+      ? initialUi.dsaFilters.page
+      : 1,
+  );
 
   const [data, setData] = useState<ArenaDsaProblemsListResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!activeUsername) return;
+    writeUserUiState(
+      {
+        dsaSelectedSlug: selectedSlug,
+        dsaFilters: {
+          difficulty,
+          tag,
+          statusFilter,
+          searchInput,
+          page,
+        },
+      },
+      activeUsername,
+    );
+  }, [activeUsername, selectedSlug, difficulty, tag, statusFilter, searchInput, page]);
+
+  useEffect(() => {
     const t = window.setTimeout(() => {
-      setDebouncedSearch(searchInput);
-      setPage(1);
+      setDebouncedSearch((prev) => {
+        if (prev !== searchInput) {
+          setPage(1);
+        }
+        return searchInput;
+      });
     }, 250);
     return () => window.clearTimeout(t);
   }, [searchInput]);

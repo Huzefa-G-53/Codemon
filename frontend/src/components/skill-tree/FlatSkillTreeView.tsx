@@ -22,13 +22,12 @@ import { fetchSkillTree } from "@/lib/api";
 import { MOTION_DURATIONS_MS, MOTION_EASINGS } from "@/components/motion/tokens";
 import type { SkillTreeNode, SkillTreeResponse } from "@/types/skillTree";
 
-type FilterState = "all" | "available" | "in_progress" | "mastered" | "locked";
+type FilterState = "all" | "in_progress" | "mastered" | "locked";
 
 function getNodeState(node: SkillTreeNode): Exclude<FilterState, "all"> {
   if (node.status === "MASTERED") return "mastered";
   if (node.status === "LOCKED") return "locked";
-  if (node.p_mastery > 0.05 || node.valid_attempts_count > 0) return "in_progress";
-  return "available";
+  return "in_progress";
 }
 
 interface PositionedNode {
@@ -481,7 +480,6 @@ export function FlatSkillTreeView({
               {(
                 [
                   { id: "all", label: "All" },
-                  { id: "available", label: "Available" },
                   { id: "in_progress", label: "Active" },
                   { id: "mastered", label: "Mastered" },
                   { id: "locked", label: "Locked" },
@@ -1018,8 +1016,8 @@ export function FlatSkillTreeView({
                         strokeWidth="1"
                       />
 
-                      {/* Partial ring proportional to BKT for in-progress / available */}
-                      {(p.state === "in_progress" || p.state === "available") && (
+                      {/* Partial ring proportional to BKT for in-progress nodes */}
+                      {p.state === "in_progress" && (
                         <circle
                           r={r}
                           fill="none"

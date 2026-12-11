@@ -193,6 +193,7 @@ export function BugHuntSection({ onTelemetryRefresh }: BugHuntSectionProps) {
         }}
         onRegenerate={() => void handleRegenerate(activeAttempt.concept_slug)}
         busyRegenerate={regenerating}
+        regenerateError={errorMsg}
         liveStage={liveStage}
         liveStages={liveStages}
         sourcePref={sourcePref}

@@ -37,6 +37,14 @@ import {
   ensureCodemonMonacoThemes,
   getCodemonMonacoTheme,
 } from "@/lib/monacoTheme";
+import {
+  getDraft,
+  readUserUiState,
+  removeDraft,
+  saveDraft,
+  writeUserUiState,
+} from "@/lib/persistence";
+import { useAuthStore } from "@/store/useAuthStore";
 import { useThemeStore } from "@/store/useThemeStore";
 
 const DsaPracticeSection = dynamic(
@@ -523,11 +531,23 @@ function CodePatchModal({
 }
 
 export default function BossArenaPage() {
+  const activeUsername = useAuthStore((s) => s.activeUser?.username ?? null);
+  return (
+    <BossArenaContent
+      key={activeUsername ?? "__anon__"}
+      activeUsername={activeUsername}
+    />
+  );
+}
+
+function BossArenaContent({ activeUsername }: { activeUsername: string | null }) {
   const [arenaSection, setArenaSection] = useState<"duels" | "bughunt" | "dsa">(
-    "duels",
+    () => readUserUiState(activeUsername).arenaSection ?? "duels",
   );
   const [dsaAvailable, setDsaAvailable] = useState<boolean>(true);
-  const [arenaMode, setArenaMode] = useState<ArenaMode>("ranked");
+  const [arenaMode, setArenaMode] = useState<ArenaMode>(
+    () => readUserUiState(activeUsername).arenaMode ?? "ranked",
+  );
   const [untimedMode, setUntimedMode] = useState(false);
   const [sandboxReady, setSandboxReady] = useState<boolean | null>(null);
   const [lobby, setLobby] = useState<BattleLobbyResponse | null>(null);
@@ -583,6 +603,11 @@ export default function BossArenaPage() {
   const lastPvpChallengeIdRef = useRef<string | null>(null);
   const lastEditPulseRef = useRef<number>(0);
 
+  useEffect(() => {
+    if (!activeUsername) return;
+    writeUserUiState({ arenaSection, arenaMode }, activeUsername);
+  }, [activeUsername, arenaSection, arenaMode]);
+
   const effectiveUntimed = arenaMode === "boss" && untimedMode;
   const activeLoadoutSynergies = computeLoadoutSynergies(selectedLoadout);
 
@@ -598,15 +623,32 @@ export default function BossArenaPage() {
     });
   }, []);
 
-  const updateSoloCode = useCallback((val: string) => {
-    soloCodeRef.current = val;
-    setSoloCode(val);
-  }, []);
+  const updateSoloCode = useCallback(
+    (val: string) => {
+      soloCodeRef.current = val;
+      setSoloCode(val);
+      if (activeChallenge) {
+        saveDraft(
+          `arena_battle:${activeChallenge.challenge_id}:${activeChallenge.language}`,
+          val,
+          activeUsername,
+        );
+      }
+    },
+    [activeChallenge, activeUsername],
+  );
 
   const updatePvpCode = useCallback(
     (val: string) => {
       pvpCodeRef.current = val;
       setPvpCode(val);
+      if (pvpRoom?.active_challenge) {
+        saveDraft(
+          `arena_battle:${pvpRoom.active_challenge.challenge_id}:${pvpRoom.active_challenge.language}`,
+          val,
+          activeUsername,
+        );
+      }
       if (
         pvpRoom &&
         pvpRoom.round_phase === "CHALLENGE" &&
@@ -622,7 +664,7 @@ export default function BossArenaPage() {
         );
       }
     },
-    [pvpRoom, pvpSeat, pvpSeatToken],
+    [activeUsername, pvpRoom, pvpSeat, pvpSeatToken],
   );
 
   const refreshLobby = useCallback(async () => {
@@ -786,7 +828,11 @@ export default function BossArenaPage() {
           next.active_challenge.challenge_id !== lastPvpChallengeIdRef.current
         ) {
           lastPvpChallengeIdRef.current = next.active_challenge.challenge_id;
-          updatePvpCode(next.active_challenge.buggy_code);
+          const savedPvp = getDraft(
+            `arena_battle:${next.active_challenge.challenge_id}:${next.active_challenge.language}`,
+            activeUsername,
+          );
+          updatePvpCode(savedPvp ?? next.active_challenge.buggy_code);
           setPvpTimeLeft(next.active_challenge.time_limit_seconds);
           setPvpModalDismissed(false);
         }
@@ -799,7 +845,7 @@ export default function BossArenaPage() {
       }
     }, 1500);
     return () => window.clearInterval(interval);
-  }, [pvpRoom, refreshLobby, updatePvpCode]);
+  }, [pvpRoom, refreshLobby, updatePvpCode, activeUsername]);
 
   // Auto-clear 2-step destructive confirmations after 5s
   useEffect(() => {
@@ -1035,7 +1081,12 @@ export default function BossArenaPage() {
       );
       setActiveChallenge(chal);
       setActiveCardTitle(card.title);
-      updateSoloCode(chal.buggy_code);
+      const savedSolo = getDraft(
+        `arena_battle:${chal.challenge_id}:${chal.language}`,
+        activeUsername,
+      );
+      soloCodeRef.current = savedSolo ?? chal.buggy_code;
+      setSoloCode(savedSolo ?? chal.buggy_code);
       setTimeLeft(chal.time_limit_seconds);
       setChallengeModalOpen(true);
     } catch (err) {
@@ -2556,7 +2607,14 @@ export default function BossArenaPage() {
             expectedOutput={activeChallenge.expected_output}
             code={soloCode}
             onChangeCode={updateSoloCode}
-            onResetCode={() => updateSoloCode(activeChallenge.buggy_code)}
+            onResetCode={() => {
+              removeDraft(
+                `arena_battle:${activeChallenge.challenge_id}:${activeChallenge.language}`,
+                activeUsername,
+              );
+              soloCodeRef.current = activeChallenge.buggy_code;
+              setSoloCode(activeChallenge.buggy_code);
+            }}
             onSubmit={() => void handleResolve()}
             onForfeitTurn={() =>
               void handleResolve(
@@ -2589,9 +2647,18 @@ export default function BossArenaPage() {
             expectedOutput={pvpRoom.active_challenge.expected_output}
             code={pvpCode}
             onChangeCode={updatePvpCode}
-            onResetCode={() =>
-              updatePvpCode(pvpRoom.active_challenge?.buggy_code ?? "")
-            }
+            onResetCode={() => {
+              const chal = pvpRoom.active_challenge;
+              if (chal) {
+                removeDraft(
+                  `arena_battle:${chal.challenge_id}:${chal.language}`,
+                  activeUsername,
+                );
+              }
+              const starter = chal?.buggy_code ?? "";
+              pvpCodeRef.current = starter;
+              setPvpCode(starter);
+            }}
             onSubmit={() => void handlePvpAnswer()}
             onForfeitTurn={() =>
               void handlePvpAnswer(

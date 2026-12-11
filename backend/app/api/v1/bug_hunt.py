@@ -64,6 +64,7 @@ from app.services.bug_hunt_live_service import (
     pop_buffered_challenge,
     resolve_concept_title_with_db,
     schedule_prefetch_for_user,
+    set_job_source_mode,
     start_live_generation_job,
     subscribe_job_events,
     unsubscribe_job_events,
@@ -628,9 +629,9 @@ async def regenerate_bug_hunt_attempt(
     # 2. If buffer generation is already in flight for this user + topic, attach to it
     active_job_id = get_active_job_for_user_topic(current_user.id, concept_slug)
     if active_job_id is not None:
-        active_state = await get_job_state(active_job_id, redis_client=redis_client)
-        if active_state is not None:
-            active_state["source_mode"] = requested_mode
+        await set_job_source_mode(
+            active_job_id, requested_mode, redis_client=redis_client
+        )
         pending = BugHuntRegeneratePendingResponse(
             status="generating",
             job_id=active_job_id,
@@ -828,6 +829,14 @@ async def stream_or_get_live_bug_hunt_job(
                 yield _sse("error", final_data)
             else:
                 yield _sse("complete", final_data)
+        except Exception as exc:
+            yield _sse(
+                "error",
+                {
+                    "status": "error",
+                    "detail": f"Live challenge stream error: {type(exc).__name__}",
+                },
+            )
         finally:
             unsubscribe_job_events(job_id, queue)
 

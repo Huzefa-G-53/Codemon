@@ -62,6 +62,7 @@ interface BugHuntBoardProps {
   onCompleted?: () => void | Promise<void>;
   onRegenerate?: () => void | Promise<void>;
   busyRegenerate?: boolean;
+  regenerateError?: string | null;
   liveStage?: BugHuntLiveStage | null;
   liveStages?: BugHuntLiveStageEntry[];
   sourcePref?: BugHuntSourcePref;
@@ -78,6 +79,7 @@ export function BugHuntBoard({
   onCompleted,
   onRegenerate,
   busyRegenerate = false,
+  regenerateError = null,
   liveStage = null,
   liveStages = [],
   sourcePref = "auto",
@@ -384,13 +386,13 @@ export function BugHuntBoard({
         </div>
       )}
 
-      {errorMsg && (
+      {(errorMsg || regenerateError) && (
         <div
           role="alert"
           className="flex items-center gap-2 rounded-lg border border-[var(--danger-border)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-medium text-[var(--danger)]"
         >
           <AlertTriangle className="h-4 w-4 shrink-0" />
-          <span>{errorMsg}</span>
+          <span>{errorMsg || regenerateError}</span>
         </div>
       )}
 

@@ -197,7 +197,7 @@ describe("useWorkspaceStore mentor offline & retry flow", () => {
       isSubmitting: false,
       codeByKey: {
         "learn:variables-control-flow:python": 'print("Hi")',
-        "variables-control-flow-q1:python": "print(input())",
+        "practice:variables-control-flow:variables-control-flow-q1:python": "print(input())",
       },
     });
 

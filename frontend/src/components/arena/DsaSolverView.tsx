@@ -29,26 +29,17 @@ import {
   ensureCodemonMonacoThemes,
   getCodemonMonacoTheme,
 } from "@/lib/monacoTheme";
+import {
+  flushPendingDrafts,
+  getDraft,
+  removeDraft,
+  saveDraft,
+} from "@/lib/persistence";
+import { useAuthStore } from "@/store/useAuthStore";
 import { useThemeStore } from "@/store/useThemeStore";
 
-const DSA_DRAFT_PREFIX = "codemon:dsa:draft:";
-
-function readDraft(slug: string, lang: ArenaDsaLanguage): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(`${DSA_DRAFT_PREFIX}${slug}:${lang}`);
-  } catch {
-    return null;
-  }
-}
-
-function writeDraft(slug: string, lang: ArenaDsaLanguage, code: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(`${DSA_DRAFT_PREFIX}${slug}:${lang}`, code);
-  } catch {
-    // Ignore storage quota errors
-  }
+function dsaDraftKey(slug: string, lang: ArenaDsaLanguage): string {
+  return `arena_dsa:${slug}:${lang}`;
 }
 
 function difficultyBadgeClass(diff: string): string {
@@ -75,12 +66,15 @@ export function DsaSolverView({
   onSolvedOrSubmitted,
 }: DsaSolverViewProps) {
   const themeMode = useThemeStore((s) => s.theme);
+  const activeUsername = useAuthStore((s) => s.activeUser?.username ?? null);
+  const userDefaultLang = useAuthStore((s) => s.activeUser?.default_language ?? "cpp");
   const [detail, setDetail] = useState<ArenaDsaProblemDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [language, setLanguage] = useState<ArenaDsaLanguage>("cpp");
   const [code, setCode] = useState("");
+  const [hasSavedDraft, setHasSavedDraft] = useState(false);
   const [consoleTab, setConsoleTab] = useState<"testcases" | "result">("testcases");
   const [activeCaseIndex, setActiveCaseIndex] = useState(0);
   const [customInputEnabled, setCustomInputEnabled] = useState(false);
@@ -100,10 +94,12 @@ export function DsaSolverView({
         if (!active) return;
         setDetail(res);
         setLoadError(null);
-        const initLang: ArenaDsaLanguage = "cpp";
+        const initLang: ArenaDsaLanguage =
+          userDefaultLang === "python" ? "python" : "cpp";
         setLanguage(initLang);
-        const saved = readDraft(slug, initLang);
+        const saved = getDraft(dsaDraftKey(slug, initLang), activeUsername);
         setCode(saved ?? res.starter_code_by_language[initLang] ?? "");
+        setHasSavedDraft(saved !== null);
         if (res.sample_cases.length > 0) {
           setCustomInputText(res.sample_cases[0].input);
         }
@@ -118,21 +114,28 @@ export function DsaSolverView({
 
     return () => {
       active = false;
+      flushPendingDrafts();
     };
-  }, [slug, userId]);
+  }, [slug, userId, activeUsername, userDefaultLang]);
 
   const handleLanguageChange = (nextLang: ArenaDsaLanguage) => {
     if (!detail || nextLang === language) return;
-    writeDraft(detail.slug, language, code);
+    saveDraft(dsaDraftKey(detail.slug, language), code, activeUsername, true);
     setLanguage(nextLang);
-    const saved = readDraft(detail.slug, nextLang);
+    const saved = getDraft(dsaDraftKey(detail.slug, nextLang), activeUsername);
     setCode(saved ?? detail.starter_code_by_language[nextLang] ?? "");
+    setHasSavedDraft(saved !== null);
   };
 
   const handleCodeChange = (nextVal: string) => {
     setCode(nextVal);
     if (detail) {
-      writeDraft(detail.slug, language, nextVal);
+      saveDraft(
+        dsaDraftKey(detail.slug, language),
+        nextVal,
+        activeUsername,
+      );
+      setHasSavedDraft(true);
     }
   };
 
@@ -140,7 +143,8 @@ export function DsaSolverView({
     if (!detail) return;
     const starter = detail.starter_code_by_language[language] ?? "";
     setCode(starter);
-    writeDraft(detail.slug, language, starter);
+    removeDraft(dsaDraftKey(detail.slug, language), activeUsername);
+    setHasSavedDraft(false);
     setRunResult(null);
     setSubmitResult(null);
     setActionError(null);
@@ -364,6 +368,11 @@ export function DsaSolverView({
             </div>
 
             <div className="flex items-center gap-2">
+              {hasSavedDraft && (
+                <span className="hidden font-mono text-[11px] text-[var(--fg-muted)] sm:inline">
+                  Draft saved
+                </span>
+              )}
               <button
                 type="button"
                 onClick={handleReset}
@@ -371,7 +380,7 @@ export function DsaSolverView({
                 className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-[13px] uppercase tracking-[0.06em] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                Reset
+                Reset to Starter
               </button>
               <button
                 type="button"

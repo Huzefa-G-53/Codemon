@@ -159,6 +159,7 @@ export function EditorConsolePane() {
   const language = useWorkspaceStore((s) => s.language);
   const setLanguage = useWorkspaceStore((s) => s.setLanguage);
   const codeByKey = useWorkspaceStore((s) => s.codeByKey);
+  const draftSavedAt = useWorkspaceStore((s) => s.draftSavedAt);
   const customStdin = useWorkspaceStore((s) => s.customStdin);
   const lastExecution = useWorkspaceStore((s) => s.lastExecution);
   const lastEvaluation = useWorkspaceStore((s) => s.lastEvaluation);
@@ -710,18 +711,34 @@ export function EditorConsolePane() {
           })}
         </div>
 
-        {stage === "practice" && (
+        <div className="flex items-center gap-2">
+          {draftSavedAt !== null && (
+            <span className="hidden text-[11px] text-[var(--fg-muted)] sm:inline">
+              Draft saved
+            </span>
+          )}
           <button
             type="button"
             disabled={isRunning || isSubmitting}
-            onClick={() => void useWorkspaceStore.getState().runScratchpad()}
-            title="Run code (⌘↵)"
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-3 py-1 text-[12px] font-medium text-[var(--fg-primary)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
+            onClick={() => useWorkspaceStore.getState().resetStarterCode()}
+            title="Reset active draft back to starter code"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--bg-canvas)] px-2.5 py-1 text-[12px] font-medium text-[var(--fg-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--fg-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <Play className="h-3 w-3" strokeWidth={1.6} />
-            {isRunning ? "Running…" : "Run"}
+            Reset to Starter
           </button>
-        )}
+          {stage === "practice" && (
+            <button
+              type="button"
+              disabled={isRunning || isSubmitting}
+              onClick={() => void useWorkspaceStore.getState().runScratchpad()}
+              title="Run code (⌘↵)"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] bg-[var(--bg-elevated)] px-3 py-1 text-[12px] font-medium text-[var(--fg-primary)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Play className="h-3 w-3" strokeWidth={1.6} />
+              {isRunning ? "Running…" : "Run"}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Top Monaco Editor */}
